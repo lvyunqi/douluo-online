@@ -414,6 +414,69 @@ h2 {
   gap: 8px;
   flex-wrap: wrap;
 }
+.demo-controls {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #59644f;
+  font-variant-numeric: tabular-nums;
+}
+.clock-head,
+.demo-controls label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.clock-head output {
+  color: var(--gold);
+}
+.demo-controls input[type="range"] {
+  accent-color: var(--gold);
+  min-height: 32px;
+}
+.time-seek {
+  width: 100%;
+  margin: 0;
+}
+.clock-row,
+.clock-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.clock-presets {
+  margin: 6px 0;
+}
+.demo-controls button,
+.demo-controls select,
+.demo-controls input[type="time"] {
+  min-height: 34px;
+  padding: 3px 9px;
+  border: 1px solid #64715d;
+  border-radius: 3px;
+  background: #24392f;
+  color: #eee4c7;
+  font: inherit;
+}
+.demo-controls summary {
+  cursor: pointer;
+  padding: 5px 0;
+  color: #d9c698;
+}
+.demo-controls label {
+  padding: 3px 0;
+}
+.demo-controls label input,
+.demo-controls label select {
+  width: 62%;
+}
+@media (pointer: coarse) {
+  .demo-controls button,
+  .demo-controls select,
+  .demo-controls input {
+    min-height: 42px;
+  }
+}
 .secondary {
   background: #34483b;
   color: #e6dab6;

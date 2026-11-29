@@ -1,6 +1,12 @@
 import "./style.css";
 import { Scene, Samples, nearby, field } from "./state";
 import { WorldClock } from "./world-clock";
+import {
+  mountDemoControls,
+  effectLabels,
+  type Effect,
+  type TrialState,
+} from "./demo-controls";
 import { Renderer } from "./renderer";
 import { HDRenderer } from "./hd-renderer";
 import {
@@ -30,8 +36,10 @@ const context = world.getContext("webgl2", {
 });
 const renderer = context ? new HDRenderer(world, context) : new Renderer(world);
 const clock = new WorldClock();
-const dev = new URLSearchParams(location.search).has("dev");
 const hd = renderer instanceof HDRenderer ? renderer : null;
+const supportedEffects: Effect[] = hd
+  ? (Object.keys(effectLabels) as Effect[])
+  : ["fireflies"];
 enableLandscape();
 const compass = el<HTMLButtonElement>("compass");
 compass.hidden = !hd;
@@ -110,6 +118,8 @@ let scene = new Scene(),
 const portrait = el<HTMLCanvasElement>("portrait").getContext("2d")!;
 let portraitPose = -1;
 let portraitSkin = -1;
+let refreshControls: (() => void) | undefined;
+let lastControlRefresh = 0;
 const hp = el("health");
 for (let i = 0; i < 5; i++) hp.append(document.createElement("i"));
 function notice(msg: string) {
@@ -118,6 +128,7 @@ function notice(msg: string) {
   noticeTimer = window.setTimeout(() => (el("toast").textContent = ""), 3200);
 }
 function open(title: string) {
+  refreshControls = undefined;
   controls.clear();
   pointers.clear();
   el("panel-title").textContent = title;
@@ -137,9 +148,12 @@ function action(label: string, fn: () => void, secondary = false) {
   panel.append(btn);
 }
 el("close").onclick = () => dialog.close();
-dialog.addEventListener("close", () =>
-  el("world").focus({ preventScroll: true }),
-);
+dialog.addEventListener("close", () => {
+  if (!dialog.open) {
+    refreshControls = undefined;
+    el("world").focus({ preventScroll: true });
+  }
+});
 function interact() {
   if (!link || !scene.ready || scene.player.down) return;
   const p = scene.player,
@@ -282,6 +296,9 @@ const report = () => ({
   cachedChunks: renderer.cachedChunks,
   renderer: hd?.backend ?? "Canvas 2D",
   environment: clock.snapshot(),
+  effects: Object.fromEntries(
+    supportedEffects.map((name) => [name, renderer.effects.values[name]]),
+  ),
   fireflies: hd?.fireflyCount ?? 0,
   environmentPointBytes: hd?.gaussianBytes ?? 0,
   splats: hd?.splatCount ?? 0,
@@ -299,33 +316,37 @@ const report = () => ({
   resolution: [world.width, world.height],
   ...samples.report(),
 });
+function setTime(options: Parameters<WorldClock["setTime"]>[0] | null) {
+  clock.sample(performance.now(), scene.prediction?.tick, scene.last);
+  if (options === null) clock.setHour(null);
+  else clock.setTime(options);
+}
+function setTrial(patch: Partial<TrialState>) {
+  if (!link?.setTrial) throw Error("试炼状态调控仅在单人试炼可用");
+  link.setTrial(patch);
+  updateHud();
+}
 function inspect() {
   open("观测台");
-  if (dev) {
-    const time = clock.snapshot();
-    line(
-      "世界时间 " +
-        Math.floor(time.hour) +
-        " 时 · " +
-        (time.preview ? "本机预览" : "自然昼夜"),
-    );
-    for (const [label, hour] of [
-      ["晨曦", 6],
-      ["正午", 12],
-      ["黄昏", 18],
-      ["星夜", 0],
-      ["恢复世界时间", null],
-    ] as const)
-      action(
-        label,
-        () => {
-          clock.setHour(hour);
-          clock.sample(performance.now(), scene.prediction?.tick, scene.last);
-          inspect();
-        },
-        true,
-      );
-  }
+  refreshControls = mountDemoControls(
+    panel,
+    clock,
+    setTime,
+    renderer.effects,
+    supportedEffects,
+    link?.setTrial
+      ? {
+          state: () => ({
+            map: scene.map,
+            phase: scene.player.phase,
+            hp: scene.player.hp,
+            beastHP: scene.beast,
+          }),
+          maps: field.maps.map((m) => m.name),
+          apply: setTrial,
+        }
+      : null,
+  );
   panel.append(renderer.sheet());
   line(
     "主角像素原画 · 正面、回眸、出招与背面。下排为守林人、雾鹿和场景素材的二维版本。",
@@ -421,14 +442,21 @@ function inspect() {
   action("返回林地", () => dialog.close());
 }
 el("tools").onclick = inspect;
-if (dev)
-  Object.defineProperty(window, "soulDemo", {
-    value: Object.freeze({
-      snapshot: report,
-      inspect,
-      setHour: (hour: number | null) => clock.setHour(hour),
-    }),
-  });
+Object.defineProperty(window, "soulDemo", {
+  value: Object.freeze({
+    snapshot: report,
+    inspect,
+    setHour: (hour: number | null) =>
+      setTime(hour === null ? null : { hour, rate: 0 }),
+    setTime,
+    setEffect: (name: Effect, value: number) => {
+      if (!supportedEffects.includes(name))
+        throw Error("当前渲染器不支持此环境项");
+      renderer.effects.set(name, value);
+    },
+    setTrial,
+  }),
+});
 const resize = () => {
   controls.clear();
   pointers.clear();
@@ -476,6 +504,10 @@ function frame(now: number) {
     const since = performance.now();
     scene.sampleLocal(now, acc / step, Math.min(0.15, delta / 1000));
     clock.sample(now, scene.prediction?.tick, scene.last);
+    if (refreshControls && now - lastControlRefresh >= 200) {
+      refreshControls();
+      lastControlRefresh = now;
+    }
     renderer.draw(scene, now, Math.min(0.15, delta / 1000), clock);
     const heading = Math.round(((hd?.yaw ?? 0) * 180) / Math.PI);
     if (heading !== lastHeading) {

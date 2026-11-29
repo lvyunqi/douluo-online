@@ -11,6 +11,8 @@ import type { Brush } from "./leaf-brushes";
 import { windShader, type PlantWind } from "./plant-wind";
 import { lampLight, type EnvironmentUniforms } from "./environment";
 import type { GaussianSplat } from "./gaussian";
+import { stream } from "./stream";
+export { stream } from "./stream";
 
 const WOOD = "#815140",
   EAVE = "#354354",
@@ -18,7 +20,6 @@ const WOOD = "#815140",
   WALL = "#edcf9c",
   GOLD = "#d2a36b";
 export const trail = (x: number) => 201 + Math.sin(x / 66) * 12;
-export const stream = (z: number) => 443 + Math.sin(z / 62) * 34;
 type Splat = GaussianSplat;
 export const brushMaterial = (
   wind: PlantWind | undefined,

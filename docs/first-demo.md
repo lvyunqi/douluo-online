@@ -32,7 +32,7 @@ npm run dev
 | 高斯 | 薄雾、灯晕与森林夜间萤火分批绘制。薄雾按深度混合，灯晕与萤火叠加发光。雾团朝相机方向的 2.8σ 边界接近角色焦平面时平滑淡出。灯晕仅在接近镜头时淡出；两者都在求投影雅可比前剔除穿过近端边界的实例，并限制画面外的投影斜率 | CI 在两张地图曾出现整屏泛白的角度取样，对比同一帧在高斯混合前后的亮度。[环视雾层回归](../scripts/check-mist.mjs) |
 | 发布 | 首载为 HTML、JS、CSS 和单人模式使用的 WASM。主角 PNG 嵌入 JS。联机入口也加载同一 WASM 执行移动预测 | CI 对发布文件施加 Brotli 体积预算，服务器按 Accept-Encoding 选择预压缩副本 |
 
-从 `?dev=1` 启动可用 `window.soulDemo.snapshot()` 读取位置、试炼阶段、同图人数、首个可操作绘制时间和采样分位数，`window.soulDemo.inspect()` 打开素材室。用 `window.soulDemo.setHour(18)` 预览黄昏，传入 `null` 恢复自然昼夜。预览作用域为当前页面的视觉时钟。桌面 CI 检查两种入口、真实键盘操作、快照隔离、颜色通道和完整试炼。[内容配置](../content/field.json) · [浏览器验收](../scripts/smoke.mjs)
+在普通试玩入口打开观测台可设置精确时分、昼夜倍率、环境强度和单人试炼状态。`window.soulDemo.snapshot()` 返回位置、试炼阶段、环境配置、同图人数及性能采样，`window.soulDemo.inspect()` 打开观测台。桌面 CI 检查单人和多人入口、真实键盘操作、快照隔离、颜色通道和完整试炼。[调控 API 与示例](world-environment.md) · [内容配置](../content/field.json) · [浏览器验收](../scripts/smoke.mjs)
 
 ## 业务机布局
 

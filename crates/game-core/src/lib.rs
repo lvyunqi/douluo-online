@@ -319,6 +319,41 @@ pub extern "C" fn field_input(x: i32, y: i32, buttons: u32) {
 pub extern "C" fn field_tick() {
     TRAINING.with_borrow_mut(|t| t.world.step());
 }
+
+/// Edit the in-browser training world. A negative field is left untouched.
+#[no_mangle]
+pub extern "C" fn field_training_state(map: i32, phase: i32, hp: i32, beast_hp: i32) -> bool {
+    if !(-1..=1).contains(&map)
+        || !(-1..=3).contains(&phase)
+        || !(-1..=i32::from(HP)).contains(&hp)
+        || !(-1..=i32::from(HP)).contains(&beast_hp)
+    {
+        return false;
+    }
+    TRAINING.with_borrow_mut(|t| {
+        let w = &mut t.world;
+        let p = &mut w.players[0];
+        if map >= 0 && p.map != map as u8 {
+            p.warp(map as u8);
+            w.tagged = 0;
+        }
+        if phase >= 0 {
+            p.phase = phase as u8;
+        }
+        if hp >= 0 {
+            p.hp = hp as u8;
+            p.down = if hp == 0 { 60 * HZ as u16 } else { 0 };
+        }
+        if beast_hp >= 0 {
+            w.beast_hp = beast_hp as u8;
+            w.windup = 0;
+            w.tagged = 0;
+            w.respawn = if beast_hp == 0 { 300 } else { 0 };
+            w.next_attack = 36;
+        }
+    });
+    true
+}
 #[no_mangle]
 pub extern "C" fn field_snapshot() -> *const u8 {
     TRAINING.with_borrow_mut(|t| {

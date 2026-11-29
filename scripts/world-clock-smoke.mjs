@@ -36,6 +36,22 @@ assert.ok(clock.seconds > before, "delayed snapshots must not reverse time");
 clock.reset(0);
 clock.sample(0);
 assert.equal(clock.snapshot().source, "local");
+clock.setTime({ hour: 23.9, rate: 16 });
+clock.sample(1000);
+assert.ok(Math.abs(clock.hour - ((23.9 + (16 * 24) / daySeconds) % 24)) < 1e-8);
+clock.setTime({ rate: 0 });
+const paused = clock.hour;
+clock.sample(10000);
+assert.equal(clock.hour, paused);
+assert.equal(clock.resumeRate, 16);
+assert.throws(() => clock.setTime({ hour: 4, rate: Infinity }));
+assert.equal(clock.hour, paused);
+clock.setTime({ rate: clock.resumeRate });
+clock.sample(11000);
+assert.ok(clock.hour > paused);
+clock.setHour(null);
+assert.equal(clock.rate, 1);
+assert.ok(Math.abs(clock.hour - (9 + (11 * 24) / daySeconds)) < 1e-8);
 console.log(
   "Clock cadence, wrap, sleep, day boundary, preview and late join passed.",
 );

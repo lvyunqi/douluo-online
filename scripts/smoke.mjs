@@ -29,7 +29,7 @@ try {
       if (/Shader Error|VALIDATE_STATUS false/.test(msg.text()))
         errors.push(msg.text());
     });
-    await page.goto(base + "/?dev=1&mode=" + mode);
+    await page.goto(base + "/?mode=" + mode);
     await page.waitForFunction(
       (m) => window.soulDemo?.snapshot().mode === m,
       mode,
@@ -165,6 +165,27 @@ try {
   await p.getByRole("button", { name: "观测台" }).click();
   assert.equal(await p.locator("dialog canvas").count(), 1);
   if (mode === "training") {
+    await p
+      .locator(".demo-controls summary")
+      .filter({ hasText: "单人试炼状态" })
+      .click();
+    await p.getByLabel("地图", { exact: true }).selectOption("0");
+    await p.waitForFunction(() => soulDemo.snapshot().map === "星斗林驿");
+    await p.getByLabel("地图", { exact: true }).selectOption("1");
+    await p.getByLabel("任务阶段").selectOption("1");
+    await p.getByLabel("角色生命").selectOption("5");
+    await p.getByLabel("雾鹿生命").selectOption("3");
+    const edited = await read();
+    assert.deepEqual(
+      [edited.map, edited.phase, edited.hp, edited.beastHP],
+      ["雾鹿林地", 1, 5, 3],
+    );
+    await p.getByRole("button", { name: "星夜" }).click();
+    await p.waitForFunction(() => soulDemo.snapshot().fireflies === 48);
+    await p.evaluate(() => soulDemo.setEffect("fireflies", 0));
+    await p.waitForFunction(() => soulDemo.snapshot().fireflies === 0);
+    await p.getByRole("button", { name: "恢复世界时间" }).click();
+    await p.evaluate(() => soulDemo.setEffect("fireflies", 1));
     const sheet = () =>
       p.locator("dialog canvas").evaluate((c) => c.toDataURL());
     const original = await sheet();

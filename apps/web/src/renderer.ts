@@ -1,10 +1,12 @@
 import type { WorldClock } from "./world-clock";
+import { Effects } from "./demo-controls";
 import { Atlas, groundChunk } from "./art";
 import { Scene, field, Actor } from "./state";
 import { paintHero, poseAt, heroSheet, localSkin, heroine } from "./hero";
 type Item = { key: string; x: number; y: number };
 const CHUNK = 128;
 export class Renderer {
+  readonly effects = new Effects();
   readonly atlas = new Atlas();
   readonly g: CanvasRenderingContext2D;
   private chunks = new Map<number, HTMLCanvasElement>();
@@ -250,9 +252,13 @@ export class Renderer {
       g.globalAlpha = night * 0.46;
       g.fillStyle = "#182740";
       g.fillRect(left, top, w, h);
-      g.globalAlpha = night;
+      g.globalAlpha = Math.min(1, night * this.effects.values.fireflies);
     }
-    for (let k = 0; map && night > 0.005 && k < 12; k++) {
+    for (
+      let k = 0;
+      map && night > 0.005 && k < 12 * this.effects.values.fireflies;
+      k++
+    ) {
       const x = left + ((k * 53 + Math.sin(t * 0.0007 + k) * 6 + w) % w),
         y = top + ((k * 41 + Math.cos(t * 0.0006 + k) * 4 + h) % h);
       if (Math.sin(t * 0.002 + k * 1.7) > 0.53) {

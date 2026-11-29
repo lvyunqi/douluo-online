@@ -10,6 +10,9 @@ import {
 } from "three";
 
 import type { WorldClock } from "./world-clock";
+import type { Effects } from "./demo-controls";
+import { cloudField, cloudShader, cloudStrip } from "./sky-clouds";
+import { streamMask } from "./stream";
 import type { GaussianSplat } from "./gaussian";
 
 export interface EnvironmentUniforms {
@@ -25,25 +28,24 @@ export interface EnvironmentUniforms {
   uFogColor: { value: Color };
   uLamps: { value: Vector4[] };
   uShadowStrength: { value: number };
+  uClouds: { value: number };
+  uStars: { value: number };
+  uLampGain: { value: number };
 }
 
 const skyVertex = `varying vec3 vDirection;
 void main(){vDirection=position;vec4 clip=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clip.xyww;}`;
 
 const skyFragment = `
-uniform float uTime,uDaylight,uNight,uTwilight,uMoonPhase;
+uniform float uTime,uDaylight,uNight,uTwilight,uMoonPhase,uStars;
 uniform vec3 uSunDirection,uMoonDirection;
 varying vec3 vDirection;
 float hash21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float valueNoise(vec2 p){
-  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-  float a=hash21(i),b=hash21(i+vec2(1.,0.)),c=hash21(i+vec2(0.,1.)),d=hash21(i+vec2(1.,1.));
-  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
-}
+${cloudShader}
 void main(){
   vec3 n=normalize(vDirection);
-  float horizon=smoothstep(-.13,.72,n.y);
-  vec3 day=mix(vec3(.80,.69,.56),vec3(.25,.48,.55),horizon);
+  float horizon=smoothstep(-.08,.58,n.y);
+  vec3 day=mix(vec3(.72,.75,.68),vec3(.16,.43,.62),horizon);
   vec3 night=mix(vec3(.075,.105,.17),vec3(.008,.018,.055),horizon);
   vec3 col=mix(night,day,uDaylight);
 
@@ -76,16 +78,10 @@ void main(){
   float halo=max(.09,fwidth(starsUV.x)*.55);
   float star=step(.975,starSeed)*(1.-smoothstep(.04,.13+halo,length(local)));
   float twinkle=.82+.18*sin(uTime*1.4+starSeed*6.2831853);
-  col+=vec3(.66,.78,1.)*star*twinkle*uNight*smoothstep(-.04,.14,n.y);
+  col+=vec3(.66,.78,1.)*star*twinkle*uNight*uStars*smoothstep(-.04,.14,n.y);
 
   }
-  vec2 drift=vec2(uTime*.0018,-uTime*.00025);
-  float cloudNoise=valueNoise(uv*vec2(5.,12.)+drift)*.66+
-    valueNoise(uv*vec2(10.,24.)+drift*1.7+4.7)*.34;
-  float cloud=smoothstep(.45,.67,cloudNoise)*smoothstep(-.12,.13,n.y)*(1.-smoothstep(.6,.87,n.y));
-  vec3 cloudColor=mix(vec3(.14,.20,.32),mix(vec3(.35,.49,.56),vec3(.95,.89,.79),smoothstep(.45,.69,cloudNoise)),uDaylight);
-  cloudColor=mix(cloudColor,vec3(.76,.42,.36),uTwilight*.36);
-  col=mix(col,cloudColor,cloud*(.3+.17*uDaylight));
+  col=paintClouds(col,cameraPosition,n,mix(uMoonDirection,uSunDirection,uDaylight),uDaylight,uTwilight,1.);
   gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;
@@ -104,6 +100,9 @@ export class WorldEnvironment {
     uFogColor: { value: new Color() },
     uLamps: { value: Array.from({ length: 4 }, () => new Vector4()) },
     uShadowStrength: { value: 0.2 },
+    uClouds: { value: 1 },
+    uStars: { value: 1 },
+    uLampGain: { value: 1 },
   };
   readonly groundTint = new Color();
   readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
@@ -113,6 +112,15 @@ export class WorldEnvironment {
   private readonly biomeFog = new Color();
   private readonly nightFog = new Color("#506784");
   private readonly duskFog = new Color("#d18a68");
+  private cloudTime?: number;
+  private cloudSpeed = 1;
+  private readonly cloudDrift = { value: 0 };
+  private readonly cloudUniforms = {
+    cloudMap: { value: cloudStrip() },
+    uCloudDrift: this.cloudDrift,
+    uCloudShadows: { value: 1 },
+    uReflections: { value: 1 },
+  };
 
   constructor() {
     this.sky = new Mesh(
@@ -121,7 +129,10 @@ export class WorldEnvironment {
         side: BackSide,
         depthTest: true,
         depthWrite: false,
-        uniforms: { ...this.uniforms },
+        uniforms: {
+          ...this.uniforms,
+          ...this.cloudUniforms,
+        },
         vertexShader: skyVertex,
         fragmentShader: skyFragment,
       }),
@@ -134,17 +145,44 @@ export class WorldEnvironment {
     return new ShaderMaterial({
       uniforms: {
         ...this.uniforms,
+        ...this.cloudUniforms,
         ground: { value: texture },
         tint: { value: this.groundTint },
       },
       vertexShader:
         lampLight +
+        cloudField +
         `
-        varying vec2 coord; varying float lamp;
+        uniform vec3 uSunDirection,uMoonDirection;
+        uniform float uCloudShadows;
+        varying vec2 coord,groundXZ; varying float lamp,shade;
         void main(){coord=uv;vec4 world=modelMatrix*vec4(position,1.);
+          groundXZ=world.xz;shade=0.;
+          if(uClouds>0. && uCloudShadows>0.){
+            vec3 light=uSunDirection.y>0.?uSunDirection:uMoonDirection;
+            vec2 angular=cloudAngular(deckRay(world.xyz,light));
+            float opacity=rankedCoverage(textureLod(cloudMap,cloudUV(angular),2.));
+            shade=opacity*uCloudShadows*mix(.32,.07,uNight)*smoothstep(.03,.22,light.y);
+          }
           lamp=lamplight(world.xyz);gl_Position=projectionMatrix*viewMatrix*world;}`,
-      fragmentShader: `uniform sampler2D ground;uniform vec3 tint;varying vec2 coord;varying float lamp;
-        void main(){gl_FragColor=vec4(texture2D(ground,coord).rgb*(tint+lamp*vec3(1.3,.67,.21)),1.);
+      fragmentShader:
+        cloudShader +
+        streamMask +
+        `
+        uniform sampler2D ground;uniform vec3 tint,uSunDirection,uMoonDirection;
+        uniform float uDaylight,uTwilight,uReflections;
+        varying vec2 coord,groundXZ;varying float lamp,shade;
+        void main(){vec3 base=texture2D(ground,coord).rgb*(tint*(1.-shade)+lamp*vec3(1.3,.67,.21));
+          float water=streamWater(groundXZ);
+          if(water>0. && uReflections>0. && uClouds>0.){
+            vec3 origin=vec3(groundXZ.x,-.02,groundXZ.y);
+            vec3 eye=normalize(cameraPosition-origin);
+            vec3 reflected=vec3(-eye.x,eye.y,-eye.z);
+            float grazing=1.-eye.y;
+            float gain=water*uReflections*(.10+.48*grazing*grazing);
+            base=paintClouds(base,origin,reflected,mix(uMoonDirection,uSunDirection,uDaylight),uDaylight,uTwilight,gain);
+          }
+          gl_FragColor=vec4(base,1.);
           #include <colorspace_fragment>
         }`,
     });
@@ -170,13 +208,23 @@ export class WorldEnvironment {
     });
   }
 
-  update(clock: WorldClock) {
+  update(clock: WorldClock, fx: Effects["values"]) {
     const { daylight, twilight, moonPhase, orbit } = clock;
     const night = 1 - daylight;
     const altitude = Math.sin(orbit);
     const u = this.uniforms;
 
     u.uTime.value = clock.seconds;
+    const delta = clock.seconds - (this.cloudTime ?? 0);
+    this.cloudDrift.value =
+      (this.cloudDrift.value + delta * 0.0011 * this.cloudSpeed) % 1;
+    this.cloudTime = clock.seconds;
+    this.cloudSpeed = fx.cloudSpeed;
+    u.uClouds.value = fx.clouds;
+    this.cloudUniforms.uCloudShadows.value = fx.cloudShadows;
+    this.cloudUniforms.uReflections.value = fx.reflections;
+    u.uStars.value = fx.stars;
+    u.uLampGain.value = fx.lamps;
     u.uSunDirection.value.set(
       Math.cos(orbit),
       altitude * 0.76,
@@ -214,7 +262,7 @@ export class WorldEnvironment {
 // Inactive entries use w = 0. Terrain uses a coarse mesh for interpolation.
 export const lampLight = `
 uniform vec4 uLamps[4];
-uniform float uNight;
+uniform float uNight,uLampGain;
 float lamplight(vec3 world){
   float light=0.;
   for(int i=0;i<4;i++){
@@ -222,6 +270,6 @@ float lamplight(vec3 world){
     float a=max(0.,1.-dot(d,d)*uLamps[i].w);
     light+=step(.00001,uLamps[i].w)*a*a;
   }
-  return min(light,1.4)*(.06+.82*uNight);
+  return min(light,1.4)*(.06+.82*uNight)*uLampGain;
 }
 `;

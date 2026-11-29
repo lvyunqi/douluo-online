@@ -1,11 +1,13 @@
 import { Prediction } from "./prediction";
 import { Scene } from "./state";
+import type { TrialState } from "./demo-controls";
 import coreUrl from "./soul_field.wasm?url";
 export type Mode = "training" | "online";
 export interface Transport {
   mode: Mode;
   step(x: number, y: number, buttons: number): void;
   stop(): void;
+  setTrial?(state: Partial<TrialState>): void;
 }
 interface Core extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
@@ -19,6 +21,12 @@ interface Core extends WebAssembly.Exports {
   field_init: () => void;
   field_input: (x: number, y: number, b: number) => void;
   field_tick: () => void;
+  field_training_state: (
+    map: number,
+    phase: number,
+    hp: number,
+    beastHP: number,
+  ) => number;
   field_snapshot: () => number;
 }
 export async function connect(
@@ -44,6 +52,33 @@ export async function connect(
     publish();
     return {
       mode,
+      setTrial(state) {
+        const keys = ["map", "phase", "hp", "beastHP"] as const;
+        if (
+          !state ||
+          !Object.keys(state).length ||
+          Object.keys(state).some((k) => !keys.some((key) => key === k))
+        )
+          throw Error("未知的单人试炼参数");
+        for (const key of keys)
+          if (
+            Object.hasOwn(state, key) &&
+            (!Number.isInteger(state[key]) ||
+              state[key]! < 0 ||
+              state[key]! > (key === "map" ? 1 : key === "phase" ? 3 : 5))
+          )
+            throw Error("试炼参数超出范围");
+        if (
+          !core.field_training_state(
+            state.map ?? -1,
+            state.phase ?? -1,
+            state.hp ?? -1,
+            state.beastHP ?? -1,
+          )
+        )
+          throw Error("试炼状态设置失败");
+        publish();
+      },
       step(x, y, b) {
         core.field_input(x, y, b);
         core.field_tick();

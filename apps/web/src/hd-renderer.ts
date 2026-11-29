@@ -31,6 +31,7 @@ import { GaussianBatch } from "./gaussian";
 import { WorldEnvironment } from "./environment";
 import type { WorldClock } from "./world-clock";
 import { canopyShadows } from "./environment-shadows";
+import { Effects } from "./demo-controls";
 import { leafBrushes } from "./leaf-brushes";
 import { PlantWind } from "./plant-wind";
 import { StrandFigure, strandAsset } from "./strand-splats";
@@ -75,6 +76,7 @@ function ring(radius: number, width: number, color: string) {
   return mesh;
 }
 export class HDRenderer {
+  readonly effects = new Effects();
   readonly backend = "HD 2.5D · WebGL2";
   private gl: WebGLRenderer;
   private scene = new Stage();
@@ -202,7 +204,9 @@ export class HDRenderer {
   }
   get splatCount() {
     return (
-      (this.mist?.count ?? 0) + (this.lamps?.count ?? 0) + this.fireflyCount
+      (this.mist?.mesh.visible ? this.mist.count : 0) +
+      (this.lamps?.mesh.visible ? this.lamps.count : 0) +
+      this.fireflyCount
     );
   }
   get fireflyCount() {
@@ -367,7 +371,8 @@ export class HDRenderer {
       localX = s.ready ? s.displayX : def.spawn[0],
       localZ = s.ready ? s.displayY : def.spawn[1];
     const ready = heroine.complete && !!heroine.naturalWidth;
-    if (s.map !== 0) this.wind.advance(dt);
+    const fx = this.effects.values;
+    if (s.map !== 0) this.wind.advance(dt, fx.wind);
     const settled =
       s.map === 0 &&
       !reset &&
@@ -404,7 +409,7 @@ export class HDRenderer {
     )
       return;
     this.lastAtmosphere = now;
-    this.environment.update(clock);
+    this.environment.update(clock, fx);
     this.environment.selectLamps(localX, localZ);
     this.spriteReady = ready;
     this.lastSkin = skinRevision;
@@ -434,9 +439,19 @@ export class HDRenderer {
     this.mist!.mesh.material.uniforms.tint.value.copy(
       this.environment.groundTint,
     );
-    this.mist!.update(this.camera, distance, clock.seconds);
-    this.lamps!.update(this.camera, distance, clock.seconds, 0.3 + night * 2.2);
-    this.fireflies?.update(this.camera, distance, clock.seconds, night);
+    this.mist!.update(this.camera, distance, clock.seconds, fx.mist);
+    this.lamps!.update(
+      this.camera,
+      distance,
+      clock.seconds,
+      (0.3 + night * 2.2) * fx.lamps,
+    );
+    this.fireflies?.update(
+      this.camera,
+      distance,
+      clock.seconds,
+      night * fx.fireflies,
+    );
     const sun = this.environment.uniforms.uSunDirection.value;
     const shadowX = -sun.x * (2.7 * clock.daylight);
     const shadowZ = -sun.z * (2.7 * clock.daylight);
