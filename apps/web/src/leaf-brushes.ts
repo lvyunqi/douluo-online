@@ -6,6 +6,7 @@ import {
   Mesh,
   ShaderMaterial,
   DoubleSide,
+  NearestFilter,
 } from "three";
 import { random, type Point } from "./painted-mesh";
 
@@ -44,17 +45,16 @@ export function leafBrushes(leaves: Brush[]) {
             Math.max(0, Math.floor(2.1 - dy * 0.9 - dx * 0.5 + r() * 2 - 0.65)),
           )
         ];
-      g.beginPath();
-      g.moveTo(x - w, y + h * 0.4);
-      g.lineTo(x - 0.3, y - h);
-      g.lineTo(x + w, y - h * 0.66);
-      g.lineTo(x + w * 0.66, y + h * 0.48);
-      g.lineTo(x - w * 0.4, y + h);
-      g.fill();
+      const px = Math.round(x),
+        py = Math.round(y),
+        span = Math.ceil(w);
+      g.fillRect(px - span, py, span * 2, Math.ceil(h));
+      g.fillRect(px, py - 1, span + 1, 1);
     }
   }
   const texture = new CanvasTexture(canvas),
     geo = new InstancedBufferGeometry();
+  texture.magFilter = NearestFilter;
   geo.setAttribute(
     "position",
     new BufferAttribute(

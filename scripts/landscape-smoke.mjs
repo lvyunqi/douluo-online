@@ -65,7 +65,7 @@ try {
     y = 232;
   assert.ok(y > home.y + home.height);
   await touch("touchStart", [{ x, y, id: 1 }]);
-  let at = await dial.boundingBox();
+  const at = await dial.boundingBox();
   assert.ok(
     Math.abs(at.x + at.width / 2 - x) < 2 &&
       Math.abs(at.y + at.height / 2 - y) < 2,
@@ -81,11 +81,23 @@ try {
   const moved = await read();
   assert.ok(Math.abs(moved.y - initial.y) < 1);
   assert.equal(moved.heading, 0, "moving rotated the camera");
-  at = await dial.boundingBox();
-  assert.ok(
-    at.y - home.y > 30 &&
-      Math.abs(y + 78 - (at.y + at.height / 2) - at.height * 0.32) < 2,
+  assert.deepEqual(
+    await dial.boundingBox(),
+    at,
+    "drag moved the joystick base",
   );
+  const tip = await dial.locator("i").boundingBox();
+  assert.ok(Math.abs(tip.y + tip.height / 2 - y - at.height * 0.32) < 2);
+  await touch("touchMove", [{ x, y, id: 1 }]);
+  await page.waitForTimeout(150);
+  const centered = await read();
+  await page.waitForTimeout(160);
+  assert.equal(
+    (await read()).x,
+    centered.x,
+    "return to initial touch did not stop",
+  );
+  await touch("touchMove", [{ x, y: y + 78, id: 1 }]);
   const left = { x, y: y + 78, id: 1 },
     right = { x: 180, y: 540, id: 2 };
   await touch("touchStart", [left, right]);

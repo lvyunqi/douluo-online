@@ -95,13 +95,10 @@ export class Controls {
     this.baseY = y;
     this.stick.classList.add("held");
     this.travel = Math.max(1, this.stick.offsetWidth * 0.32);
-    this.placeStick();
+    this.stick.style.left = x + "px";
+    this.stick.style.top = y + "px";
     this.world.setPointerCapture(e.pointerId);
     return true;
-  }
-  private placeStick() {
-    this.stick.style.left = this.baseX + "px";
-    this.stick.style.top = this.baseY + "px";
   }
   private moveStick(e: PointerEvent) {
     if (e.pointerId !== this.stickId || !this.bounds) return;
@@ -113,9 +110,6 @@ export class Controls {
       const scale = this.travel / distance;
       dx *= scale;
       dy *= scale;
-      this.baseX = x - dx;
-      this.baseY = y - dy;
-      this.placeStick();
     }
     const length = Math.min(distance, this.travel);
     const dead = this.travel * 0.13;

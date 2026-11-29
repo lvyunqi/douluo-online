@@ -2,7 +2,16 @@ import "./style.css";
 import { Scene, Samples, nearby, field } from "./state";
 import { Renderer } from "./renderer";
 import { HDRenderer } from "./hd-renderer";
-import { heroine, poseAt, portrait as paintPortrait } from "./hero";
+import {
+  heroine,
+  poseAt,
+  portrait as paintPortrait,
+  changeSkin,
+  skinName,
+  skinRevision,
+  WALK,
+  STRIKE,
+} from "./hero";
 import { enableLandscape, gameDelta, layoutRotation } from "./landscape";
 import { Controls } from "./input";
 import { connect, type Mode, type Transport } from "./transport";
@@ -95,6 +104,7 @@ let scene = new Scene(),
   firstReady = 0;
 const portrait = el<HTMLCanvasElement>("portrait").getContext("2d")!;
 let portraitPose = -1;
+let portraitSkin = -1;
 const hp = el("health");
 for (let i = 0; i < 5; i++) hp.append(document.createElement("i"));
 function notice(msg: string) {
@@ -266,6 +276,8 @@ const report = () => ({
   splats: hd?.splatCount ?? 0,
   heading: hd?.yaw ?? 0,
   heroReady: heroine.complete && !!heroine.naturalWidth,
+  skin: skinName,
+  heroSplats: hd?.pointCount ?? 0,
   resolution: [world.width, world.height],
   ...samples.report(),
 });
@@ -275,6 +287,54 @@ function inspect() {
   line(
     "主角像素原画 · 正面、回眸、挥剑与背面。下排为守林人、雾鹿和场景素材的二维版本。",
   );
+  async function equip(choice: "潮蓝" | "枫衣" | File) {
+    try {
+      if (
+        (await changeSkin(choice)) &&
+        dialog.open &&
+        el("panel-title").textContent === "观测台"
+      )
+        inspect();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "皮肤读取失败";
+      if (dialog.open && el("panel-title").textContent === "观测台") line(msg);
+      else notice(msg);
+    }
+  }
+  line("本机主角皮肤 · " + skinName);
+  action(
+    skinName === "潮蓝" ? "试穿枫衣" : "换回潮蓝",
+    () => void equip(skinName === "潮蓝" ? "枫衣" : "潮蓝"),
+    true,
+  );
+  const upload = document.createElement("input");
+  upload.type = "file";
+  upload.accept = "image/png";
+  upload.hidden = true;
+  upload.onchange = () => {
+    if (upload.files?.[0]) void equip(upload.files[0]);
+  };
+  panel.append(upload);
+  action("导入皮肤 PNG", () => upload.click(), true);
+  action(
+    "下载皮肤模板",
+    () => {
+      const a = document.createElement("a");
+      a.href = heroine.src;
+      a.download = "hero-skin-v1.png";
+      a.click();
+    },
+    true,
+  );
+  if (hd)
+    action(
+      hd.pointPreview ? "主角改用像素贴图" : "主角试用高斯泼溅",
+      () => {
+        hd.togglePointPreview();
+        inspect();
+      },
+      true,
+    );
   if (hd)
     line(
       "手机左半屏按下移动，右半屏拖动环视、双指开合缩放。桌面拖动环视、滚轮缩放。点「北」找回朝向。",
@@ -363,10 +423,12 @@ function frame(now: number) {
       if (scene.ready && heroine.complete && heroine.naturalWidth) {
         const p = scene.player;
         const pose = poseAt(now, p.id, !!(controls.x || controls.y), p.swingAt);
-        const expression = pose === 1 || pose === 2 ? 0 : pose;
-        if (expression !== portraitPose) {
+        const expression =
+          pose >= STRIKE ? STRIKE + 5 : pose >= WALK ? 0 : pose;
+        if (expression !== portraitPose || portraitSkin !== skinRevision) {
           paintPortrait(portrait, expression);
           portraitPose = expression;
+          portraitSkin = skinRevision;
         }
         if (!firstReady) firstReady = performance.now();
       }

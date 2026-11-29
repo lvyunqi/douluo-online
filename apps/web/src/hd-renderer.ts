@@ -28,8 +28,9 @@ import {
 } from "./forest-art";
 import { Gaussians } from "./gaussian";
 import { leafBrushes } from "./leaf-brushes";
-import { facing, poseAt, heroSheet, heroine } from "./hero";
+import { facing, poseAt, heroSheet, heroine, skinRevision } from "./hero";
 import { HeroFigures } from "./hero-billboard";
+import { HeroSplats } from "./hero-splats";
 import { Atlas, surface } from "./art";
 
 function label(text: string) {
@@ -75,6 +76,24 @@ export class HDRenderer {
   private world = new Group();
   private map = -1;
   private heroArt = new HeroFigures();
+  private pointHero?: HeroSplats;
+  private usePoints = false;
+  get pointCount() {
+    return this.pointHero?.mesh.visible
+      ? this.pointHero.mesh.geometry.instanceCount
+      : 0;
+  }
+  get pointPreview() {
+    return this.usePoints;
+  }
+  togglePointPreview() {
+    if (!this.pointHero) {
+      this.pointHero = new HeroSplats();
+      this.scene.add(this.pointHero.mesh);
+    }
+    this.usePoints = !this.usePoints;
+    this.invalidate = true;
+  }
   private guide = figure("guide").mesh(this.matte);
   private beast = figure("beast").mesh(this.matte);
   private players = Array.from({ length: SLOT_COUNT }, () =>
@@ -134,6 +153,7 @@ export class HDRenderer {
   private lastVisible = -1;
   private lastOwn = -1;
   private spriteReady = false;
+  private lastSkin = -1;
   private previewAtlas?: Atlas;
   private equippedRings = (() => {
     const model = ring(5.6, 0.52, "#ffc858");
@@ -300,6 +320,7 @@ export class HDRenderer {
       !changed &&
       !this.invalidate &&
       ready === this.spriteReady &&
+      this.lastSkin === skinRevision &&
       s.count === this.lastVisible &&
       s.own === this.lastOwn &&
       Math.abs(this.targetYaw - this.cameraYaw) < 0.00008 &&
@@ -309,7 +330,8 @@ export class HDRenderer {
       s.actors.every((a) => {
         const body = this.players[a.id];
         return (
-          body.visible === a.active &&
+          body.visible ===
+            (a.active && !(a.id === s.own && this.usePoints && ready)) &&
           (!a.active ||
             (Math.abs(body.position.x - (a.fromX + (a.x - a.fromX) * alpha)) +
               Math.abs(body.position.z - (a.fromY + (a.y - a.fromY) * alpha)) <
@@ -321,6 +343,7 @@ export class HDRenderer {
     )
       return;
     this.spriteReady = ready;
+    this.lastSkin = skinRevision;
     this.invalidate = false;
     this.lastVisible = s.count;
     this.lastOwn = s.own;
@@ -346,7 +369,11 @@ export class HDRenderer {
         arc = this.arcs[a.id],
         shadow = this.contacts[a.id],
         equipped = this.equippedRings[a.id];
-      body.visible = shadow.visible = a.active;
+      const points = a.id === s.own && this.usePoints && ready;
+      body.visible = a.active && !points;
+      shadow.visible = a.active;
+      if (a.id === s.own && this.pointHero)
+        this.pointHero.mesh.visible = a.active && points;
       arc.visible = false;
       equipped.visible = a.active && a.phase === 3;
       if (!a.active) continue;
@@ -354,14 +381,11 @@ export class HDRenderer {
         z = a.fromY + (a.y - a.fromY) * alpha,
         dx = a.x - a.fromX,
         dz = a.y - a.fromY;
-      const moving = alpha < 1 && Math.abs(dx) + Math.abs(dz) > 0.14;
+      const moving =
+        now - s.last < s.period * 1.5 && Math.abs(dx) + Math.abs(dz) > 0.14;
       const deck =
         Math.abs(x - stream(z)) < 20 && Math.abs(z - trail(x)) < 6 ? 1.9 : 0;
-      body.position.set(
-        x,
-        deck + (moving ? 0.38 * Math.abs(Math.sin(now * 0.013)) : 0),
-        z,
-      );
+      body.position.set(x, deck, z);
       shadow.position.set(x + 1, deck + 0.08, z - 0.5);
       if (Math.abs(dx) + Math.abs(dz) > 0.14)
         this.bearings[a.id] = Math.atan2(dx, dz);
@@ -370,13 +394,26 @@ export class HDRenderer {
       const direction = facing(this.bearings[a.id], this.yaw),
         pose = poseAt(now, a.id, moving, a.swingAt);
       this.priorPose[a.id] = pose;
-      const tile = body.material.uniforms.tile.value;
-      tile[0] = pose;
-      tile[1] = direction.row;
-      tile[2] = direction.flip ? 1 : 0;
+      if (!points)
+        this.heroArt.apply(
+          body,
+          direction.row,
+          pose,
+          direction.flip,
+          a.id === s.own,
+        );
       body.material.uniforms.flash.value = now - a.hurtAt < 130 ? 0.36 : 0;
       body.rotation.y = this.cameraYaw;
       body.rotation.z = a.down ? 1.35 : now - a.hurtAt < 180 ? 0.17 : 0;
+      if (points) {
+        const figure = this.pointHero!;
+        figure.update(direction.row, pose);
+        figure.mesh.position.copy(body.position);
+        figure.mesh.quaternion.copy(body.quaternion);
+        figure.mesh.scale.x = direction.flip ? -1 : 1;
+        figure.mesh.material.uniforms.flash.value =
+          body.material.uniforms.flash.value;
+      }
       if (a.id === s.own) this.ownRing.position.set(x, deck + 0.18, z);
       if (equipped.visible) equipped.position.set(x, deck + 1.7, z);
       const elapsed = now - a.swingAt;

@@ -45,8 +45,9 @@ export const brushMaterial = () =>
       float cut=smoothstep(12.,27.,ahead)*(1.-smoothstep(9.,25.,radius));
       if(cut>.001&&hash(floor(gl_FragCoord.xy*.5))<cut*.90)discard;
       vec3 n=normalize(norm);float sun=max(0.,dot(n,normalize(vec3(-.58,.82,.33))));
-      vec2 grain=floor(vec2(pos.x*.8+pos.z*.26+pos.y*.41,pos.z*1.2+pos.y*1.64));
-      float brush=(hash(grain)-.5)*.16;float band=floor(sun*6.+.5)/6.;
+      vec2 grain=floor(vec2(pos.x*.55+pos.z*.18+pos.y*.32,pos.z*.75+pos.y*.81));
+      float brush=(floor(hash(grain)*4.)-1.5)*.055*(1.-smoothstep(140.,390.,depth));
+      float band=floor(sun*5.+.5)/5.;
       vec3 col=tint*(vec3(.44,.53,.64)+vec3(.83,.64,.42)*band+brush);
       col=mix(col,mist,smoothstep(220.,790.,depth)*.76);
       gl_FragColor=vec4(col,1.);
@@ -198,13 +199,46 @@ function house(
   for (const dx of [-32, -12, 12, 32])
     g.box(x + dx, 5, z + 16, 2.3, 19, 2.3, "#854f3d");
   g.box(x, 23, z + 16, 68, 2.3, 3.3, WOOD);
+  // Paired brackets carry the eaves; the porch rails leave the stair axis open.
+  for (const dx of [-32, -12, 12, 32]) {
+    g.box(x + dx, 4.9, z + 16, 3.3, 1.45, 3.3, "#aba48e");
+    g.box(x + dx, 20.8, z + 16, 4.4, 1.2, 3.4, "#a37251");
+    for (const sign of [-1, 1])
+      g.beam(
+        [x + dx, 20.5, z + 16],
+        [x + dx + sign * 3.9, 23.4, z + 16],
+        0.85,
+        0.66,
+        "#a77853",
+        4,
+      );
+  }
+  for (const sign of [-1, 1]) {
+    const cx = x + sign * 22;
+    g.box(cx, 8.6, z + 16.9, 18, 1.15, 1.25, "#855f48");
+    for (const dx of [-6, -2, 2, 6])
+      g.box(cx + dx, 5.2, z + 16.9, 0.75, 3.5, 0.85, "#a9835d");
+    // Dark timber surrounds the warm paper lattice even when viewed from behind.
+    for (const side of [-1, 1]) {
+      const wx = x + sign * 17,
+        wz = z + side * 16.8;
+      for (const yy of [13.7, 17.3])
+        g.box(wx, yy, wz, 12.8, 0.48, 0.5, "#79563f");
+      g.box(wx, 11.8, wz, 15, 1.1, 1.45, "#78533e");
+    }
+  }
   roof(g, x, 25, z - 1, 38, 21, 13);
   for (const dx of [-25, 25]) lantern(g, x + dx, 18.8, z + 17, 2.8, r, s);
   for (let i = 0; i < 3; i++)
     g.box(x, i * 1.3, z + 22 - i * 1.9, 18, 1.4, 3.8, "#a09c8a");
   // Indigo shop curtain with a painted mon at the front door.
-  g.box(x, 16.8, z + 17, 13, 4.9, 0.32, "#547778");
-  g.box(x, 18, z + 17.3, 2.7, 1.7, 0.3, "#e4c891");
+  g.box(x, 20.5, z + 17.6, 13.8, 1.35, 0.8, "#543e36");
+  for (const dx of [-4.2, 0, 4.2]) {
+    const hem = dx === 0 ? 15.8 : 16.4;
+    g.box(x + dx, hem, z + 17.6, 3.95, 20.6 - hem, 0.42, "#487678");
+    g.box(x + dx, hem + 0.45, z + 17.85, 3.8, 0.52, 0.18, GOLD);
+  }
+  g.box(x, 17.6, z + 17.87, 1.6, 1.6, 0.18, "#eed7a0");
   for (let i = 0; i < 3; i++) {
     const bx = x + 22 + i * 4.6,
       bz = z + 20 - (i % 2) * 4;
@@ -272,8 +306,8 @@ function broadleaf(
     const bend: Point = [(x + cx) * 0.5, cy - h * 0.12, (z + cz) * 0.5];
     g.beam([x - 1, h * 0.45, z + 1], bend, h * 0.029, h * 0.018, "#705846");
     g.beam(bend, [cx, cy, cz], h * 0.021, h * 0.008, "#92775e");
-    const w = h * (0.17 + r() * 0.085);
-    g.lump(cx, cy, cz, w, w * 0.65, w, shade[i % 3], r, 9);
+    const w = h * (0.17 + r() * 0.085) * (detailed ? 1.12 : 1.05);
+    g.lump(cx, cy, cz, w, w * 0.71, w, shade[i % 3], r, 9);
     for (let k = 0; k < (detailed ? 26 : 9); k++) {
       const az = r() * 6.28,
         v = r() * 1.5 - 0.5,
@@ -281,10 +315,10 @@ function broadleaf(
       leaves.push({
         p: [
           cx + Math.cos(az) * w * rad,
-          cy + v * w * 0.61,
+          cy + v * w * 0.68,
           cz + Math.sin(az) * w * rad,
         ],
-        size: w * (0.24 + r() * 0.21),
+        size: w * (0.27 + r() * 0.21),
         style: pink ? 1 : k % 4 === 0 ? 2 : 0,
       });
     }
@@ -312,7 +346,7 @@ function broadleaf(
           v = r() * 0.98;
         const sx = cx + Math.cos(a) * w * v,
           sz = cz + Math.sin(a) * w * v,
-          sy = cy + w * 0.65 * Math.sqrt(1 - v * v) + 0.23;
+          sy = cy + w * 0.71 * Math.sqrt(1 - v * v) + 0.23;
         g.quad(
           [sx - 0.55, sy, sz],
           [sx, sy + 0.43, sz + 0.16],
@@ -642,9 +676,11 @@ export function meadow(
       : i % 2
         ? "#79936635"
         : "#d4cb992f";
-    g.beginPath();
-    g.ellipse(x, z, rad * 1.7, rad * 0.55, -0.28, 0, Math.PI * 2);
-    g.fill();
+    const px = Math.round(x),
+      py = Math.round(z),
+      span = Math.ceil(rad * 1.4);
+    g.fillRect(px - span, py, span * 2, Math.ceil(rad * 0.48));
+    g.fillRect(px, py - 1, span + 2, 1);
   }
   function ribbon(
     fn: (n: number) => number,

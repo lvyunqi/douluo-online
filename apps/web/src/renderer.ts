@@ -1,6 +1,6 @@
 import { Atlas, groundChunk } from "./art";
 import { Scene, field, Actor } from "./state";
-import { paintHero, poseAt, heroSheet } from "./hero";
+import { paintHero, poseAt, heroSheet, localSkin, heroine } from "./hero";
 type Item = { key: string; x: number; y: number };
 const CHUNK = 128;
 export class Renderer {
@@ -76,15 +76,15 @@ export class Renderer {
       g.stroke();
     }
     const moving = Math.abs(p.x - p.fromX) + Math.abs(p.y - p.fromY) > 0.12;
-    const bob = moving ? (Math.sin(t * 0.023) > 0 ? 1 : 0) : 0;
     paintHero(
       g,
       x,
-      y - bob,
+      y,
       29,
       moving ? 2 : 0,
       poseAt(t, p.id, moving, p.swingAt),
       moving && p.face < 0,
+      own ? localSkin : heroine,
     );
     if (p.phase === 3) {
       g.strokeStyle = "#f1c656";

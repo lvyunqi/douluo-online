@@ -132,6 +132,25 @@ try {
   await p.waitForFunction(() => window.soulDemo.snapshot().phase === 3);
   await p.getByRole("button", { name: "观测台" }).click();
   assert.equal(await p.locator("dialog canvas").count(), 1);
+  if (mode === "training") {
+    const sheet = () =>
+      p.locator("dialog canvas").evaluate((c) => c.toDataURL());
+    const original = await sheet();
+    await p.getByRole("button", { name: "试穿枫衣" }).click();
+    await p.waitForFunction(() => window.soulDemo.snapshot().skin === "枫衣");
+    assert.notEqual(await sheet(), original);
+    await p.getByRole("button", { name: "主角试用高斯泼溅" }).click();
+    await p.waitForFunction(() => window.soulDemo.snapshot().heroSplats > 100);
+    await p
+      .locator("input[type=file]")
+      .setInputFiles("apps/web/src/assets/tide-swordswoman.png");
+    await p.waitForFunction(
+      () => window.soulDemo.snapshot().skin === "tide-swordswoman.png",
+    );
+    assert.equal(await sheet(), original);
+    await p.getByRole("button", { name: "主角改用像素贴图" }).click();
+    await p.waitForFunction(() => window.soulDemo.snapshot().heroSplats === 0);
+  }
   await p.getByRole("button", { name: "返回林地" }).click();
   assert.deepEqual(errors, []);
   console.log(mode, JSON.stringify(await read()));

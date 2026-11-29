@@ -1,20 +1,21 @@
 // Original pixel character painted as overlapping masks. Run from the repository
 // root with Node and Chrome to regenerate the production sprite atlas.
 import { chromium } from "playwright-core";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { deflateSync } from "node:zlib";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage();
-  const png = await page.evaluate(() => {
+  const layout = JSON.parse(await readFile("content/hero-skin.json", "utf8"));
+  const png = await page.evaluate((layout) => {
     const W = 104,
       H = 140,
       S = 3,
-      cols = 6,
-      rows = 5;
+      cols = layout.slots.length,
+      rows = layout.rows;
     const atlas = document.createElement("canvas");
-    atlas.width = W * cols;
-    atlas.height = H * rows;
+    atlas.width = layout.cell * cols;
+    atlas.height = layout.cell * rows;
     const out = atlas.getContext("2d");
     // Dark ink, sapphire hair, porcelain, copper, skin and glazed jade.
     const pal = [
@@ -65,7 +66,9 @@ try {
       "b88494",
       "e9aabb",
     ].map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
-    function draw(face, pose) {
+    function draw(face, slot) {
+      const pose = { focus: 3, blink: 4, glance: 5 }[slot] ?? 0;
+      let layer = slot;
       const side = face === 2,
         back = face >= 3,
         three = face === 1 || face === 3,
@@ -76,7 +79,6 @@ try {
       const g = c.getContext("2d", { willReadFrequently: true });
       g.scale(S, S);
       const ink = "#30344d",
-        hair = "#536d93",
         hshadow = "#344360",
         shine = "#87a9c6",
         coat = "#414966",
@@ -86,6 +88,7 @@ try {
         gold = "#d7b078",
         jade = "#6eaaba";
       const path = (d, col, edge = ink, width = 1.25) => {
+        if (layer !== slot) return;
         const p = new Path2D(d);
         g.fillStyle = col;
         g.fill(p);
@@ -98,6 +101,7 @@ try {
         }
       };
       const line = (d, col, width = 1) => {
+        if (layer !== slot) return;
         g.strokeStyle = col;
         g.lineWidth = width;
         g.lineCap = "round";
@@ -105,6 +109,7 @@ try {
         g.stroke(new Path2D(d));
       };
       const dot = (x, y, w, h, col) => {
+        if (layer !== slot) return;
         g.fillStyle = col;
         g.fillRect(x, y, w, h);
       };
@@ -119,8 +124,6 @@ try {
         [0.76, "#779bb8"],
         [1, "#a6cbd3"],
       ]);
-      const bob = pose === 1 ? -1 : attack ? 1 : 0,
-        sway = pose === 1 ? -2 : pose === 2 ? 2 : pose === 5 ? 1 : 0;
       function leg(x, y) {
         g.save();
         g.translate(x, y);
@@ -138,18 +141,13 @@ try {
         g.restore();
       }
       const spread = side ? 3 : three ? 4.6 : 6.8;
-      leg(
-        51 - spread + (pose === 1 ? -3 : pose === 2 ? 2 : 0),
-        104 + (pose === 1 ? 1 : pose === 2 ? -4 : 0),
-      );
-      leg(
-        51 + spread + (pose === 2 ? 4 : pose === 1 ? -2 : 0),
-        105 + (pose === 2 ? 0 : pose === 1 ? -4 : 0),
-      );
-      g.translate(0, bob);
+      layer = "leftBoot";
+      leg(51 - spread, 104);
+      layer = "rightBoot";
+      leg(51 + spread, 105);
+      layer = "hair";
       // Back locks have tapered ink edges and separate blue reflected light.
       g.save();
-      g.translate(sway, 0);
       path(
         "M33 39 Q29 52 26 64 Q22 79 14 80 Q18 85 26 82 Q24 90 17 93 Q28 95 33 85 Q41 81 44 65 L48 43Z",
         hairpaint,
@@ -162,9 +160,9 @@ try {
       line("M70 54 Q69 74 82 80 M69 73 Q74 87 81 90", "#9abbd0", 1.45);
       g.restore();
       // Split travelling coat and an ivory pleated underskirt.
+      layer = "skirt";
       g.save();
       g.translate(three ? 1 : 0, 0);
-      g.translate(sway * 0.35, 0);
       path(
         "M38 73 Q37 83 29 93 Q26 98 21 103 Q25 106 30 106 Q32 112 38 108 Q43 115 48 110 Q54 115 59 111 Q64 114 68 109 Q73 111 76 106 L81 102 Q70 92 65 74Z",
         silk,
@@ -219,6 +217,7 @@ try {
         path("M54 76 Q56 86 62 91 L60 85 L65 86 Q61 78 58 75Z", jade);
       }
       g.restore();
+      layer = "bodice";
       path("M41 53 Q49 50 60 53 L65 60 L62 73 Q53 79 39 73 L36 60Z", coat);
       if (!back) {
         path("M42 53 Q50 57 59 53 L59 69 Q52 73 43 68Z", silk);
@@ -233,6 +232,7 @@ try {
       dot(56, 72, 2, 2, "#f4d49a");
       // Arm and blade track the leg cycle. The contact pose carries the full extension.
       function arm(x, y, angle, left) {
+        layer = left ? "leftArm" : "rightArm";
         g.save();
         g.translate(x, y);
         g.rotate(angle);
@@ -241,9 +241,10 @@ try {
         line("M-4 11 L2 12", gold);
         path("M-4 14 Q-5 18 -2 19 Q0 20 2 17 L2 15Z", skin, "#8d6870", 0.9);
         if (!left) {
+          layer = "blade";
           g.save();
           g.translate(0, 17);
-          g.rotate(attack ? -1.18 : -0.49);
+          g.rotate(-0.49);
           path("M0 2 L3 2 L4 21 L2 29 L0 21Z", "#b0ced2", "#4b6075", 0.95);
           line("M2 5 L2 23", "#f5f1de", 0.9);
           path(
@@ -256,19 +257,10 @@ try {
         }
         g.restore();
       }
-      arm(
-        39,
-        pose === 5 ? 54 : 55,
-        attack ? 0.51 : side ? 0.15 : 0.27 + (pose === 1 ? 0.14 : 0),
-        true,
-      );
-      arm(
-        side ? 58 : 63,
-        pose === 5 ? 55 : 56,
-        attack ? -1.22 : pose === 2 ? -0.36 : pose === 5 ? -0.06 : -0.22,
-        false,
-      );
+      arm(39, 55, side ? 0.15 : 0.27, true);
+      arm(side ? 58 : 63, 56, -0.22, false);
       // Head is drawn as separate face-appropriate artwork, with stepped blue rim light.
+      layer = { 3: "focus", 4: "blink", 5: "glance" }[pose] ?? "head";
       g.save();
       g.translate(three ? 1 : side ? 2 : 0, -1);
       g.translate(51 + (pose === 5 ? 1 : 0), 45);
@@ -524,7 +516,32 @@ try {
       return small;
     }
     for (let y = 0; y < rows; y++)
-      for (let x = 0; x < cols; x++) out.drawImage(draw(y, x), W * x, H * y);
+      for (const [col, { name, rect }] of layout.slots.entries()) {
+        const [x, top, w, h] = rect;
+        const part = draw(y, name);
+        const rgba = part.getContext("2d").getImageData(0, 0, W, H).data;
+        for (let py = 0; py < H; py++)
+          for (let px = 0; px < W; px++) {
+            if (
+              (px < x || px >= x + w || py < top || py >= top + h) &&
+              rgba[(py * W + px) * 4 + 3]
+            )
+              throw Error(
+                `Skin template clips ${name} in row ${y} at ${px},${py}`,
+              );
+          }
+        out.drawImage(
+          part,
+          x,
+          top,
+          w,
+          h,
+          col * layout.cell,
+          y * layout.cell,
+          w,
+          h,
+        );
+      }
     const pixels = out.getImageData(0, 0, atlas.width, atlas.height).data,
       lookup = new Map(
         pal.map((p, i) => [p[0] * 65536 + p[1] * 256 + p[2], i + 1]),
@@ -549,7 +566,7 @@ try {
       palette: [0, 0, 0, ...pal.flat()],
       indices,
     };
-  });
+  }, layout);
   await mkdir("apps/web/src/assets", { recursive: true });
   function chunk(name, data) {
     const id = Buffer.from(name),
@@ -570,15 +587,44 @@ try {
   header.writeUInt32BE(png.h, 4);
   header[8] = 8;
   header[9] = 3;
-  const bytes = Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", header),
-    chunk("PLTE", Buffer.from(png.palette)),
-    chunk("tRNS", Buffer.from([0])),
-    chunk("IDAT", deflateSync(Buffer.from(png.indices), { level: 9 })),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-  await writeFile("apps/web/src/assets/tide-swordswoman.png", bytes);
+  async function writeSkin(name, palette) {
+    const bytes = Buffer.concat([
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      chunk("IHDR", header),
+      chunk("PLTE", Buffer.from(palette)),
+      chunk("tRNS", Buffer.from([0])),
+      chunk("IDAT", deflateSync(Buffer.from(png.indices), { level: 9 })),
+      chunk("IEND", Buffer.alloc(0)),
+    ]);
+    await writeFile("apps/web/src/assets/" + name + ".png", bytes);
+  }
+  await writeSkin("tide-swordswoman", png.palette);
+  const autumn = png.palette.slice();
+  const swatches = {
+    7: "452b3c",
+    8: "5d3442",
+    9: "78444d",
+    10: "965962",
+    11: "b67876",
+    12: "d59c91",
+    13: "e7bbaa",
+    14: "422e40",
+    15: "624250",
+    16: "805463",
+    17: "a57479",
+    18: "c29b99",
+    36: "805838",
+    37: "ad7543",
+    38: "d6a768",
+    39: "eed4a0",
+  };
+  for (const [index, hex] of Object.entries(swatches))
+    for (let c = 0; c < 3; c++)
+      autumn[(Number(index) + 1) * 3 + c] = parseInt(
+        hex.slice(2 * c, 2 * c + 2),
+        16,
+      );
+  await writeSkin("maple-swordswoman", autumn);
 } finally {
   await browser.close();
 }
