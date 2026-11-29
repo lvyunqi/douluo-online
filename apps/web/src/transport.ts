@@ -9,7 +9,13 @@ export interface Transport {
 }
 interface Core extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
-  field_move: (map: number, x: number, y: number, dx: number, dy: number) => number;
+  field_move: (
+    map: number,
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+  ) => number;
   field_init: () => void;
   field_input: (x: number, y: number, b: number) => void;
   field_tick: () => void;
@@ -86,10 +92,21 @@ export async function connect(
         const warp = !scene.ready || scene.map !== bytes[2];
         const down = !!scene.player.down;
         bytes[0] = 1;
-        scene.accept(bytes.subarray(0, end), performance.now(), Math.max(75, Math.min(150, spacing * 1000 / 30)));
-        const p = scene.player, fraction = bytes[end + 2];
-        prediction.reconcile(scene.map, p.x * 64 + (fraction & 3), p.y * 64 + (fraction >> 2),
-          trailer.getUint16(0, true), tick, warp || !!p.down !== down);
+        scene.accept(
+          bytes.subarray(0, end),
+          performance.now(),
+          Math.max(75, Math.min(150, (spacing * 1000) / 30)),
+        );
+        const p = scene.player,
+          fraction = bytes[end + 2];
+        prediction.reconcile(
+          scene.map,
+          p.x * 64 + (fraction & 3),
+          p.y * 64 + (fraction >> 2),
+          trailer.getUint16(0, true),
+          tick,
+          warp || !!p.down !== down,
+        );
         initialized = true;
         clearTimeout(timer);
         resolve();
@@ -105,7 +122,12 @@ export async function connect(
     mode,
     step(x, y, b) {
       prediction.beginTick();
-      if (socket.readyState !== WebSocket.OPEN || scene.player.down || !(x || y || b)) return;
+      if (
+        socket.readyState !== WebSocket.OPEN ||
+        scene.player.down ||
+        !(x || y || b)
+      )
+        return;
       if (prediction.full || socket.bufferedAmount > 4096) return;
       const seq = prediction.command(scene.map, x, y);
       packet[0] = 2;

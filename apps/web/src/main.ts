@@ -282,6 +282,7 @@ const report = () => ({
   skirtHem: hd?.motion(scene.own).skirtHem ?? 0,
   heroReady: heroine.complete && !!heroine.naturalWidth,
   skin: skinName,
+  clothSplats: hd?.clothPoints ?? 0,
   heroSplats: hd?.pointCount ?? 0,
   resolution: [world.width, world.height],
   ...samples.report(),
@@ -321,12 +322,15 @@ function inspect() {
   };
   panel.append(upload);
   action("导入皮肤 PNG", () => upload.click(), true);
+  line(
+    "模板 PNG · 1056 × 440。保留透明背景和部件位置，上色后点「导入皮肤 PNG」预览。",
+  );
   action(
     "下载皮肤模板",
     () => {
       const a = document.createElement("a");
-      a.href = heroine.src;
-      a.download = "hero-skin-v1.png";
+      a.href = new URL("skins/hero-template-v1.png", document.baseURI).href;
+      a.download = "hero-template-v1.png";
       a.click();
     },
     true,
@@ -339,6 +343,12 @@ function inspect() {
         inspect();
       },
       true,
+    );
+  if (hd)
+    line(
+      hd.pointPreview
+        ? "全身高斯试绘 · " + hd.pointCount + " 点"
+        : "发梢与裙边高斯 · " + hd.clothPoints + " 点",
     );
   if (hd)
     line(
@@ -388,7 +398,6 @@ document.addEventListener("visibilitychange", () => {
   controls.clear();
   pointers.clear();
   prev = acc = 0;
-
 });
 function sendInput(buttons: number) {
   const angle = hd?.yaw ?? 0,

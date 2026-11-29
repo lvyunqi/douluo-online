@@ -65,6 +65,14 @@ try {
       "785d6a",
       "b88494",
       "e9aabb",
+      "24474f",
+      "30626a",
+      "428686",
+      "69aba4",
+      "94cbc1",
+      "b9e1cd",
+      "8c4350",
+      "ba6370",
     ].map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
     function draw(face, slot) {
       const pose = { focus: 3, blink: 4, glance: 5 }[slot] ?? 0;
@@ -119,17 +127,17 @@ try {
         return v;
       };
       const hairpaint = grad(25, 24, 69, 98, [
-        [0, "#607caa"],
-        [0.43, "#4d6489"],
-        [0.76, "#779bb8"],
-        [1, "#a6cbd3"],
+        [0, "#394762"],
+        [0.4, "#3c5474"],
+        [0.7, "#567496"],
+        [1, "#7cb8b6"],
       ]);
       function leg(x, y) {
         g.save();
         g.translate(x, y);
         path("M-4 0 Q-5 7 -3 13 L-3 21 Q0 25 4 21 L4 11 L5 0Z", skin);
-        path("M-3 9 Q0 11 4 9 L4 20 L-3 21Z", silk);
-        line("M-3 11 L3 12", "#a7a8bd");
+        path("M-3 8 Q0 10 4 8 L4 21 L-3 21Z", "#36415a");
+        line("M-3 10 L3 12 L-2 16 L4 18", gold, 1.15);
         path(
           "M-4 16 Q0 18 4 16 L4 23 L7 26 Q7 29 3 29 L-5 28 Q-7 25 -4 22Z",
           "#48516f",
@@ -149,30 +157,39 @@ try {
       // Back locks have tapered ink edges and separate blue reflected light.
       g.save();
       path(
-        "M33 39 Q29 52 26 64 Q22 79 14 80 Q18 85 26 82 Q24 90 17 93 Q28 95 33 85 Q41 81 44 65 L48 43Z",
+        "M34 37 Q28 42 28 55 Q29 72 16 83 Q22 83 27 77 Q23 87 14 92 Q25 92 32 84 Q39 76 39 65 Q40 53 47 44Z",
         hairpaint,
       );
       path(
-        "M65 37 Q74 47 73 60 Q73 73 83 77 L89 77 Q86 84 77 84 Q82 91 86 92 Q75 95 68 85 Q61 76 61 57Z",
+        "M64 36 Q74 43 73 57 Q71 69 76 77 Q83 84 91 82 Q87 90 77 85 L82 93 Q71 90 66 82 Q60 70 63 56Z",
         hairpaint,
       );
       line("M32 55 Q28 78 21 82 M32 72 Q29 88 22 91", shine, 1.35);
-      line("M70 54 Q69 74 82 80 M69 73 Q74 87 81 90", "#9abbd0", 1.45);
+      line("M69 49 Q68 61 69 70 Q71 80 85 84", "#7d9faf", 1.4);
+      path("M28 59 Q32 61 39 59 L38 63 Q32 65 28 63Z", gold, "#7e594a", 0.7);
+      path("M64 53 Q68 56 73 54 L72 57 Q68 59 64 57Z", gold, "#7e594a", 0.7);
+      path(
+        "M31 62 Q30 78 20 86 L24 85 L21 91 Q32 82 34 63Z",
+        "#428686",
+        "#30626a",
+        0.7,
+      );
+      line("M34 65 Q32 81 25 87", "#b9e1cd", 0.85);
       g.restore();
       // Split travelling coat and an ivory pleated underskirt.
       layer = "skirt";
       g.save();
       g.translate(three ? 1 : 0, 0);
       path(
-        "M38 73 Q37 83 29 93 Q26 98 21 103 Q25 106 30 106 Q32 112 38 108 Q43 115 48 110 Q54 115 59 111 Q64 114 68 109 Q73 111 76 106 L81 102 Q70 92 65 74Z",
-        silk,
+        "M39 73 Q36 82 31 90 L20 106 L30 103 L26 110 L39 107 L44 113 L52 108 L60 111 L66 105 L77 108 L74 101 L82 103 Q69 86 63 74Z",
+        "#9cbabd",
       );
       path(
-        "M38 75 Q35 90 22 101 Q28 104 34 103 L37 106 Q42 107 48 105 Q55 110 61 106 Q69 108 77 102 Q68 89 64 75Z",
+        "M38 75 Q34 90 21 104 L34 100 L31 107 Q42 104 47 100 L50 106 Q62 104 68 99 L77 103 Q70 88 63 74Z",
         grad(31, 76, 68, 108, [
-          [0, "#465576"],
-          [0.5, "#37415e"],
-          [1, "#63728c"],
+          [0, "#24474f"],
+          [0.5, "#30626a"],
+          [1, "#69aba4"],
         ]),
       );
       for (const [dx, shade] of [
@@ -204,13 +221,33 @@ try {
         g.translate(shift, 0);
         g.scale(side ? 0.84 : 1, 1);
         path(
-          "M40 75 Q49 78 61 74 Q61 86 67 96 Q64 102 57 103 Q48 108 39 101 L35 98 Q40 87 40 75Z",
+          "M39 74 Q51 78 61 73 Q57 85 50 94 L36 109 L38 99 L31 103 Q41 87 39 74Z",
           silk,
+          "#65798a",
         );
-        path("M41 78 Q42 89 37 98 Q40 102 45 101 Q42 95 46 80Z", shade, null);
-        path("M56 80 Q57 91 63 96 L60 100 Q55 94 54 84Z", "#ccd0d0", null);
-        line("M38 97 Q44 104 51 103 Q58 104 64 98", "#fdf4df", 2);
-        line("M52 95 q4 -5 7 -3 q-1 4 -7 5 m4 -4 l2 -3", jade, 1.2);
+        path(
+          "M58 76 Q62 88 70 95 L66 95 L70 101 Q58 94 53 84Z",
+          "#426d78",
+          "#32425a",
+          0.9,
+        );
+        path(
+          "M41 76 Q46 79 53 77 Q45 92 36 101 Q41 90 41 76Z",
+          "#c6c9cf",
+          null,
+        );
+        line("M34 102 Q46 92 56 77 M60 82 Q63 90 67 94", gold, 1.45);
+        line(
+          "M39 96 q8 -3 12 -13 m-7 9 q-4 -1 -3 -4 m6 0 q2 -5 6 -5",
+          "#548293",
+          1.25,
+        );
+        path(
+          "M55 76 Q55 87 60 98 L59 102 L63 99 L65 106 Q62 89 59 76Z",
+          "#aa5967",
+          "#785d6a",
+          0.8,
+        );
         g.restore();
       } else {
         path("M44 76 Q46 83 38 98 L43 95 L46 99 Q53 84 52 77Z", "#758ba7");
@@ -220,15 +257,22 @@ try {
       layer = "bodice";
       path("M41 53 Q49 50 60 53 L65 60 L62 73 Q53 79 39 73 L36 60Z", coat);
       if (!back) {
-        path("M42 53 Q50 57 59 53 L59 69 Q52 73 43 68Z", silk);
-        for (let i = 0; i < 3; i++)
-          line("M" + (46 + i * 4) + " 57 l1 10", "#c3c5cd", 0.8);
-        path("M44 52 L50 55 L56 51 L57 56 L52 59 L48 59 L42 55Z", "#537388");
-        path("M48 55 L51 53 L54 55 L51 59Z", jade, gold, 0.9);
+        path("M40 53 L48 52 L61 60 L58 71 L42 68Z", "#428686");
+        path(
+          "M43 52 L51 56 L58 52 L61 54 L50 64 L40 70 L41 64 L52 57Z",
+          silk,
+          "#63758a",
+          1.05,
+        );
+        line("M41 68 L54 59 L60 54 M57 70 l4 -9", gold, 1.25);
+        path("M49 60 L51 58 L53 60 L51 64Z", "#94cbc1", "#b18d61", 0.7);
+        dot(55, 66, 2, 2, "#b9e1cd");
       } else line("M40 55 Q51 62 61 55", gold, 1.1);
       path("M39 70 Q50 74 62 69 L62 76 Q50 80 39 75Z", "#39445e");
       line("M40 71 Q50 74 61 70", gold);
-      dot(47, 73, 3, 2, gold);
+      path("M38 69 L60 73 L60 76 L38 73Z", "#8c4350", "#5d4051", 0.8);
+      path("M48 71 L52 70 L55 73 L51 76 L48 74Z", gold, "#5a493e", 0.8);
+      dot(50, 72, 2, 2, "#b9e1cd");
       dot(56, 72, 2, 2, "#f4d49a");
       // Arm and blade track the leg cycle. The contact pose carries the full extension.
       function arm(x, y, angle, left) {
@@ -237,6 +281,8 @@ try {
         g.translate(x, y);
         g.rotate(angle);
         path("M-3 -1 Q-6 -1 -6 4 L-4 13 L1 15 Q4 8 3 3Z", coat);
+        path("M-4 -2 Q2 -3 4 3 L3 7 L-5 6Z", "#428686", "#344360", 1);
+        line("M-4 3 L2 5 M-3 7 L1 8", gold, 0.9);
         path("M-4 10 L2 11 L2 15 L-4 14Z", silk);
         line("M-4 11 L2 12", gold);
         path("M-4 14 Q-5 18 -2 19 Q0 20 2 17 L2 15Z", skin, "#8d6870", 0.9);
@@ -267,7 +313,7 @@ try {
       g.rotate(
         attack ? -0.07 : pose === 5 ? 0.058 : pose === 4 ? -0.025 : -0.016,
       );
-      g.scale(1.05, 1.06);
+      g.scale(0.97, 1.02);
       g.translate(-51, -45);
       if (face === 3) {
         g.translate(5, 0);
@@ -298,7 +344,7 @@ try {
         function eye(x, y, w, mirror) {
           g.save();
           g.translate(x, y);
-          g.scale(w * mirror, attack ? 0.75 : 1);
+          g.scale(w * mirror, attack ? 0.66 : 0.79);
           if (pose === 4) {
             line("M-4.6 1.5 Q-.3 4 4.8 -.3 M3.4 .8 L5 .5", "#444055", 1.25);
             g.restore();
@@ -317,12 +363,12 @@ try {
           );
           path(
             "M-2.9 -.9 Q-.6 -3 1.7 -1.8 Q3.1 -.9 2.5 1.8 Q2.3 3.8 -.4 4.3 Q-2.8 4.1 -3.2 2Z",
-            "#4e6c96",
+            "#30626a",
             null,
           );
           path(
             "M-2.5 2.4 Q-.8 3.1 2.4 1.7 Q1.4 4.3 -.6 4 Q-1.8 4 -2.5 3.6Z",
-            "#88bbc8",
+            "#69aba4",
             null,
           );
           dot(-0.95, -0.85, 1.9, 2.8, "#30344d");
@@ -393,7 +439,7 @@ try {
         path(
           side
             ? "M29 32 Q28 16 45 12 Q63 7 70 21 Q70 27 67 29 L64 24 Q61 29 57 30 L59 24 Q53 31 48 32 L50 27 Q43 36 37 36 L38 30 L30 39Z"
-            : "M30 30 Q32 15 44 12 Q61 6 69 18 Q72 24 69 31 L64 26 L64 29 Q60 26 57 22 Q57 27 51 31 Q51 28 52 24 Q47 32 42 32.4 L44 27 Q39 32 34 34 L35 29 L30 37Z",
+            : "M29 33 Q28 19 42 13 Q57 6 66 15 Q72 20 70 31 Q64 28 61 20 Q61 26 57 29 L58 22 Q51 27 44 29 L47 23 Q41 30 35 34 L37 28 L29 38Z",
           hairpaint,
         );
         path(
@@ -435,50 +481,30 @@ try {
         for (let i = 0; i < 4; i++)
           line("M" + (35 + i * 7) + " 26 q-3 9 1 19", hshadow, 0.75);
       }
-      // Braided silver headband, off-centre shell flower and jade ribbon.
-      line("M29 27 Q32 14 44 10 Q59 5 68 17", "#303c58", 2.7);
-      line("M30 25 Q36 10 49 10 Q60 8 67 16", "#dfddd9", 1.8);
-      const fx = side ? 37 : three ? 34 : 32,
-        fy = 22;
-      for (let i = 0; i < 5; i++) {
-        const a = i * Math.PI * 0.4,
-          px = fx + Math.cos(a) * 3.3,
-          py = fy + Math.sin(a) * 3;
-        path(
-          "M" +
-            fx +
-            " " +
-            fy +
-            " Q" +
-            (px - 2) +
-            " " +
-            (py - 3) +
-            " " +
-            px +
-            " " +
-            (py - 1) +
-            " Q" +
-            (px + 2) +
-            " " +
-            (py + 1) +
-            " " +
-            fx +
-            " " +
-            fy +
-            "Z",
-          "#f7edda",
-          "#ada6b4",
-          0.7,
-        );
-      }
-      dot(fx - 1, fy - 1, 2, 2, gold);
+      // A half-up knot, a leaf-shaped hairpin and a free vermilion tie.
+      path("M46 13 Q40 9 45 5 Q49 1 56 5 Q61 9 56 15Z", "#414665", ink, 1.1);
+      line("M45 8 Q49 4 54 6 M46 10 Q50 6 55 8", "#789ebc", 1.1);
       path(
-        "M" + (fx - 1) + " 25 q-3 4 -7 6 l2 -1 -2 5 q6 -3 8 -9Z",
-        jade,
-        "#4c7086",
-        0.85,
+        "M43 11 Q49 8 57 12 L55 14 Q49 11 44 14Z",
+        "#8c4350",
+        "#58405a",
+        0.8,
       );
-      line("M46 11 Q41 4 47 3 Q53 2 55 6", "#586b90", 1.3);
+      path(
+        "M43 12 Q36 13 31 21 L33 21 L29 28 Q39 22 45 14Z",
+        "#ba6370",
+        "#785d6a",
+        0.8,
+      );
+      line("M38 16 Q35 19 33 22", "#e8b4a5", 1);
+      line("M33 24 L54 9 L62 6", "#735a49", 2.4);
+      line("M34 23 L55 9 L62 6", "#f4d49a", 1.1);
+      path("M55 10 Q57 4 64 5 Q63 9 55 10Z", "#94cbc1", "#548293", 0.85);
+      path("M34 21 Q27 19 25 16 Q32 16 35 19Z", "#f6eee1", "#b18d61", 0.8);
+      path("M34 21 Q29 26 26 25 Q28 21 34 20Z", "#b9e1cd", "#548293", 0.8);
+      dot(32, 20, 2, 2, gold);
+      line("M31 23 Q28 26 29 30", gold, 0.9);
+      path("M29 29 l2 3 -2 3 -2 -3Z", "#69aba4", "#405576", 0.65);
       g.restore();
       // Collapse subpixel coverage to a transparent, fixed-palette pixel grid.
       const small = document.createElement("canvas");
@@ -587,18 +613,18 @@ try {
   header.writeUInt32BE(png.h, 4);
   header[8] = 8;
   header[9] = 3;
-  async function writeSkin(name, palette) {
+  async function writeSkin(path, palette, indices = png.indices) {
     const bytes = Buffer.concat([
       Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       chunk("IHDR", header),
       chunk("PLTE", Buffer.from(palette)),
       chunk("tRNS", Buffer.from([0])),
-      chunk("IDAT", deflateSync(Buffer.from(png.indices), { level: 9 })),
+      chunk("IDAT", deflateSync(Buffer.from(indices), { level: 9 })),
       chunk("IEND", Buffer.alloc(0)),
     ]);
-    await writeFile("apps/web/src/assets/" + name + ".png", bytes);
+    await writeFile(path, bytes);
   }
-  await writeSkin("tide-swordswoman", png.palette);
+  await writeSkin("apps/web/src/assets/tide-swordswoman.png", png.palette);
   const autumn = png.palette.slice();
   const swatches = {
     7: "452b3c",
@@ -617,6 +643,12 @@ try {
     37: "ad7543",
     38: "d6a768",
     39: "eed4a0",
+    46: "4e3246",
+    47: "784351",
+    48: "a15a64",
+    49: "be7b79",
+    50: "d7a494",
+    51: "f0c9b1",
   };
   for (const [index, hex] of Object.entries(swatches))
     for (let c = 0; c < 3; c++)
@@ -624,7 +656,48 @@ try {
         hex.slice(2 * c, 2 * c + 2),
         16,
       );
-  await writeSkin("maple-swordswoman", autumn);
+  await writeSkin("apps/web/src/assets/maple-swordswoman.png", autumn);
+  // A paintable value study. Every transparent texel and each pose stays aligned to v1.
+  const guide = Buffer.from(png.indices);
+  const ramps = [
+    ["33404c", "5d7380", "889ea7", "b6c7cc", "e3eae8"], // body, limbs
+    ["34404d", "56677a", "8499ab", "afc4cc", "dee8e8"], // hair and expressions
+    ["324b50", "4f7375", "82a09b", "adc6bb", "dfe9d7"], // cloth
+    ["4b4351", "766a7a", "a89fa4", "c8bfc0", "ece4df"], // blade
+  ];
+  for (let y = 0; y < png.h; y++) {
+    for (let x = 0; x < png.w; x++) {
+      const i = y * (png.w + 1) + x + 1,
+        index = guide[i];
+      if (!index) continue;
+      const [r, g, b] = png.palette.slice(index * 3, index * 3 + 3);
+      const value = 0.213 * r + 0.715 * g + 0.072 * b;
+      const slot = Math.floor(x / layout.cell);
+      const ramp =
+        slot === 7
+          ? 3
+          : slot === 3 || slot === 4
+            ? 2
+            : slot === 2 || slot >= 8
+              ? 1
+              : 0;
+      guide[i] = 1 + ramp * 5 + Math.min(4, Math.floor(value / 51));
+    }
+  }
+  const guideColors = [
+    0,
+    0,
+    0,
+    ...ramps
+      .flat()
+      .flatMap((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16))),
+  ];
+  await mkdir("apps/web/public/skins", { recursive: true });
+  await writeSkin(
+    "apps/web/public/skins/hero-template-v1.png",
+    guideColors,
+    guide,
+  );
 } finally {
   await browser.close();
 }

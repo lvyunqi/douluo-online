@@ -190,10 +190,8 @@ export class Renderer {
     };
     this.order.length = 0;
     for (const actor of s.actors) if (actor.active) this.order.push(actor);
-    const displayY = (a: Actor) => a === p ? py : lerp(a.fromY, a.y);
-    this.order.sort(
-      (u, v) => displayY(u) - displayY(v) || u.id - v.id,
-    );
+    const displayY = (a: Actor) => (a === p ? py : lerp(a.fromY, a.y));
+    this.order.sort((u, v) => displayY(u) - displayY(v) || u.id - v.id);
     let i = 0,
       j = 0,
       beastDrawn = !beast;

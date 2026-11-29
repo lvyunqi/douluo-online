@@ -1,5 +1,11 @@
 // Fixed point positions match the native world (64 units per map pixel).
-type Movement = (map: number, x: number, y: number, dx: number, dy: number) => number;
+type Movement = (
+  map: number,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+) => number;
 const capacity = 64;
 export class Prediction {
   private axes = new Int8Array(capacity * 2);
@@ -40,9 +46,18 @@ export class Prediction {
     this.dy = this.y - this.previousY;
     return this.sent;
   }
-  reconcile(map: number, x: number, y: number, ack: number, tick: number, reset: boolean) {
-    if (((ack - this.ack) & 65535) > this.pending) throw Error("输入确认序号无效");
-    const oldX = this.x, oldY = this.y;
+  reconcile(
+    map: number,
+    x: number,
+    y: number,
+    ack: number,
+    tick: number,
+    reset: boolean,
+  ) {
+    if (((ack - this.ack) & 65535) > this.pending)
+      throw Error("输入确认序号无效");
+    const oldX = this.x,
+      oldY = this.y;
     this.ack = ack;
     this.tick = tick;
     this.x = x;
@@ -53,7 +68,8 @@ export class Prediction {
       if (this.maps[slot] === map)
         this.advance(map, this.axes[slot * 2], this.axes[slot * 2 + 1]);
     }
-    const ex = oldX - this.x, ey = oldY - this.y;
+    const ex = oldX - this.x,
+      ey = oldY - this.y;
     if (reset || Math.abs(ex) + Math.abs(ey) > 8 * 64) {
       this.beginTick();
       this.offsetX = this.offsetY = 0;

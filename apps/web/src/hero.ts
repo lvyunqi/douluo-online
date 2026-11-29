@@ -56,14 +56,6 @@ export async function changeSkin(choice: "潮蓝" | "枫衣" | File) {
   skinRevision++;
   return true;
 }
-export function facing(bodyAngle: number, cameraYaw: number) {
-  const relative = Math.atan2(
-      Math.sin(bodyAngle - cameraYaw),
-      Math.cos(bodyAngle - cameraYaw),
-    ),
-    octant = Math.round((relative * 4) / Math.PI);
-  return { row: Math.abs(octant), flip: octant < 0 };
-}
 function paintParts(
   g: CanvasRenderingContext2D,
   skin: HTMLImageElement,
