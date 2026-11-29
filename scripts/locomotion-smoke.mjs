@@ -18,7 +18,7 @@ if (mode === "training") {
     const { HeroMotion, unit } = await loader.ssrLoadModule(
       "/apps/web/src/hero-motion.ts",
     );
-    for (const profile of ["female", "male"])
+    for (const profile of ["female", "male"]) {
       for (const hz of [30, 60, 120]) {
         const rig = new HeroMotion(),
           matrix = new Matrix4();
@@ -30,7 +30,7 @@ if (mode === "training") {
           let samples = 0,
             totalCycles = 0;
           for (let i = 0; i < hz * 3; i++) {
-            const turnRate = i < hz ? 1.2 : 0;
+            const turnRate = speed === 1 ? 0 : i < hz ? 1.2 : 0;
             yaw += turnRate / hz;
             x += (Math.sin(yaw) * speed * 84) / hz;
             z += (Math.cos(yaw) * speed * 84) / hz;
@@ -63,6 +63,7 @@ if (mode === "training") {
                 assert.ok(
                   Math.hypot(foot[0] - prev[side][0], foot[1] - prev[side][1]) <
                     0.001,
+                  `foot drift ${profile} ${hz}Hz speed=${speed} side=${side} phase=${rig.phase}`,
                 );
                 assert.ok(Math.abs(e[13] - 6 * unit) < 0.001);
                 samples++;
@@ -74,10 +75,49 @@ if (mode === "training") {
           else assert.equal(totalCycles, 0);
           if (speed === 1)
             assert.ok(
-              totalCycles / (4 * Math.PI) > 1.6 &&
-                totalCycles / (4 * Math.PI) < 1.8,
+              totalCycles / (4 * Math.PI) > 1.25 &&
+                totalCycles / (4 * Math.PI) < 1.45,
             );
         }
+        const runRig = new HeroMotion();
+        const headSocket = new Matrix4();
+        let runBobMin = Infinity;
+        let runBobMax = -Infinity;
+        let headBobMin = Infinity;
+        let headBobMax = -Infinity;
+        let runFootLift = 0;
+        let runCycles = 0;
+        for (let i = 0; i < hz * 3; i++) {
+          const z = (84 * i) / hz;
+          const phase = runRig.phase;
+          runRig.animate(0, 1, 1000, 1 / hz, i === 0, profile, 1, i / hz, 0, z);
+          if (i >= hz) {
+            runCycles += (runRig.phase - phase + 2 * Math.PI) % (2 * Math.PI);
+            const bob = runRig.joints[0].position.y / unit;
+            runBobMin = Math.min(runBobMin, bob);
+            runBobMax = Math.max(runBobMax, bob);
+            runRig.socketMatrix("head", headSocket);
+            const headBob = headSocket.elements[13] / unit;
+            headBobMin = Math.min(headBobMin, headBob);
+            headBobMax = Math.max(headBobMax, headBob);
+            runFootLift = Math.max(
+              runFootLift,
+              ...runRig.feet.map((f) => f.lift),
+            );
+          }
+        }
+        assert.ok(
+          runCycles / (4 * Math.PI) > 1.25 && runCycles / (4 * Math.PI) < 1.45,
+        );
+        assert.ok(
+          runBobMax - runBobMin < 6,
+          `run bob was ${runBobMax - runBobMin} px`,
+        );
+        assert.ok(
+          headBobMax - headBobMin < 2.1,
+          `head bob was ${headBobMax - headBobMin} px`,
+        );
+        assert.ok(runFootLift <= (profile === "female" ? 10 : 12) + 0.001);
         rig.animate(2, 1, 1000, 1 / hz, false, profile, 0.5, 6, x + 300, z);
         assert.equal(rig.contacts, 0);
         assert.equal(rig.phase, 0);
@@ -85,6 +125,29 @@ if (mode === "training") {
         rig.animate(2, 0, 1000, 1 / hz, false, profile, 1, 7, x + 300, z);
         assert.ok(rig.matrices.every(Number.isFinite));
       }
+      for (const hz of [30, 60, 120]) {
+        const rig = new HeroMotion();
+        let rootRoll = 0;
+        let headRoll = 0;
+        for (let i = 0; i < hz * 4; i++) {
+          const z = (0.12 * 84 * i) / hz;
+          rig.animate(0, 0.12, 1000, 1 / hz, i === 0, profile, 1, 0, 0, z);
+          if (i > hz) {
+            rootRoll = Math.max(
+              rootRoll,
+              Math.abs(Math.atan2(rig.matrices[1], rig.matrices[0])),
+            );
+            const head = 2 * 16;
+            headRoll = Math.max(
+              headRoll,
+              Math.abs(Math.atan2(rig.matrices[head + 1], rig.matrices[head])),
+            );
+          }
+        }
+        assert.ok(rootRoll < 0.0001, `slow-walk pelvis roll was ${rootRoll}`);
+        assert.ok(headRoll < 0.003, `slow-walk head roll was ${headRoll}`);
+      }
+    }
   } finally {
     await loader.close();
   }

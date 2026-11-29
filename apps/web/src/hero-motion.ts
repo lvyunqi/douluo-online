@@ -211,7 +211,7 @@ export class HeroMotion {
       Math.sin(Math.PI * Math.min(1, jump / 0.17)) ** 2 +
       Math.sin(Math.PI * smooth(0.78, 1, jump)) ** 2;
     const stepBob =
-      (-2.2 - (1.35 + 2.9 * run) * Math.sin(2 * this.phase)) * weight;
+      (-1.1 - (0.5 + 1.2 * run) * Math.sin(2 * this.phase)) * weight;
     let bob = stepBob - (profile === "male" ? 8 : 6.4) * crouch;
     const cos = Math.cos(this.yaw),
       sin = Math.sin(this.yaw);
@@ -262,10 +262,13 @@ export class HeroMotion {
       );
     }
     j[0].position.y = bind[0].elements[13] + bob * unit;
+    const chestOffset = jump >= 1 ? Math.max(0, -bob) * unit * 0.65 : 0;
+    j[1].position.y = bind[1].elements[13] - bind[0].elements[13] + chestOffset;
+    const bodyRoll = -Math.sin(this.phase) * weight * run * style.roll * 0.35;
     j[1].rotation.set(
       weight * (0.045 + run * style.lean) + crouch * 0.12,
       stride * (0.08 + 0.08 * run) - swing * 0.34,
-      stride * 0.032 - Math.sin(this.phase) * weight * style.roll,
+      bodyRoll + stride * (0.006 + run * 0.004),
     );
     const look = clamp(turn * 0.4, 0.53) - stride * (0.06 + run * 0.08);
     const breath = (1 - weight) * (1 - crouch) * Math.sin(time * 1.9);
@@ -274,7 +277,7 @@ export class HeroMotion {
     j[2].rotation.set(
       -j[1].rotation.x * 0.37,
       look * 0.6 + (1 - weight) * Math.sin(time * 0.8) * 0.065,
-      -stride * 0.02 + breath * 0.014,
+      -bodyRoll - stride * 0.005 + breath * 0.014,
     );
     j[2].scale.setScalar(0.8);
     for (let side = 0; side < 2; side++) {
