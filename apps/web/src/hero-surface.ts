@@ -1,11 +1,12 @@
 import {
   BufferGeometry,
   Float32BufferAttribute,
+  Int8BufferAttribute,
   NearestFilter,
   Texture,
 } from "three";
 import layout from "../../../content/hero-skin.json";
-import { FOOT_Y, TILE_W, skinHeight, skinWidth } from "./hero-rig";
+import { FOOT_Y, TILE_W, skinHeight, skinSlots } from "./hero-rig";
 import { unit } from "./hero-motion";
 
 const sections = [
@@ -14,8 +15,8 @@ const sections = [
   [1, 0, 104, 0, 140, 0, 0.84, 0, 4],
   [2, 0, 52, 0, 140, -9, 0.44, 0, 4],
   [2, 52, 104, 0, 140, -9, 0.44, 0, 4],
-  [3, 0, 104, 0, 140, 0, 0.67, 0, 4],
-  [4, 0, 104, 0, 140, 0, 0.72, 0, 4],
+  [3, 0, 104, 0, 140, 0, 0.75, 0, 4],
+  [4, 0, 104, 0, 140, 0, 0.85, 0, 4],
   [5, 0, 104, 0, 140, 1, 0.9, 0, 4],
   [6, 0, 104, 0, 140, 1, 0.9, 0, 4],
   [7, 0, 104, 0, 140, 2, 0.34, 0, 0],
@@ -70,6 +71,8 @@ type Band = { y: number; left: number; right: number };
 // Keep scanline spans in character coordinates, UVs in the original replaceable PNG.
 function scanSkin(image: HTMLImageElement) {
   const c = document.createElement("canvas");
+  const skinWidth = image.naturalWidth,
+    tiles = skinSlots(skinWidth);
   c.width = skinWidth;
   c.height = skinHeight;
   const g = c.getContext("2d")!;
@@ -77,17 +80,15 @@ function scanSkin(image: HTMLImageElement) {
   const pixels = g.getImageData(0, 0, c.width, c.height).data;
   return sections.map(
     ([col, minX, maxX, minY, maxY, z, depth, front, rear]) => {
-      const [ox, oy, w, h] = layout.slots[col].rect;
+      const {
+        rect: [ox, oy, w, h],
+        origin: [u],
+      } = tiles[col];
       const scan = (row: number, y: number): Band | undefined => {
         let left = Infinity,
           right = -Infinity;
         for (let x = Math.max(ox, minX); x < Math.min(ox + w, maxX); x++) {
-          const k =
-            ((row * layout.cell + y - oy) * skinWidth +
-              col * layout.cell +
-              x -
-              ox) *
-            4;
+          const k = ((row * layout.cell + y - oy) * skinWidth + u + x - ox) * 4;
           if (pixels[k + 3] >= 128) {
             left = Math.min(left, x);
             right = x + 1;
@@ -103,7 +104,7 @@ function scanSkin(image: HTMLImageElement) {
         bands.push(band);
         backs.set(band.y, scan(rear, y) ?? band);
       }
-      return { col, ox, oy, z, depth, front, rear, bands, backs };
+      return { col, u, ox, oy, z, depth, front, rear, bands, backs };
     },
   );
 }
@@ -124,8 +125,20 @@ export function sampleSurface(
     uv: number[] = [],
     bones: number[] = [],
     indices: number[] = [];
-  const radii: number[] = [];
-  for (const { col, ox, oy, z, depth, front, rear, bands, backs } of outlines) {
+  const radii: number[] = [],
+    normals: number[] = [];
+  for (const {
+    col,
+    u: atlasX,
+    ox,
+    oy,
+    z,
+    depth,
+    front,
+    rear,
+    bands,
+    backs,
+  } of outlines) {
     const drape = col === 8 && front === 4;
     // Use separate vertices on the two UV seams. Both halves share exactly the same rim.
     for (const half of [0, 1]) {
@@ -139,10 +152,20 @@ export function sampleSurface(
         // The painted outline includes jewellery. Fit skull depth to height so a clasp
         // protruding on one scanline cannot inflate the forehead or the cheek behind it.
         const skullDepth =
-          15.4 * Math.sqrt(Math.max(0.05, 1 - ((band.y - 30) / 21) ** 2));
+          17.4 * Math.sqrt(Math.max(0.05, 1 - ((band.y - 31.5) / 21) ** 2));
         const rz = skull
-          ? Math.min(rx * 0.9, skullDepth)
-          : Math.min(rx * depth, col === 3 ? 16 : 12);
+          ? Math.min(rx * 1.09, skullDepth)
+          : Math.min(rx * depth, col === 3 ? 18 : 13);
+        const above = bands[Math.max(0, i - 2)],
+          below = bands[Math.min(bands.length - 1, i + 2)];
+        const slope = Math.max(
+          -1,
+          Math.min(
+            1,
+            (below.right - below.left - (above.right - above.left)) /
+              (2 * Math.max(1, below.y - above.y)),
+          ),
+        );
         const source = half ? backs.get(band.y)! : band;
         const emit = (angle: number) => {
           const horizontal = Math.sin(angle) * (half ? -1 : 1);
@@ -156,7 +179,24 @@ export function sampleSurface(
               ? 3.4 * Math.exp(-((bx - 51) ** 2) / 8 - (band.y - 36) ** 2 / 10)
               : 0;
           // A gently rounded facial plane keeps the two eyes at similar depth.
-          const bz = z + forward * rz + nose;
+          const cheek =
+            skull && forward > 0
+              ? 1.35 *
+                Math.exp(
+                  -((Math.abs(bx - 51) - 7) ** 2) / 16 -
+                    (band.y - 38) ** 2 / 18,
+                )
+              : 0;
+          const bz = z + forward * (rz + cheek) + nose;
+          const nx = horizontal / Math.max(1, rx),
+            ny = slope / Math.max(1, rx),
+            nz = forward / Math.max(1, rz),
+            length = Math.hypot(nx, ny, nz);
+          normals.push(
+            Math.round((nx * 127) / length),
+            Math.round((ny * 127) / length),
+            Math.round((nz * 127) / length),
+          );
           const pigmentX =
             skull && !half
               ? Math.sign(horizontal) * Math.abs(horizontal) ** 1.18
@@ -165,7 +205,7 @@ export function sampleSurface(
             source.left +
             0.5 +
             (pigmentX + 1) * 0.5 * Math.max(0, source.right - source.left - 1);
-          const u = (col * layout.cell + tx - ox) / skinWidth;
+          const u = (atlasX + tx - ox) / image.naturalWidth;
           const v = 1 - (row * layout.cell + band.y - oy) / skinHeight;
           const binding = bindWeight(col, bx, band.y, drape);
           positions.push(
@@ -214,14 +254,15 @@ export function sampleSurface(
       }
     }
   }
-  return { positions, uv, bones, indices, radii };
+  return { positions, uv, bones, indices, radii, normals };
 }
 export function heroSurface(image: HTMLImageElement) {
-  const { positions, uv, bones, indices } = sampleSurface(image);
+  const { positions, uv, bones, indices, normals } = sampleSurface(image);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   geometry.setAttribute("binding", new Float32BufferAttribute(bones, 3));
+  geometry.setAttribute("normal", new Int8BufferAttribute(normals, 3, true));
   geometry.setIndex(indices);
   geometry.computeBoundingSphere();
   const atlas = new Texture(image);

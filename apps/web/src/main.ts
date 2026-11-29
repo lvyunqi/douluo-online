@@ -7,6 +7,7 @@ import {
   poseAt,
   portrait as paintPortrait,
   changeSkin,
+  type SkinChoice,
   skinName,
   skinRevision,
   WALK,
@@ -293,7 +294,7 @@ function inspect() {
   line(
     "主角像素原画 · 正面、回眸、挥剑与背面。下排为守林人、雾鹿和场景素材的二维版本。",
   );
-  async function equip(choice: "潮蓝" | "枫衣" | File) {
+  async function equip(choice: SkinChoice) {
     try {
       if (
         (await changeSkin(choice)) &&
@@ -308,11 +309,14 @@ function inspect() {
     }
   }
   line("本机主角皮肤 · " + skinName);
-  action(
-    skinName === "潮蓝" ? "试穿枫衣" : "换回潮蓝",
-    () => void equip(skinName === "潮蓝" ? "枫衣" : "潮蓝"),
-    true,
-  );
+  for (const name of ["潮蓝", "枫衣", "霜翎"] as const) {
+    if (name !== skinName)
+      action(
+        name === "潮蓝" ? "换回潮蓝" : "试穿" + name,
+        () => void equip(name),
+        true,
+      );
+  }
   const upload = document.createElement("input");
   upload.type = "file";
   upload.accept = "image/png";
@@ -323,14 +327,14 @@ function inspect() {
   panel.append(upload);
   action("导入皮肤 PNG", () => upload.click(), true);
   line(
-    "模板 PNG · 1056 × 440。保留透明背景和部件位置，上色后点「导入皮肤 PNG」预览。",
+    "模板 PNG · 460 × 440。每行一个朝向，右侧三格只画表情变化。旧版 1056 × 440 皮肤也可导入。",
   );
   action(
     "下载皮肤模板",
     () => {
       const a = document.createElement("a");
-      a.href = new URL("skins/hero-template-v1.png", document.baseURI).href;
-      a.download = "hero-template-v1.png";
+      a.href = new URL("skins/hero-template-v2.png", document.baseURI).href;
+      a.download = "hero-template-v2.png";
       a.click();
     },
     true,

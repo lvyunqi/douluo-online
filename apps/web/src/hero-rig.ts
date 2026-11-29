@@ -6,8 +6,16 @@ export const TILE_W = 104,
 export const WALK = 4,
   STRIKE = 20,
   POSE_COUNT = 30;
-export const skinWidth = layout.cell * layout.slots.length,
+export const skinWidth = layout.width,
+  legacyWidth = layout.cell * layout.slots.length,
   skinHeight = layout.cell * layout.rows;
+const oldSlots = layout.slots.map(({ name, rect }, col) => ({
+  name,
+  rect: col > 8 ? layout.slots[8].rect : rect,
+  origin: [col * layout.cell, 0],
+}));
+export const skinSlots = (width: number) =>
+  width === legacyWidth ? oldSlots : layout.slots;
 
 export function poseAt(
   now: number,
@@ -66,8 +74,9 @@ const swingArm = [
 const swingWrist = [
   0.08, 0.26, 0.34, 0.2, -0.26, -0.68, -0.78, -0.43, -0.18, -0.05,
 ];
-export function partsAt(row: number, pose: number): SkinPart[] {
-  const key = row * POSE_COUNT + pose,
+export function partsAt(row: number, pose: number, width: number): SkinPart[] {
+  const key =
+      (row + (width === legacyWidth ? layout.rows : 0)) * POSE_COUNT + pose,
     cached = poses.get(key);
   if (cached) return cached;
   const walking = pose >= WALK && pose < STRIKE,
@@ -124,11 +133,18 @@ export function partsAt(row: number, pose: number): SkinPart[] {
     ),
     joint(torso, 51, 48, -step * 0.02),
   ];
-  const parts = joints.map((joint, i) => {
-    const col = i === 8 ? face : i;
-    const [x, y, w, h] = layout.slots[col].rect;
-    return { joint, sx: col * layout.cell, sy: row * layout.cell, x, y, w, h };
-  });
+  const tiles = skinSlots(width);
+  const place = (col: number, joint: Joint) => {
+    const {
+      rect: [x, y, w, h],
+      origin: [u, v],
+    } = tiles[col];
+    return { joint, sx: u, sy: row * layout.cell + v, x, y, w, h };
+  };
+  const parts = joints.map((joint, i) =>
+    place(i === 8 && width === legacyWidth ? face : i, joint),
+  );
+  if (width === skinWidth && face !== 8) parts.push(place(face, joints[8]));
   poses.set(key, parts);
   return parts;
 }

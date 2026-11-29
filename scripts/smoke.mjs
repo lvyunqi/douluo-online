@@ -140,7 +140,7 @@ try {
     const download = p.waitForEvent("download");
     await p.getByRole("button", { name: "下载皮肤模板" }).click();
     const template = await download;
-    assert.equal(template.suggestedFilename(), "hero-template-v1.png");
+    assert.equal(template.suggestedFilename(), "hero-template-v2.png");
     const file = await template.path();
     await p.locator("input[type=file]").setInputFiles({
       name: template.suggestedFilename(),
@@ -148,7 +148,7 @@ try {
       buffer: await readFile(file),
     });
     await p.waitForFunction(
-      () => window.soulDemo.snapshot().skin === "hero-template-v1.png",
+      () => window.soulDemo.snapshot().skin === "hero-template-v2.png",
     );
     assert.notEqual(await sheet(), original);
     await p.getByRole("button", { name: "换回潮蓝" }).click();
@@ -157,8 +157,29 @@ try {
     await p.getByRole("button", { name: "试穿枫衣" }).click();
     await p.waitForFunction(() => window.soulDemo.snapshot().skin === "枫衣");
     assert.notEqual(await sheet(), original);
+    await p.getByRole("button", { name: "试穿霜翎" }).click();
+    await p.waitForFunction(() => window.soulDemo.snapshot().skin === "霜翎");
+    const frost = await sheet();
+    assert.notEqual(frost, original);
     await p.getByRole("button", { name: "主角试用高斯泼溅" }).click();
     await p.waitForFunction(() => window.soulDemo.snapshot().heroSplats > 100);
+    const importSkin = async (path, name) => {
+      await p.locator("input[type=file]").setInputFiles(path);
+      await p.waitForFunction(
+        (n) => window.soulDemo.snapshot().skin === n,
+        name,
+      );
+    };
+    await importSkin(
+      "apps/web/public/skins/hero-template-v1.png",
+      "hero-template-v1.png",
+    );
+    assert.notEqual(await sheet(), frost);
+    await importSkin(
+      "apps/web/src/assets/frost-swordswoman.png",
+      "frost-swordswoman.png",
+    );
+    assert.equal(await sheet(), frost);
     await p
       .locator("input[type=file]")
       .setInputFiles("apps/web/src/assets/tide-swordswoman.png");

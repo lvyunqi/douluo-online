@@ -6,7 +6,7 @@ import {
   Mesh,
   ShaderMaterial,
 } from "three";
-import { HeroFigures, skinColor, skinning } from "./hero-model";
+import { HeroFigures, skinColor, skinning, lighting } from "./hero-model";
 import { sampleSurface } from "./hero-surface";
 import { localSkin } from "./hero";
 
@@ -31,9 +31,10 @@ export class HeroSplats {
       },
       vertexShader:
         skinning +
-        `attribute vec3 centre;attribute vec2 texel;attribute float size;
+        lighting +
+        `attribute vec3 centre; attribute vec3 surfaceNormal;attribute vec2 texel;attribute float size;
     varying vec2 coord;varying vec2 radius;
-    void main(){mat4 m=modelViewMatrix*skin(); vec4 p=m*vec4(centre,1.);
+    void main(){mat4 bone=skin();light=skinLight(bone,surfaceNormal);mat4 m=modelViewMatrix*bone; vec4 p=m*vec4(centre,1.);
       vec2 axis=normalize(mat3(m)[1].xy+vec2(0.,.0001));
       radius=position.xy*2.; coord=texel;
       p.xy+=size*(axis*position.y+vec2(axis.y,-axis.x)*position.x*.86);
@@ -59,7 +60,7 @@ export class HeroSplats {
     }
     let cloud = full ? this.fullGeometry : this.tipGeometry;
     if (!cloud) {
-      const { positions, bones, uv, radii } = sampleSurface(
+      const { positions, bones, uv, radii, normals } = sampleSurface(
         localSkin,
         full ? "full" : "tips",
       );
@@ -82,6 +83,10 @@ export class HeroSplats {
           key,
           new InstancedBufferAttribute(new Float32Array(data), n),
         );
+      cloud.setAttribute(
+        "surfaceNormal",
+        new InstancedBufferAttribute(new Int8Array(normals), 3, true),
+      );
       cloud.instanceCount = radii.length;
       if (full) this.fullGeometry = cloud;
       else this.tipGeometry = cloud;

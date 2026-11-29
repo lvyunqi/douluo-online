@@ -1,17 +1,17 @@
 {
-  "version": 1, "cell": 88, "rows": 5,
+  "version": 2, "width": 460, "cell": 88, "rows": 5,
   "slots": [
-    {"name":"leftBoot", "rect":[32,98,26,40]},
-    {"name":"rightBoot","rect":[41,98,26,40]},
-    {"name":"hair",     "rect":[10,32,84,66]},
-    {"name":"skirt",    "rect":[16,69,70,47]},
-    {"name":"bodice",   "rect":[31,48,38,34]},
-    {"name":"leftArm",  "rect":[24,48,27,37]},
-    {"name":"rightArm", "rect":[48,48,33,38]},
-    {"name":"blade",    "rect":[52,64,44,43]},
-    {"name":"head",     "rect":[19,0,63,88]},
-    {"name":"blink",    "rect":[19,0,63,88]},
-    {"name":"glance",   "rect":[19,0,63,88]},
-    {"name":"focus",    "rect":[19,0,63,88]}
+    {"name":"leftBoot","rect":[32,98,26,40],"origin":[0,0]},
+    {"name":"rightBoot","rect":[41,98,26,40],"origin":[28,0]},
+    {"name":"hair","rect":[10,32,84,66],"origin":[56,0]},
+    {"name":"skirt","rect":[16,69,70,47],"origin":[140,0]},
+    {"name":"bodice","rect":[31,48,38,34],"origin":[212,0]},
+    {"name":"leftArm","rect":[24,48,27,37],"origin":[252,0]},
+    {"name":"rightArm","rect":[48,48,33,38],"origin":[280,0]},
+    {"name":"blade","rect":[52,64,44,43],"origin":[316,0]},
+    {"name":"head","rect":[19,0,63,88],"origin":[360,0]},
+    {"name":"blink","rect":[34,24,36,24],"origin":[424,0]},
+    {"name":"glance","rect":[34,24,36,24],"origin":[424,28]},
+    {"name":"focus","rect":[34,24,36,24],"origin":[424,56]}
   ]
 }

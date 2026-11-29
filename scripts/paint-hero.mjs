@@ -7,14 +7,13 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage();
   const layout = JSON.parse(await readFile("content/hero-skin.json", "utf8"));
-  const png = await page.evaluate((layout) => {
+  function paint({ layout, frost }) {
     const W = 104,
       H = 140,
       S = 3,
-      cols = layout.slots.length,
       rows = layout.rows;
     const atlas = document.createElement("canvas");
-    atlas.width = layout.cell * cols;
+    atlas.width = layout.width;
     atlas.height = layout.cell * rows;
     const out = atlas.getContext("2d");
     // Dark ink, sapphire hair, porcelain, copper, skin and glazed jade.
@@ -73,6 +72,17 @@ try {
       "b9e1cd",
       "8c4350",
       "ba6370",
+      "443956",
+      "5a496c",
+      "796489",
+      "a18bab",
+      "cbbbd1",
+      "dce5ed",
+      "a0b9c8",
+      "8096aa",
+      "57485c",
+      "706174",
+      "938097",
     ].map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
     function draw(face, slot) {
       const pose = { focus: 3, blink: 4, glance: 5 }[slot] ?? 0;
@@ -129,7 +139,10 @@ try {
         g.translate(x, y);
         path("M-4 0 Q-5 7 -3 13 L-3 21 Q0 25 4 21 L4 11 L5 0Z", skin);
         path("M-3 8 Q0 10 4 8 L4 21 L-3 21Z", "#36415a");
-        line("M-3 10 L3 12 L-2 16 L4 18", gold, 1.15);
+        if (frost) {
+          path("M-3 9 L1 7 L4 10 L3 16 L0 19 L-3 15Z", "#a0b9c8", "#5a496c", 1);
+          line("M0 10 L1 16", "#dce5ed", 1);
+        } else line("M-3 10 L3 12 L-2 16 L4 18", gold, 1.15);
         path(
           "M-4 16 Q0 18 4 16 L4 23 L7 26 Q7 29 3 29 L-5 28 Q-7 25 -4 22Z",
           "#48516f",
@@ -145,174 +158,181 @@ try {
       leg(51 - spread, 104);
       layer = "rightBoot";
       leg(51 + spread, 105);
-      layer = "hair";
-      // Long locks fall behind the shoulders. The loose ends move on the hair-tip joints.
-      path(
-        "M36 34 C32 39 35 51 32 61 C29 71 32 79 27 88 Q36 83 37 73 L36 83 Q42 70 40 60 Q40 49 44 41Z",
-        "#405576",
-      );
-      path(
-        "M60 34 Q68 36 67 49 C65 62 71 68 70 80 Q70 87 74 91 Q64 87 62 73 L61 79 Q56 69 59 57 Q62 44 58 40Z",
-        "#405576",
-      );
-      path(
-        "M35 44 Q38 49 35 60 Q32 70 34 78 Q35 67 38 61 Q41 50 38 43Z",
-        "#62748b",
-        null,
-      );
-      path(
-        "M65 45 Q61 60 65 69 Q68 77 67 83 Q71 78 68 68 Q64 57 66 47Z",
-        "#64728b",
-        null,
-      );
-      path(
-        "M60 42 Q64 44 68 41 L67 45 Q64 48 60 46Z",
-        "#548293",
-        "#344360",
-        0.8,
-      );
-      path(
-        "M64 45 Q63 59 71 65 L68 64 L71 70 Q62 63 61 47Z",
-        "#8c4350",
-        "#785d6a",
-        0.65,
-      );
-      line("M62 43 L66 44", gold, 1);
-      // Split travelling coat and an ivory pleated underskirt.
-      layer = "skirt";
-      g.save();
-      g.translate(three ? 1 : 0, 0);
-      path(
-        "M39 73 Q36 82 31 90 L20 106 L30 103 L26 110 L39 107 L44 113 L52 108 L60 111 L66 105 L77 108 L74 101 L82 103 Q69 86 63 74Z",
-        "#9cbabd",
-      );
-      path(
-        "M38 75 Q34 90 21 104 L34 100 L31 107 Q42 104 47 100 L50 106 Q62 104 68 99 L77 103 Q70 88 63 74Z",
-        grad(31, 76, 68, 108, [
-          [0, "#24474f"],
-          [0.5, "#30626a"],
-          [1, "#69aba4"],
-        ]),
-      );
-      for (const [dx, shade] of [
-        [-16, "#647491"],
-        [-8, "#32384f"],
-        [4, "#79849d"],
-        [14, "#353b55"],
-      ]) {
-        line(
-          "M" +
-            (51 + dx * 0.34) +
-            " 81 Q" +
-            (51 + dx * 0.65) +
-            " 94 " +
-            (51 + dx) +
-            " 102",
-          shade,
-          1.5,
-        );
-      }
-      line("M25 99 Q32 104 38 101 Q50 106 57 103 Q66 106 75 100", gold, 1.45);
-      for (let i = 0; i < 8; i++) {
-        const x = 29 + i * 6;
-        line("M" + x + " 98 q2 -3 4 0 m-3 -1 l-1 -2", gold, 0.85);
-      }
-      if (!back) {
-        const shift = side ? 7 : three ? 3 : 0;
-        g.save();
-        g.translate(shift, 0);
-        g.scale(side ? 0.84 : 1, 1);
+      if (!frost) {
+        layer = "hair";
+        // Long locks fall behind the shoulders. The loose ends move on the hair-tip joints.
         path(
-          "M39 74 Q51 78 61 73 Q57 85 50 94 L36 109 L38 99 L31 103 Q41 87 39 74Z",
-          silk,
-          "#65798a",
+          "M36 34 C32 39 35 51 32 61 C29 71 32 79 27 88 Q36 83 37 73 L36 83 Q42 70 40 60 Q40 49 44 41Z",
+          "#405576",
         );
         path(
-          "M58 76 Q62 88 70 95 L66 95 L70 101 Q58 94 53 84Z",
-          "#426d78",
-          "#32425a",
-          0.9,
+          "M60 34 Q68 36 67 49 C65 62 71 68 70 80 Q70 87 74 91 Q64 87 62 73 L61 79 Q56 69 59 57 Q62 44 58 40Z",
+          "#405576",
         );
         path(
-          "M41 76 Q46 79 53 77 Q45 92 36 101 Q41 90 41 76Z",
-          "#c6c9cf",
+          "M35 44 Q38 49 35 60 Q32 70 34 78 Q35 67 38 61 Q41 50 38 43Z",
+          "#62748b",
           null,
         );
-        line("M34 102 Q46 92 56 77 M60 82 Q63 90 67 94", gold, 1.45);
-        line(
-          "M39 96 q8 -3 12 -13 m-7 9 q-4 -1 -3 -4 m6 0 q2 -5 6 -5",
-          "#548293",
-          1.25,
+        path(
+          "M65 45 Q61 60 65 69 Q68 77 67 83 Q71 78 68 68 Q64 57 66 47Z",
+          "#64728b",
+          null,
         );
         path(
-          "M55 76 Q55 87 60 98 L59 102 L63 99 L65 106 Q62 89 59 76Z",
-          "#aa5967",
-          "#785d6a",
+          "M60 42 Q64 44 68 41 L67 45 Q64 48 60 46Z",
+          "#548293",
+          "#344360",
           0.8,
         );
-        g.restore();
-      } else {
-        path("M44 76 Q46 83 38 98 L43 95 L46 99 Q53 84 52 77Z", "#758ba7");
-        path("M54 76 Q56 86 62 91 L60 85 L65 86 Q61 78 58 75Z", jade);
-      }
-      g.restore();
-      layer = "bodice";
-      path("M41 53 Q49 50 60 53 L65 60 L62 73 Q53 79 39 73 L36 60Z", coat);
-      if (!back) {
-        path("M40 53 L48 52 L61 60 L58 71 L42 68Z", "#428686");
         path(
-          "M43 52 L51 56 L58 52 L61 54 L50 64 L40 70 L41 64 L52 57Z",
-          silk,
-          "#63758a",
-          1.05,
+          "M64 45 Q63 59 71 65 L68 64 L71 70 Q62 63 61 47Z",
+          "#8c4350",
+          "#785d6a",
+          0.65,
         );
-        line("M41 68 L54 59 L60 54 M57 70 l4 -9", gold, 1.25);
-        path("M49 60 L51 58 L53 60 L51 64Z", "#94cbc1", "#b18d61", 0.7);
-        dot(55, 66, 2, 2, "#b9e1cd");
-      } else line("M40 55 Q51 62 61 55", gold, 1.1);
-      path("M39 70 Q50 74 62 69 L62 76 Q50 80 39 75Z", "#39445e");
-      line("M40 71 Q50 74 61 70", gold);
-      path("M38 69 L60 73 L60 76 L38 73Z", "#8c4350", "#5d4051", 0.8);
-      path("M48 71 L52 70 L55 73 L51 76 L48 74Z", gold, "#5a493e", 0.8);
-      dot(50, 72, 2, 2, "#b9e1cd");
-      dot(56, 72, 2, 2, "#f4d49a");
-      // Arm and blade track the leg cycle. The contact pose carries the full extension.
-      function arm(x, y, angle, left) {
-        layer = left ? "leftArm" : "rightArm";
+        line("M62 43 L66 44", gold, 1);
+        // Split travelling coat and an ivory pleated underskirt.
+        layer = "skirt";
         g.save();
-        g.translate(x, y);
-        g.rotate(angle);
-        path("M-3 -1 Q-6 -1 -6 4 L-4 13 L1 15 Q4 8 3 3Z", coat);
-        path("M-4 -2 Q2 -3 4 3 L3 7 L-5 6Z", "#428686", "#344360", 1);
-        line("M-4 3 L2 5 M-3 7 L1 8", gold, 0.9);
-        path("M-4 10 L2 11 L2 15 L-4 14Z", silk);
-        line("M-4 11 L2 12", gold);
-        path("M-4 14 Q-5 18 -2 19 Q0 20 2 17 L2 15Z", skin, "#8d6870", 0.9);
-        if (!left) {
-          layer = "blade";
+        g.translate(three ? 1 : 0, 0);
+        path(
+          "M39 73 Q36 82 31 90 L20 106 L30 103 L26 110 L39 107 L44 113 L52 108 L60 111 L66 105 L77 108 L74 101 L82 103 Q69 86 63 74Z",
+          "#9cbabd",
+        );
+        path(
+          "M38 75 Q34 90 21 104 L34 100 L31 107 Q42 104 47 100 L50 106 Q62 104 68 99 L77 103 Q70 88 63 74Z",
+          grad(31, 76, 68, 108, [
+            [0, "#24474f"],
+            [0.5, "#30626a"],
+            [1, "#69aba4"],
+          ]),
+        );
+        for (const [dx, shade] of [
+          [-16, "#647491"],
+          [-8, "#32384f"],
+          [4, "#79849d"],
+          [14, "#353b55"],
+        ]) {
+          line(
+            "M" +
+              (51 + dx * 0.34) +
+              " 81 Q" +
+              (51 + dx * 0.65) +
+              " 94 " +
+              (51 + dx) +
+              " 102",
+            shade,
+            1.5,
+          );
+        }
+        line("M25 99 Q32 104 38 101 Q50 106 57 103 Q66 106 75 100", gold, 1.45);
+        for (let i = 0; i < 8; i++) {
+          const x = 29 + i * 6;
+          line("M" + x + " 98 q2 -3 4 0 m-3 -1 l-1 -2", gold, 0.85);
+        }
+        if (!back) {
+          const shift = side ? 7 : three ? 3 : 0;
           g.save();
-          g.translate(0, 17);
-          g.rotate(-0.49);
-          path("M0 2 L3 2 L4 21 L2 29 L0 21Z", "#b0ced2", "#4b6075", 0.95);
-          line("M2 5 L2 23", "#f5f1de", 0.9);
+          g.translate(shift, 0);
+          g.scale(side ? 0.84 : 1, 1);
           path(
-            "M-3 1 L-1 0 L1 1 L4 -1 L7 0 L4 3 L0 4 L-3 3Z",
-            gold,
-            "#736052",
+            "M39 74 Q51 78 61 73 Q57 85 50 94 L36 109 L38 99 L31 103 Q41 87 39 74Z",
+            silk,
+            "#65798a",
+          );
+          path(
+            "M58 76 Q62 88 70 95 L66 95 L70 101 Q58 94 53 84Z",
+            "#426d78",
+            "#32425a",
+            0.9,
+          );
+          path(
+            "M41 76 Q46 79 53 77 Q45 92 36 101 Q41 90 41 76Z",
+            "#c6c9cf",
+            null,
+          );
+          line("M34 102 Q46 92 56 77 M60 82 Q63 90 67 94", gold, 1.45);
+          line(
+            "M39 96 q8 -3 12 -13 m-7 9 q-4 -1 -3 -4 m6 0 q2 -5 6 -5",
+            "#548293",
+            1.25,
+          );
+          path(
+            "M55 76 Q55 87 60 98 L59 102 L63 99 L65 106 Q62 89 59 76Z",
+            "#aa5967",
+            "#785d6a",
             0.8,
           );
           g.restore();
+        } else {
+          path("M44 76 Q46 83 38 98 L43 95 L46 99 Q53 84 52 77Z", "#758ba7");
+          path("M54 76 Q56 86 62 91 L60 85 L65 86 Q61 78 58 75Z", jade);
         }
         g.restore();
+        layer = "bodice";
+        path("M41 53 Q49 50 60 53 L65 60 L62 73 Q53 79 39 73 L36 60Z", coat);
+        if (!back) {
+          path("M40 53 L48 52 L61 60 L58 71 L42 68Z", "#428686");
+          path(
+            "M43 52 L51 56 L58 52 L61 54 L50 64 L40 70 L41 64 L52 57Z",
+            silk,
+            "#63758a",
+            1.05,
+          );
+          line("M41 68 L54 59 L60 54 M57 70 l4 -9", gold, 1.25);
+          path("M49 60 L51 58 L53 60 L51 64Z", "#94cbc1", "#b18d61", 0.7);
+          dot(55, 66, 2, 2, "#b9e1cd");
+        } else line("M40 55 Q51 62 61 55", gold, 1.1);
+        path("M39 70 Q50 74 62 69 L62 76 Q50 80 39 75Z", "#39445e");
+        line("M40 71 Q50 74 61 70", gold);
+        path("M38 69 L60 73 L60 76 L38 73Z", "#8c4350", "#5d4051", 0.8);
+        path("M48 71 L52 70 L55 73 L51 76 L48 74Z", gold, "#5a493e", 0.8);
+        dot(50, 72, 2, 2, "#b9e1cd");
+        dot(56, 72, 2, 2, "#f4d49a");
+        // Arm and blade track the leg cycle. The contact pose carries the full extension.
+        function arm(x, y, angle, left) {
+          layer = left ? "leftArm" : "rightArm";
+          g.save();
+          g.translate(x, y);
+          g.rotate(angle);
+          path("M-3 -1 Q-6 -1 -6 4 L-4 13 L1 15 Q4 8 3 3Z", coat);
+          path("M-4 -2 Q2 -3 4 3 L3 7 L-5 6Z", "#428686", "#344360", 1);
+          line("M-4 3 L2 5 M-3 7 L1 8", gold, 0.9);
+          path("M-4 10 L2 11 L2 15 L-4 14Z", silk);
+          line("M-4 11 L2 12", gold);
+          path("M-4 14 Q-5 18 -2 19 Q0 20 2 17 L2 15Z", skin, "#8d6870", 0.9);
+          if (!left) {
+            layer = "blade";
+            g.save();
+            g.translate(0, 17);
+            g.rotate(-0.49);
+            path("M0 2 L3 2 L4 21 L2 29 L0 21Z", "#b0ced2", "#4b6075", 0.95);
+            line("M2 5 L2 23", "#f5f1de", 0.9);
+            path(
+              "M-3 1 L-1 0 L1 1 L4 -1 L7 0 L4 3 L0 4 L-3 3Z",
+              gold,
+              "#736052",
+              0.8,
+            );
+            g.restore();
+          }
+          g.restore();
+        }
+        arm(39, 55, side ? 0.15 : 0.27, true);
+        arm(side ? 58 : 63, 56, -0.22, false);
       }
-      arm(39, 55, side ? 0.15 : 0.27, true);
-      arm(side ? 58 : 63, 56, -0.22, false);
       // Keep facial landmarks in one bind pose. A blink changes the lids, not the skull.
       layer = { 3: "focus", 4: "blink", 5: "glance" }[pose] ?? "head";
       const hairDark = "#30344d",
-        hairMid = "#414d67",
-        hairLight = "#687b90";
+        hairMid = frost ? "#a0b9c8" : "#414d67",
+        hairLight = frost ? "#dce5ed" : "#687b90";
       const cheek = "#dfb49f";
+      g.save();
+      // Smaller face anchored at the collar, keeping the eyes in the original head slot.
+      g.translate(51, 52);
+      g.scale(0.9, 0.93);
+      g.translate(-51, -52);
       // The neck remains visible between the jaw and the cross collar.
       path(
         "M46 44 L56 43 L56 51 L60 53 Q55 56 49 54 L44 52 Q47 50 46 44Z",
@@ -363,13 +383,18 @@ try {
           : three
             ? "M35 26 Q41 17 54 19 Q64 19 66 28 L65.6 32 L67 35 L65.4 36 Q65 42 60 45.5 L55.6 48.6 Q51 49.2 44 45.7 Q36 42 34.7 35Z"
             : "M34.5 27 Q37 19 49 18 Q61 18 66 25 L65.8 33 Q65.5 40 61.3 43.5 Q55.6 48.3 51.2 49.1 Q45.5 47.7 40.2 43.4 Q35.2 39.4 35 33Z";
+        g.save();
+        g.translate(51, 37);
+        g.scale(0.95, 0.98);
+        g.translate(-51, -37);
         path(
           shape,
           grad(35, 28, 65, 40, [
             [0, "#e4b8a4"],
             [0.32, "#ffe3cb"],
-            [0.75, "#f4d3b8"],
-            [1, "#e4b8a4"],
+            [0.67, "#f4d3b8"],
+            [0.86, "#e4b8a4"],
+            [1, "#c89385"],
           ]),
           "#976f72",
           0.9,
@@ -403,45 +428,48 @@ try {
             1.1,
           );
         }
-        // One broad side part leaves the eyes clear. Each cheek lock has a distinct tapered end.
-        path(
-          side
-            ? "M33 34 Q31 19 43 14 Q57 9 63 19 L65 25 Q61 23 59 19 Q54 26 47 28 L51 22 Q44 27 39 37 L37 42 Q34 40 33 34Z"
-            : "M32.4 33 Q30.6 21 41 14 Q51 8.4 60 14 Q67 17 68 27 Q63 24 58 18.5 Q54 24 44 27.2 L47 23.4 Q40 25.2 36.8 35.5 L35.5 40 Q32.5 38 32.4 33Z",
-          hairMid,
-          hairDark,
-          1.1,
-        );
-        path(
-          "M36 25 Q41 16 51 14 Q45 17.5 42.3 21 L44 18.7 Q39.5 22 36 25Z",
-          hairLight,
-          null,
-        );
-        path("M52 14 Q60 13.7 64 19 Q60.5 16.3 57 16.7Z", "#586783", null);
-        path(
-          "M35 27 Q35.8 20.2 42.3 16.6 L39.4 20 Q44 16.1 49.3 15.4 Q44.2 18.6 42.4 20.6 L43.3 18.7 Q38.6 21.4 35 27Z",
-          "#64728b",
-          null,
-        );
-        line(
-          "M40 23.2 Q47.5 20.5 54.7 15.8 M57 15.8 Q59.2 17.1 61 20.4",
-          "#525d84",
-          0.95,
-        );
-        path(
-          "M34.4 30 Q33.5 36 37 41.2 Q39.5 46 36.8 50 Q37.3 46.1 34.2 42.8 Q30.7 38 32.1 32Z",
-          hairMid,
-          hairDark,
-          0.85,
-        );
-        if (!side)
+        g.restore();
+        if (!frost) {
+          // One broad side part leaves the eyes clear. Each cheek lock has a distinct tapered end.
           path(
-            "M65.5 26 Q69 31.6 66.3 38.3 Q63.6 43.7 65 48 Q62.1 46.3 62.4 41.7 Q62.6 36.8 65.1 33.7Z",
+            side
+              ? "M33 34 Q31 19 43 14 Q57 9 63 19 L65 25 Q61 23 59 19 Q54 26 47 28 L51 22 Q44 27 39 37 L37 42 Q34 40 33 34Z"
+              : "M32.4 33 Q30.6 21 41 14 Q51 8.4 60 14 Q67 17 68 27 Q63 24 58 18.5 Q54 24 44 27.2 L47 23.4 Q40 25.2 36.8 35.5 L35.5 40 Q32.5 38 32.4 33Z",
             hairMid,
             hairDark,
-            0.8,
+            1.1,
           );
-      } else {
+          path(
+            "M36 25 Q41 16 51 14 Q45 17.5 42.3 21 L44 18.7 Q39.5 22 36 25Z",
+            hairLight,
+            null,
+          );
+          path("M52 14 Q60 13.7 64 19 Q60.5 16.3 57 16.7Z", "#586783", null);
+          path(
+            "M35 27 Q35.8 20.2 42.3 16.6 L39.4 20 Q44 16.1 49.3 15.4 Q44.2 18.6 42.4 20.6 L43.3 18.7 Q38.6 21.4 35 27Z",
+            "#64728b",
+            null,
+          );
+          line(
+            "M40 23.2 Q47.5 20.5 54.7 15.8 M57 15.8 Q59.2 17.1 61 20.4",
+            "#525d84",
+            0.95,
+          );
+          path(
+            "M34.4 30 Q33.5 36 37 41.2 Q39.5 46 36.8 50 Q37.3 46.1 34.2 42.8 Q30.7 38 32.1 32Z",
+            hairMid,
+            hairDark,
+            0.85,
+          );
+          if (!side)
+            path(
+              "M65.5 26 Q69 31.6 66.3 38.3 Q63.6 43.7 65 48 Q62.1 46.3 62.4 41.7 Q62.6 36.8 65.1 33.7Z",
+              hairMid,
+              hairDark,
+              0.8,
+            );
+        }
+      } else if (!frost) {
         path(
           "M33 24 Q36.5 13 49 11 Q62 10.2 67.3 20 Q71.2 29.4 65.5 37.2 L58 46 L44 46 Q32.5 38.6 33 24Z",
           hairMid,
@@ -483,16 +511,155 @@ try {
         );
       }
       // The jade clasp is tucked behind the ear, below the crown. No ornament crosses the part.
-      const ornamentX = side ? 39 : three ? 37 : 34;
-      path(
-        `M${ornamentX} 30 q-3 -4 -4.8 -3.8 q.6 3.5 4.5 4.2 q-2.7 1.4 -4.1 3.4 q4.1 -.3 5.5 -3.2Z`,
-        "#94cbc1",
-        "#548293",
-        0.75,
-      );
-      dot(ornamentX - 0.4, 30, 1.6, 1.5, gold);
-      line(`M${ornamentX} 32 l-.4 3.5`, "#b18d61", 0.8);
-      dot(ornamentX - 0.8, 35.2, 1.7, 1.8, "#d7b17b");
+      if (!frost) {
+        const ornamentX = side ? 39 : three ? 37 : 34;
+        path(
+          `M${ornamentX} 30 q-3 -4 -4.8 -3.8 q.6 3.5 4.5 4.2 q-2.7 1.4 -4.1 3.4 q4.1 -.3 5.5 -3.2Z`,
+          "#94cbc1",
+          "#548293",
+          0.75,
+        );
+        dot(ornamentX - 0.4, 30, 1.6, 1.5, gold);
+        line(`M${ornamentX} 32 l-.4 3.5`, "#b18d61", 0.8);
+        dot(ornamentX - 0.8, 35.2, 1.7, 1.8, "#d7b17b");
+      }
+      g.restore();
+      if (frost) {
+        // Paint these garments in the same bind space, onto the same joints.
+        const plum = "#5a496c",
+          lilac = "#a18bab",
+          ice = "#dce5ed",
+          silver = "#a0b9c8";
+        layer = "hair";
+        path(
+          "M36 35 Q31 39 33 52 L29 62 L34 58 L35 65 Q40 56 40 47 L44 39Z",
+          silver,
+        );
+        path("M62 35 Q70 41 66 51 L70 59 L65 57 L65 63 Q59 57 60 46Z", silver);
+        line("M36 40 Q34 47 36 50 M64 39 Q66 45 64 50", ice, 1.2);
+        path(
+          "M65 49 Q68 58 75 65 L71 64 L72 69 Q64 63 62 51Z",
+          lilac,
+          plum,
+          0.8,
+        );
+        layer = "skirt";
+        path(
+          "M38 73 L63 73 Q63 86 72 101 L70 113 L62 108 L60 101 L53 111 L47 106 L40 113 L31 109 Q37 94 36 82Z",
+          plum,
+        );
+        path(
+          "M39 76 Q48 79 54 75 L46 98 L36 107 Q39 94 39 76Z",
+          lilac,
+          "#796489",
+          1,
+        );
+        path("M54 76 L60 75 L67 99 L63 106 L56 95Z", "#796489", "#443956", 1);
+        line("M35 106 L44 101 L53 82 M59 98 L63 104 L66 100", silver, 1.3);
+        if (!back) {
+          path("M44 75 L58 76 L52 89 L43 94 L45 87 L39 88Z", ice, silver, 1);
+          path(
+            "M55 75 Q54 88 59 96 L57 96 L60 102 Q53 98 51 90Z",
+            "#94cbc1",
+            "#548293",
+            0.8,
+          );
+        } else line("M45 82 L51 90 L57 81 M47 83 L51 86 L55 82", ice, 1.3);
+        layer = "bodice";
+        path("M39 53 Q49 50 61 53 L65 61 L61 75 L39 76 L36 59Z", plum);
+        path(
+          "M37 53 Q47 51 50 55 Q55 52 62 53 L67 60 L63 59 L63 64 L58 62 L55 68 L49 63 L44 65 L44 61 L35 61Z",
+          ice,
+          "#8096aa",
+          1,
+        );
+        line("M38 57 Q44 59 49 58 M56 58 L63 56", silver, 1.5);
+        path("M38 70 Q51 72 62 69 L61 76 L39 75Z", "#443956");
+        line("M39 72 Q52 74 61 71", silver, 1.25);
+        path("M48 71 L52 69 L55 72 L52 76Z", "#76acb9", ice, 0.9);
+        for (const [name, x, y] of [
+          ["leftArm", 39, 55],
+          ["rightArm", side ? 58 : 63, 56],
+        ]) {
+          layer = name;
+          g.save();
+          g.translate(x, y);
+          path("M-5 -2 L2 -3 L5 3 L3 12 L4 15 L-4 16 L-5 9Z", plum);
+          path("M-5 -2 L2 -3 L5 0 L5 6 L2 4 L0 7 L-5 4Z", ice, silver, 0.9);
+          path("M-4 10 L3 9 L3 14 L-4 15Z", silver);
+          path("M-3 15 L2 14 L2 18 L-1 20 L-3 18Z", skin, "#8d6870", 0.9);
+          g.restore();
+        }
+        layer = "blade";
+        const h = side ? 61 : 66;
+        g.save();
+        g.translate(h, 72);
+        path("M0 1 L3 1 L17 22 L19 30 L12 24Z", "#99bed0", "#405576", 1.2);
+        line("M3 4 L16 24", ice, 1.2);
+        path("M-3 0 L0 0 L2 2 L6 -2 L8 -2 L6 3 L1 5Z", silver, plum, 1);
+        g.restore();
+        // A silver fringe and temple feather change the contour of the shared face.
+        layer = { 3: "focus", 4: "blink", 5: "glance" }[pose] ?? "head";
+        g.save();
+        g.translate(51, 52);
+        g.scale(0.9, 0.93);
+        g.translate(-51, -52);
+        if (back) {
+          path(
+            "M32 28 Q31 14 48 11 Q60 10 68 20 Q71 30 66 44 L63 49 L61 43 L58 50 L56 45 L50 51 L47 46 L44 49 L43 43 L37 47 Q33 41 32 28Z",
+            silver,
+            "#586178",
+            1.1,
+          );
+          line(
+            "M38 21 Q34 31 40 40 M53 16 Q59 23 58 33 M63 24 L64 36",
+            ice,
+            1.15,
+          );
+        } else {
+          path(
+            "M33 30 Q31 19 42 13 Q58 6 66 19 L69 28 L63 23 L65 30 L59 27 L55 22 L56 29 L49 25 L44 30 L44 25 L37 32 L35 39Z",
+            silver,
+            "#586178",
+            1.05,
+          );
+          path(
+            "M33.5 31 Q32 22 38 17.2 Q36 21.6 36.2 23.2 Q39.6 19 44 17 Q39.6 22.2 37.8 29.2 Q35.8 32.3 35.1 38 L34 35Z",
+            "#8096aa",
+            "#8096aa",
+            0.65,
+          );
+          path(
+            "M46.2 15 Q52.7 13 56.9 15 Q52.6 14.7 48.5 18.1 L46 22 L46.6 18.8 L42.2 22.7Z",
+            ice,
+            null,
+          );
+          path(
+            "M55 17 Q61 18 64.6 23 L65.5 27.2 L61.8 24.4 L62 26 Q58.2 23.4 55 17Z",
+            "#8096aa",
+            null,
+          );
+          path(
+            "M65.7 23 Q70 27 66.8 39.5 L68 44.8 L65 43.2 L63 47.8 Q60.7 42.8 63 38 Q66.3 32.8 65.7 23Z",
+            silver,
+            "#64728b",
+            0.85,
+          );
+          line(
+            "M33.5 25 Q36.5 16 46.4 13.6 M51 13 Q55.9 12.8 60.2 15.8 M64 40 Q63 42.1 64.1 44",
+            ice,
+            0.95,
+          );
+        }
+        path(
+          "M34 30 Q29 24 29 18 L33 22 L33 17 Q38 22 36 29Z",
+          ice,
+          silver,
+          0.85,
+        );
+        path("M34 29 L37 26 L38 30 L35 33Z", plum, "#cbbbd1", 0.8);
+        g.restore();
+      }
       // Collapse subpixel coverage to a transparent, fixed-palette pixel grid.
       const small = document.createElement("canvas");
       small.width = W;
@@ -528,33 +695,54 @@ try {
       sm.putImageData(data, 0, 0);
       return small;
     }
-    for (let y = 0; y < rows; y++)
-      for (const [col, { name, rect }] of layout.slots.entries()) {
+    for (let y = 0; y < rows; y++) {
+      let baseHead;
+      for (const [col, { name, rect, origin }] of layout.slots.entries()) {
         const [x, top, w, h] = rect;
+        if (y >= 3 && col > 8) continue;
         const part = draw(y, name);
-        const rgba = part.getContext("2d").getImageData(0, 0, W, H).data;
-        for (let py = 0; py < H; py++)
-          for (let px = 0; px < W; px++) {
+        const ctx = part.getContext("2d"),
+          rgba = ctx.getImageData(0, 0, W, H);
+        if (col === 8) baseHead = rgba;
+        for (let i = 0; i < rgba.data.length; i += 4) {
+          if (col > 8) {
+            // Store only pixels changed by this expression, so hairstyle edits stay shared.
             if (
-              (px < x || px >= x + w || py < top || py >= top + h) &&
-              rgba[(py * W + px) * 4 + 3]
-            )
-              throw Error(
-                `Skin template clips ${name} in row ${y} at ${px},${py}`,
-              );
+              rgba.data[i] === baseHead.data[i] &&
+              rgba.data[i + 1] === baseHead.data[i + 1] &&
+              rgba.data[i + 2] === baseHead.data[i + 2] &&
+              rgba.data[i + 3] === baseHead.data[i + 3]
+            ) {
+              rgba.data[i + 3] = 0;
+              continue;
+            }
+            if (!rgba.data[i + 3])
+              throw Error("Expression would erase base head: " + name);
           }
+          const px = (i / 4) % W,
+            py = Math.floor(i / (4 * W));
+          if (
+            (px < x || px >= x + w || py < top || py >= top + h) &&
+            rgba.data[i + 3]
+          )
+            throw Error(
+              `Skin template clips ${name} in row ${y} at ${px},${py}`,
+            );
+        }
+        if (col > 8) ctx.putImageData(rgba, 0, 0);
         out.drawImage(
           part,
           x,
           top,
           w,
           h,
-          col * layout.cell,
-          y * layout.cell,
+          origin[0],
+          y * layout.cell + origin[1],
           w,
           h,
         );
       }
+    }
     const pixels = out.getImageData(0, 0, atlas.width, atlas.height).data,
       lookup = new Map(
         pal.map((p, i) => [p[0] * 65536 + p[1] * 256 + p[2], i + 1]),
@@ -579,7 +767,9 @@ try {
       palette: [0, 0, 0, ...pal.flat()],
       indices,
     };
-  }, layout);
+  }
+  const png = await page.evaluate(paint, { layout, frost: false });
+  const frost = await page.evaluate(paint, { layout, frost: true });
   await mkdir("apps/web/src/assets", { recursive: true });
   function chunk(name, data) {
     const id = Buffer.from(name),
@@ -612,6 +802,11 @@ try {
     await writeFile(path, bytes);
   }
   await writeSkin("apps/web/src/assets/tide-swordswoman.png", png.palette);
+  await writeSkin(
+    "apps/web/src/assets/frost-swordswoman.png",
+    frost.palette,
+    frost.indices,
+  );
   const autumn = png.palette.slice();
   const swatches = {
     7: "452b3c",
@@ -652,6 +847,11 @@ try {
     ["324b50", "4f7375", "82a09b", "adc6bb", "dfe9d7"], // cloth
     ["4b4351", "766a7a", "a89fa4", "c8bfc0", "ece4df"], // blade
   ];
+  const columns = Array.from({ length: png.w }, (_, x) =>
+    layout.slots.findIndex(
+      (slot) => x >= slot.origin[0] && x < slot.origin[0] + slot.rect[2],
+    ),
+  );
   for (let y = 0; y < png.h; y++) {
     for (let x = 0; x < png.w; x++) {
       const i = y * (png.w + 1) + x + 1,
@@ -659,7 +859,7 @@ try {
       if (!index) continue;
       const [r, g, b] = png.palette.slice(index * 3, index * 3 + 3);
       const value = 0.213 * r + 0.715 * g + 0.072 * b;
-      const slot = Math.floor(x / layout.cell);
+      const slot = columns[x];
       const ramp =
         slot === 7
           ? 3
@@ -681,7 +881,7 @@ try {
   ];
   await mkdir("apps/web/public/skins", { recursive: true });
   await writeSkin(
-    "apps/web/public/skins/hero-template-v1.png",
+    "apps/web/public/skins/hero-template-v2.png",
     guideColors,
     guide,
   );

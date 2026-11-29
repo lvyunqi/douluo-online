@@ -1,5 +1,6 @@
 import heroUrl from "./assets/tide-swordswoman.png?inline";
 import mapleUrl from "./assets/maple-swordswoman.png?no-inline";
+import frostUrl from "./assets/frost-swordswoman.png?no-inline";
 import type { Atlas } from "./art";
 import {
   FOOT_Y,
@@ -9,6 +10,7 @@ import {
   STRIKE,
   partsAt,
   skinWidth,
+  legacyWidth,
   skinHeight,
 } from "./hero-rig";
 export { poseAt, WALK, STRIKE } from "./hero-rig";
@@ -18,8 +20,16 @@ export const artReady = heroine.decode();
 export let localSkin = heroine,
   skinName = "潮蓝",
   skinRevision = 0;
+const wardrobe = { 潮蓝: heroUrl, 枫衣: mapleUrl, 霜翎: frostUrl };
+export type SkinChoice = keyof typeof wardrobe | File;
+const supported = (w: number, h: number) =>
+  h === skinHeight && (w === skinWidth || w === legacyWidth);
+const sizeError = () =>
+  Error(
+    `请选择 ${skinWidth} × ${skinHeight} 或 ${legacyWidth} × ${skinHeight} 的 PNG 部件图集。`,
+  );
 let request = 0;
-export async function changeSkin(choice: "潮蓝" | "枫衣" | File) {
+export async function changeSkin(choice: SkinChoice) {
   const ticket = ++request;
   let image = heroine;
   if (choice !== "潮蓝") {
@@ -32,20 +42,16 @@ export async function changeSkin(choice: "潮蓝" | "枫衣" | File) {
         header.getUint32(0) !== 0x89504e47 ||
         header.getUint32(4) !== 0x0d0a1a0a ||
         header.getUint32(12) !== 0x49484452 ||
-        header.getUint32(16) !== skinWidth ||
-        header.getUint32(20) !== skinHeight
+        !supported(header.getUint32(16), header.getUint32(20))
       )
-        throw Error(`请选择 ${skinWidth} × ${skinHeight} 的 PNG 部件图集。`);
+        throw sizeError();
     }
-    const url = file ? URL.createObjectURL(choice) : mapleUrl;
+    const url = file ? URL.createObjectURL(choice) : wardrobe[choice];
     try {
       image.src = url;
       await image.decode();
-      if (
-        image.naturalWidth !== skinWidth ||
-        image.naturalHeight !== skinHeight
-      )
-        throw Error("皮肤图集需要 " + skinWidth + " × " + skinHeight + " 像素");
+      if (!supported(image.naturalWidth, image.naturalHeight))
+        throw sizeError();
     } finally {
       if (file) URL.revokeObjectURL(url);
     }
@@ -63,7 +69,11 @@ function paintParts(
   pose: number,
 ) {
   if (!skin.naturalWidth) return;
-  for (const { joint: j, sx, sy, x, y, w, h } of partsAt(row, pose)) {
+  for (const { joint: j, sx, sy, x, y, w, h } of partsAt(
+    row,
+    pose,
+    skin.naturalWidth,
+  )) {
     g.save();
     g.transform(j.a, j.b, -j.b, j.a, j.x, j.y);
     g.drawImage(skin, sx, sy, w, h, x, y, w, h);
