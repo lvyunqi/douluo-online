@@ -32,7 +32,12 @@ function bindWeight(col: number, x: number, y: number, drape: boolean) {
     case 1:
       base = col === 0 ? 3 : 5;
       child = base + 1;
-      jointY = 117;
+      jointY = 107;
+      if (y > 117) {
+        base = child;
+        child = col === 0 ? 23 : 24;
+        jointY = 128;
+      }
       break;
     case 2:
       base = x < 52 ? 12 : 14;
@@ -66,9 +71,16 @@ function bindWeight(col: number, x: number, y: number, drape: boolean) {
       jointY = 64;
       break;
   }
-  return [base, child, Math.max(0, Math.min(1, (y - jointY + 5) / 10))];
+  const t = Math.max(0, Math.min(1, (y - jointY + 6) / 12));
+  return [base, child, t * t * (3 - 2 * t)];
 }
-type Band = { y: number; left: number; right: number };
+type Band = {
+  y: number;
+  left: number;
+  right: number;
+  pigmentY?: number;
+  pigmentX?: number;
+};
 // Keep scanline spans in character coordinates, UVs in the original replaceable PNG.
 function scanSkin(image: HTMLImageElement) {
   const c = document.createElement("canvas");
@@ -106,6 +118,29 @@ function scanSkin(image: HTMLImageElement) {
         if (!band) continue;
         bands.push(band);
         backs.set(band.y, scan(rear, y) ?? band);
+      }
+      // Older PNGs contain only the boot. Continue its fabric up to the hip
+      // under the coat, sampling its upper texels without changing the atlas.
+      if (col <= 1 && bands.length && bands[0].y > 83) {
+        const top = bands[0],
+          centre = col === 0 ? 44 : 58;
+        const upper: Band[] = [];
+        for (let y = 81.5; y < top.y; y++) {
+          const t = (y - 81.5) / (top.y - 81.5);
+          const mid = centre * (1 - t) + (top.left + top.right) * 0.5 * t;
+          const radius = (1 - t) * 6 + t * (top.right - top.left) * 0.5;
+          const dye = bands[1] ?? top;
+          const band = {
+            y,
+            left: mid - radius,
+            right: mid + radius,
+            pigmentY: dye.y,
+            pigmentX: (dye.left + dye.right) * 0.5,
+          };
+          upper.push(band);
+          backs.set(y, band);
+        }
+        bands.unshift(...upper);
       }
       return { col, views, sides, ox, oy, z, depth, front, rear, bands, backs };
     },
@@ -170,12 +205,25 @@ export function sampleSurface(
             (col === 2 && band.y > 64) ||
             (drape && band.y > 68) ||
             (col === 3 && band.y > 101);
-          if (!tip || i % 3 !== 0) continue;
+          const joint =
+            col <= 1
+              ? Math.abs(band.y - 107) < 4 || Math.abs(band.y - 128) < 3
+              : col === 5 || col === 6
+                ? Math.abs(band.y - 55) < 4 || Math.abs(band.y - 71) < 4
+                : false;
+          if ((!tip && !joint) || i % 3 !== 0) continue;
         } else if (cloud === "full") {
           if (col !== headSlot && i % 2 !== 0) continue;
         } else if (i % 3 !== 0 && i !== bands.length - 1) continue;
-        const mid = (band.left + band.right) / 2,
-          rx = (band.right - band.left) / 2;
+        // Convolve the limb contour at skin load. The three taps round isolated
+        // one-pixel stair steps; the UV still uses the original painted scanline.
+        const limb = col <= 1 || col === 5 || col === 6;
+        const prev = limb ? bands[Math.max(0, i - 1)] : band;
+        const next = limb ? bands[Math.min(bands.length - 1, i + 1)] : band;
+        const left = (prev.left + 2 * band.left + next.left) * 0.25;
+        const right = (prev.right + 2 * band.right + next.right) * 0.25;
+        const mid = (left + right) * 0.5,
+          rx = (right - left) * 0.5;
         // The painted outline includes jewellery. Fit skull depth to height so a clasp
         // protruding on one scanline cannot inflate the forehead or the cheek behind it.
         const skullDepth = skull
@@ -238,13 +286,13 @@ export function sampleSurface(
             source.left +
             0.5 +
             (pigmentX + 1) * 0.5 * Math.max(0, source.right - source.left - 1);
-          let px = atlasX + tx - ox,
-            py = atlasY + band.y - oy;
+          let px = atlasX + (band.pigmentX ?? tx) - ox,
+            py = atlasY + (band.pigmentY ?? band.y) - oy;
           if (side >= 0 && sides) {
             const [sx, sy, width] = sides;
             px =
               sx + side * width + 0.5 + (side === 0 ? t : 1 - t) * (width - 1);
-            py = sy + band.y - oy;
+            py = sy + (band.pigmentY ?? band.y) - oy;
           }
           const binding = bindWeight(col, bx, band.y, drape);
           positions.push(

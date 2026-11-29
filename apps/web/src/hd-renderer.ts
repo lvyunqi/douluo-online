@@ -36,7 +36,9 @@ import { burstScale } from "./flame";
 import type { TreeCamera } from "./tree-camera";
 import { StrandFigure, strandAsset } from "./strand-splats";
 import { mistDeerStrands } from "./mist-deer";
-import { poseAt, heroSheet, heroine, skinRevision } from "./hero";
+import { poseAt, heroSheet, heroine, skinRevision, localProfile } from "./hero";
+import { jumpLift, jumpProgress } from "./locomotion";
+import type { HeroSocket } from "./hero-motion";
 import { HeroFigures } from "./hero-model";
 import { HeroSplats } from "./hero-splats";
 import { Atlas, surface } from "./art";
@@ -227,6 +229,15 @@ export class HDRenderer {
   })();
   motion(id: number) {
     return this.players[id].motion;
+  }
+  socket(id: number, name: HeroSocket) {
+    const body = this.players[id];
+    if (!body?.visible || !body.motion.active) return null;
+    body.updateMatrixWorld();
+    return body.motion
+      .socketMatrix(name, new Matrix4())
+      .premultiply(body.matrixWorld)
+      .toArray();
   }
   get yaw() {
     return this.cameraYaw;
@@ -492,6 +503,9 @@ export class HDRenderer {
               0.008 &&
               this.equippedRings[a.id].visible === (a.phase === 3) &&
               !body.motion.unsettled &&
+              now - a.jumpAt >= 700 &&
+              body.motion.profile ===
+                (a === p ? localProfile : a.male ? "male" : "female") &&
               this.priorPose[a.id] === poseAt(now, a.id, false, a.swingAt)))
         );
       })
@@ -608,25 +622,23 @@ export class HDRenderer {
       const predicted = a === p ? s.prediction : undefined;
       const x = a === p ? localX : a.fromX + (a.x - a.fromX) * alpha,
         z = a === p ? localZ : a.fromY + (a.y - a.fromY) * alpha,
-        dx = predicted ? predicted.dx / 64 : a.x - a.fromX,
-        dz = predicted ? predicted.dy / 64 : a.y - a.fromY;
+        dx = predicted ? (predicted.dx * 30) / 64 : a.vx,
+        dz = predicted ? (predicted.dy * 30) / 64 : a.vz;
       const speed =
         predicted || now - s.last < s.period
-          ? Math.min(
-              1,
-              Math.hypot(dx, dz) /
-                (84 * (predicted ? 1 / 30 : s.period / 1000)),
-            )
+          ? Math.min(1, Math.hypot(dx, dz) / 84)
           : 0;
       const deck = onBridge(x, z) ? 1.9 : 0;
+      const jump = a.down ? 1 : jumpProgress(now, a.jumpAt),
+        lift = jumpLift(jump);
       this.waterMotion.track(
         a.id,
         x,
         z,
         clock.seconds,
-        !a.down && fx.ripples > 0,
+        !a.down && lift < 0.2 && fx.ripples > 0,
       );
-      body.position.set(x, deck, z);
+      body.position.set(x, deck + lift, z);
       const burstAge =
         (now -
           Math.max(
@@ -647,7 +659,11 @@ export class HDRenderer {
         );
         this.flameArt.size(sprite, 15 * flare);
       } else if (sprite) sprite.visible = false;
-      shadow.position.set(x + shadowX, deck + 0.08, z + shadowZ);
+      shadow.position.set(
+        x + shadowX - sun.x * lift,
+        deck + 0.08,
+        z + shadowZ - sun.z * lift,
+      );
       if (Math.abs(dx) + Math.abs(dz) > 0.14)
         this.bearings[a.id] = Math.atan2(dx, dz);
       if (reset || !body.motion.active) this.bearings[a.id] = 0;
@@ -660,6 +676,9 @@ export class HDRenderer {
         now - a.swingAt,
         dt,
         reset,
+        a === p ? localProfile : a.male ? "male" : "female",
+        jump,
+        now * 0.001 + a.id * 1.7,
       );
       this.heroArt.apply(
         body,
@@ -671,11 +690,11 @@ export class HDRenderer {
       body.rotation.z = a.down ? 1.35 : now - a.hurtAt < 180 ? 0.17 : 0;
       if (points) this.pointHero.update(body, this.usePoints);
       if (a.id === s.own) this.ownRing.position.set(x, deck + 0.18, z);
-      if (equipped.visible) equipped.position.set(x, deck + 1.7, z);
+      if (equipped.visible) equipped.position.set(x, body.position.y + 1.7, z);
       const elapsed = now - a.swingAt;
       if (elapsed >= 0 && elapsed < 220) {
         arc.visible = true;
-        arc.position.set(x, deck + 5, z);
+        arc.position.set(x, body.position.y + 5, z);
         arc.rotation.z = (a.face < 0 ? Math.PI : 0) + 1 - elapsed * 0.007;
         arc.scale.setScalar(1 + elapsed * 0.003);
       }

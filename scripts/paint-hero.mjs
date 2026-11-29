@@ -7,7 +7,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage();
   const layout = JSON.parse(await readFile("content/hero-skin.json", "utf8"));
-  function paint({ layout, frost }) {
+  function paint({ layout, frost, male = false }) {
     const W = 104,
       H = 140,
       S = 3,
@@ -137,7 +137,8 @@ try {
       function leg(x, y) {
         g.save();
         g.translate(x, y);
-        path("M-4 0 Q-5 7 -3 13 L-3 21 Q0 25 4 21 L4 11 L5 0Z", skin);
+        path("M-4 0 Q-5 7 -3 13 L-3 21 Q0 25 4 21 L4 11 L5 0Z", male ? "#405576" : skin);
+        if (male) path("M-5 -5 L5 -5 L5 3 L3 9 L-4 9 L-5 2Z", "#405576");
         path("M-3 8 Q0 10 4 8 L4 21 L-3 21Z", "#36415a");
         if (frost) {
           path("M-3 9 L1 7 L4 10 L3 16 L0 19 L-3 15Z", "#a0b9c8", "#5a496c", 1);
@@ -158,7 +159,7 @@ try {
       leg(51 - spread, 104);
       layer = "rightBoot";
       leg(51 + spread, 105);
-      if (!frost) {
+      if (!frost && !male) {
         layer = "hair";
         // Long locks fall behind the shoulders. The loose ends move on the hair-tip joints.
         path(
@@ -317,7 +318,7 @@ try {
         if (layer !== slot) return;
         g.save();
         g.translate(x, y);
-        g.scale(width * mirror, attack ? 1 : 1.18);
+        g.scale(width * mirror, male ? 0.91 : attack ? 1 : 1.18);
         // The outer corner is higher than the inner corner, with one sharp lamp reflection.
         if (pose === 4) {
           line("M-3.6 .7 Q.2 2.1 3.7 -.2 L4.4 -.9", "#4b4051", 1.1);
@@ -398,7 +399,11 @@ try {
           );
         }
         g.restore();
-        if (!frost) {
+        if (male) {
+          path("M32 34 Q29 20 41 14 Q47 8 59 13 Q66 16 68 25 L63 22 L66 28 L59 25 L58 19 Q52 27 45 28 L48 22 L38 30 L38 36 L34 32 L34 39Z", "#32425a");
+          line("M35 25 Q40 17 47 16 M48 19 Q55 12 61 17", "#687ba1", 1.4);
+          if (!side) line("M40 29 l6 -1 M56 28 l5 1", ink, 1.35);
+        } else if (!frost) {
           // One broad side part leaves the eyes clear. Each cheek lock has a distinct tapered end.
           path(
             side
@@ -438,6 +443,9 @@ try {
               0.8,
             );
         }
+      } else if (male) {
+        path("M32 28 Q31 14 48 12 Q63 10 69 26 L65 38 L61 43 L59 39 L56 45 L51 41 L46 45 L43 39 L39 42 L34 36Z", "#32425a");
+        line("M38 22 Q45 15 54 15 M49 38 Q57 35 61 26", "#536d93", 1.4);
       } else if (!frost) {
         path(
           "M33 24 Q36.5 13 49 11 Q62 10.2 67.3 20 Q71.2 29.4 65.5 37.2 L58 46 L44 46 Q32.5 38.6 33 24Z",
@@ -480,7 +488,10 @@ try {
         );
       }
       // The jade clasp is tucked behind the ear, below the crown. No ornament crosses the part.
-      if (!frost) {
+      if (male) {
+        path("M42 15 Q39 12 41 8 Q44 4 50 6 Q57 6 58 12 L54 16Z", "#30344d");
+        line("M42 12 Q48 15 57 12", gold, 2);
+      } else if (!frost) {
         const ornamentX = side ? 39 : three ? 37 : 34;
         path(
           `M${ornamentX} 30 q-3 -4 -4.8 -3.8 q.6 3.5 4.5 4.2 q-2.7 1.4 -4.1 3.4 q4.1 -.3 5.5 -3.2Z`,
@@ -493,6 +504,22 @@ try {
         dot(ornamentX - 0.8, 35.2, 1.7, 1.8, "#d7b17b");
       }
       g.restore();
+      if (male) {
+        layer = "hair";
+        path("M41 34 Q39 43 35 50 L32 58 L37 54 L36 61 Q44 51 46 38Z", "#32425a");
+        line("M42 39 L37 53", "#687ba1", 1);
+        layer = "bodice";
+        path("M36 54 L45 50 L58 50 L66 53 L68 59 L62 70 L62 77 L39 77 L37 67 L33 60Z", "#405576");
+        path("M36 54 L44 52 L54 56 L60 51 L66 53 L61 58 L48 64 L39 71 L40 66 L52 58Z", "#adcbd2");
+        line("M37 57 L43 57 M43 69 L59 57 M58 69 L62 63", gold, 1.35);
+        path("M38 71 L63 70 L62 77 L40 78Z", "#5a493e");
+        path("M48 72 L54 71 L55 75 L49 76Z", gold);
+        layer = "skirt";
+        path("M38 75 L62 74 L67 94 L61 99 L54 96 L51 86 L47 96 L37 101 L34 97Z", "#405576");
+        path("M39 76 L51 77 L45 95 L37 98Z", "#548293");
+        path("M55 76 L61 75 L65 91 L60 93Z", "#32425a");
+        line("M36 95 L43 92 L48 80 M58 82 L62 90", gold, 1.25);
+      }
       if (frost) {
         // Paint these garments in the same bind space, onto the same joints.
         const plum = "#5a496c",
@@ -835,6 +862,7 @@ try {
   }
   const png = await page.evaluate(paint, { layout, frost: false });
   const frost = await page.evaluate(paint, { layout, frost: true });
+  const ranger = await page.evaluate(paint, { layout, male: true });
   await mkdir("apps/web/src/assets", { recursive: true });
   function chunk(name, data) {
     const id = Buffer.from(name),
@@ -877,6 +905,7 @@ try {
     await writeFile(path, bytes);
   }
   await writeSkin("apps/web/src/assets/tide-swordswoman.png", png.palette);
+  await writeSkin("apps/web/src/assets/pine-ranger.png", ranger.palette, ranger.indices);
   await writeSkin(
     "apps/web/src/assets/frost-swordswoman.png",
     frost.palette,

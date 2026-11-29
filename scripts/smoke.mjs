@@ -152,35 +152,40 @@ try {
   await p.getByRole("button", { name: "接取试炼" }).click();
   await p.waitForFunction(() => window.soulDemo.snapshot().phase === 1);
   async function approach(target) {
-    // In a shared world the server keeps ticking while a software GPU is busy.
-    // Approach in short bursts and use the next snapshot to correct overshoot.
-    if (mode === "online") {
-      for (let i = 0; i < 16; i++) {
-        const gap = target - (await read()).x;
-        if (Math.abs(gap) < 13) return;
-        const key = gap > 0 ? "KeyD" : "KeyA";
-        await p.keyboard.down(key);
-        try {
-          await p.waitForTimeout(Math.min(230, Math.abs(gap) * 9));
-        } finally {
-          await p.keyboard.up(key);
-        }
-        await p.waitForTimeout(230);
-      }
-      assert.fail(
-        "Failed to approach " + target + ": " + JSON.stringify(await read()),
-      );
-    }
-    const key = "KeyD";
-    await p.keyboard.down(key);
+    await p.keyboard.down("ShiftLeft");
     try {
-      await p.waitForFunction(
-        (target) => window.soulDemo.snapshot().x >= target - 12,
-        target,
-        { timeout: 15000, polling: 20 },
-      );
+      // In a shared world the server keeps ticking while a software GPU is busy.
+      // Approach in short bursts and use the next snapshot to correct overshoot.
+      if (mode === "online") {
+        for (let i = 0; i < 16; i++) {
+          const gap = target - (await read()).x;
+          if (Math.abs(gap) < 13) return;
+          const key = gap > 0 ? "KeyD" : "KeyA";
+          await p.keyboard.down(key);
+          try {
+            await p.waitForTimeout(Math.min(230, Math.abs(gap) * 9));
+          } finally {
+            await p.keyboard.up(key);
+          }
+          await p.waitForTimeout(230);
+        }
+        assert.fail(
+          "Failed to approach " + target + ": " + JSON.stringify(await read()),
+        );
+      }
+      const key = "KeyD";
+      await p.keyboard.down(key);
+      try {
+        await p.waitForFunction(
+          (target) => window.soulDemo.snapshot().x >= target - 12,
+          target,
+          { timeout: 15000, polling: 20 },
+        );
+      } finally {
+        await p.keyboard.up(key);
+      }
     } finally {
-      await p.keyboard.up(key);
+      await p.keyboard.up("ShiftLeft");
     }
   }
   await approach(434);

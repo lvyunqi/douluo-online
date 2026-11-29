@@ -19,12 +19,15 @@ import {
   type SkinChoice,
   skinName,
   skinRevision,
+  localProfile,
   WALK,
   STRIKE,
 } from "./hero";
 import { enableLandscape, gameDelta, layoutRotation } from "./landscape";
 import { skinWidth, skinHeight, templateName } from "./skin-layout";
 import { Controls } from "./input";
+import type { HeroSocket } from "./hero-motion";
+import { jumpProgress } from "./locomotion";
 import { connect, type Mode, type Transport } from "./transport";
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -190,6 +193,7 @@ const controls = new Controls(
   world,
   el("stick"),
   attack,
+  el<HTMLButtonElement>("jump"),
   () => !!link && !dialog.open,
   interact,
 );
@@ -229,6 +233,7 @@ function updateHud() {
       ? "倒地 · " + p.down + " 秒后返回林驿"
       : objectives[p.phase];
     attack.disabled = !scene.map || !!p.down;
+    el<HTMLButtonElement>("jump").disabled = !!p.down;
     hp.setAttribute("aria-label", "生命 " + p.hp + " / 5");
     for (let i = 0; i < 5; i++)
       hp.children[i].classList.toggle("lost", i >= p.hp);
@@ -258,6 +263,7 @@ async function start(mode: Mode) {
       link = null;
       controls.clear();
       attack.disabled = true;
+      el<HTMLButtonElement>("jump").disabled = true;
       setContext("");
       choose("连接已中断，请重新进入试炼。");
     });
@@ -324,6 +330,16 @@ const report = () => ({
   skirtHem: hd?.motion(scene.own).skirtHem ?? 0,
   heroReady: heroine.complete && !!heroine.naturalWidth,
   skin: skinName,
+  bodyProfile: localProfile,
+  locomotion:
+    hd?.motion(scene.own).action ??
+    (jumpProgress(performance.now(), scene.player.jumpAt) < 1
+      ? "jump"
+      : Math.hypot(scene.player.vx, scene.player.vz) > 54
+        ? "run"
+        : Math.hypot(scene.player.vx, scene.player.vz) > 2
+          ? "walk"
+          : "idle"),
   clothSplats: hd?.clothPoints ?? 0,
   heroSplats: hd?.pointCount ?? 0,
   skinPointBytes: hd?.skinPointBytes ?? 0,
@@ -406,11 +422,18 @@ function inspect() {
       else notice(msg);
     }
   }
-  line("本机主角皮肤 · " + skinName);
-  for (const name of ["潮蓝", "枫衣", "霜翎"] as const) {
+  line("角色 · " + (localProfile === "male" ? "男" : "女") + " · " + skinName);
+  line(
+    "方向键行走，按住 Shift 奔跑，J 跳跃。手机轻推摇杆行走，推到底奔跑，点「跃」起跳。",
+  );
+  for (const name of ["潮蓝", "枫衣", "霜翎", "松岚"] as const) {
     if (name !== skinName)
       action(
-        name === "潮蓝" ? "换回潮蓝" : "试穿" + name,
+        name === "潮蓝"
+          ? "换回潮蓝"
+          : name === "松岚"
+            ? "男角色 · 松岚"
+            : "试穿" + name,
         () => void equip(name),
         true,
       );
@@ -450,7 +473,7 @@ function inspect() {
     line(
       hd.pointPreview
         ? "全身高斯试绘 · " + hd.pointCount + " 点"
-        : "发梢与裙边高斯 · " + hd.clothPoints + " 点",
+        : "发梢、衣边与关节轮廓高斯 · " + hd.clothPoints + " 点",
     );
   if (hd)
     line(
@@ -486,7 +509,23 @@ el("tools").onclick = inspect;
 Object.defineProperty(window, "soulDemo", {
   value: Object.freeze({
     snapshot: report,
+    actors: () =>
+      scene.actors
+        .filter((a) => a.active)
+        .map((a) => ({
+          id: a.id,
+          profile: a.male ? "male" : "female",
+          jumpPhase: jumpProgress(performance.now(), a.jumpAt),
+          action: hd?.motion(a.id).action ?? null,
+        })),
     inspect,
+    setProfile: (profile: "male" | "female") => {
+      if (profile !== "male" && profile !== "female")
+        throw Error("未知的角色类型");
+      return changeSkin(profile === "male" ? "松岚" : "潮蓝");
+    },
+    socket: (name: HeroSocket, actor = scene.own) =>
+      hd?.socket(actor, name) ?? null,
     previewFlame: () => renderer.previewFlame(),
     waterImpact: (x: number, z: number, power = 1) =>
       renderer.waterMotion.impact(x, z, clock.seconds, power),
@@ -532,11 +571,16 @@ function sendInput(buttons: number) {
     s = Math.sin(angle),
     x = controls.x,
     z = controls.y;
-  const length = Math.max(1, Math.hypot(x, z) / 127);
+  const length = Math.max(1, Math.hypot(x, z) / controls.magnitudeLimit);
   link?.step(
     Math.round((c * x + s * z) / length),
     Math.round((-s * x + c * z) / length),
-    buttons,
+    buttons |
+      ((localProfile === "male") === scene.player.male
+        ? 0
+        : localProfile === "male"
+          ? 16
+          : 8),
   );
 }
 function frame(now: number) {

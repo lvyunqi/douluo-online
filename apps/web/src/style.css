@@ -306,6 +306,16 @@ kbd {
 .actions span {
   font-size: 26px;
 }
+.actions #jump {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: -16px;
+  width: 45px;
+  height: 45px;
+}
+.actions #jump span {
+  font-size: 19px;
+}
 .actions button:active {
   filter: brightness(1.25);
 }

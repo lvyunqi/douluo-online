@@ -1,4 +1,5 @@
 import { Prediction } from "./prediction";
+import { jumpMs } from "./locomotion";
 import { Scene } from "./state";
 import type { TrialState } from "./demo-controls";
 import coreUrl from "./soul_field.wasm?url";
@@ -165,6 +166,12 @@ export async function connect(
         return;
       if (prediction.full || socket.bufferedAmount > 4096) return;
       const seq = prediction.command(scene.map, x, y);
+      if (
+        b & 4 &&
+        performance.now() - scene.player.jumpAt >= jumpMs &&
+        !scene.player.jumpBucket
+      )
+        scene.player.jumpAt = performance.now();
       packet[0] = 2;
       packet[1] = seq & 255;
       packet[2] = seq >> 8;

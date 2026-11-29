@@ -1,4 +1,5 @@
 import type { Prediction } from "./prediction";
+import { jumpMs } from "./locomotion";
 import content from "../../../content/field.json";
 type Prop = [string, number, number, number, number];
 export type MapDef = {
@@ -33,6 +34,11 @@ export type Actor = {
   down: number;
   swingAt: number;
   hurtAt: number;
+  male: boolean;
+  jumpAt: number;
+  jumpBucket: number;
+  vx: number;
+  vz: number;
 };
 function slot(id: number): Actor {
   return {
@@ -50,6 +56,11 @@ function slot(id: number): Actor {
     down: 0,
     swingAt: -1000,
     hurtAt: -1000,
+    male: false,
+    jumpAt: -Infinity,
+    jumpBucket: 0,
+    vx: 0,
+    vz: 0,
   };
 }
 export class Scene {
@@ -114,6 +125,21 @@ export class Scene {
         x = (bytes[i + 1] + 256 * bytes[i + 2]) / 16,
         y = (bytes[i + 3] + 256 * bytes[i + 4]) / 16;
       const reset = warp || !p.active;
+      p.vx = reset ? 0 : ((x - p.x) * 1000) / period;
+      p.vz = reset ? 0 : ((y - p.y) * 1000) / period;
+      const motion = bytes[i + 10],
+        bucket = (motion >> 4) & 7;
+      p.male = !!(motion & 128);
+      if (reset || bytes[i + 11]) p.jumpAt = -Infinity;
+      // A late join starts at the current airborne phase. Existing viewers
+      // interpolate the entire arc from a single anchor at render frequency.
+      if (
+        bucket &&
+        (reset || bucket > p.jumpBucket) &&
+        !(id === this.own && !reset && now - p.jumpAt < jumpMs && !p.jumpBucket)
+      )
+        p.jumpAt = now - (7 - bucket) * 100;
+      p.jumpBucket = bucket;
       p.fromX = reset ? x : p.fromX + (p.x - p.fromX) * blend;
       p.fromY = reset ? y : p.fromY + (p.y - p.fromY) * blend;
       if (!reset && p.swing !== bytes[i + 8]) p.swingAt = now;

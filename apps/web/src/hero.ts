@@ -1,6 +1,8 @@
 import heroUrl from "./assets/tide-swordswoman.png?inline";
 import mapleUrl from "./assets/maple-swordswoman.png?no-inline";
 import frostUrl from "./assets/frost-swordswoman.png?no-inline";
+import maleUrl from "./assets/pine-ranger.png?no-inline";
+import type { BodyProfile } from "./locomotion";
 import type { Atlas } from "./art";
 import { FOOT_Y, TILE_W, TILE_H, WALK, STRIKE, partsAt } from "./hero-rig";
 import { skinWidth, skinHeight, supportsSkin } from "./skin-layout";
@@ -11,7 +13,22 @@ export const artReady = heroine.decode();
 export let localSkin = heroine,
   skinName = "潮蓝",
   skinRevision = 0;
-const wardrobe = { 潮蓝: heroUrl, 枫衣: mapleUrl, 霜翎: frostUrl };
+export let localProfile: BodyProfile = "female";
+let ranger: HTMLImageElement | undefined;
+export function baseSkin(male: boolean) {
+  if (!male) return heroine;
+  if (!ranger) {
+    ranger = new Image();
+    ranger.src = maleUrl;
+  }
+  return ranger;
+}
+const wardrobe = {
+  潮蓝: heroUrl,
+  枫衣: mapleUrl,
+  霜翎: frostUrl,
+  松岚: maleUrl,
+};
 export type SkinChoice = keyof typeof wardrobe | File;
 const sizeError = () =>
   Error(
@@ -21,7 +38,10 @@ let request = 0;
 export async function changeSkin(choice: SkinChoice) {
   const ticket = ++request;
   let image = heroine;
-  if (choice !== "潮蓝") {
+  if (choice === "松岚") {
+    image = baseSkin(true);
+    await image.decode();
+  } else if (choice !== "潮蓝") {
     image = new Image();
     const file = choice instanceof File;
     if (file) {
@@ -47,6 +67,8 @@ export async function changeSkin(choice: SkinChoice) {
   } else await artReady;
   if (ticket !== request) return false;
   localSkin = image;
+  if (!(choice instanceof File))
+    localProfile = choice === "松岚" ? "male" : "female";
   skinName = choice instanceof File ? choice.name : choice;
   skinRevision++;
   return true;
@@ -56,12 +78,14 @@ function paintParts(
   skin: HTMLImageElement,
   row: number,
   pose: number,
+  profile: BodyProfile = "female",
 ) {
   if (!skin.naturalWidth) return;
   for (const { joint: j, sx, sy, x, y, w, h } of partsAt(
     row,
     pose,
     skin.naturalWidth,
+    profile,
   )) {
     g.save();
     g.transform(j.a, j.b, -j.b, j.a, j.x, j.y);
@@ -78,6 +102,7 @@ export function paintHero(
   pose = 0,
   flip = false,
   skin = localSkin,
+  profile: BodyProfile = localProfile,
 ) {
   const scale = height / TILE_H;
   g.save();
@@ -85,7 +110,7 @@ export function paintHero(
   g.translate(Math.round(x), Math.round(y));
   g.scale(flip ? -scale : scale, scale);
   g.translate(-TILE_W / 2, -FOOT_Y);
-  paintParts(g, skin, row, pose);
+  paintParts(g, skin, row, pose, profile);
   g.restore();
 }
 export function portrait(g: CanvasRenderingContext2D, pose = 0) {
@@ -94,8 +119,8 @@ export function portrait(g: CanvasRenderingContext2D, pose = 0) {
   g.save();
   g.imageSmoothingEnabled = false;
   g.scale(c.width / 56, c.height / 56);
-  g.translate(-22, -3);
-  paintParts(g, localSkin, 0, pose);
+  g.translate(-22, -10);
+  paintParts(g, localSkin, 0, pose, localProfile);
   g.restore();
 }
 export function heroSheet(atlas: Atlas) {

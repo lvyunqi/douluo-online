@@ -1,6 +1,6 @@
 import { forestShadowGLSL } from "./environment-shadows";
 import { BufferGeometry, DoubleSide, Mesh, ShaderMaterial } from "three";
-import { heroine, localSkin } from "./hero";
+import { heroine, localSkin, baseSkin } from "./hero";
 import { HeroMotion, boneCount } from "./hero-motion";
 import { heroSurface, type HeroSurface } from "./hero-surface";
 import type { EnvironmentUniforms } from "./environment";
@@ -37,6 +37,7 @@ vec4 pigment(){
 export class HeroFigures {
   private blank = new BufferGeometry();
   private defaultSkin?: HeroSurface;
+  private ranger?: HeroSurface;
   private custom?: HeroSurface;
   constructor(private readonly environment: EnvironmentUniforms) {}
   create() {
@@ -75,15 +76,19 @@ export class HeroFigures {
   ) {
     if (!heroine.naturalWidth) return;
     this.defaultSkin ??= heroSurface(heroine);
-    if (own && this.custom && this.custom.atlas.image !== localSkin) {
+    const male = body.motion.profile === "male";
+    const skin = own ? localSkin : baseSkin(male);
+    if (own && this.custom && this.custom.atlas.image !== skin) {
       this.custom.atlas.dispose();
       this.custom.geometry.dispose();
       this.custom = undefined;
     }
     const asset =
-      own && localSkin !== heroine
-        ? (this.custom ??= heroSurface(localSkin))
-        : this.defaultSkin;
+      !skin.naturalWidth || skin === heroine
+        ? this.defaultSkin
+        : male && skin === baseSkin(true)
+          ? (this.ranger ??= heroSurface(skin))
+          : (this.custom ??= heroSurface(skin));
     body.geometry = asset.geometry;
     const u = body.material.uniforms;
     u.atlas.value = asset.atlas;

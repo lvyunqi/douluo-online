@@ -2,7 +2,16 @@ import { shaftDaylight, type WorldClock } from "./world-clock";
 import { Effects } from "./demo-controls";
 import { Atlas, groundChunk } from "./art";
 import { Scene, field, Actor } from "./state";
-import { paintHero, poseAt, heroSheet, localSkin, heroine } from "./hero";
+import {
+  paintHero,
+  poseAt,
+  heroSheet,
+  localSkin,
+  localProfile,
+  baseSkin,
+} from "./hero";
+import { RUN, JUMP } from "./hero-rig";
+import { jumpProgress, jumpLift, movementStyle } from "./locomotion";
 import { fireflySwarm } from "./fireflies";
 import { burstScale, paintFlame } from "./flame";
 import { stream, inStream, onBridge, springSite } from "./stream";
@@ -114,16 +123,29 @@ export class Renderer {
       g.ellipse(x, y + 1, 9, 3, 0, 0, Math.PI * 2);
       g.stroke();
     }
-    const moving = Math.abs(p.x - p.fromX) + Math.abs(p.y - p.fromY) > 0.12;
+    const speed =
+      t - this.session!.last < this.session!.period
+        ? Math.hypot(p.vx, p.vz)
+        : 0;
+    const moving = speed > 2,
+      profile = own ? localProfile : p.male ? "male" : "female";
+    const jump = p.down ? 1 : jumpProgress(t, p.jumpAt);
+    const pose =
+      jump < 1
+        ? JUMP + Math.min(11, Math.floor(jump * 12))
+        : speed > 54 && t - p.swingAt >= 250
+          ? RUN + (Math.floor((t * movementStyle(profile).cadence) / 26) % 16)
+          : poseAt(t, p.id, moving, p.swingAt);
     paintHero(
       g,
       x,
-      y,
+      y - jumpLift(jump),
       29,
       moving ? 2 : 0,
-      poseAt(t, p.id, moving, p.swingAt),
+      pose,
       moving && p.face < 0,
-      own ? localSkin : heroine,
+      own ? localSkin : baseSkin(p.male),
+      profile,
     );
     if (p.phase === 3) {
       g.strokeStyle = "#f1c656";

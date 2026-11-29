@@ -16,6 +16,7 @@ export class Controls {
     private world: HTMLCanvasElement,
     stick: HTMLElement,
     attack: HTMLButtonElement,
+    jump: HTMLButtonElement,
     private allow: () => boolean,
     onInteract: () => void,
   ) {
@@ -35,6 +36,9 @@ export class Controls {
           "ArrowRight",
           "Space",
           "KeyE",
+          "KeyJ",
+          "ShiftLeft",
+          "ShiftRight",
         ].includes(e.code)
       )
         return;
@@ -47,6 +51,7 @@ export class Controls {
       this.keys.add(e.code);
       if (!e.repeat && e.code === "KeyE") onInteract();
       if (!e.repeat && e.code === "Space") this.edges |= 1;
+      if (!e.repeat && e.code === "KeyJ") this.edges |= 4;
     });
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.code);
@@ -63,6 +68,14 @@ export class Controls {
     });
     attack.addEventListener("click", (e) => {
       if (e.detail === 0 && allow()) this.edges |= 1;
+    });
+    jump.addEventListener("pointerdown", (e) => {
+      if (!allow() || e.button !== 0) return;
+      e.preventDefault();
+      this.edges |= 4;
+    });
+    jump.addEventListener("click", (e) => {
+      if (e.detail === 0 && allow()) this.edges |= 4;
     });
     for (const event of [
       "pointerup",
@@ -145,8 +158,11 @@ export class Controls {
           -1,
           Math.min(
             1,
-            Number(this.keys.has(positive) || this.keys.has(altPos)) -
-              Number(this.keys.has(negative) || this.keys.has(altNeg)) +
+            (Number(this.keys.has(positive) || this.keys.has(altPos)) -
+              Number(this.keys.has(negative) || this.keys.has(altNeg))) *
+              (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")
+                ? 1
+                : 0.47) +
               analog,
           ),
         ),
@@ -163,5 +179,12 @@ export class Controls {
       this.edges | (this.keys.has("Space") || this.attackId >= 0 ? 1 : 0);
     this.edges = 0;
     return b;
+  }
+  get magnitudeLimit() {
+    return this.stickId < 0 &&
+      !this.keys.has("ShiftLeft") &&
+      !this.keys.has("ShiftRight")
+      ? 60
+      : 127;
   }
 }
