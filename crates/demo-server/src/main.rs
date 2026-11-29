@@ -37,7 +37,13 @@ struct Peer {
     queue: VecDeque<(u16, u8, Input)>,
 }
 
-fn encode(world: &Field, id: usize, ack: Option<u16>, tick: u32, out: &mut [u8; MAX_PACKET + 7]) -> usize {
+fn encode(
+    world: &Field,
+    id: usize,
+    ack: Option<u16>,
+    tick: u32,
+    out: &mut [u8; MAX_PACKET + 7],
+) -> usize {
     let n = world.snapshot(id, (&mut out[..MAX_PACKET]).try_into().unwrap());
     if let Some(seq) = ack {
         out[0] = 2;
@@ -69,7 +75,12 @@ async fn run_field(mut inbox: mpsc::Receiver<Command>) {
                         let n = encode(&world, id, sequenced.then_some(0), frame, &mut buffer);
                         let (tx, rx) = watch::channel(Snapshot::copy_from_slice(&buffer[..n]));
                         if reply.send((id, rx)).is_ok() {
-                            peers[id] = Some(Peer { tx, sequenced, ack: 0, queue: VecDeque::new() });
+                            peers[id] = Some(Peer {
+                                tx,
+                                sequenced,
+                                ack: 0,
+                                queue: VecDeque::new(),
+                            });
                         } else {
                             world.leave(id);
                         }
@@ -110,14 +121,21 @@ async fn run_field(mut inbox: mpsc::Receiver<Command>) {
         }
         for (id, peer) in peers.iter().enumerate() {
             if let Some(peer) = peer {
-                let n = encode(&world, id, peer.sequenced.then_some(peer.ack), frame, &mut buffer);
+                let n = encode(
+                    &world,
+                    id,
+                    peer.sequenced.then_some(peer.ack),
+                    frame,
+                    &mut buffer,
+                );
                 let compare = n - if peer.sequenced { 4 } else { 0 };
                 let changed = {
                     let last = peer.tx.borrow();
                     last.len() != n || last[..compare] != buffer[..compare]
                 };
                 if changed {
-                    peer.tx.send_replace(Snapshot::copy_from_slice(&buffer[..n]));
+                    peer.tx
+                        .send_replace(Snapshot::copy_from_slice(&buffer[..n]));
                 }
             }
         }
@@ -126,7 +144,12 @@ async fn run_field(mut inbox: mpsc::Receiver<Command>) {
 
 async fn play(mut socket: WebSocket, hub: Hub, sequenced: bool) {
     let (reply, joined) = oneshot::channel();
-    if hub.commands.send(Command::Join(sequenced, reply)).await.is_err() {
+    if hub
+        .commands
+        .send(Command::Join(sequenced, reply))
+        .await
+        .is_err()
+    {
         return;
     }
     let Ok((id, mut snaps)) = joined.await else {
@@ -170,7 +193,11 @@ async fn play(mut socket: WebSocket, hub: Hub, sequenced: bool) {
     let _ = hub.commands.send(Command::Leave(id)).await;
 }
 
-async fn upgrade(State(hub): State<Hub>, OriginalUri(uri): OriginalUri, ws: WebSocketUpgrade) -> Response {
+async fn upgrade(
+    State(hub): State<Hub>,
+    OriginalUri(uri): OriginalUri,
+    ws: WebSocketUpgrade,
+) -> Response {
     let Ok(slot) = hub.slots.clone().try_acquire_owned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };

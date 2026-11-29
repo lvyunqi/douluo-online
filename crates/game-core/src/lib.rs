@@ -61,7 +61,6 @@ impl Player {
         let dy = self.y / SUB - i32::from(point.1);
         dx * dx + dy * dy <= reach * reach
     }
-
 }
 
 fn clear(map: u8, x: i32, y: i32) -> bool {
