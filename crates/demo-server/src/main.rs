@@ -68,7 +68,7 @@ async fn run_field(mut inbox: mpsc::Receiver<Command>) {
         for (id, peer) in peers.iter().enumerate() {
             if let Some(tx) = peer {
                 let n = world.snapshot(id, &mut buffer);
-                if &tx.borrow()[..] != &buffer[..n] {
+                if tx.borrow()[..] != buffer[..n] {
                     tx.send_replace(Snapshot::copy_from_slice(&buffer[..n]));
                 }
             }
