@@ -3,6 +3,9 @@ import { Effects } from "./demo-controls";
 import { Atlas, groundChunk } from "./art";
 import { Scene, field, Actor } from "./state";
 import { paintHero, poseAt, heroSheet, localSkin, heroine } from "./hero";
+import { fireflySwarm } from "./fireflies";
+import { burstScale, paintFlame } from "./flame";
+import { stream } from "./stream";
 type Item = { key: string; x: number; y: number };
 const CHUNK = 128;
 export class Renderer {
@@ -15,6 +18,12 @@ export class Renderer {
   private map = -1;
   private cx = 0;
   private cy = 0;
+  private swarm: ReturnType<typeof fireflySwarm> = [];
+  private previewAt = -Infinity;
+  fireflyCount = 0;
+  previewFlame() {
+    this.previewAt = performance.now();
+  }
   get cachedChunks() {
     return this.chunks.size;
   }
@@ -31,6 +40,8 @@ export class Renderer {
   }
   private prepare(map: number) {
     this.map = map;
+    this.swarm = fireflySwarm(map);
+    this.previewAt = -Infinity;
     this.chunks.clear();
     this.items = [];
     const def = field.maps[map],
@@ -48,7 +59,7 @@ export class Renderer {
           y = row * 70 + ((n * 7) % 49) - 12;
         if (y > 104 && y < 284 && x > 112 && x < 536) continue;
         if ((col + row * 3) % 7 === 4) continue;
-        if (Math.abs(x - 442 - Math.sin(y / 62) * 34) < 28) continue;
+        if (Math.abs(x - stream(y)) < 28) continue;
         items.push({ key: "oak" + (map * 3 + (n % 3)), x, y });
       }
     items.push({ key: "gate", x: def.gate[0], y: def.gate[1] });
@@ -66,7 +77,14 @@ export class Renderer {
     g.textAlign = "center";
     g.fillText(text, x, y);
   }
-  private player(p: Actor, x: number, y: number, t: number, own: boolean) {
+  private player(
+    p: Actor,
+    x: number,
+    y: number,
+    t: number,
+    own: boolean,
+    seconds: number,
+  ) {
     const g = this.g;
     g.fillStyle = "#425845";
     g.beginPath();
@@ -96,6 +114,21 @@ export class Renderer {
       g.stroke();
     }
     const elapsed = t - p.swingAt;
+    const age =
+      (t -
+        Math.max(
+          own ? this.previewAt : -Infinity,
+          this.map && p.phase === 3 ? p.swingAt : -Infinity,
+        )) /
+      1000;
+    if (!p.down)
+      paintFlame(
+        g,
+        x + p.face * (6 + Math.min(1, age * 3) * 8),
+        y - 4,
+        seconds,
+        0.88 * burstScale(age) * this.effects.values.flames,
+      );
     if (elapsed >= 0 && elapsed < 220) {
       const u = elapsed / 220,
         center = p.face < 0 ? Math.PI : 0;
@@ -162,6 +195,20 @@ export class Renderer {
         }
         g.drawImage(tile, x * CHUNK, y * CHUNK);
       }
+    const flow = this.effects.values.flow;
+    if (flow > 0 && left + w > 400 && left < 487) {
+      const drift = clock.seconds * 4.5,
+        spacing = 11;
+      const start = Math.floor((top - drift) / spacing);
+      g.fillStyle = "#d5e7cb";
+      for (let i = start; i <= start + Math.ceil(h / spacing); i++) {
+        const y = i * spacing + drift,
+          wave = Math.sin(i * 2.3 + clock.seconds * 0.8);
+        g.globalAlpha = Math.min(1, flow * (0.26 + 0.15 * wave));
+        g.fillRect(Math.round(stream(y) + wave * 4 - 2), Math.round(y), 4, 1);
+      }
+      g.globalAlpha = 1;
+    }
     const beast = def.beast,
       by = beast?.[1] ?? Infinity;
     const drawBeast = () => {
@@ -215,6 +262,7 @@ export class Renderer {
           Math.round(hy),
           t,
           hero.id === s.own,
+          clock.seconds,
         );
         j++;
         continue;
@@ -228,14 +276,15 @@ export class Renderer {
         obj.y > top + h + 86
       )
         continue;
-      const occludes =
-        obj.key.startsWith("oak") &&
-        Math.abs(px - obj.x) < 36 &&
-        py < obj.y &&
-        py > obj.y - 66;
-      if (occludes) g.globalAlpha = 0.58;
       this.atlas.draw(g, obj.key, obj.x, obj.y);
-      if (occludes) g.globalAlpha = 1;
+      if (obj.key === "fire")
+        paintFlame(
+          g,
+          obj.x,
+          obj.y - 2,
+          clock.seconds,
+          0.72 * Math.sqrt(this.effects.values.flames),
+        );
       if (obj.key === "guide") {
         this.label(
           obj.x,
@@ -252,19 +301,27 @@ export class Renderer {
       g.globalAlpha = night * 0.46;
       g.fillStyle = "#182740";
       g.fillRect(left, top, w, h);
-      g.globalAlpha = Math.min(1, night * this.effects.values.fireflies);
     }
-    for (
-      let k = 0;
-      map && night > 0.005 && k < 12 * this.effects.values.fireflies;
-      k++
-    ) {
-      const x = left + ((k * 53 + Math.sin(t * 0.0007 + k) * 6 + w) % w),
-        y = top + ((k * 41 + Math.cos(t * 0.0006 + k) * 4 + h) % h);
-      if (Math.sin(t * 0.002 + k * 1.7) > 0.53) {
-        g.fillStyle = "#f1db90";
-        g.fillRect(x | 0, y | 0, 1, 1);
-      }
+    const gain = night * this.effects.values.fireflies;
+    this.fireflyCount = gain > 0.005 ? this.swarm.length : 0;
+    for (let k = 0; k < this.fireflyCount; k++) {
+      const { p, motion, c } = this.swarm[k],
+        m = motion!;
+      const phase = m.phase + clock.seconds * m.frequency;
+      const x = p[0] + m.amplitude * Math.sin(phase);
+      const y =
+        p[2] -
+        p[1] +
+        m.amplitude *
+          (0.55 * Math.cos(0.89 * phase) -
+            0.35 * Math.sin(0.71 * phase + m.phase));
+      if (x < left || x > left + w || y < top || y > top + h) continue;
+      g.globalAlpha = Math.min(
+        1,
+        gain * (0.66 + 0.34 * Math.sin(1.8 * phase + m.phase)),
+      );
+      g.fillStyle = c;
+      g.fillRect(x | 0, y | 0, 2, 1);
     }
     g.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0);

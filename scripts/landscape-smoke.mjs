@@ -148,6 +148,12 @@ try {
     await touch("touchMove", [{ x: 535, y: to, id: 2 }]);
     await touch("touchEnd", []);
   };
+  const normalDistance = (await read()).cameraDistance;
+  await swipe(250, 216);
+  await page.waitForFunction(
+    (start) => window.soulDemo.snapshot().cameraDistance < start * 0.8,
+    normalDistance,
+  );
   await swipe(295, 65);
   await page.waitForFunction(
     () => window.soulDemo.snapshot().pitch === -Math.PI / 2,
@@ -159,6 +165,7 @@ try {
   );
   await page.getByRole("button", { name: "镜头朝北" }).tap();
   await page.waitForFunction(() => window.soulDemo.snapshot().pitch === 0.31);
+  assert.ok(Math.abs((await read()).cameraDistance - normalDistance) < 0.01);
   await page.getByRole("button", { name: "观测台" }).tap();
   assert.ok(await page.locator("dialog canvas").isVisible());
   console.log("landscape", JSON.stringify(await read()));

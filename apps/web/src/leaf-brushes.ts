@@ -16,12 +16,16 @@ export interface Brush {
   p: Point;
   size: number;
   style: number;
+  normal: Point;
 }
+// Evaluate at the actual surface fragment in world or view space, in scene units.
+export const treeClip = `uniform float uTreeClearanceSq;
+void clipNearLens(vec3 fromEye){if(dot(fromEye,fromEye)<uTreeClearanceSq)discard;}`;
 // Three hand-directed brush palettes share one tiny alpha-cut atlas. Cutout leaves
 // give the solid canopy a broken silhouette and participate in scene depth.
 export function leafBrushes(
   leaves: Brush[],
-  wind: PlantWind | undefined,
+  wind: PlantWind,
   environment: EnvironmentUniforms,
 ) {
   const canvas = document.createElement("canvas");
@@ -54,8 +58,9 @@ export function leafBrushes(
       const px = Math.round(x),
         py = Math.round(y),
         span = Math.ceil(w);
-      g.fillRect(px - span, py, span * 2, Math.ceil(h));
-      g.fillRect(px, py - 1, span + 1, 1);
+      g.fillRect(px - span, py + 1, span, 1);
+      g.fillRect(px - span + 1, py, span + 1, Math.ceil(h));
+      g.fillRect(px, py - 1, span, 1);
     }
   }
   const texture = new CanvasTexture(canvas),
@@ -66,11 +71,15 @@ export function leafBrushes(
       new Float32Array(leaves.length * 3),
       3,
     ),
-    info = new InstancedBufferAttribute(new Float32Array(leaves.length * 2), 2);
+    info = new InstancedBufferAttribute(new Float32Array(leaves.length * 2), 2),
+    crown = new Int8Array(leaves.length * 3);
   leaves.forEach((l, i) => {
     center.setXYZ(i, ...l.p);
     info.setXY(i, l.size, l.style);
+    for (let axis = 0; axis < 3; axis++)
+      crown[3 * i + axis] = Math.round(l.normal[axis] * 127);
   });
+  geo.setAttribute("crown", new InstancedBufferAttribute(crown, 3, true));
   geo.setAttribute("center", center);
   geo.setAttribute("info", info);
   geo.instanceCount = leaves.length;
@@ -78,24 +87,26 @@ export function leafBrushes(
     side: DoubleSide,
     uniforms: {
       atlas: { value: texture },
-      focus: { value: [0, 0, 0] },
       ...environment,
-      ...(wind && { breeze: wind.uniform }),
+      breeze: wind.uniform,
     },
     vertexShader:
-      (wind ? windShader : "") +
-      `attribute vec3 center;attribute vec2 info;uniform vec3 focus;varying vec2 coord;varying float depth;
-    void main(){vec3 ray=normalize(cameraPosition-focus),off=center-focus;
-    float d=dot(off,ray),r=length(off-ray*d);
-    float scale=1.-smoothstep(12.,24.,d)*(1.-smoothstep(12.,26.,r));
-    float flex=${wind ? "windAt(center.xz)*info.x*(.11+.035*position.y)" : "0."};
-    vec4 view=viewMatrix*vec4(center+vec3(flex,0.,.4*flex),1.);view.xy+=position.xy*vec2(info.x,info.x*.7)*scale;
-    coord=vec2((info.y+.5+position.x*.48)/3.,.5+position.y*.48);depth=-view.z;gl_Position=projectionMatrix*view;}`,
-    fragmentShader: `uniform sampler2D atlas;uniform float uDaylight;uniform vec3 uFogColor;
-    varying vec2 coord;varying float depth;
-    void main(){vec4 p=texture2D(atlas,coord);if(p.a<.48)discard;
-      p.rgb*=mix(vec3(.19,.31,.52),vec3(1.),uDaylight);
-      p.rgb=mix(p.rgb,uFogColor,smoothstep(230.,690.,depth)*.7);gl_FragColor=vec4(p.rgb,1.);
+      windShader +
+      `attribute vec3 center,crown;attribute vec2 info;uniform vec3 uSunDirection,uMoonDirection;
+    uniform vec3 uAmbientColor,uKeyColor;uniform float uDaylight;varying vec3 light,viewPos;varying vec2 coord;
+    void main(){
+    float flex=windAt(center.xz)*info.x*(.11+.035*position.y);
+    float diffuse=max(0.,dot(crown,mix(uMoonDirection,uSunDirection,uDaylight)));
+    light=uAmbientColor+uKeyColor*(.26+.74*diffuse)+.06;
+    vec4 view=viewMatrix*vec4(center+vec3(flex,0.,.4*flex),1.);view.xy+=position.xy*vec2(info.x,info.x*.7);
+    coord=vec2((info.y+.5+position.x*.48)/3.,.5+position.y*.48);viewPos=view.xyz;gl_Position=projectionMatrix*view;}`,
+    fragmentShader:
+      treeClip +
+      `uniform sampler2D atlas;uniform vec3 uFogColor;
+    varying vec3 light,viewPos;varying vec2 coord;
+    void main(){clipNearLens(viewPos);vec4 p=texture2D(atlas,coord);if(p.a<.48)discard;
+      p.rgb*=light;
+      p.rgb=mix(p.rgb,uFogColor,smoothstep(230.,690.,-viewPos.z)*.7);gl_FragColor=vec4(p.rgb,1.);
       #include <colorspace_fragment>
     }`,
   });

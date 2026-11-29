@@ -27,7 +27,9 @@ export interface EnvironmentUniforms {
   uKeyColor: { value: Vector3 };
   uFogColor: { value: Color };
   uLamps: { value: Vector4[] };
+  uLampEnergy: { value: Vector4 };
   uShadowStrength: { value: number };
+  uTreeClearanceSq: { value: number };
   uClouds: { value: number };
   uStars: { value: number };
   uLampGain: { value: number };
@@ -99,7 +101,9 @@ export class WorldEnvironment {
     uKeyColor: { value: new Vector3() },
     uFogColor: { value: new Color() },
     uLamps: { value: Array.from({ length: 4 }, () => new Vector4()) },
+    uLampEnergy: { value: new Vector4(1, 1, 1, 1) },
     uShadowStrength: { value: 0.2 },
+    uTreeClearanceSq: { value: 16 },
     uClouds: { value: 1 },
     uStars: { value: 1 },
     uLampGain: { value: 1 },
@@ -107,6 +111,8 @@ export class WorldEnvironment {
   readonly groundTint = new Color();
   readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
   private lamps: readonly GaussianSplat[] = [];
+  private fireLights: readonly GaussianSplat[] = [];
+  private fireSlots = 0;
   private lampX = Infinity;
   private lampZ = Infinity;
   private readonly biomeFog = new Color();
@@ -120,6 +126,7 @@ export class WorldEnvironment {
     uCloudDrift: this.cloudDrift,
     uCloudShadows: { value: 1 },
     uReflections: { value: 1 },
+    uFlow: { value: 1 },
   };
 
   constructor() {
@@ -170,17 +177,28 @@ export class WorldEnvironment {
         streamMask +
         `
         uniform sampler2D ground;uniform vec3 tint,uSunDirection,uMoonDirection;
-        uniform float uDaylight,uTwilight,uReflections;
+        uniform float uDaylight,uTwilight,uReflections,uFlow,uTime;
         varying vec2 coord,groundXZ;varying float lamp,shade;
         void main(){vec3 base=texture2D(ground,coord).rgb*(tint*(1.-shade)+lamp*vec3(1.3,.67,.21));
-          float water=streamWater(groundXZ);
-          if(water>0. && uReflections>0. && uClouds>0.){
+          float across=streamOffset(groundXZ);
+          float water=1.-smoothstep(6.5,8.7,abs(across));
+          if(water>0.){
+            vec2 wave=vec2(0.);
+            if(uFlow>0.){
+              wave=streamWave(across,groundXZ.y,uTime);
+              float crest=smoothstep(.68,.95,wave.x)*smoothstep(-.3,.65,wave.y);
+              float shoal=smoothstep(4.,8.,abs(across));
+              base+=water*uFlow*(.22+.78*uDaylight)*((.04+.12*shoal)*crest*vec3(.6,.93,.84)
+                +.02*wave.x*vec3(.22,.67,.64));
+            }
+            if(uReflections>0. && uClouds>0.){
             vec3 origin=vec3(groundXZ.x,-.02,groundXZ.y);
             vec3 eye=normalize(cameraPosition-origin);
-            vec3 reflected=vec3(-eye.x,eye.y,-eye.z);
+            vec3 reflected=reflect(-eye,normalize(vec3(wave.y*.025*uFlow,1.,wave.x*.055*uFlow)));
             float grazing=1.-eye.y;
             float gain=water*uReflections*(.10+.48*grazing*grazing);
             base=paintClouds(base,origin,reflected,mix(uMoonDirection,uSunDirection,uDaylight),uDaylight,uTwilight,gain);
+            }
           }
           gl_FragColor=vec4(base,1.);
           #include <colorspace_fragment>
@@ -188,9 +206,14 @@ export class WorldEnvironment {
     });
   }
 
-  setMap(map: number, lamps: readonly GaussianSplat[]) {
+  setMap(
+    map: number,
+    lamps: readonly GaussianSplat[],
+    fireLights: readonly GaussianSplat[],
+  ) {
     this.biomeFog.set(map ? "#b9d8de" : "#d2d2b4");
-    this.lamps = lamps;
+    this.lamps = [...lamps, ...fireLights];
+    this.fireLights = fireLights;
     this.lampX = Infinity;
   }
 
@@ -201,8 +224,11 @@ export class WorldEnvironment {
     const distance = (p: GaussianSplat) =>
       (x - p.p[0]) ** 2 + (z - p.p[2]) ** 2;
     const nearest = [...this.lamps].sort((a, b) => distance(a) - distance(b));
+    this.fireSlots = 0;
+    this.uniforms.uLampEnergy.value.set(1, 1, 1, 1);
     this.uniforms.uLamps.value.forEach((v, i) => {
       const lamp = nearest[i];
+      if (this.fireLights.includes(lamp)) this.fireSlots |= 1 << i;
       if (lamp) v.set(...lamp.p, 1 / (32 * 32));
       else v.set(0, 0, 0, 0);
     });
@@ -223,6 +249,17 @@ export class WorldEnvironment {
     u.uClouds.value = fx.clouds;
     this.cloudUniforms.uCloudShadows.value = fx.cloudShadows;
     this.cloudUniforms.uReflections.value = fx.reflections;
+    this.cloudUniforms.uFlow.value = fx.flow;
+    u.uTreeClearanceSq.value = (4 * fx.treeClearance) ** 2;
+    if (this.fireSlots) {
+      const phase = (clock.seconds * Math.PI * 2) / 1.6;
+      const energy =
+        fx.flames *
+        (0.9 + 0.08 * Math.sin(2 * phase) + 0.06 * Math.cos(3 * phase));
+      for (let i = 0; i < 4; i++)
+        if (this.fireSlots & (1 << i))
+          u.uLampEnergy.value.setComponent(i, energy);
+    }
     u.uStars.value = fx.stars;
     u.uLampGain.value = fx.lamps;
     u.uSunDirection.value.set(
@@ -262,13 +299,14 @@ export class WorldEnvironment {
 // Inactive entries use w = 0. Terrain uses a coarse mesh for interpolation.
 export const lampLight = `
 uniform vec4 uLamps[4];
+uniform vec4 uLampEnergy;
 uniform float uNight,uLampGain;
 float lamplight(vec3 world){
   float light=0.;
   for(int i=0;i<4;i++){
     vec3 d=world-uLamps[i].xyz;
     float a=max(0.,1.-dot(d,d)*uLamps[i].w);
-    light+=step(.00001,uLamps[i].w)*a*a;
+    light+=uLampEnergy[i]*step(.00001,uLamps[i].w)*a*a;
   }
   return min(light,1.4)*(.06+.82*uNight)*uLampGain;
 }

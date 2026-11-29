@@ -7,6 +7,7 @@ export interface CanopyShadow {
   z: number;
   r: number;
   h: number;
+  canopy?: boolean;
 }
 
 export function canopyShadows(
@@ -22,7 +23,7 @@ export function canopyShadows(
     center[i * 3 + 1] = 0.025;
     center[i * 3 + 2] = source.z;
     shape[i * 2] = source.r;
-    shape[i * 2 + 1] = source.h;
+    shape[i * 2 + 1] = source.canopy ? source.h : -source.h;
   }
   geometry.setAttribute("center", new InstancedBufferAttribute(center, 3));
   geometry.setAttribute("shape", new InstancedBufferAttribute(shape, 2));
@@ -35,23 +36,27 @@ export function canopyShadows(
       depthWrite: false,
       uniforms: { ...environment },
       vertexShader: `attribute vec3 center;attribute vec2 shape;
-        uniform vec3 uSunDirection;varying vec2 local;
+        uniform vec3 uSunDirection,uMoonDirection;varying vec2 local;varying float canopy;
         void main(){
-          vec2 sun=normalize(uSunDirection.xz+vec2(.0001));
+          vec3 key=uSunDirection.y>=0.?uSunDirection:uMoonDirection;
+          vec2 sun=normalize(key.xz+vec2(.0001));
           vec2 along=-sun,across=vec2(along.y,-along.x);
-          float low=1.-clamp(uSunDirection.y,0.,1.);
-          float longRadius=shape.x+shape.y*low*.34;
-          float offset=shape.y*low*.23;
+          float low=1.-clamp(key.y,0.,1.);
+          float longRadius=shape.x+abs(shape.y)*low*.34;
+          float offset=abs(shape.y)*low*.23;
           vec2 xz=center.xz+along*(offset+position.x*longRadius)
             +across*(position.y*shape.x*.82);
           vec4 world=vec4(xz.x,center.y,xz.y,1.);
           local=position.xy;
+          canopy=step(0.,shape.y);
           gl_Position=projectionMatrix*viewMatrix*world;
         }`,
-      fragmentShader: `uniform float uShadowStrength;varying vec2 local;
+      fragmentShader: `uniform float uShadowStrength;varying vec2 local;varying float canopy;
         void main(){float d=dot(local,local);
-          float edge=1.-smoothstep(.12,1.,d);
-          float alpha=edge*exp(-d*1.55)*uShadowStrength;
+          vec2 branch=local*vec2(7.,5.);
+          float leaves=sin(branch.x+branch.y)*sin(branch.y-branch.x*.7);
+          float edge=1.-smoothstep(.12,1.,d+canopy*.17*leaves);
+          float alpha=edge*(1.-.58*d)*uShadowStrength*(1.-canopy*.32*smoothstep(.1,.9,leaves));
           if(alpha<.004)discard;
           gl_FragColor=vec4(.12,.17,.20,alpha);
           #include <colorspace_fragment>

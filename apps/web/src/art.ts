@@ -1,4 +1,5 @@
 // Rasterize each original motif once. The world renderer only blits cached pixels.
+import { stream } from "./stream";
 export type Surface = HTMLCanvasElement;
 export function surface(w: number, h: number): Surface {
   const c = document.createElement("canvas");
@@ -282,15 +283,7 @@ function motif(kind: string): Sprite {
   } else if (kind === "fire") {
     oval(g, "#5b5040", x, y, 9, 3);
     oval(g, "#9d7751", x, y - 2, 6, 2);
-    poly(g, "#e69148", [
-      [x - 6, y - 3],
-      [x - 5, y - 10],
-      [x - 2, y - 8],
-      [x + 1, y - 17],
-      [x + 5, y - 8],
-      [x + 4, y - 3],
-    ]);
-    rect(g, "#fbd485", x - 2, y - 7, 4, 4);
+    rect(g, "#624534", x - 4, y - 3, 8, 2);
   } else if (kind === "gate") {
     for (const dx of [-14, 14]) {
       rect(g, "#514b3a", x + dx - 2, y - 32, 5, 33);
@@ -370,8 +363,7 @@ export class Atlas {
   constructor() {
     for (const id of ["stone", "lamp", "fire", "lodge", "ruin", "gate"])
       this.sprites.set(id, motif(id));
-    for (const id of ["guide", "beast"])
-      this.sprites.set(id, actor(id));
+    for (const id of ["guide", "beast"]) this.sprites.set(id, actor(id));
     for (let i = 0; i < 6; i++)
       this.sprites.set(
         "oak" + i,
@@ -425,7 +417,7 @@ export function groundChunk(
   const rgb = colors.map((v) => parseInt(v, 16));
   for (let y = 0; y < h; y++) {
     const wy = top + y,
-      creek = 442 + Math.sin(wy / 62) * 34;
+      creek = stream(wy);
     for (let x = 0; x < w; x++) {
       const wx = x + left,
         hash = (Math.imul(wx + seed, 6733) ^ Math.imul(wy + seed, 15473)) >>> 0;
@@ -452,7 +444,7 @@ export function groundChunk(
       y = (r() * h) | 0,
       wx = x + left,
       wy = y + top;
-    if (Math.abs(wx - 442 - Math.sin(wy / 62) * 34) < 11) {
+    if (Math.abs(wx - stream(wy)) < 11) {
       if (r() < 0.25) rect(g, "#95b5a2", x, y, 4, 1);
       continue;
     }

@@ -10,7 +10,10 @@ export const effectLabels = {
   mist: "薄雾",
   lamps: "灯光",
   fireflies: "萤火虫",
+  flames: "火焰",
+  flow: "流水波纹",
   wind: "林间风力",
+  treeClearance: "镜头近树避让",
 };
 export type Effect = keyof typeof effectLabels;
 export class Effects {
@@ -23,7 +26,10 @@ export class Effects {
     mist: 1,
     lamps: 1,
     fireflies: 1,
+    flames: 1,
+    flow: 1,
     wind: 1,
+    treeClearance: 1,
   };
   set(name: Effect, value: number) {
     if (

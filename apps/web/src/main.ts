@@ -39,7 +39,7 @@ const clock = new WorldClock();
 const hd = renderer instanceof HDRenderer ? renderer : null;
 const supportedEffects: Effect[] = hd
   ? (Object.keys(effectLabels) as Effect[])
-  : ["fireflies"];
+  : ["fireflies", "flames", "flow"];
 enableLandscape();
 const compass = el<HTMLButtonElement>("compass");
 compass.hidden = !hd;
@@ -299,7 +299,9 @@ const report = () => ({
   effects: Object.fromEntries(
     supportedEffects.map((name) => [name, renderer.effects.values[name]]),
   ),
-  fireflies: hd?.fireflyCount ?? 0,
+  fireflies: renderer.fireflyCount,
+  flameSprites: hd?.flameCount ?? 0,
+  cameraDistance: hd?.cameraDistance ?? null,
   environmentPointBytes: hd?.gaussianBytes ?? 0,
   splats: hd?.splatCount ?? 0,
   heading: hd?.yaw ?? 0,
@@ -349,6 +351,14 @@ function inspect() {
       : null,
   );
   panel.append(renderer.sheet());
+  action(
+    "预览魂技火焰",
+    () => {
+      dialog.close();
+      renderer.previewFlame();
+    },
+    true,
+  );
   line(
     "主角像素原画 · 正面、回眸、出招与背面。下排为守林人、雾鹿和场景素材的二维版本。",
   );
@@ -447,6 +457,7 @@ Object.defineProperty(window, "soulDemo", {
   value: Object.freeze({
     snapshot: report,
     inspect,
+    previewFlame: () => renderer.previewFlame(),
     setHour: (hour: number | null) =>
       setTime(hour === null ? null : { hour, rate: 0 }),
     setTime,

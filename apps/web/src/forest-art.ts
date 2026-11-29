@@ -7,10 +7,11 @@ import {
 } from "three";
 import { PaintMesh, random, type Point } from "./painted-mesh";
 import { field } from "./state";
-import type { Brush } from "./leaf-brushes";
+import { treeClip, type Brush } from "./leaf-brushes";
 import { windShader, type PlantWind } from "./plant-wind";
 import { lampLight, type EnvironmentUniforms } from "./environment";
 import type { GaussianSplat } from "./gaussian";
+import { fireflySwarm } from "./fireflies";
 import { stream } from "./stream";
 export { stream } from "./stream";
 
@@ -24,6 +25,7 @@ type Splat = GaussianSplat;
 export const brushMaterial = (
   wind: PlantWind | undefined,
   environment: EnvironmentUniforms,
+  tree = false,
 ) =>
   new ShaderMaterial({
     side: DoubleSide,
@@ -31,7 +33,6 @@ export const brushMaterial = (
     uniforms: {
       ...environment,
       ...(wind && { breeze: wind.uniform }),
-      focus: { value: [0, 0, 0] },
     },
     vertexShader:
       lampLight +
@@ -42,20 +43,20 @@ export const brushMaterial = (
       ${wind ? "float flex=windAt(wp.xz)*.036*position.y*position.y;wp.xz+=vec2(flex,.4*flex);" : ""}
       norm=normalize(mat3(modelMatrix)*normal); tint=color;vec4 view=viewMatrix*wp;
       depth=-view.z; gl_Position=projectionMatrix*view;}`,
-    fragmentShader: `
+    fragmentShader:
+      (tree ? treeClip : "") +
+      `
     varying vec3 pos,norm,tint; varying float depth,lamp;
-    uniform vec3 uSunDirection,uMoonDirection,uAmbientColor,uKeyColor,uFogColor,focus;
+    uniform vec3 uSunDirection,uMoonDirection,uAmbientColor,uKeyColor,uFogColor;
     uniform float uDaylight;
     float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
     void main(){
-      vec3 ray=normalize(cameraPosition-focus);vec3 away=pos-focus;
-      float ahead=dot(away,ray),radius=length(away-ahead*ray);
-      float cut=smoothstep(12.,27.,ahead)*(1.-smoothstep(9.,25.,radius));
-      if(cut>.001&&hash(floor(gl_FragCoord.xy*.5))<cut*.90)discard;
+      ${tree ? "clipNearLens(pos-cameraPosition);" : ""}
       vec3 n=normalize(norm);float sun=max(0.,dot(n,mix(uMoonDirection,uSunDirection,uDaylight)));
       vec2 grain=floor(vec2(pos.x*.55+pos.z*.18+pos.y*.32,pos.z*.75+pos.y*.81));
       float brush=(floor(hash(grain)*4.)-1.5)*.055*(1.-smoothstep(140.,390.,depth));
-      float band=floor(sun*5.+.5)/5.;
+      float bands=sun*5.+.5;
+      float band=(floor(bands)+smoothstep(.82,1.,fract(bands)))/5.;
       vec3 col=tint*(uAmbientColor+uKeyColor*band+brush+lamp*vec3(.81,.39,.12));
       col=mix(col,uFogColor,smoothstep(220.,790.,depth)*.76);
       gl_FragColor=vec4(col,1.);
@@ -302,6 +303,22 @@ function broadleaf(
     "#655647",
     8,
   );
+  if (detailed) {
+    // Buttress roots taper into the turf. The narrow lighter face reads as bark.
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.4,
+        dx = Math.cos(a),
+        dz = Math.sin(a);
+      g.beam(
+        [x + dx, h * 0.18, z + dz],
+        [x + dx * h * 0.13, 0.12, z + dz * h * 0.13],
+        h * 0.033,
+        0.12,
+        i % 2 ? "#695746" : "#826a50",
+        4,
+      );
+    }
+  }
   const shade = pink
     ? ["#bd7881", "#dd959c", "#ecb2b2", "#f4c8b7", "#ffe0c3"]
     : ["#547b69", "#66916b", "#87aa74", "#a4b777", "#c4cb90"];
@@ -328,6 +345,7 @@ function broadleaf(
         ],
         size: w * (0.27 + r() * 0.21),
         style: pink ? 1 : k % 4 === 0 ? 2 : 0,
+        normal: [Math.cos(az) * rad, v, Math.sin(az) * rad],
       });
     }
     for (let k = 0; k < (detailed ? 9 : 2); k++) {
@@ -455,14 +473,20 @@ function peak(
 
 export function scenery(map: number) {
   const g = new PaintMesh(),
-    grasses = map ? new PaintMesh() : g,
+    grasses = new PaintMesh(),
     s: Splat[] = [],
     r = random(field.seed + map * 821);
   const grove = new Map<string, PaintMesh>();
   const leaves: Brush[] = [];
-  const shadows: { x: number; z: number; r: number; h: number }[] = [];
+  const shadows: {
+    x: number;
+    z: number;
+    r: number;
+    h: number;
+    canopy?: boolean;
+  }[] = [];
   const mist: Splat[] = [];
-  const fireflies: Splat[] = [];
+  const fireLights: Splat[] = [];
   const def = field.maps[map];
   const tree = (
     x: number,
@@ -479,7 +503,7 @@ export function scenery(map: number) {
     }
     if (type === 0) fir(foliage, x, z, h, r);
     else broadleaf(foliage, x, z, h, r, type === 2, detailed, leaves);
-    shadows.push({ x, z, r: h * 0.25, h });
+    shadows.push({ x, z, r: h * 0.25, h, canopy: true });
   };
   for (const [kind, x, z] of def.props) {
     if (kind === "lodge") {
@@ -512,16 +536,16 @@ export function scenery(map: number) {
           "#8a8977",
           r,
         );
-      for (let i = 0; i < 5; i++)
+      for (const side of [-1, 1])
         g.beam(
-          [x + r() * 2 - 1, 1, z + r() * 2 - 1],
-          [x + r() * 2 - 1, 4 + r() * 3, z],
-          1.3,
-          0,
-          "#ffac59",
+          [x - 3, 1.4, z - side * 2],
+          [x + 3, 1.8, z + side * 2],
+          0.85,
+          0.65,
+          "#694739",
+          5,
         );
-      s.push({
-        motion: { phase: x, frequency: 1.35, amplitude: 0, pulse: 0.24 },
+      fireLights.push({
         p: [x, 4, z],
         s: [4, 4, 4],
         c: "#ffb46a",
@@ -547,19 +571,15 @@ export function scenery(map: number) {
         [bx - 0.25, 0, bz],
         [bx + 0.35, 0, bz],
         [bx + bend, h, bz + 0.3],
-        j % 2 ? "#728f64" : "#859c67",
+        j % 3 ? "#799660" : "#adc27c",
       );
       if (pale && j % 2 === 0)
-        grasses.lump(
-          bx + bend,
-          h,
-          bz,
-          0.64,
-          0.42,
-          0.62,
+        grasses.quad(
+          [bx + bend - 0.6, h, bz],
+          [bx + bend, h + 0.45, bz - 0.4],
+          [bx + bend + 0.65, h + 0.15, bz],
+          [bx + bend, h - 0.18, bz + 0.5],
           i % 8 ? "#d99e99" : "#f0cc89",
-          r,
-          5,
         );
     }
   }
@@ -588,6 +608,9 @@ export function scenery(map: number) {
       z = r() * 534 - 70;
     if (
       (x > 130 && x < 525 && z > 90 && z < 303) ||
+      (Math.abs(x - def.spawn[0]) < 38 &&
+        z > def.spawn[1] &&
+        z < def.spawn[1] + 164) ||
       Math.abs(x - stream(z)) < 17 ||
       Math.abs(z - trail(x)) < 20
     )
@@ -660,42 +683,14 @@ export function scenery(map: number) {
       a: 0.12 + r() * 0.1,
     });
   }
-  if (map !== 0) {
-    const colors = ["#d7ff9f", "#a6f7c6", "#c5f0ff"];
-    // Concentrate a few groups at the clearing edges and along the stream so
-    // players see them while walking. Keep the combat lane open at eye level.
-    const habitats = [
-      [277, 179],
-      [315, 225],
-      [353, 175],
-      [391, 229],
-      [424, 155],
-      [462, 235],
-    ];
-    for (let placed = 0; placed < 48; placed++) {
-      const habitat = habitats[placed % habitats.length];
-      const x = habitat[0] + (r() - 0.5) * 24;
-      const z = habitat[1] + (r() - 0.5) * 13;
-      fireflies.push({
-        p: [x, 3.5 + r() * 12, z],
-        s: [0.45 + r() * 0.28, 0.45 + r() * 0.28, 0.45 + r() * 0.28],
-        c: colors[placed % colors.length],
-        a: 0.98,
-        motion: {
-          phase: r() * Math.PI * 2,
-          frequency: 0.12 + r() * 0.55,
-          amplitude: 0.45 + r() * 2.2,
-          pulse: 0.92,
-        },
-      });
-    }
-  }
   return {
-    models: [g, ...grove.values()],
-    grasses: map ? grasses : null,
+    props: g,
+    trees: grove.values(),
+    grasses,
+    fireLights,
     lamps: s,
     mist,
-    fireflies,
+    fireflies: fireflySwarm(map),
     shadows,
     leaves,
   };
@@ -711,7 +706,27 @@ export function meadow(map: number) {
   g.translate(128, 96);
   g.fillStyle = map ? "#678273" : "#91a374";
   g.fillRect(-128, -96, 896, 576);
-  for (let i = 0; i < 6800; i++) {
+  // Moss islands give the ground a large-scale value pattern even when individual blades shrink away.
+  for (let i = 0; i < 440; i++) {
+    const x = r() * 896 - 128,
+      z = r() * 576 - 96,
+      size = 5 + r() * 22;
+    g.fillStyle = i % 3 ? "#456c532e" : "#c6c6853a";
+    for (let j = 0; j < 5; j++) {
+      g.beginPath();
+      g.ellipse(
+        x + (r() - 0.5) * size,
+        z + (r() - 0.5) * size,
+        size * (0.28 + r() * 0.5),
+        size * (0.22 + r() * 0.45),
+        r() * 3,
+        0,
+        Math.PI * 2,
+      );
+      g.fill();
+    }
+  }
+  for (let i = 0; i < 5300; i++) {
     const x = r() * 896 - 128,
       z = r() * 576 - 96,
       rad = 1 + r() * 7;
@@ -725,8 +740,8 @@ export function meadow(map: number) {
     const px = Math.round(x),
       py = Math.round(z),
       span = Math.ceil(rad * 1.4);
-    g.fillRect(px - span, py, span * 2, Math.ceil(rad * 0.48));
-    g.fillRect(px, py - 1, span + 2, 1);
+    g.fillRect(px - span / 2, py, span, Math.ceil(rad * 0.34));
+    g.fillRect(px, py - 1, 2 + span / 3, 1);
   }
   function ribbon(
     fn: (n: number) => number,
@@ -793,11 +808,17 @@ export function meadow(map: number) {
     );
   }
   for (const [kind, x, z] of field.maps[map].props) {
-    if (kind === "oak")
+    if (kind === "oak") {
+      const contact = g.createRadialGradient(x, z, 1, x, z, 16);
+      contact.addColorStop(0, "#394f41a0");
+      contact.addColorStop(1, "#394f4100");
+      g.fillStyle = contact;
+      g.fillRect(x - 16, z - 16, 32, 32);
       for (let i = 0; i < 130; i++) {
         const a = r() * 6.28,
           dist = Math.sqrt(r()) * 25;
-        g.fillStyle = i % 3 ? "#d5a6a385" : "#efc7b885";
+        g.fillStyle =
+          !map && (x === 172 || x === 366) ? "#e7b5b787" : "#98835181";
         g.fillRect(
           x + Math.cos(a) * dist,
           z + Math.sin(a) * dist,
@@ -805,6 +826,7 @@ export function meadow(map: number) {
           0.7 + r() * 0.5,
         );
       }
+    }
   }
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;

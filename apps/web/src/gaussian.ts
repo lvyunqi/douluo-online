@@ -47,6 +47,7 @@ export interface GaussianStyle {
   blend: "alpha" | "add";
   behindFocus?: boolean;
   animated?: boolean;
+  lightPoint?: boolean; // Isotropic point source with a bright, resolvable core.
 }
 
 // Project the rotated principal axes with the local perspective Jacobian.
@@ -59,6 +60,9 @@ attribute vec4 oscillation;
 uniform float clock;
 #endif
 uniform float focusDepth,gain;
+#ifdef LIGHT_POINT
+uniform float pixelSigma;
+#endif
 uniform vec3 tint;
 varying vec2 radius;
 varying vec4 ink;
@@ -74,12 +78,20 @@ void main(){
   #endif
   vec3 p=(modelViewMatrix*vec4(origin,1.)).xyz;
   float d=-p.z;
+  vec2 focal=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+  #ifdef LIGHT_POINT
+  if(d<=1.+2.8*sigma.x){gl_Position=vec4(2.,2.,2.,1.);return;}
+  vec2 axis=focal*max(sigma.x/d,pixelSigma/focal.y);
+  radius=2.8*position.xy;
+  ink=vec4(tint*pigment.rgb,pigment.a*intensity);
+  vec4 clip=projectionMatrix*vec4(p,1.);
+  clip.xy+=clip.w*axis*radius;
+  #else
   mat3 rows=transpose(mat3(modelViewMatrix));
   vec4 q=normalize(orientation);
   vec3 vz=unrotate(q,rows[2])*sigma;
   float support=2.8*length(vz),start=support+1.+focusDepth;
   if(d<=start){gl_Position=vec4(2.,2.,2.,1.);return;}
-  vec2 focal=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
   vec2 slope=clamp(p.xy/d,-1.3/focal,1.3/focal);
   vec3 dx=focal.x/d*(unrotate(q,rows[0])*sigma+slope.x*vz);
   vec3 dy=focal.y/d*(unrotate(q,rows[1])*sigma+slope.y*vz);
@@ -89,12 +101,22 @@ void main(){
   ink=vec4(tint*pigment.rgb,pigment.a*intensity*smoothstep(start,start+support,d));
   vec4 clip=projectionMatrix*vec4(p,1.);
   clip.xy+=clip.w*vec2(a*radius.x,b*radius.x+c*radius.y);
+  #endif
   gl_Position=clip;
 }`;
 const fragmentShader = `
 varying vec2 radius;varying vec4 ink;
-void main(){float a=ink.a*gaussian(radius);if(a<.004)discard;
-  gl_FragColor=vec4(ink.rgb,a);
+void main(){float kernel=gaussian(radius);
+  #ifdef LIGHT_POINT
+  float core=kernel*kernel*kernel;
+  float a=ink.a*(.47*kernel+.9*core);
+  vec3 rgb=mix(ink.rgb,vec3(1.,.99,.76),.55*core);
+  #else
+  float a=ink.a*kernel;
+  vec3 rgb=ink.rgb;
+  #endif
+  if(a<.004)discard;
+  gl_FragColor=vec4(rgb,a);
   #include <colorspace_fragment>
 }`;
 
@@ -137,8 +159,9 @@ export class GaussianBatch {
       this.columns.push({ attribute, source });
     };
     this.centers = new Float32Array(this.count * 3);
-    const scales = new Float32Array(this.count * 3);
-    const rotations = new Int16Array(this.count * 4);
+    const scaleAxes = style.lightPoint ? 1 : 3;
+    const scales = new Float32Array(this.count * scaleAxes);
+    const rotations = style.lightPoint ? null : new Int16Array(this.count * 4);
     const colors = new Uint8Array(this.count * 4);
     const motion = style.animated ? new Uint8Array(this.count * 4) : null;
     const color = new Color();
@@ -155,9 +178,11 @@ export class GaussianBatch {
         throw Error("Invalid Gaussian instance " + i);
       }
       this.centers.set(point.p, 3 * i);
-      scales.set(point.s, 3 * i);
-      for (let j = 0; j < 4; j++)
-        rotations[4 * i + j] = Math.round((rotation[j] / norm) * 32767);
+      if (scaleAxes === 1) scales[i] = point.s[0];
+      else scales.set(point.s, 3 * i);
+      if (rotations)
+        for (let j = 0; j < 4; j++)
+          rotations[4 * i + j] = Math.round((rotation[j] / norm) * 32767);
       color.set(point.c);
       colors.set(
         [byte(color.r), byte(color.g), byte(color.b), byte(point.a)],
@@ -178,8 +203,8 @@ export class GaussianBatch {
       }
     }
     attach("center", this.centers, 3);
-    attach("sigma", scales, 3);
-    attach("orientation", rotations, 4, true);
+    attach("sigma", scales, scaleAxes);
+    if (rotations) attach("orientation", rotations, 4, true);
     attach("pigment", colors, 4, true);
     if (motion) attach("oscillation", motion, 4, true);
     this.instanceBytes = this.columns.reduce(
@@ -189,11 +214,15 @@ export class GaussianBatch {
     this.mesh = new Mesh(
       geometry,
       gaussianMaterial(style.blend, {
-        defines: motion ? { MOTION: 1 } : {},
+        defines: {
+          ...(motion && { MOTION: 1 }),
+          ...(style.lightPoint && { LIGHT_POINT: 1 }),
+        },
         uniforms: {
           clock: { value: 0 },
           focusDepth: { value: 0 },
           gain: { value: 1 },
+          pixelSigma: { value: 0 },
           tint: { value: new Color(1, 1, 1) },
         },
         vertexShader,

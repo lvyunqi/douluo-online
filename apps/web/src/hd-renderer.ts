@@ -34,6 +34,8 @@ import { canopyShadows } from "./environment-shadows";
 import { Effects } from "./demo-controls";
 import { leafBrushes } from "./leaf-brushes";
 import { PlantWind } from "./plant-wind";
+import { FlameSprites } from "./flame-sprites";
+import { burstScale } from "./flame";
 import { StrandFigure, strandAsset } from "./strand-splats";
 import { mistDeerStrands } from "./mist-deer";
 import { poseAt, heroSheet, heroine, skinRevision } from "./hero";
@@ -83,6 +85,7 @@ export class HDRenderer {
   private camera = new PerspectiveCamera(41, 1, 1, 1150);
   private environment = new WorldEnvironment();
   private matte = brushMaterial(undefined, this.environment.uniforms);
+  private wood = brushMaterial(undefined, this.environment.uniforms, true);
   private wind = new PlantWind();
   private plantMaterial = brushMaterial(this.wind, this.environment.uniforms);
   private world = new Group();
@@ -169,6 +172,22 @@ export class HDRenderer {
   private mist?: GaussianBatch;
   private lamps?: GaussianBatch;
   private fireflies?: GaussianBatch;
+  private flameArt = new FlameSprites();
+  private campfires: Sprite[] = [];
+  private bursts: (Sprite | undefined)[] = [];
+  private previewAt = -Infinity;
+  private nearFlame = false;
+  cameraDistance = 149;
+  get flameCount() {
+    return (
+      this.campfires.filter((s) => s.visible).length +
+      this.bursts.filter((s) => s?.visible).length
+    );
+  }
+  previewFlame() {
+    this.previewAt = performance.now();
+    this.invalidate = true;
+  }
   private lastAtmosphere = -Infinity;
   private leaves: ReturnType<typeof leafBrushes> | null = null;
   private groundTexture: CanvasTexture | null = null;
@@ -302,7 +321,11 @@ export class HDRenderer {
     for (const obj of this.world.children) {
       if (obj instanceof Mesh) {
         obj.geometry.dispose();
-        if (obj.material !== this.matte && obj.material !== this.plantMaterial)
+        if (
+          obj.material !== this.matte &&
+          obj.material !== this.plantMaterial &&
+          obj.material !== this.wood
+        )
           obj.material.dispose();
       }
     }
@@ -316,14 +339,11 @@ export class HDRenderer {
     const art = scenery(index),
       def = field.maps[index];
     this.bearings.fill(0);
-    for (const model of art.models) this.world.add(model.mesh(this.matte));
-    if (art.grasses) this.world.add(art.grasses.mesh(this.plantMaterial));
+    this.world.add(art.props.mesh(this.matte));
+    for (const tree of art.trees) this.world.add(tree.mesh(this.wood));
+    this.world.add(art.grasses.mesh(this.plantMaterial));
     this.wind.uniform.value.set(0, 0);
-    this.leaves = leafBrushes(
-      art.leaves,
-      art.grasses ? this.wind : undefined,
-      this.environment.uniforms,
-    );
+    this.leaves = leafBrushes(art.leaves, this.wind, this.environment.uniforms);
     this.world.add(this.leaves.mesh);
     this.groundTexture = meadow(index);
     const terrain = new Mesh(
@@ -334,14 +354,24 @@ export class HDRenderer {
     terrain.position.set(320, -0.02, 192);
     this.world.add(terrain);
     this.world.add(canopyShadows(art.shadows, this.environment.uniforms));
-    this.environment.setMap(index, art.lamps);
+    this.environment.setMap(index, art.lamps, art.fireLights);
+    this.campfires = art.fireLights.map((light) => {
+      const sprite = this.flameArt.create();
+      sprite.position.set(light.p[0], 1.4, light.p[2]);
+      this.world.add(sprite);
+      return sprite;
+    });
     this.mist = new GaussianBatch(art.mist, {
       blend: "alpha",
       behindFocus: true,
     });
     this.lamps = new GaussianBatch(art.lamps, { blend: "add", animated: true });
     this.fireflies = art.fireflies.length
-      ? new GaussianBatch(art.fireflies, { blend: "add", animated: true })
+      ? new GaussianBatch(art.fireflies, {
+          blend: "add",
+          animated: true,
+          lightPoint: true,
+        })
       : undefined;
     this.scene.add(this.mist.mesh, this.lamps.mesh);
     if (this.fireflies) this.scene.add(this.fireflies.mesh);
@@ -378,7 +408,17 @@ export class HDRenderer {
       localZ = s.ready ? s.displayY : def.spawn[1];
     const ready = heroine.complete && !!heroine.naturalWidth;
     const fx = this.effects.values;
-    if (s.map !== 0) this.wind.advance(dt, fx.wind);
+    this.wind.advance(dt, fx.wind);
+    if (reset) this.previewAt = -Infinity;
+    const night = 1 - clock.daylight;
+    const activeFire =
+      fx.flames > 0 && (this.nearFlame || now - this.previewAt < 850);
+    const idleInterval =
+      activeFire || (night > 0.04 && fx.fireflies > 0)
+        ? 0
+        : fx.flow > 0 || this.wind.uniform.value.y > 0.01
+          ? 32
+          : 100;
     const settled =
       s.map === 0 &&
       !reset &&
@@ -392,7 +432,7 @@ export class HDRenderer {
       Math.abs(this.aim.x - localX) + Math.abs(this.aim.z - localZ) < 0.015;
     if (
       settled &&
-      now - this.lastAtmosphere < 100 &&
+      now - this.lastAtmosphere < idleInterval &&
       s.actors.every((a) => {
         const body = this.players[a.id];
         return (
@@ -415,8 +455,8 @@ export class HDRenderer {
     )
       return;
     this.lastAtmosphere = now;
-    this.environment.update(clock, fx);
     this.environment.selectLamps(localX, localZ);
+    this.environment.update(clock, fx);
     this.spriteReady = ready;
     this.lastSkin = skinRevision;
     this.invalidate = false;
@@ -428,25 +468,40 @@ export class HDRenderer {
     if (Math.abs(this.targetPitch - this.pitch) < 0.00008)
       this.pitch = this.targetPitch;
     this.temp.set(localX, 6.3, localZ);
-    this.matte.uniforms.focus.value = this.temp;
-    this.plantMaterial.uniforms.focus.value = this.temp;
-    this.leaves!.mesh.material.uniforms.focus.value = this.temp;
     if (reset) this.aim.copy(this.temp);
     else this.aim.lerp(this.temp, -Math.expm1(-dt * 10));
-    // Above the horizon the camera tilts in place. The ground-facing arc
-    // orbits the player. An explicit yaw/pitch basis also works at both poles.
-    const distance = 149 / this.zoom,
+    // Ease from the exploration radius into a low shoulder shot as the finger rises.
+    // Both poles retain an explicit yaw basis, also when the player pinches mid-swipe.
+    const u = Math.min(1, Math.max(0, (0.31 - this.pitch) / 1.06)),
+      approach = u * u * (3 - 2 * u),
+      early = Math.min(1, Math.max(0, (0.31 - this.pitch) / 0.5)),
+      shoulder = early * early * (3 - 2 * early),
+      distance = (149 - 78 * shoulder - 47 * approach) / this.zoom,
       armAngle = Math.max(0, this.pitch),
       horizontal = distance * Math.cos(armAngle);
     this.camera.position.set(
       this.aim.x + Math.sin(this.yaw) * horizontal,
-      this.aim.y + Math.sin(armAngle) * distance,
+      this.aim.y - 3.8 * shoulder + Math.sin(armAngle) * distance,
       this.aim.z + Math.cos(this.yaw) * horizontal,
     );
     this.camera.rotation.set(-this.pitch, this.yaw, 0, "YXZ");
     this.camera.updateMatrixWorld();
     this.environment.sky.position.copy(this.camera.position);
-    const night = 1 - clock.daylight;
+    this.cameraDistance = this.camera.position.distanceTo(this.aim);
+    this.viewProjection.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse,
+    );
+    this.frustum.setFromProjectionMatrix(this.viewProjection);
+    this.nearFlame = false;
+    this.flameArt.sample(clock.seconds);
+    for (const sprite of this.campfires) {
+      this.flameArt.size(sprite, fx.flames > 0 ? 12 * Math.sqrt(fx.flames) : 0);
+      this.strandBounds.center.copy(sprite.position);
+      this.strandBounds.radius = sprite.scale.y;
+      this.nearFlame ||=
+        sprite.visible && this.frustum.intersectsSphere(this.strandBounds);
+    }
     this.mist!.mesh.material.uniforms.tint.value.copy(
       this.environment.groundTint,
     );
@@ -457,11 +512,14 @@ export class HDRenderer {
       clock.seconds,
       (0.3 + night * 2.2) * fx.lamps,
     );
+    if (this.fireflies)
+      this.fireflies.mesh.material.uniforms.pixelSigma.value =
+        1.6 / this.canvas.height;
     this.fireflies?.update(
       this.camera,
       distance,
       clock.seconds,
-      night * fx.fireflies,
+      night * 1.35 * fx.fireflies,
     );
     const sun = this.environment.uniforms.uSunDirection.value;
     const shadowX = -sun.x * (2.7 * clock.daylight);
@@ -484,7 +542,9 @@ export class HDRenderer {
       if (a.id === s.own) this.pointHero.mesh.visible = a.active && points;
       arc.visible = false;
       equipped.visible = a.active && a.phase === 3;
+      let sprite = this.bursts[a.id];
       if (!a.active) {
+        if (sprite) sprite.visible = false;
         body.motion.active = false;
         continue;
       }
@@ -504,6 +564,26 @@ export class HDRenderer {
       const deck =
         Math.abs(x - stream(z)) < 20 && Math.abs(z - trail(x)) < 6 ? 1.9 : 0;
       body.position.set(x, deck, z);
+      const burstAge =
+        (now -
+          Math.max(
+            a === p ? this.previewAt : -Infinity,
+            s.map !== 0 && a.phase === 3 ? a.swingAt : -Infinity,
+          )) /
+        1000;
+      const flare = a.down ? 0 : burstScale(burstAge) * fx.flames;
+      if (flare > 0) {
+        if (!sprite) {
+          sprite = this.bursts[a.id] = this.flameArt.create();
+          this.scene.add(sprite);
+        }
+        sprite.position.set(
+          x + a.face * (4 + Math.min(1, burstAge * 3) * 6),
+          deck + 2.2,
+          z,
+        );
+        this.flameArt.size(sprite, 15 * flare);
+      } else if (sprite) sprite.visible = false;
       shadow.position.set(x + shadowX, deck + 0.08, z + shadowZ);
       if (Math.abs(dx) + Math.abs(dz) > 0.14)
         this.bearings[a.id] = Math.atan2(dx, dz);
@@ -594,11 +674,6 @@ export class HDRenderer {
       yaw = this.beast.rotation.y;
     this.strandBounds.copy(mesh.geometry.boundingSphere!);
     this.strandBounds.center.copy(this.beast.position);
-    this.viewProjection.multiplyMatrices(
-      this.camera.projectionMatrix,
-      this.camera.matrixWorldInverse,
-    );
-    this.frustum.setFromProjectionMatrix(this.viewProjection);
     const e = this.camera.matrixWorldInverse.elements,
       p = this.beast.position;
     const viewDepth = -(e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14]);

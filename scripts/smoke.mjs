@@ -88,7 +88,21 @@ try {
   assert.ok(rendered, "world missing or clipped to cyan");
   if (process.env.DEMO_SCREENSHOT)
     await p.screenshot({ path: process.env.DEMO_SCREENSHOT });
-  if (mode === "training") await checkMist(p, -3);
+  if (mode === "training") {
+    await p.evaluate(() => soulDemo.setTime({ hour: 0, rate: 0 }));
+    await p.waitForFunction(() => soulDemo.snapshot().fireflies === 36);
+    await p.evaluate(() => soulDemo.previewFlame());
+    await p.waitForFunction(() => soulDemo.snapshot().flameSprites === 2);
+    await p.waitForFunction(() => soulDemo.snapshot().flameSprites === 1);
+    await p.evaluate(() => soulDemo.setEffect("flames", 0));
+    await p.waitForFunction(() => soulDemo.snapshot().flameSprites === 0);
+    await p.evaluate(() => {
+      soulDemo.setEffect("flames", 1);
+      soulDemo.setTime(null);
+    });
+    await p.waitForFunction(() => soulDemo.snapshot().fireflies === 0);
+    await checkMist(p, -3);
+  }
   await p.locator("#interact").click();
   await p.getByRole("button", { name: "接取试炼" }).click();
   await p.waitForFunction(() => window.soulDemo.snapshot().phase === 1);
