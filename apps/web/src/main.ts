@@ -52,7 +52,7 @@ world.addEventListener("pointermove", (e) => {
   if (!prior || !hd) return;
   if (pointers.size === 1) {
     const [dx, dy] = gameDelta(e.clientX - prior.x, e.clientY - prior.y);
-    hd.orbit(-dx * 0.007, -dy * 0.003);
+    hd.orbit(-dx * 0.007, dy * 0.003);
   } else {
     for (const [id, other] of pointers) {
       if (id === e.pointerId) continue;
