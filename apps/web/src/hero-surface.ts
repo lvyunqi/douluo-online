@@ -148,29 +148,37 @@ export function sampleSurface(
     for (const half of [0, 1]) {
       const start = positions.length / 3;
       const row = half ? rear : front;
-      const segments = 14;
+      const segments = col === 8 && !drape ? 24 : 14;
       for (const [i, band] of bands.entries()) {
         const mid = (band.left + band.right) / 2,
           rx = (band.right - band.left) / 2;
-        const rz = Math.min(rx * depth, col === 8 ? 17 : col === 3 ? 16 : 12);
+        const skull = col === 8 && !drape;
+        // The painted outline includes jewellery. Fit skull depth to height so a clasp
+        // protruding on one scanline cannot inflate the forehead or the cheek behind it.
+        const skullDepth =
+          15.4 * Math.sqrt(Math.max(0.05, 1 - ((band.y - 30) / 21) ** 2));
+        const rz = skull
+          ? Math.min(rx * 0.9, skullDepth)
+          : Math.min(rx * depth, col === 3 ? 16 : 12);
         const source = half ? backs.get(band.y)! : band;
         const emit = (angle: number) => {
           const horizontal = Math.sin(angle) * (half ? -1 : 1);
-          const bx = mid + rx * horizontal;
+          const span = skull
+            ? Math.sign(horizontal) * Math.abs(horizontal) ** 0.72
+            : horizontal;
+          const bx = mid + rx * span;
           const forward = Math.cos(angle) * (half ? -1 : 1);
           const nose =
-            col === 8 && !drape && forward > 0
-              ? 2.8 * Math.exp(-((bx - 51) ** 2) / 14 - (band.y - 39) ** 2 / 25)
+            skull && forward > 0
+              ? 3.4 * Math.exp(-((bx - 51) ** 2) / 8 - (band.y - 36) ** 2 / 10)
               : 0;
-          const bz = z + forward * rz + nose;
-          const faceX =
-            col === 8 && !half && !drape && band.y >= 27 && band.y < 49
-              ? horizontal * (0.62 + 0.38 * Math.abs(horizontal))
-              : horizontal;
+          // A gently rounded facial plane keeps the two eyes at similar depth.
+          const forehead = skull && forward > 0 ? forward ** 0.72 : forward;
+          const bz = z + forehead * rz + nose;
           const tx =
             source.left +
             0.5 +
-            (faceX + 1) * 0.5 * Math.max(0, source.right - source.left - 1);
+            (span + 1) * 0.5 * Math.max(0, source.right - source.left - 1);
           const u = (col * layout.cell + tx - ox) / skinWidth;
           const v = 1 - (row * layout.cell + band.y - oy) / skinHeight;
           const profile = sides.get(band.y);
@@ -179,12 +187,15 @@ export function sampleSurface(
                 profile.left -
                 ox +
                 0.5 +
-                (forward + 1) *
+                (Math.sign(forward) * Math.abs(forward) ** 0.62 + 1) *
                   0.5 *
                   Math.max(0, profile.right - profile.left - 1)) /
               skinWidth
             : 0;
-          const sideWeight = profile ? 1 : 0;
+          // The profile is confined to the side panels. Frontal face texels keep their own UVs.
+          const sideWeight = profile
+            ? Math.max(0, Math.min(1, (Math.abs(horizontal) - 0.69) / 0.15))
+            : 0;
           profiles.push(profileU, sideWeight);
           const binding = bindWeight(col, bx, band.y, drape);
           positions.push(

@@ -87,8 +87,6 @@ try {
       const g = c.getContext("2d", { willReadFrequently: true });
       g.scale(S, S);
       const ink = "#30344d",
-        hshadow = "#344360",
-        shine = "#87a9c6",
         coat = "#414966",
         silk = "#e8e3dc",
         shade = "#b3b4be",
@@ -126,12 +124,6 @@ try {
         stops.forEach(([p, c]) => v.addColorStop(p, c));
         return v;
       };
-      const hairpaint = grad(25, 24, 69, 98, [
-        [0, "#394762"],
-        [0.4, "#3c5474"],
-        [0.7, "#567496"],
-        [1, "#7cb8b6"],
-      ]);
       function leg(x, y) {
         g.save();
         g.translate(x, y);
@@ -154,28 +146,38 @@ try {
       layer = "rightBoot";
       leg(51 + spread, 105);
       layer = "hair";
-      // Back locks have tapered ink edges and separate blue reflected light.
-      g.save();
+      // Long locks fall behind the shoulders. The loose ends move on the hair-tip joints.
       path(
-        "M34 37 Q28 42 28 55 Q29 72 16 83 Q22 83 27 77 Q23 87 14 92 Q25 92 32 84 Q39 76 39 65 Q40 53 47 44Z",
-        hairpaint,
+        "M36 34 C32 39 35 51 32 61 C29 71 32 79 27 88 Q36 83 37 73 L36 83 Q42 70 40 60 Q40 49 44 41Z",
+        "#405576",
       );
       path(
-        "M64 36 Q74 43 73 57 Q71 69 76 77 Q83 84 91 82 Q87 90 77 85 L82 93 Q71 90 66 82 Q60 70 63 56Z",
-        hairpaint,
+        "M60 34 Q68 36 67 49 C65 62 71 68 70 80 Q70 87 74 91 Q64 87 62 73 L61 79 Q56 69 59 57 Q62 44 58 40Z",
+        "#405576",
       );
-      line("M32 55 Q28 78 21 82 M32 72 Q29 88 22 91", shine, 1.35);
-      line("M69 49 Q68 61 69 70 Q71 80 85 84", "#7d9faf", 1.4);
-      path("M28 59 Q32 61 39 59 L38 63 Q32 65 28 63Z", gold, "#7e594a", 0.7);
-      path("M64 53 Q68 56 73 54 L72 57 Q68 59 64 57Z", gold, "#7e594a", 0.7);
       path(
-        "M31 62 Q30 78 20 86 L24 85 L21 91 Q32 82 34 63Z",
-        "#428686",
-        "#30626a",
-        0.7,
+        "M35 44 Q38 49 35 60 Q32 70 34 78 Q35 67 38 61 Q41 50 38 43Z",
+        "#62748b",
+        null,
       );
-      line("M34 65 Q32 81 25 87", "#b9e1cd", 0.85);
-      g.restore();
+      path(
+        "M65 45 Q61 60 65 69 Q68 77 67 83 Q71 78 68 68 Q64 57 66 47Z",
+        "#64728b",
+        null,
+      );
+      path(
+        "M60 42 Q64 44 68 41 L67 45 Q64 48 60 46Z",
+        "#548293",
+        "#344360",
+        0.8,
+      );
+      path(
+        "M64 45 Q63 59 71 65 L68 64 L71 70 Q62 63 61 47Z",
+        "#8c4350",
+        "#785d6a",
+        0.65,
+      );
+      line("M62 43 L66 44", gold, 1);
       // Split travelling coat and an ivory pleated underskirt.
       layer = "skirt";
       g.save();
@@ -305,207 +307,192 @@ try {
       }
       arm(39, 55, side ? 0.15 : 0.27, true);
       arm(side ? 58 : 63, 56, -0.22, false);
-      // Head is drawn as separate face-appropriate artwork, with stepped blue rim light.
+      // Keep facial landmarks in one bind pose. A blink changes the lids, not the skull.
       layer = { 3: "focus", 4: "blink", 5: "glance" }[pose] ?? "head";
-      g.save();
-      g.translate(three ? 1 : side ? 2 : 0, -1);
-      g.translate(51 + (pose === 5 ? 1 : 0), 45);
-      g.rotate(
-        attack ? -0.07 : pose === 5 ? 0.058 : pose === 4 ? -0.025 : -0.016,
-      );
-      g.scale(0.97, 1.02);
-      g.translate(-51, -45);
-      if (face === 3) {
-        g.translate(5, 0);
-        g.transform(0.92, 0, -0.035, 1, 1, 0);
-      }
+      const hairDark = "#30344d",
+        hairMid = "#414d67",
+        hairLight = "#687b90";
+      const cheek = "#dfb49f";
+      // The neck remains visible between the jaw and the cross collar.
       path(
-        "M28 31 Q28 16 41 11 Q59 4 69 16 Q78 25 72 42 L66 49 L38 51 Q28 46 28 31Z",
-        hairpaint,
+        "M46 44 L56 43 L56 51 L60 53 Q55 56 49 54 L44 52 Q47 50 46 44Z",
+        cheek,
+        "#8c747c",
+        0.8,
       );
-      if (!back) {
+      const skull = side
+        ? "M33 34 Q32 16 45 13 Q59 9 65 19 Q70 27 66 37 L61 43 L38 45Z"
+        : "M32 32 C31 20 38 12 48 11 C60 9 68 17 69 28 Q71 38 64 47 L39 47 Q32 44 32 32Z";
+      path(skull, hairMid, hairDark, 1.35);
+      function lid(x, y, width, mirror) {
+        if (layer !== slot) return;
         g.save();
-        const mask = side
-          ? "M42 22 C51 17 62 19 66 25 Q68 29 66.7 33 L70.2 36.3 Q70 37.5 67.7 37.8 L67.5 40 Q68.5 41.8 66.9 42.5 Q66.8 46.7 63.6 48 Q57.5 50.1 51 46 Q46 43 43 38Z"
-          : three
-            ? "M32 23 Q44 16 57 19 Q67 21 68 29 L67.4 36 Q67.8 43 61.8 47 Q57 50.7 52.1 50.7 Q39.2 48 35 40 Q31.4 34 32 23Z"
-            : "M33 25 Q38 17 51 17 Q64 17 68 26 L67 36 Q66.5 43 60.5 47 Q55 50.5 50.8 51 Q45.5 50 40.8 47 Q34.7 42.9 33.6 37Z";
-        path(
-          mask,
-          grad(37, 33, 66, 40, [
-            [0, "#e8bcaa"],
-            [0.28, "#ffe3cb"],
-            [0.72, "#f9d8bf"],
-            [1, "#e9b9a5"],
-          ]),
-          "#8b6868",
-          1,
-        );
-        function eye(x, y, w, mirror) {
-          g.save();
-          g.translate(x, y);
-          g.scale(w * mirror, attack ? 0.66 : 0.79);
-          if (pose === 4) {
-            line("M-4.6 1.5 Q-.3 4 4.8 -.3 M3.4 .8 L5 .5", "#444055", 1.25);
-            g.restore();
-            return;
-          }
-          path(
-            "M-4.7 1.1 Q-2.5 -2.7 .7 -2.7 Q3.4 -2.7 4.5 -1.2 Q4.2 1.9 2.5 3.9 Q-.1 6 -3.1 3.8 Q-4.2 3 -4.7 1.1Z",
-            "#fff5e4",
-            null,
-          );
-          // Both irises move toward the same point even though the lids are mirrored.
-          g.save();
-          g.translate(
-            (pose === 5 ? 1.4 : attack ? 0.9 : three ? 0.62 : 0.23) * mirror,
-            0,
-          );
-          path(
-            "M-2.9 -.9 Q-.6 -3 1.7 -1.8 Q3.1 -.9 2.5 1.8 Q2.3 3.8 -.4 4.3 Q-2.8 4.1 -3.2 2Z",
-            "#30626a",
-            null,
-          );
-          path(
-            "M-2.5 2.4 Q-.8 3.1 2.4 1.7 Q1.4 4.3 -.6 4 Q-1.8 4 -2.5 3.6Z",
-            "#69aba4",
-            null,
-          );
-          dot(-0.95, -0.85, 1.9, 2.8, "#30344d");
-          dot(-0.8 * mirror - 0.8, -1.6, 1.85, 1.75, "#fff7e5");
-          dot(1.2 * mirror, 2.35, 1.1, 1.1, "#c8dedb");
-          g.restore();
-          line(
-            "M-4.8 1.3 Q-2.6 -2.9 .7 -2.8 Q3 -2.9 4.5 -1.6 L5.8 -2.8",
-            "#373346",
-            1.45,
-          );
-          line("M3.3 -2.2 l1.4 -1.5", "#434052", 0.85);
-          g.restore();
-        }
-        if (side) {
-          eye(62, 33.7, 0.72, 1);
-          line("M58.2 29.9 q2.3 -1.8 5.4 -.9", "#806a76", 1);
-          line("M63.2 41.6 q1.6 1 3.5 -.3", "#a87579", 0.9);
-          line("M57 39.2 l3.2 -.25", "#e8ac9c", 1.45);
+        g.translate(x, y);
+        g.scale(width * mirror, attack ? 1 : 1.18);
+        // The outer corner is higher than the inner corner, with one sharp lamp reflection.
+        if (pose === 4) {
+          line("M-3.6 .7 Q.2 2.1 3.7 -.2 L4.4 -.9", "#4b4051", 1.1);
         } else {
-          const lx = three ? 46 : 42.9,
-            rx = three ? 61.8 : 59.1;
-          eye(lx, 35, three ? 0.94 : 0.99, -1);
-          eye(rx, three ? 33.7 : 34.6, three ? 0.64 : 0.96, 1);
-          line(
-            "M" +
-              (lx - 3.5) +
-              " " +
-              (pose === 5 ? 29.4 : 30.4) +
-              (attack ? " q2 -.3 5.9 1.5" : " q2.8 -1.8 5.9 -.4"),
-            "#806778",
-            1,
+          path(
+            "M-3.7 .6 Q-.7 -2.4 3.9 -.75 Q2.6 2.6 -.2 2.65 Q-2.4 2 -3.7 .6Z",
+            "#f6eee1",
+            null,
           );
-          line(
-            "M" +
-              (rx - 2.7) +
-              " 29.5" +
-              (attack ? " q2.3 -.4 4.9 -1.45" : " q2.3 -1.25 4.9 -.15"),
-            "#806778",
-            1,
+          const pupilX = (pose === 5 ? 1 : 0.15) * mirror;
+          g.translate(pupilX, 0);
+          path(
+            "M-1.4 -.9 Q.1 -1.9 1.8 -.95 L1.65 1.25 Q.5 2.7 -.9 1.85Z",
+            "#34606c",
+            null,
           );
-          const nose = three ? 57.5 : 51;
-          line("M" + nose + " 39.1 l1 .5", "#cf9989", 0.85);
-          const mx = three ? 55 : 50;
-          if (attack)
-            line("M" + (mx - 1) + " 44 q2 -.9 4 -1.5", "#986d74", 1.2);
-          else if (pose === 5) {
-            path(
-              "M" +
-                (mx - 2.2) +
-                " 43.3 q3.4 .7 5.9 -.9 q-.9 2.9 -3.1 3.1 q-1.7 0 -2.8 -2.2Z",
-              "#b97879",
-              "#aa7473",
-              0.52,
-            );
-            line("M" + mx + " 45 q.9 .4 1.9 -.3", "#e9aabb", 0.78);
-          } else {
-            line("M" + (mx - 2.4) + " 43.7 q2.9 1.6 5.7 -.85", "#aa7473", 1.1);
-            line("M" + (mx - 0.2) + " 45.05 l1.7 -.15", "#e8b4a5", 0.75);
-          }
+          dot(-0.65, -0.8, 1.5, 2.1, "#30344d");
+          dot(-0.28, 1.24, 1.2, 0.95, "#69aba4");
+          dot(-0.7 * mirror, -0.8, 1, 0.95, "#fff7e5");
+          g.translate(-pupilX, 0);
           line(
-            "M" + (lx - 4) + " 40.3 l3 .6 M" + (rx + 1) + " 39.6 l2.4 -.5",
-            "#e6a99a",
-            1.5,
+            "M-3.6 .6 Q-.4 -2.1 3.5 -.8 L4.4 -1.6",
+            "#413748",
+            attack ? 1.4 : 1,
           );
         }
         g.restore();
+      }
+      if (!back) {
+        const shape = side
+          ? "M44 23 Q53 17 62 22 L65 27 L64.5 31 Q64.5 33.5 67 35 L65 36.5 L65.3 39 L64 40.4 Q63.8 44 59 46 L54 47 Q46 44 43 35Z"
+          : three
+            ? "M35 26 Q41 17 54 19 Q64 19 66 28 L65.6 32 L67 35 L65.4 36 Q65 42 60 45.5 L55.6 48.6 Q51 49.2 44 45.7 Q36 42 34.7 35Z"
+            : "M34.5 27 Q37 19 49 18 Q61 18 66 25 L65.8 33 Q65.5 40 61.3 43.5 Q55.6 48.3 51.2 49.1 Q45.5 47.7 40.2 43.4 Q35.2 39.4 35 33Z";
         path(
-          side
-            ? "M29 32 Q28 16 45 12 Q63 7 70 21 Q70 27 67 29 L64 24 Q61 29 57 30 L59 24 Q53 31 48 32 L50 27 Q43 36 37 36 L38 30 L30 39Z"
-            : "M29 33 Q28 19 42 13 Q57 6 66 15 Q72 20 70 31 Q64 28 61 20 Q61 26 57 29 L58 22 Q51 27 44 29 L47 23 Q41 30 35 34 L37 28 L29 38Z",
-          hairpaint,
+          shape,
+          grad(35, 28, 65, 40, [
+            [0, "#e4b8a4"],
+            [0.32, "#ffe3cb"],
+            [0.75, "#f4d3b8"],
+            [1, "#e4b8a4"],
+          ]),
+          "#976f72",
+          0.9,
         );
-        path(
-          "M34 24 Q39 15 49 14 L44 18 L45 17 L40 22 L39 20Z",
-          "#8aa6c1",
-          null,
-        );
-        path(
-          "M48 16 Q57 11 63 17 L59 16 L61 19 L54 17 L50 20Z",
-          "#7796b7",
-          null,
-        );
-        line("M48 21 Q47 28 43 32 M57 21 Q57 27 52 30", "#416081", 0.9);
-        path(
-          "M32 29 Q31 40 37 44 Q39 49 33 54 Q35 50 31 47 Q25 43 27 35Z",
-          hairpaint,
-        );
-        path(
-          side
-            ? "M38 25 Q39 38 34 44 Q33 49 38 52 Q30 53 29 47 Q27 36 31 26Z"
-            : "M68 24 Q75 33 69 41 Q65 47 68 50 Q71 52 73 49 Q73 55 67 55 Q59 53 63 45 Q69 38 66 31Z",
-          hairpaint,
-        );
-        line("M28 37 Q28 43 33 46 M67 47 Q65 53 70 53", "#9cbad1", 1);
-      } else {
-        if (face === 3) {
-          path("M62 23 Q70 27 70 34 L72 36 L69 39 Q67 44 64 45 L61 41Z", skin);
-          line("M68 33 l2 -.6", ink);
+        if (side) {
+          lid(59.8, 31.5, 0.72, 1);
+          line("M57.1 28.8 Q59 27.3 62.6 28.1", "#785d6a", 0.8);
+          line("M61 40 Q62.8 40.7 64.5 39.8", "#aa7473", 0.85);
+        } else {
+          const lx = three ? 47.2 : 43.1,
+            rx = three ? 60.7 : 58.5;
+          lid(lx, 32.3, 1, -1);
+          lid(rx, three ? 31.6 : 32.3, three ? 0.73 : 0.98, 1);
+          line(
+            `M${lx - 3.1} 28.9 q2.6 -1.4 5.5 -.35 M${rx - 2.1} 28.4 q2.4 -1 4.8 -.15`,
+            "#836875",
+            0.85,
+          );
+          const nx = three ? 56.2 : 51;
+          line(`M${nx + 0.3} 35.7 l.7 1.3 -1 .3`, "#d8a38d", 0.68);
+          const mx = three ? 55.6 : 51.1;
+          line(
+            `M${mx - 2.4} 41.5 q2.5 1.1 5.1 -.45`,
+            "#a87375",
+            attack ? 1 : 0.8,
+          );
+          dot(mx - 0.1, 42.5, 1.55, 0.8, "#e8b4a5");
+          line(
+            `M${lx - 3} 36.8 q1.3 .6 2.6 .6 M${rx + 0.8} 36.4 q1.2 .2 2.3 -.4`,
+            "#e8b4a5",
+            1.1,
+          );
         }
+        // One broad side part leaves the eyes clear. Each cheek lock has a distinct tapered end.
         path(
-          "M29 22 Q43 7 58 12 Q72 13 73 31 Q76 41 69 58 Q66 66 73 75 Q65 75 61 70 Q63 79 56 84 Q57 75 52 72 Q49 80 42 82 Q45 74 41 68 Q36 75 31 73 Q37 63 32 52 Q23 38 29 22Z",
-          hairpaint,
+          side
+            ? "M33 34 Q31 19 43 14 Q57 9 63 19 L65 25 Q61 23 59 19 Q54 26 47 28 L51 22 Q44 27 39 37 L37 42 Q34 40 33 34Z"
+            : "M32.4 33 Q30.6 21 41 14 Q51 8.4 60 14 Q67 17 68 27 Q63 24 58 18.5 Q54 24 44 27.2 L47 23.4 Q40 25.2 36.8 35.5 L35.5 40 Q32.5 38 32.4 33Z",
+          hairMid,
+          hairDark,
+          1.1,
+        );
+        path(
+          "M36 25 Q41 16 51 14 Q45 17.5 42.3 21 L44 18.7 Q39.5 22 36 25Z",
+          hairLight,
+          null,
+        );
+        path("M52 14 Q60 13.7 64 19 Q60.5 16.3 57 16.7Z", "#586783", null);
+        path(
+          "M35 27 Q35.8 20.2 42.3 16.6 L39.4 20 Q44 16.1 49.3 15.4 Q44.2 18.6 42.4 20.6 L43.3 18.7 Q38.6 21.4 35 27Z",
+          "#64728b",
+          null,
         );
         line(
-          "M36 21 Q29 40 37 52 Q42 60 36 70 M48 20 Q44 40 49 55 Q54 66 48 74 M61 22 Q69 36 62 50 Q57 61 63 69",
-          shine,
-          1.25,
+          "M40 23.2 Q47.5 20.5 54.7 15.8 M57 15.8 Q59.2 17.1 61 20.4",
+          "#525d84",
+          0.95,
         );
-        for (let i = 0; i < 4; i++)
-          line("M" + (35 + i * 7) + " 26 q-3 9 1 19", hshadow, 0.75);
+        path(
+          "M34.4 30 Q33.5 36 37 41.2 Q39.5 46 36.8 50 Q37.3 46.1 34.2 42.8 Q30.7 38 32.1 32Z",
+          hairMid,
+          hairDark,
+          0.85,
+        );
+        if (!side)
+          path(
+            "M65.5 26 Q69 31.6 66.3 38.3 Q63.6 43.7 65 48 Q62.1 46.3 62.4 41.7 Q62.6 36.8 65.1 33.7Z",
+            hairMid,
+            hairDark,
+            0.8,
+          );
+      } else {
+        path(
+          "M33 24 Q36.5 13 49 11 Q62 10.2 67.3 20 Q71.2 29.4 65.5 37.2 L58 46 L44 46 Q32.5 38.6 33 24Z",
+          hairMid,
+          hairDark,
+          1,
+        );
+        path(
+          "M37 23 Q42.5 14.5 51 14 Q43.8 17 40.1 22 L42.3 18.9Z",
+          hairLight,
+          null,
+        );
+        path(
+          "M37 19 Q31.7 30 40.5 38.4 Q44.8 41.8 49.5 42 Q41.1 35.6 40.7 29 Q37.8 29.4 37 19Z",
+          "#36415a",
+          null,
+        );
+        path(
+          "M52 14.1 Q61.1 13.5 64.2 21.5 Q60.8 19.1 59.3 18.5 Q61.6 23.2 60.8 26 Q58.7 19.1 52 14.1Z",
+          "#586783",
+          null,
+        );
+        line(
+          "M37 27 Q38 34.7 48 41 M64.5 23 Q65.4 33.9 55.4 41",
+          "#536581",
+          1.1,
+        );
+        path(
+          "M45 42 Q51 38.8 57.5 42 Q56 51.2 59 58 Q61 64.5 56 73.5 Q57.2 68 54.8 64.1 Q54.6 73.7 48.6 78 Q51.1 72.2 49.3 65.5 Q43.7 55.8 45 42Z",
+          hairMid,
+          hairDark,
+          1,
+        );
+        line("M49 46 Q46.6 55.5 53 62.8 Q55 68.1 51.6 73.1", hairLight, 1.1);
+        path(
+          "M44.7 42 Q51 39.8 58 42.1 L57.2 45.4 Q50.7 43.6 45.7 45.4Z",
+          "#548293",
+          "#344360",
+          0.8,
+        );
       }
-      // A half-up knot, a leaf-shaped hairpin and a free vermilion tie.
-      path("M46 13 Q40 9 45 5 Q49 1 56 5 Q61 9 56 15Z", "#414665", ink, 1.1);
-      line("M45 8 Q49 4 54 6 M46 10 Q50 6 55 8", "#789ebc", 1.1);
+      // The jade clasp is tucked behind the ear, below the crown. No ornament crosses the part.
+      const ornamentX = side ? 39 : three ? 37 : 34;
       path(
-        "M43 11 Q49 8 57 12 L55 14 Q49 11 44 14Z",
-        "#8c4350",
-        "#58405a",
-        0.8,
+        `M${ornamentX} 30 q-3 -4 -4.8 -3.8 q.6 3.5 4.5 4.2 q-2.7 1.4 -4.1 3.4 q4.1 -.3 5.5 -3.2Z`,
+        "#94cbc1",
+        "#548293",
+        0.75,
       );
-      path(
-        "M43 12 Q36 13 31 21 L33 21 L29 28 Q39 22 45 14Z",
-        "#ba6370",
-        "#785d6a",
-        0.8,
-      );
-      line("M38 16 Q35 19 33 22", "#e8b4a5", 1);
-      line("M33 24 L54 9 L62 6", "#735a49", 2.4);
-      line("M34 23 L55 9 L62 6", "#f4d49a", 1.1);
-      path("M55 10 Q57 4 64 5 Q63 9 55 10Z", "#94cbc1", "#548293", 0.85);
-      path("M34 21 Q27 19 25 16 Q32 16 35 19Z", "#f6eee1", "#b18d61", 0.8);
-      path("M34 21 Q29 26 26 25 Q28 21 34 20Z", "#b9e1cd", "#548293", 0.8);
-      dot(32, 20, 2, 2, gold);
-      line("M31 23 Q28 26 29 30", gold, 0.9);
-      path("M29 29 l2 3 -2 3 -2 -3Z", "#69aba4", "#405576", 0.65);
-      g.restore();
+      dot(ornamentX - 0.4, 30, 1.6, 1.5, gold);
+      line(`M${ornamentX} 32 l-.4 3.5`, "#b18d61", 0.8);
+      dot(ornamentX - 0.8, 35.2, 1.7, 1.8, "#d7b17b");
       // Collapse subpixel coverage to a transparent, fixed-palette pixel grid.
       const small = document.createElement("canvas");
       small.width = W;
