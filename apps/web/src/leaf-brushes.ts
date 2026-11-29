@@ -42,8 +42,10 @@ type CrownBatch = {
   records: CrownRecord[];
   near: InstancedMesh;
   far: InstancedMesh;
+  caster: InstancedMesh;
   nearIds: number[];
   farIds: number[];
+  casterIds: number[];
   nearCount: number;
   farCount: number;
   uploadNear: boolean;
@@ -53,6 +55,7 @@ type CrownBatch = {
 type CrownRecord = {
   matrix: Matrix4;
   bounds: Sphere;
+  casterBounds: Sphere;
   near: boolean;
   batch: CrownBatch;
   index: number;
@@ -392,15 +395,20 @@ export class CrownLibrary {
       const near = new InstancedMesh(shape.geo, material, group.length);
       const far = new InstancedMesh(simple.geo, material, group.length);
       const caster = new InstancedMesh(simple.geo, material, group.length);
-      near.count = far.count = 0;
-      near.frustumCulled = far.frustumCulled = false;
+      near.count = far.count = caster.count = 0;
+      near.frustumCulled = far.frustumCulled = caster.frustumCulled = false;
       caster.layers.set(casterLayer);
+      const sphere = simple.geo.boundingSphere!;
+      // Leave room for the shader's per-tree warp and maximum foliage sway.
+      const casterRadius = 1.2 * (sphere.radius + sphere.center.length()) + 0.22;
       const batch: CrownBatch = {
         records: [],
         near,
         far,
+        caster,
         nearIds: [],
         farIds: [],
+        casterIds: [],
         nearCount: 0,
         farCount: 0,
         uploadNear: false,
@@ -412,7 +420,6 @@ export class CrownLibrary {
         object.rotation.y = c.yaw;
         object.scale.set(c.width, c.halfHeight, c.width);
         object.updateMatrix();
-        caster.setMatrixAt(i, object.matrix);
         shape.bands.forEach((radius, k) =>
           camera.add(
             c.x,
@@ -422,19 +429,18 @@ export class CrownLibrary {
             c.halfHeight * 0.46,
           ),
         );
+        const center = object.position.clone();
+        const scale = Math.max(c.width, c.halfHeight);
         return {
           matrix: object.matrix.clone(),
-          bounds: new Sphere(
-            object.position.clone(),
-            Math.max(c.width, c.halfHeight) * 1.53,
-          ),
+          bounds: new Sphere(center, scale * 1.53),
+          casterBounds: new Sphere(center, scale * casterRadius),
           near: false,
           batch,
           index: i,
         };
       });
       batch.records = records;
-      caster.computeBoundingSphere();
       result.push(near, far, caster);
       this.batches.push(batch);
     }
@@ -474,6 +480,24 @@ export class CrownLibrary {
     }
     return result;
   }
+  readonly cullCasters = (frustum: Frustum) => {
+    for (const { records, caster, casterIds } of this.batches) {
+      let count = 0;
+      let dirty = false;
+      for (const record of records) {
+        if (!frustum.intersectsSphere(record.casterBounds)) continue;
+        if (casterIds[count] !== record.index) {
+          casterIds[count] = record.index;
+          caster.setMatrixAt(count, record.matrix);
+          dirty = true;
+        }
+        count++;
+      }
+      caster.count = count;
+      caster.visible = count > 0;
+      if (dirty) caster.instanceMatrix.needsUpdate = true;
+    }
+  };
   cull(frustum: Frustum, eye: Vector3) {
     for (const batch of this.batches) {
       batch.nearCount = batch.farCount = 0;

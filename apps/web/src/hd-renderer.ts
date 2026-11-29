@@ -198,10 +198,13 @@ export class HDRenderer {
   private shafts?: ReturnType<typeof sunShafts>;
   get forestLighting() {
     const { uKeyDirection, uShadowStrength } = this.environment.uniforms;
+    const { shadows } = this.environment;
     return {
       direction: uKeyDirection.value.toArray(),
       strength: uShadowStrength.value,
-      captures: this.environment.shadows.captures,
+      captures: shadows.captures,
+      nearCaptures: shadows.nearCaptures,
+      farCaptures: shadows.farCaptures,
       shaftGain: this.shafts?.material.uniforms.uShaftGain.value ?? 0,
     };
   }
@@ -743,6 +746,9 @@ export class HDRenderer {
       this.wind.uniform.value,
       this.shafts!.visible,
       now,
+      localX,
+      localZ,
+      this.crowns.cullCasters,
     );
     this.gl.render(this.scene, this.camera);
     if (dt > 0.035) this.slow += dt;

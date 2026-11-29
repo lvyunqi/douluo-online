@@ -1,6 +1,7 @@
 import {
   DepthTexture,
   DoubleSide,
+  Frustum,
   GreaterCompare,
   LinearFilter,
   Matrix4,
@@ -18,9 +19,12 @@ import {
 
 import { crownWind } from "./plant-wind";
 
-const resolution = 1024;
-const transitionMs = 320;
-const focus = new Vector3(320, 36, 192);
+const resolution = 384;
+const nearHalfSize = 112;
+const nearTexel = (2 * nearHalfSize) / resolution;
+const nearInterval = 125;
+const nearTransition = 110;
+const mapCenter = new Vector3(320, 36, 192);
 export const casterLayer = 1;
 
 function shadowSample() {
@@ -36,19 +40,41 @@ function shadowSample() {
   return { depth, target, matrix: new Matrix4() };
 }
 
-// World-space directional light. The caster pass has its own camera and ignores
-// player-facing near-lens clipping. No invalidation on a gameplay camera turn.
-export class ForestShadow {
-  private current = shadowSample();
-  private outgoing = shadowSample();
-  private readonly camera = new OrthographicCamera(
-    -530,
-    530,
-    392,
-    -392,
-    1,
-    1380,
+function lightCamera(x: number, y: number) {
+  const camera = new OrthographicCamera(-x, x, y, -y, 1, 1380);
+  camera.layers.set(casterLayer);
+  return camera;
+}
+
+function windChanged(
+  wind: Vector2,
+  last: Vector2,
+  force: number,
+  phaseLimit: number,
+) {
+  const phase = Math.abs(wind.x - last.x);
+  return (
+    Math.abs(wind.y - last.y) > force ||
+    Math.min(phase, 2 * Math.PI - phase) * Math.max(wind.y, last.y) > phaseLimit
   );
+}
+
+type ShadowSample = ReturnType<typeof shadowSample>;
+
+export class ForestShadow {
+  private near = shadowSample();
+  private outgoing = shadowSample();
+  private readonly far = shadowSample();
+  private readonly nearCamera = lightCamera(nearHalfSize, nearHalfSize);
+  private readonly farCamera = lightCamera(530, 392);
+  private readonly frustum = new Frustum();
+  private readonly anchor = new Vector3();
+  private readonly right = new Vector3();
+  private readonly up = new Vector3();
+  private readonly nearWind = new Vector2();
+  private readonly farWind = new Vector2();
+  private readonly nearLight = new Vector3();
+  private readonly farLight = new Vector3();
   private readonly material = new ShaderMaterial({
     colorWrite: false,
     side: DoubleSide,
@@ -66,22 +92,30 @@ export class ForestShadow {
     fragmentShader: "void main(){gl_FragColor=vec4(1.);}",
   });
   readonly uniforms = {
-    uForestDepth: { value: this.current.depth },
-    uShadowMatrix: { value: this.current.matrix },
-    uOutgoingForestDepth: { value: this.current.depth },
-    uOutgoingShadowMatrix: { value: this.current.matrix },
+    uForestDepth: { value: this.far.depth },
+    uShadowMatrix: { value: this.far.matrix },
+    uNearForestDepth: { value: this.near.depth },
+    uNearShadowMatrix: { value: this.near.matrix },
+    uNearShadowSlope: { value: new Vector2() },
+    uOutgoingForestDepth: { value: this.near.depth },
+    uOutgoingShadowMatrix: { value: this.near.matrix },
+    uOutgoingShadowSlope: { value: new Vector2() },
+    uNearShadowFocus: { value: new Vector2() },
     uShadowBlend: { value: 1 },
     uShadowStrength: { value: 0 },
   };
-  private readonly previous = new Vector3();
-  private capturedAt = -Infinity;
-  captures = 0;
-  constructor() {
-    this.camera.layers.set(casterLayer);
+  private nearAt = -Infinity;
+  private farAt = -Infinity;
+  nearCaptures = 0;
+  farCaptures = 0;
+  get captures() {
+    return this.nearCaptures + this.farCaptures;
   }
+
   invalidate() {
-    this.capturedAt = -Infinity;
+    this.nearAt = this.farAt = -Infinity;
   }
+
   capture(
     renderer: WebGLRenderer,
     scene: Scene,
@@ -89,77 +123,194 @@ export class ForestShadow {
     wind: Vector2,
     shaftsVisible: boolean,
     now: number,
+    x: number,
+    z: number,
+    selectCasters: (frustum: Frustum) => void,
   ) {
     const u = this.uniforms;
     if (u.uShadowStrength.value < 0.001 && !shaftsVisible) {
       this.invalidate();
       return;
     }
-    const elapsed = now - this.capturedAt;
+    u.uNearShadowFocus.value.set(x, z);
+    const nearAge = now - this.nearAt;
     if (u.uShadowBlend.value < 1) {
-      const t = Math.min(1, elapsed / transitionMs);
+      const t = Math.min(1, nearAge / nearTransition);
       u.uShadowBlend.value = t * t * (3 - 2 * t);
     }
-    const directionDelta = this.previous.distanceToSquared(key);
-    const snap = this.capturedAt === -Infinity || directionDelta >= 0.04 ** 2;
-    // Shallow light stretches the ground projection, so sample it more often.
-    if (!snap && elapsed < (key.y < 0.24 ? 550 : 900)) return;
-    const last = this.material.uniforms.breeze.value;
-    const phase = Math.abs(wind.x - last.x);
-    const windChanged =
-      Math.abs(wind.y - last.y) > 0.18 ||
-      Math.min(phase, 2 * Math.PI - phase) * Math.max(wind.y, last.y) > 0.49;
-    if (!snap && !windChanged && directionDelta < 0.003 ** 2) return;
-    last.copy(wind);
-    this.camera.position.copy(focus).addScaledVector(key, 680);
-    this.camera.lookAt(focus);
-    this.camera.updateMatrixWorld();
-    const next = this.outgoing;
-    next.matrix.multiplyMatrices(
-      this.camera.projectionMatrix,
-      this.camera.matrixWorldInverse,
-    );
-    const target = renderer.getRenderTarget(),
-      material = scene.overrideMaterial;
+    const distance = (x - this.anchor.x) ** 2 + (z - this.anchor.z) ** 2;
+    const nearAngle = this.nearLight.distanceToSquared(key);
+    const farAngle = this.farLight.distanceToSquared(key);
+    const nearSnap =
+      this.nearAt === -Infinity || distance >= 48 ** 2 || nearAngle >= 0.04 ** 2;
+    const farSnap = this.farAt === -Infinity || farAngle >= 0.07 ** 2;
+    const updateNear =
+      nearSnap ||
+      (nearAge >= nearInterval &&
+        (distance >= 6 ** 2 ||
+          nearAngle >= 0.0007 ** 2 ||
+          windChanged(wind, this.nearWind, 0.08, 0.14)));
+    const farAge = now - this.farAt;
+    const farInterval = key.y < 0.24 ? 1100 : 1800;
+    // Give an overdue distant pass a slot, even if each slow frame needs a
+    // local update. On a reset both maps must be initialized together.
+    const updateFar =
+      farSnap ||
+      (!nearSnap &&
+        farAge >= farInterval &&
+        (!updateNear || farAge >= farInterval + 160) &&
+        (farAngle >= 0.004 ** 2 || windChanged(wind, this.farWind, 0.18, 0.49)));
+    if (!updateNear && !updateFar) return;
+
+    const target = renderer.getRenderTarget();
+    const material = scene.overrideMaterial;
     try {
       scene.overrideMaterial = this.material;
-      renderer.setRenderTarget(next.target);
-      renderer.render(scene, this.camera);
+      this.material.uniforms.breeze.value.copy(wind);
+      if (updateFar) {
+        this.draw(
+          renderer,
+          scene,
+          this.farCamera,
+          this.far,
+          mapCenter,
+          key,
+          selectCasters,
+        );
+        this.farLight.copy(key);
+        this.farWind.copy(wind);
+        this.farAt = now;
+        this.farCaptures++;
+      }
+      if (updateNear && (!updateFar || nearSnap)) {
+        this.anchor.set(x, 12, z);
+        const next = this.outgoing;
+        this.draw(
+          renderer,
+          scene,
+          this.nearCamera,
+          next,
+          this.anchor,
+          key,
+          selectCasters,
+        );
+        this.outgoing = this.near;
+        this.near = next;
+        const outgoing = nearSnap ? next : this.outgoing;
+        u.uNearForestDepth.value = next.depth;
+        u.uNearShadowMatrix.value = next.matrix;
+        u.uOutgoingForestDepth.value = outgoing.depth;
+        u.uOutgoingShadowMatrix.value = outgoing.matrix;
+        const slope = u.uNearShadowSlope.value;
+        u.uOutgoingShadowSlope.value.copy(slope);
+        const elevation = Math.max(0.16, key.y);
+        slope.set(key.x / elevation, key.z / elevation);
+        if (nearSnap) u.uOutgoingShadowSlope.value.copy(slope);
+        u.uShadowBlend.value = nearSnap ? 1 : 0;
+        this.nearLight.copy(key);
+        this.nearWind.copy(wind);
+        this.nearAt = now;
+        this.nearCaptures++;
+      }
     } finally {
       scene.overrideMaterial = material;
       renderer.setRenderTarget(target);
     }
-    this.outgoing = this.current;
-    this.current = next;
-    const outgoing = snap ? next : this.outgoing;
-    u.uForestDepth.value = next.depth;
-    u.uShadowMatrix.value = next.matrix;
-    u.uOutgoingForestDepth.value = outgoing.depth;
-    u.uOutgoingShadowMatrix.value = outgoing.matrix;
-    u.uShadowBlend.value = snap ? 1 : 0;
-    this.previous.copy(key);
-    this.capturedAt = now;
-    this.captures++;
+  }
+
+  private draw(
+    renderer: WebGLRenderer,
+    scene: Scene,
+    camera: OrthographicCamera,
+    sample: ShadowSample,
+    center: Vector3,
+    key: Vector3,
+    selectCasters: (frustum: Frustum) => void,
+  ) {
+    camera.position.copy(center).addScaledVector(key, 680);
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    if (camera === this.nearCamera) {
+      // Slide the moving window in whole light-space texels.
+      this.right.setFromMatrixColumn(camera.matrixWorld, 0);
+      this.up.setFromMatrixColumn(camera.matrixWorld, 1);
+      const x = center.dot(this.right);
+      const y = center.dot(this.up);
+      camera.position.addScaledVector(
+        this.right,
+        Math.round(x / nearTexel) * nearTexel - x,
+      );
+      camera.position.addScaledVector(
+        this.up,
+        Math.round(y / nearTexel) * nearTexel - y,
+      );
+      camera.updateMatrixWorld();
+    }
+    sample.matrix.multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    );
+    this.frustum.setFromProjectionMatrix(sample.matrix);
+    selectCasters(this.frustum);
+    renderer.setRenderTarget(sample.target);
+    renderer.render(scene, camera);
   }
 }
 
-// Hardware depth comparison filters each silhouette over one texel. The two
-// projections are sampled independently so moving edges blend in world space.
+// Blend both local samples by their coverage so the moving window can fade
+// into the coarse map even on tall geometry and at shallow light angles.
 export const forestOcclusionGLSL = `
-uniform sampler2DShadow uForestDepth,uOutgoingForestDepth;
-uniform mat4 uShadowMatrix,uOutgoingShadowMatrix;
+uniform sampler2DShadow uForestDepth,uNearForestDepth,uOutgoingForestDepth;
+uniform mat4 uShadowMatrix,uNearShadowMatrix,uOutgoingShadowMatrix;
+uniform vec2 uNearShadowFocus,uNearShadowSlope,uOutgoingShadowSlope;
 uniform float uShadowBlend;
-float shadowSample(sampler2DShadow depth,mat4 light,vec3 world,float bias){
-  vec3 uv=(light*vec4(world,1.)).xyz*.5+.5;
-  if(any(lessThan(uv,vec3(0.)))||any(greaterThanEqual(uv,vec3(1.))))return 0.;
-  uv.z-=bias/1379.;
-  return texture(depth,uv);
+vec3 shadowCoord(mat4 light,vec3 world){
+  return (light*vec4(world,1.)).xyz*.5+.5;
+}
+float nearCoverage(vec3 uv){
+  vec2 edge=abs(uv.xy-.5);
+  return (1.-smoothstep(.41,.49,max(edge.x,edge.y)))*step(0.,uv.z)*(1.-step(1.,uv.z));
+}
+// Two-point Gauss-Hermite quadrature for a Gaussian along the edge's travel.
+// For sub-texel travel the hardware comparison filter already covers the blur.
+float movingShadow(sampler2DShadow depth,mat4 light,vec3 uv,vec3 travel,float bias){
+  uv.z-=bias;
+  vec2 sigma=(light*vec4(travel,0.)).xy*(1.4*uShadowBlend*(1.-uShadowBlend));
+  float size=dot(sigma,sigma);
+  if(size<.12*.12/(${resolution}.*${resolution}.))return texture(depth,uv);
+  sigma*=min(1.,(.7/${resolution}.)*inversesqrt(size));
+  return .5*(texture(depth,uv+vec3(sigma,0.))+texture(depth,uv-vec3(sigma,0.)));
 }
 float forestOcclusion(vec3 world,float bias){
-  if(uShadowBlend<=0.)return shadowSample(uOutgoingForestDepth,uOutgoingShadowMatrix,world,bias);
-  float current=shadowSample(uForestDepth,uShadowMatrix,world,bias);
-  if(uShadowBlend>=1.)return current;
-  return mix(shadowSample(uOutgoingForestDepth,uOutgoingShadowMatrix,world,bias),current,uShadowBlend);
+  vec2 offset=world.xz-uNearShadowFocus;
+  float local=1.-smoothstep(60.*60.,96.*96.,dot(offset,offset));
+  float depthBias=bias/1379.;
+  float weighted=0., covered=0.;
+  if(local>0.){
+    // Move both saved silhouettes toward the same intermediate projection.
+    // A representative canopy height estimates the distance along the light ray.
+    vec3 travel=vec3(0.);
+    if(uShadowBlend>0. && uShadowBlend<1.){
+      travel.xz=(uNearShadowSlope-uOutgoingShadowSlope)*max(0.,24.-world.y);
+      travel*=min(1.,1.8*inversesqrt(max(.00001,dot(travel,travel))));
+    }
+    if(uShadowBlend>0.){
+      vec3 uv=shadowCoord(uNearShadowMatrix,world-(1.-uShadowBlend)*travel);
+      float w=local*uShadowBlend*nearCoverage(uv);
+      if(w>0.)weighted+=w*movingShadow(uNearForestDepth,uNearShadowMatrix,uv,travel,depthBias);
+      covered+=w;
+    }
+    if(uShadowBlend<1.){
+      vec3 uv=shadowCoord(uOutgoingShadowMatrix,world+uShadowBlend*travel);
+      float w=local*(1.-uShadowBlend)*nearCoverage(uv);
+      if(w>0.)weighted+=w*movingShadow(uOutgoingForestDepth,uOutgoingShadowMatrix,uv,travel,depthBias);
+      covered+=w;
+    }
+  }
+  if(covered>=.999)return weighted;
+  vec3 uv=shadowCoord(uShadowMatrix,world);
+  if(any(lessThan(uv,vec3(0.)))||any(greaterThanEqual(uv,vec3(1.))))return weighted;
+  return weighted+(1.-covered)*texture(uForestDepth,vec3(uv.xy,uv.z-depthBias));
 }`;
 export const forestShadowGLSL =
   forestOcclusionGLSL +

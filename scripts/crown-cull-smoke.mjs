@@ -56,6 +56,7 @@ try {
       );
       frustum.setFromProjectionMatrix(viewProjection);
       library.cull(frustum, camera.position);
+      library.cullCasters(frustum);
       testedViews++;
 
       for (const batch of library.batches) {
@@ -63,6 +64,13 @@ try {
           ...batch.nearIds.slice(0, batch.near.count),
           ...batch.farIds.slice(0, batch.far.count),
         ]);
+        const casters = batch.casterIds.slice(0, batch.caster.count);
+        assert.deepEqual(
+          casters,
+          batch.records
+            .filter((record) => frustum.intersectsSphere(record.casterBounds))
+            .map((record) => record.index),
+        );
         let expectedCount = 0;
         for (const record of batch.records) {
           const visible = frustum.intersectsSphere(record.bounds);

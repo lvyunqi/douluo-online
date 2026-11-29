@@ -13,65 +13,97 @@ try {
   );
   const scene = new Scene();
   const shadow = new ForestShadow();
-  const { uForestDepth, uOutgoingForestDepth, uShadowBlend, uShadowStrength } =
-    shadow.uniforms;
+  const {
+    uForestDepth,
+    uNearForestDepth,
+    uNearShadowMatrix,
+    uNearShadowSlope,
+    uOutgoingForestDepth,
+    uOutgoingShadowSlope,
+    uNearShadowFocus,
+    uShadowBlend,
+    uShadowStrength,
+  } = shadow.uniforms;
   const wind = new Vector2();
   let target = null;
+  let selectedVolume = null;
+  const rendered = [];
   const gl = {
     getRenderTarget: () => target,
     setRenderTarget: (next) => (target = next),
-    render: (stage) => {
+    render: (stage, camera) => {
       assert.ok(stage.overrideMaterial);
       assert.ok(target?.depthTexture);
+      assert.ok(selectedVolume);
+      assert.equal(target.width, 384);
+      assert.equal(target.height, 384);
+      rendered.push(camera.right);
+      selectedVolume = null;
     },
   };
-  const frame = (ms, angle, altitude = 0.7, shafts = false) => {
+  const frame = (ms, angle, { altitude = 0.7, shafts = false, x = 230 } = {}) => {
     const key = new Vector3(Math.sin(angle), altitude, Math.cos(angle));
-    shadow.capture(gl, scene, key.normalize(), wind, shafts, ms);
+    rendered.length = 0;
+    shadow.capture(gl, scene, key.normalize(), wind, shafts, ms, x, 208, (volume) => {
+      selectedVolume = volume;
+    });
     assert.equal(target, null);
     assert.equal(scene.overrideMaterial, null);
+    return rendered.slice();
   };
 
   uShadowStrength.value = 1;
-  frame(0, 0);
-  const first = uForestDepth.value;
-  frame(500, 0.005);
-  assert.equal(shadow.captures, 1);
-  frame(900, 0.008);
-  assert.equal(shadow.captures, 2);
-  assert.equal(uOutgoingForestDepth.value, first);
-  assert.notEqual(uForestDepth.value, first);
-  assert.equal(uShadowBlend.value, 0);
-  frame(980, 0.008);
-  assert.equal(uShadowBlend.value, 0.15625);
-  frame(1060, 0.008);
-  assert.equal(uShadowBlend.value, 0.5);
-  frame(1220, 0.008);
+  assert.deepEqual(frame(0, 0), [530, 112]);
   assert.equal(uShadowBlend.value, 1);
-  frame(1800, 0.008);
-  assert.equal(shadow.captures, 2, "paused light and wind reuse the map");
-
-  frame(1810, 0.016);
-  assert.equal(uForestDepth.value, first, "the two targets alternate");
+  const first = uNearForestDepth.value;
+  const initialSlope = uNearShadowSlope.value.clone();
+  assert.deepEqual(frame(124, 0.001), []);
+  assert.deepEqual(frame(125, 0.002), [112]);
+  assert.equal(uOutgoingForestDepth.value, first);
+  assert.ok(uNearShadowSlope.value.x > initialSlope.x);
+  assert.ok(uOutgoingShadowSlope.value.equals(initialSlope));
+  assert.notEqual(uNearForestDepth.value, first);
   assert.equal(uShadowBlend.value, 0);
-  frame(1820, Math.PI);
-  assert.equal(uShadowBlend.value, 1, "a time discontinuity skips blending");
+  frame(180, 0.002);
+  assert.equal(uShadowBlend.value, 0.5);
+  frame(235, 0.002);
+  assert.equal(uShadowBlend.value, 1);
+  assert.deepEqual(frame(250, 0.002), [], "paused light and wind reuse both maps");
+
+  const lastMatrix = uNearShadowMatrix.value.clone();
+  assert.deepEqual(frame(260, 0.002, { x: 239 }), [112]);
+  assert.equal(uNearForestDepth.value, first, "the two local targets alternate");
+  const shifted = uNearShadowMatrix.value;
+  assert.notDeepEqual(shifted.toArray(), lastMatrix.toArray());
+  for (const axis of [12, 13]) {
+    const pixels = (shifted.elements[axis] - lastMatrix.elements[axis]) * 192;
+    assert.ok(Math.abs(pixels - Math.round(pixels)) < 1e-8);
+  }
+  assert.deepEqual(uNearShadowFocus.value.toArray(), [239, 208]);
+  assert.deepEqual(frame(271, 0.002, { x: 400 }), [112], "a teleport refreshes the local window");
+  assert.equal(uShadowBlend.value, 1, "a teleport skips stale history");
+  assert.ok(uOutgoingShadowSlope.value.equals(uNearShadowSlope.value));
+
+  const far = uForestDepth.value;
+  assert.deepEqual(frame(1799, 0.012, { x: 400 }), [112]);
+  assert.deepEqual(frame(1800, 0.012, { x: 400 }), [530]);
+  assert.equal(uForestDepth.value, far, "the distant pass reuses its only target");
+  assert.deepEqual(frame(1810, Math.PI, { x: 400 }), [530, 112]);
+  assert.equal(uShadowBlend.value, 1, "a discontinuous light direction skips blending");
 
   shadow.invalidate();
-  frame(1830, 0, 0.2);
-  assert.equal(uShadowBlend.value, 1);
-  frame(2379, 0.005, 0.2);
-  assert.equal(shadow.captures, 5);
-  frame(2380, 0.005, 0.2);
-  assert.equal(shadow.captures, 6, "low light can update at 550 ms");
+  assert.deepEqual(frame(1900, 0, { altitude: 0.2 }), [530, 112]);
+  assert.deepEqual(frame(2999, 0.012, { altitude: 0.2 }), [112]);
+  assert.deepEqual(frame(3000, 0.012, { altitude: 0.2 }), [530], "long distant shadows use the shorter interval");
+  const due = { altitude: 0.2, x: 230 };
+  assert.deepEqual(frame(4260, 0.022, due), [530], "distant updates stay staggered even on slow frames");
+  assert.deepEqual(frame(4270, 0.022, due), [112]);
 
   uShadowStrength.value = 0;
-  frame(2390, 0.005, 0.2);
-  assert.equal(shadow.captures, 6);
-  frame(2400, 0.005, 0.2, true);
-  assert.equal(shadow.captures, 7, "light shafts can drive the shared pass");
-  assert.equal(uShadowBlend.value, 1, "reenabling effects skips stale history");
-  console.log("Forest shadow cadence, interpolation, and invalidation passed.");
+  assert.deepEqual(frame(4280, 0), []);
+  assert.deepEqual(frame(4290, 0, { shafts: true }), [530, 112]);
+  assert.equal(uShadowBlend.value, 1, "light shafts can reinitialize both maps");
+  console.log("Local and distant shadow scheduling, window movement, and interpolation passed.");
 } finally {
   await vite.close();
 }
