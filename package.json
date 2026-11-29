@@ -1,0 +1,16 @@
+{
+  "name": "douluo-online-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite apps/web --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build apps/web --outDir ../../dist --emptyOutDir && node scripts/size.mjs",
+    "preview": "vite preview apps/web --outDir ../../dist --host 127.0.0.1"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1",
+    "playwright-core": "^1.56.1"
+  }
+}

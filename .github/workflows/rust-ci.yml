@@ -12,6 +12,11 @@ on:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
       - "content/**"
+      - "apps/web/**"
+      - "deploy/**"
+      - "scripts/**"
+      - "package*.json"
+      - "tsconfig.json"
       - "AGENTS.md"
       - ".github/workflows/rust-ci.yml"
   pull_request:
@@ -23,6 +28,11 @@ on:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
       - "content/**"
+      - "apps/web/**"
+      - "deploy/**"
+      - "scripts/**"
+      - "package*.json"
+      - "tsconfig.json"
       - "AGENTS.md"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
@@ -33,7 +43,7 @@ permissions:
 jobs:
   rust:
     name: Format, build, lint, and test Rust workspace
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
@@ -101,3 +111,41 @@ jobs:
         with:
           name: demo-server-linux
           path: target/release/demo-server
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Build and measure playable web entry
+        run: |
+          cp target/wasm32-unknown-unknown/release/soul_field.wasm apps/web/src/
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Play the solo and multiplayer trials in Chrome
+        run: |
+          target/release/demo-server > /tmp/douluo-demo.log 2>&1 &
+          trap 'kill $!' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/health
+          DEMO_MODE=training DEMO_SCREENSHOT=/tmp/forest.png node scripts/smoke.mjs
+          DEMO_MODE=online node scripts/smoke.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-preview
+          path: /tmp/forest.png
+          if-no-files-found: ignore
+
+      - name: Package verified game
+        run: |
+          mkdir -p /tmp/field-release
+          cp -r dist target/release/demo-server deploy/douluo-online.service /tmp/field-release/
+          echo "$GITHUB_SHA" > /tmp/field-release/COMMIT
+          tar -C /tmp/field-release -czf /tmp/douluo-demo.tgz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: douluo-demo
+          path: /tmp/douluo-demo.tgz

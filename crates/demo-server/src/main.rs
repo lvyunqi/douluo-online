@@ -129,15 +129,27 @@ async fn main() {
     tokio::spawn(run_field(inbox));
     let address = std::env::var("DEMO_BIND").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let root = std::env::var("DEMO_WEB").unwrap_or_else(|_| "dist".into());
+    let files = ServeDir::new(root).precompressed_br().precompressed_gzip();
     let app = Router::new()
         .route("/play", get(upgrade))
         .route("/health", get(|| async { "ok" }))
-        .fallback_service(ServeDir::new(root))
         .layer(CompressionLayer::new())
         .with_state(Hub {
             commands,
             slots: Arc::new(Semaphore::new(SLOTS)),
         });
+    let app = if let Ok(web_address) = std::env::var("DEMO_WEB_BIND") {
+        let web = tokio::net::TcpListener::bind(&web_address)
+            .await
+            .expect("bind DEMO_WEB_BIND");
+        let static_app = Router::new().fallback_service(files);
+        tokio::spawn(async move {
+            axum::serve(web, static_app).await.expect("serve web");
+        });
+        app
+    } else {
+        app.fallback_service(files)
+    };
     let socket = tokio::net::TcpListener::bind(&address)
         .await
         .expect("bind DEMO_BIND");

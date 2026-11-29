@@ -1,0 +1,262 @@
+import { Atlas, groundChunk, surface } from "./art";
+import { Scene, field, Actor } from "./state";
+type Item = { key: string; x: number; y: number };
+const CHUNK = 128;
+export class Renderer {
+  readonly atlas = new Atlas();
+  readonly g: CanvasRenderingContext2D;
+  private chunks = new Map<number, HTMLCanvasElement>();
+  private items: Item[] = [];
+  private order: Actor[] = [];
+  private map = -1;
+  private cx = 0;
+  private cy = 0;
+  get cachedChunks() {
+    return this.chunks.size;
+  }
+  constructor(readonly canvas: HTMLCanvasElement) {
+    this.g = canvas.getContext("2d", { alpha: false })!;
+  }
+  resize() {
+    const w = this.canvas.clientWidth,
+      h = this.canvas.clientHeight;
+    const scale = Math.max(w / 470, h / 298, 1.55);
+    this.canvas.width = Math.max(1, Math.round(w / scale));
+    this.canvas.height = Math.max(1, Math.round(h / scale));
+    this.g.imageSmoothingEnabled = false;
+  }
+  private prepare(map: number) {
+    this.map = map;
+    this.chunks.clear();
+    this.items = [];
+    const def = field.maps[map],
+      items = this.items;
+    for (const [key, x, y] of def.props)
+      items.push({
+        key: key === "oak" ? "oak" + (map * 3 + ((x + y) % 3)) : key,
+        x,
+        y,
+      });
+    for (let row = 0; row < 6; row++)
+      for (let col = 0; col < 13; col++) {
+        const n = (col * 61 + row * 179 + map * 73) % 29;
+        const x = col * 53 + (n % 17) - 8,
+          y = row * 70 + (n % 25);
+        if (y > 104 && y < 284 && x > 112 && x < 536) continue;
+        if (Math.abs(x - 442 - Math.sin(y / 62) * 34) < 28) continue;
+        items.push({ key: "oak" + (map * 3 + (n % 3)), x, y });
+      }
+    items.push({ key: "gate", x: def.gate[0], y: def.gate[1] });
+    if (def.guide)
+      items.push({ key: "guide", x: def.guide[0], y: def.guide[1] });
+    items.sort((a, b) => a.y - b.y || a.x - b.x);
+  }
+  private label(x: number, y: number, text: string, accent: string) {
+    const g = this.g;
+    g.font = "8px sans-serif";
+    const w = Math.ceil(g.measureText(text).width);
+    g.fillStyle = "#1f342b";
+    g.fillRect(Math.round(x - w / 2) - 3, y - 8, w + 6, 11);
+    g.fillStyle = accent;
+    g.textAlign = "center";
+    g.fillText(text, x, y);
+  }
+  private player(p: Actor, x: number, y: number, t: number, own: boolean) {
+    const g = this.g;
+    g.fillStyle = "#425845";
+    g.beginPath();
+    g.ellipse(x, y + 1, 7, 2, 0, 0, Math.PI * 2);
+    g.fill();
+    if (own) {
+      g.strokeStyle = "#eade9c";
+      g.beginPath();
+      g.ellipse(x, y + 1, 9, 3, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    const moving = Math.abs(p.x - p.fromX) + Math.abs(p.y - p.fromY) > 0.12;
+    const bob = moving ? (Math.sin(t * 0.023) > 0 ? 1 : 0) : 0;
+    this.atlas.draw(g, "hero", x, y - bob, p.face < 0);
+    if (p.phase === 3) {
+      g.strokeStyle = "#f1c656";
+      g.beginPath();
+      g.ellipse(x, y - 4, 11, 3, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    const elapsed = t - p.swingAt;
+    if (elapsed >= 0 && elapsed < 220) {
+      const u = elapsed / 220,
+        center = p.face < 0 ? Math.PI : 0;
+      g.lineWidth = 3;
+      g.strokeStyle = u < 0.4 ? "#fff0b8" : "#d7b174";
+      g.beginPath();
+      g.arc(
+        x,
+        y - 8,
+        9 + 12 * (1 - (1 - u) ** 3),
+        center - 0.95,
+        center - 0.9 + 2 * (1 - u * 0.3),
+      );
+      g.stroke();
+      g.lineWidth = 1;
+    }
+    if (t - p.hurtAt < 180) {
+      g.fillStyle = "#fb8e67";
+      g.fillRect(x - 3, y - 23, 6, 2);
+    }
+    if (!own) this.label(x, y - 24, "魂师 " + (p.id + 1), "#dddfba");
+  }
+  draw(s: Scene, t: number, dt: number) {
+    const map = s.map,
+      def = field.maps[map],
+      switched = map !== this.map;
+    if (switched) this.prepare(map);
+    const g = this.g,
+      w = this.canvas.width,
+      h = this.canvas.height,
+      a = s.alpha(t),
+      p = s.player;
+    const lerp = (from: number, to: number) => from + (to - from) * a;
+    const px = s.ready ? lerp(p.fromX, p.x) : def.spawn[0],
+      py = s.ready ? lerp(p.fromY, p.y) : def.spawn[1];
+    const targetX = Math.max(0, Math.min(field.width - w, px - w * 0.5)),
+      targetY = Math.max(0, Math.min(field.height - h, py - h * 0.56));
+    const ease = switched ? 1 : -Math.expm1(-dt * 12);
+    this.cx += (targetX - this.cx) * ease;
+    this.cy += (targetY - this.cy) * ease;
+    const left = Math.round(this.cx),
+      top = Math.round(this.cy);
+    g.setTransform(1, 0, 0, 1, -left, -top);
+    g.fillStyle = "#516d4b";
+    g.fillRect(left, top, w, h);
+    for (let y = (top / CHUNK) | 0; y <= (((top + h - 1) / CHUNK) | 0); y++)
+      for (
+        let x = (left / CHUNK) | 0;
+        x <= (((left + w - 1) / CHUNK) | 0);
+        x++
+      ) {
+        const key = x + y * 16;
+        let tile = this.chunks.get(key);
+        if (!tile) {
+          tile = groundChunk(
+            map,
+            x * CHUNK,
+            y * CHUNK,
+            CHUNK,
+            CHUNK,
+            field.seed,
+          );
+          this.chunks.set(key, tile);
+        }
+        g.drawImage(tile, x * CHUNK, y * CHUNK);
+      }
+    const beast = def.beast,
+      by = beast?.[1] ?? Infinity;
+    const drawBeast = () => {
+      if (!beast) return;
+      const [x, y] = beast;
+      if (s.windup) {
+        g.strokeStyle = "#c06b4c";
+        g.fillStyle = "#bb68413b";
+        g.beginPath();
+        g.ellipse(x, y, 48, 48, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+      if (s.beast) {
+        this.atlas.draw(g, "beast", x, y);
+        g.fillStyle = "#4d4336";
+        g.fillRect(x - 9, y - 22, 18, 2);
+        g.fillStyle = "#d89c74";
+        g.fillRect(x - 9, y - 22, (18 * s.beast) / 5, 2);
+      }
+      if (p.phase === 2) {
+        g.strokeStyle = "#f6d474";
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(x, y - 5, 12, 4, 0, 0, Math.PI * 2);
+        g.stroke();
+        g.lineWidth = 1;
+      }
+    };
+    this.order.length = 0;
+    for (const actor of s.actors) if (actor.active) this.order.push(actor);
+    this.order.sort(
+      (u, v) => lerp(u.fromY, u.y) - lerp(v.fromY, v.y) || u.id - v.id,
+    );
+    let i = 0,
+      j = 0,
+      beastDrawn = !beast;
+    while (i < this.items.length || j < this.order.length || !beastDrawn) {
+      const obj = this.items[i],
+        hero = this.order[j],
+        hy = hero ? lerp(hero.fromY, hero.y) : Infinity,
+        oy = obj?.y ?? Infinity;
+      if (!beastDrawn && by <= Math.min(hy, oy)) {
+        drawBeast();
+        beastDrawn = true;
+        continue;
+      }
+      if (hero && hy < oy) {
+        this.player(
+          hero,
+          Math.round(lerp(hero.fromX, hero.x)),
+          Math.round(hy),
+          t,
+          hero.id === s.own,
+        );
+        j++;
+        continue;
+      }
+      if (!obj) break;
+      i++;
+      if (
+        obj.x < left - 64 ||
+        obj.x > left + w + 64 ||
+        obj.y < top - 3 ||
+        obj.y > top + h + 86
+      )
+        continue;
+      const occludes =
+        obj.key.startsWith("oak") &&
+        Math.abs(px - obj.x) < 36 &&
+        py < obj.y &&
+        py > obj.y - 66;
+      if (occludes) g.globalAlpha = 0.58;
+      this.atlas.draw(g, obj.key, obj.x, obj.y);
+      if (occludes) g.globalAlpha = 1;
+      if (obj.key === "guide") {
+        this.label(
+          obj.x,
+          obj.y - 25,
+          "守林人",
+          p.phase === 0 ? "#f4d083" : "#dedac2",
+        );
+      }
+      if (obj.key === "gate")
+        this.label(obj.x, obj.y - 39, map ? "林驿" : "入林", "#e2d497");
+    }
+    for (let k = 0; k < 12; k++) {
+      const x = left + ((k * 53 + Math.sin(t * 0.0007 + k) * 6 + w) % w),
+        y = top + ((k * 41 + Math.cos(t * 0.0006 + k) * 4 + h) % h);
+      if (Math.sin(t * 0.002 + k * 1.7) > 0.53) {
+        g.fillStyle = "#f1db90";
+        g.fillRect(x | 0, y | 0, 1, 1);
+      }
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  sheet() {
+    const canvas = surface(180, 61),
+      g = canvas.getContext("2d")!;
+    for (const [i, key] of [
+      "hero",
+      "guide",
+      "beast",
+      "lamp",
+      "gate",
+      "ruin",
+    ].entries())
+      this.atlas.draw(g, key, 15 + i * 30, 48);
+    return canvas;
+  }
+}

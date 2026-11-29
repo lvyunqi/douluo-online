@@ -1,0 +1,150 @@
+import content from "../../../content/field.json";
+type Prop = [string, number, number, number, number];
+export type MapDef = {
+  name: string;
+  rule: string;
+  spawn: number[];
+  gate: number[];
+  guide?: number[];
+  beast?: number[];
+  props: Prop[];
+};
+export const field = content as {
+  version: number;
+  width: number;
+  height: number;
+  seed: number;
+  maps: MapDef[];
+};
+export const SLOT_COUNT = 16;
+export type Actor = {
+  id: number;
+  active: boolean;
+  x: number;
+  y: number;
+  fromX: number;
+  fromY: number;
+  face: number;
+  hp: number;
+  phase: number;
+  swing: number;
+  hurt: number;
+  down: number;
+  swingAt: number;
+  hurtAt: number;
+};
+function slot(id: number): Actor {
+  return {
+    id,
+    active: false,
+    x: 0,
+    y: 0,
+    fromX: 0,
+    fromY: 0,
+    face: 1,
+    hp: 5,
+    phase: 0,
+    swing: 0,
+    hurt: 0,
+    down: 0,
+    swingAt: -1000,
+    hurtAt: -1000,
+  };
+}
+export class Scene {
+  readonly actors = Array.from({ length: SLOT_COUNT }, (_, i) => slot(i));
+  map = 0;
+  own = 0;
+  count = 0;
+  beast = 0;
+  windup = 0;
+  ready = false;
+  last = 0;
+  period = 100;
+  get player() {
+    return this.actors[this.own];
+  }
+  alpha(now: number) {
+    return Math.min(1, Math.max(0, (now - this.last) / this.period));
+  }
+  accept(bytes: Uint8Array, now: number, period: number) {
+    if (
+      bytes.length < 6 ||
+      bytes[0] !== 1 ||
+      bytes[1] >= SLOT_COUNT ||
+      bytes[2] > 1 ||
+      bytes[3] > SLOT_COUNT ||
+      bytes.length !== 6 + bytes[3] * 12
+    )
+      throw Error("快照格式不符");
+    const warp = !this.ready || bytes[2] !== this.map;
+    const blend = this.alpha(now);
+    this.map = bytes[2];
+    this.own = bytes[1];
+    this.count = bytes[3];
+    this.beast = bytes[4];
+    this.windup = bytes[5];
+    let mask = 0;
+    for (let i = 6; i < bytes.length; i += 12) {
+      const id = bytes[i];
+      if (id >= SLOT_COUNT || mask & (1 << id)) throw Error("角色槽无效");
+      mask |= 1 << id;
+      const p = this.actors[id],
+        x = (bytes[i + 1] + 256 * bytes[i + 2]) / 16,
+        y = (bytes[i + 3] + 256 * bytes[i + 4]) / 16;
+      const reset = warp || !p.active;
+      p.fromX = reset ? x : p.fromX + (p.x - p.fromX) * blend;
+      p.fromY = reset ? y : p.fromY + (p.y - p.fromY) * blend;
+      if (!reset && p.swing !== bytes[i + 8]) p.swingAt = now;
+      if (!reset && p.hurt !== bytes[i + 9]) p.hurtAt = now;
+      if (reset) {
+        p.swingAt = -1000;
+        p.hurtAt = -1000;
+      }
+      p.active = true;
+      p.x = x;
+      p.y = y;
+      p.hp = bytes[i + 5];
+      p.phase = bytes[i + 6];
+      p.face = bytes[i + 7] === 255 ? -1 : 1;
+      p.swing = bytes[i + 8];
+      p.hurt = bytes[i + 9];
+      p.down = bytes[i + 11];
+    }
+    for (let i = 0; i < SLOT_COUNT; i++)
+      this.actors[i].active = !!(mask & (1 << i));
+    if (!this.player.active) throw Error("缺少本地角色快照");
+    this.period = period;
+    this.last = now;
+    this.ready = true;
+  }
+}
+export function nearby(a: Actor, point: number[] | undefined, r: number) {
+  return !!point && (a.x - point[0]) ** 2 + (a.y - point[1]) ** 2 <= r * r;
+}
+export class Samples {
+  readonly ms = new Float32Array(240);
+  readonly draw = new Float32Array(240);
+  cursor = 0;
+  n = 0;
+  dropped = 0;
+  push(frame: number, draw: number) {
+    this.ms[this.cursor] = frame;
+    this.draw[this.cursor] = draw;
+    this.cursor = (this.cursor + 1) % 240;
+    this.n = Math.min(240, this.n + 1);
+  }
+  report() {
+    const p = (a: Float32Array) => {
+      if (!this.n) return 0;
+      const sorted = a.slice(0, this.n).sort();
+      return +sorted[Math.ceil(this.n * 0.95) - 1].toFixed(2);
+    };
+    return {
+      samples: this.n,
+      frameP95Ms: p(this.ms),
+      drawP95Ms: p(this.draw),
+      discardedSteps: this.dropped,
+    };
+  }
+}

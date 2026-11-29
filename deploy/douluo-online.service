@@ -1,0 +1,21 @@
+[Unit]
+Description=Douluo Online field demo
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/www/wwwroot/game/douluo-online/current
+ExecStart=/www/wwwroot/game/douluo-online/current/demo-server
+Environment=DEMO_WEB=/www/wwwroot/game/douluo-online/current/dist
+Environment=DEMO_WEB_BIND=127.0.0.1:6677
+Environment=DEMO_BIND=127.0.0.1:7788
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

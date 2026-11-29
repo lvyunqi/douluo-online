@@ -5,6 +5,7 @@
 # Web
 /node_modules/
 /dist/
+/apps/web/src/soul_field.wasm
 /coverage/
 .vite/
 
