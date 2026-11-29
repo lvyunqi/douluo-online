@@ -1,5 +1,4 @@
 import {
-  BufferAttribute,
   Color,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -9,6 +8,7 @@ import {
   Vector3,
 } from "three";
 import type { Splat } from "./forest-art";
+import { gaussianKernel, instancedQuad } from "./splat-geometry";
 
 /** Project authored 3D Gaussian covariances into screen space (one instanced draw). */
 export class Gaussians {
@@ -17,15 +17,7 @@ export class Gaussians {
   private attrs: InstancedBufferAttribute[];
   private last = new Vector3(4, 4, 4);
   constructor(readonly points: Splat[]) {
-    const geometry = new InstancedBufferGeometry();
-    geometry.setAttribute(
-      "position",
-      new BufferAttribute(
-        new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]),
-        3,
-      ),
-    );
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    const geometry = instancedQuad();
     this.attrs = [3, 4, 4].map(
       (n) =>
         new InstancedBufferAttribute(new Float32Array(n * points.length), n),
@@ -60,7 +52,9 @@ export class Gaussians {
         float a=sqrt(max(1e-9,dot(jx,jx))),b=dot(jx,jy)/a,c=sqrt(max(1e-9,dot(jy,jy)-b*b));
         vec4 clip=projectionMatrix*vec4(p,1.);
         clip.xy+=clip.w*vec2(a*offset.x,b*offset.x+c*offset.y);gl_Position=clip;}`,
-      fragmentShader: `varying vec2 offset;varying vec4 ink;void main(){float a=ink.a*exp(-.5*dot(offset,offset));if(a<.005)discard;gl_FragColor=vec4(ink.rgb,a);
+      fragmentShader:
+        gaussianKernel +
+        `varying vec2 offset;varying vec4 ink;void main(){float a=ink.a*gaussian(offset);if(a<.005)discard;gl_FragColor=vec4(ink.rgb,a);
       #include <colorspace_fragment>
       }`,
     });

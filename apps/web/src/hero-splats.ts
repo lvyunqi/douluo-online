@@ -1,5 +1,4 @@
 import {
-  BufferAttribute,
   DoubleSide,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -9,6 +8,7 @@ import {
 import { HeroFigures, skinColor, skinning, lighting } from "./hero-model";
 import { sampleSurface } from "./hero-surface";
 import { localSkin } from "./hero";
+import { gaussianKernel, instancedQuad } from "./splat-geometry";
 
 // A depth-tested anisotropic Gaussian per sampled surface texel. The orientation of its
 // long axis and its centre follow the same two weighted bone matrices as the mesh.
@@ -30,6 +30,7 @@ export class HeroSplats {
         flash: { value: 0 },
       },
       vertexShader:
+        "#define BYTE_WEIGHTS\n" +
         skinning +
         lighting +
         `attribute vec3 centre; attribute vec3 surfaceNormal;attribute vec2 texel;attribute float size;
@@ -41,8 +42,9 @@ export class HeroSplats {
       gl_Position=projectionMatrix*p;}`,
       fragmentShader:
         skinColor +
+        gaussianKernel +
         `varying vec2 radius;
-    void main(){vec4 p=pigment();float a=min(1.,1.75*exp(-.5*dot(radius,radius)))*p.a;
+    void main(){vec4 p=pigment();float a=min(1.,1.75*gaussian(radius))*p.a;
       if(a<.2)discard;gl_FragColor=vec4(p.rgb,a);}`,
     }),
   );
@@ -64,30 +66,53 @@ export class HeroSplats {
         localSkin,
         full ? "full" : "tips",
       );
-      cloud = new InstancedBufferGeometry();
+      cloud = instancedQuad();
       cloud.setAttribute(
-        "position",
-        new BufferAttribute(
-          new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]),
+        "centre",
+        new InstancedBufferAttribute(new Float32Array(positions), 3),
+      );
+      cloud.setAttribute(
+        "size",
+        new InstancedBufferAttribute(new Float32Array(radii), 1),
+      );
+      cloud.setAttribute(
+        "binding",
+        new InstancedBufferAttribute(
+          Uint8Array.from(bones, (v, i) =>
+            i % 3 === 2 ? Math.round(v * 255) : v,
+          ),
           3,
         ),
       );
-      cloud.setIndex([0, 1, 2, 0, 2, 3]);
-      for (const [key, data, n] of [
-        ["centre", positions, 3],
-        ["binding", bones, 3],
-        ["texel", uv, 2],
-        ["size", radii, 1],
-      ] as const)
-        cloud.setAttribute(
-          key,
-          new InstancedBufferAttribute(new Float32Array(data), n),
-        );
+      // Snap samples to texel centres before quantizing. A point on a UV seam
+      // then keeps its selected pigment under nearest filtering on every layout.
+      cloud.setAttribute(
+        "texel",
+        new InstancedBufferAttribute(
+          Uint16Array.from(uv, (v, i) => {
+            const dim =
+              i % 2 === 0 ? localSkin.naturalWidth : localSkin.naturalHeight;
+            return Math.round(
+              ((Math.min(dim - 1, Math.floor(v * dim)) + 0.5) / dim) * 65535,
+            );
+          }),
+          2,
+          true,
+        ),
+      );
       cloud.setAttribute(
         "surfaceNormal",
         new InstancedBufferAttribute(new Int8Array(normals), 3, true),
       );
       cloud.instanceCount = radii.length;
+      cloud.userData.pointBytes = Object.values(cloud.attributes).reduce(
+        (total, attr) =>
+          total +
+          (attr instanceof InstancedBufferAttribute
+            ? attr.array.byteLength
+            : 0),
+        0,
+      );
       if (full) this.fullGeometry = cloud;
       else this.tipGeometry = cloud;
     }

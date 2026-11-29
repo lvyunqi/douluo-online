@@ -1,14 +1,14 @@
 import {
   CanvasTexture,
-  BufferAttribute,
   InstancedBufferAttribute,
-  InstancedBufferGeometry,
   Mesh,
   ShaderMaterial,
   DoubleSide,
   NearestFilter,
 } from "three";
 import { random, type Point } from "./painted-mesh";
+import { instancedQuad } from "./splat-geometry";
+import { windShader, type PlantWind } from "./plant-wind";
 
 export interface Brush {
   p: Point;
@@ -17,7 +17,7 @@ export interface Brush {
 }
 // Three hand-directed brush palettes share one tiny alpha-cut atlas. Cutout leaves
 // give the solid canopy a broken silhouette and participate in scene depth.
-export function leafBrushes(leaves: Brush[]) {
+export function leafBrushes(leaves: Brush[], wind?: PlantWind) {
   const canvas = document.createElement("canvas");
   canvas.width = 144;
   canvas.height = 36;
@@ -53,16 +53,8 @@ export function leafBrushes(leaves: Brush[]) {
     }
   }
   const texture = new CanvasTexture(canvas),
-    geo = new InstancedBufferGeometry();
+    geo = instancedQuad();
   texture.magFilter = NearestFilter;
-  geo.setAttribute(
-    "position",
-    new BufferAttribute(
-      new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]),
-      3,
-    ),
-  );
-  geo.setIndex([0, 1, 2, 0, 2, 3]);
   const center = new InstancedBufferAttribute(
       new Float32Array(leaves.length * 3),
       3,
@@ -77,12 +69,19 @@ export function leafBrushes(leaves: Brush[]) {
   geo.instanceCount = leaves.length;
   const material = new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { atlas: { value: texture }, focus: { value: [0, 0, 0] } },
-    vertexShader: `attribute vec3 center;attribute vec2 info;uniform vec3 focus;varying vec2 coord;varying float depth;
+    uniforms: {
+      atlas: { value: texture },
+      focus: { value: [0, 0, 0] },
+      ...(wind && { breeze: wind.uniform }),
+    },
+    vertexShader:
+      (wind ? windShader : "") +
+      `attribute vec3 center;attribute vec2 info;uniform vec3 focus;varying vec2 coord;varying float depth;
     void main(){vec3 ray=normalize(cameraPosition-focus),off=center-focus;
     float d=dot(off,ray),r=length(off-ray*d);
     float scale=1.-smoothstep(12.,24.,d)*(1.-smoothstep(12.,26.,r));
-    vec4 view=viewMatrix*vec4(center,1.);view.xy+=position.xy*vec2(info.x,info.x*.7)*scale;
+    float flex=${wind ? "windAt(center.xz)*info.x*(.11+.035*position.y)" : "0."};
+    vec4 view=viewMatrix*vec4(center+vec3(flex,0.,.4*flex),1.);view.xy+=position.xy*vec2(info.x,info.x*.7)*scale;
     coord=vec2((info.y+.5+position.x*.48)/3.,.5+position.y*.48);depth=-view.z;gl_Position=projectionMatrix*view;}`,
     fragmentShader: `uniform sampler2D atlas;varying vec2 coord;varying float depth;
     void main(){vec4 p=texture2D(atlas,coord);if(p.a<.48)discard;

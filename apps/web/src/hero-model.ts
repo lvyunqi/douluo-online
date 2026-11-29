@@ -5,7 +5,13 @@ import { heroSurface, type HeroSurface } from "./hero-surface";
 
 export const skinning = `attribute vec3 binding;
 uniform mat4 joints[${boneCount}];
-mat4 skin(){return joints[int(binding.x)]*(1.-binding.z)+joints[int(binding.y)]*binding.z;}`;
+mat4 skin(){
+  float weight=binding.z;
+  #ifdef BYTE_WEIGHTS
+    weight*=1./255.;
+  #endif
+  return joints[int(binding.x)]*(1.-weight)+joints[int(binding.y)]*weight;
+}`;
 export const lighting = `varying float light;
 float skinLight(mat4 bone,vec3 localNormal){
   vec3 n=normalize(mat3(modelMatrix)*mat3(bone)*localNormal);

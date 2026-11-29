@@ -1,6 +1,7 @@
 import { Matrix4, Object3D } from "three";
 import { FOOT_Y, TILE_H, TILE_W } from "./hero-rig";
 import { handRig } from "./skin-layout";
+import { DampedSpring } from "./secondary-motion";
 
 export const unit = 23 / TILE_H;
 // Parent index, pivot in the skin template, depth in template pixels (+Z forward).
@@ -42,30 +43,14 @@ const clamp = (v: number, limit: number) =>
   Math.max(-limit, Math.min(limit, v));
 const deltaAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-// A damped spring with an exact critically damped step for a constant target.
-class Spring {
-  value = 0;
-  velocity = 0;
-  step(target: number, frequency: number, dt: number) {
-    const x = this.value - target,
-      v = this.velocity + frequency * x;
-    const decay = Math.exp(-frequency * dt);
-    this.value = target + (x + v * dt) * decay;
-    this.velocity = (this.velocity - frequency * v * dt) * decay;
-    return this.value;
-  }
-  reset() {
-    this.value = this.velocity = 0;
-  }
-}
 export class HeroMotion {
   readonly matrices = new Float32Array(boneCount * 16);
   private joints = pivots.map(() => new Object3D());
   private scratch = new Matrix4();
-  private lateral = new Spring();
-  private tip = new Spring();
-  private drag = new Spring();
-  private hem = new Spring();
+  private lateral = new DampedSpring();
+  private tip = new DampedSpring();
+  private drag = new DampedSpring();
+  private hem = new DampedSpring();
   yaw = 0;
   gait = 0;
   phase = 0;
@@ -98,6 +83,16 @@ export class HeroMotion {
     dt: number,
     reset: boolean,
   ) {
+    const turn = reset || !this.active ? 0 : deltaAngle(heading - this.yaw);
+    if (
+      !reset &&
+      this.active &&
+      !this.unsettled &&
+      speed === 0 &&
+      Math.abs(turn) < 0.00008 &&
+      (elapsed < 0 || elapsed >= 280)
+    )
+      return;
     if (reset || !this.active) {
       this.yaw = heading;
       this.gait = this.phase = 0;
@@ -106,8 +101,7 @@ export class HeroMotion {
     }
     this.active = true;
     dt = Math.min(dt, 0.1);
-    const angle = deltaAngle(heading - this.yaw);
-    const rotation = angle * -Math.expm1(-14 * dt);
+    const rotation = turn * -Math.expm1(-14 * dt);
     this.yaw = deltaAngle(this.yaw + rotation);
     this.gait += (speed - this.gait) * -Math.expm1(-15 * dt);
     this.phase = (this.phase + dt * 9.8 * this.gait) % (2 * Math.PI);
@@ -136,7 +130,7 @@ export class HeroMotion {
     );
     j[2].rotation.set(
       -this.gait * 0.025,
-      clamp(angle * 0.23, 0.3) + stride * 0.055,
+      clamp(turn * 0.23, 0.3) + stride * 0.055,
       -stride * 0.02,
     );
     j[3].rotation.x = stride * 0.51;
@@ -167,7 +161,7 @@ export class HeroMotion {
         .multiplyMatrices(j[i].matrixWorld, inverseBind[i])
         .toArray(this.matrices, i * 16);
     this.unsettled =
-      Math.abs(angle) +
+      Math.abs(turn) +
         this.gait +
         Math.abs(sway) +
         Math.abs(tail) +

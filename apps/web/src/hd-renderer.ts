@@ -2,7 +2,9 @@ import {
   CanvasTexture,
   CircleGeometry,
   DoubleSide,
+  Frustum,
   Group,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
@@ -10,6 +12,7 @@ import {
   RingGeometry,
   Scene as Stage,
   ShaderMaterial,
+  Sphere,
   SphereGeometry,
   Sprite,
   SpriteMaterial,
@@ -28,6 +31,9 @@ import {
 } from "./forest-art";
 import { Gaussians } from "./gaussian";
 import { leafBrushes } from "./leaf-brushes";
+import { PlantWind } from "./plant-wind";
+import { StrandFigure, strandAsset } from "./strand-splats";
+import { mistDeerStrands } from "./mist-deer";
 import { poseAt, heroSheet, heroine, skinRevision } from "./hero";
 import { HeroFigures } from "./hero-model";
 import { HeroSplats } from "./hero-splats";
@@ -73,6 +79,8 @@ export class HDRenderer {
   private scene = new Stage();
   private camera = new PerspectiveCamera(41, 1, 1, 1150);
   private matte = brushMaterial();
+  private wind = new PlantWind();
+  private plantMaterial = brushMaterial(this.wind);
   private world = new Group();
   private map = -1;
   private session?: State;
@@ -98,6 +106,22 @@ export class HDRenderer {
   }
   private guide = figure("guide").mesh(this.matte);
   private beast = figure("beast").mesh(this.matte);
+  private deerStrands?: StrandFigure;
+  private frustum = new Frustum();
+  private viewProjection = new Matrix4();
+  private strandBounds = new Sphere();
+  private deerYaw = 0;
+  get strandPoints() {
+    return this.deerStrands?.mesh.visible && this.beast.visible
+      ? this.deerStrands.mesh.geometry.instanceCount
+      : 0;
+  }
+  get windAmplitude() {
+    return this.wind.uniform.value.y;
+  }
+  get skinPointBytes() {
+    return this.pointHero.mesh.geometry.userData.pointBytes ?? 0;
+  }
   private players = Array.from({ length: SLOT_COUNT }, () =>
     this.heroArt.create(),
   );
@@ -261,7 +285,8 @@ export class HDRenderer {
     for (const obj of this.world.children) {
       if (obj instanceof Mesh) {
         obj.geometry.dispose();
-        if (obj.material !== this.matte) obj.material.dispose();
+        if (obj.material !== this.matte && obj.material !== this.plantMaterial)
+          obj.material.dispose();
       }
     }
     this.world.clear();
@@ -276,7 +301,9 @@ export class HDRenderer {
       def = field.maps[index];
     this.bearings.fill(0);
     for (const model of art.models) this.world.add(model.mesh(this.matte));
-    this.leaves = leafBrushes(art.leaves);
+    if (art.grasses) this.world.add(art.grasses.mesh(this.plantMaterial));
+    this.wind.uniform.value.set(0, 0);
+    this.leaves = leafBrushes(art.leaves, art.grasses ? this.wind : undefined);
     this.world.add(this.leaves.mesh);
     this.groundTexture = meadow(index, art.shadows);
     const terrain = new Mesh(
@@ -323,6 +350,7 @@ export class HDRenderer {
       localX = s.ready ? s.displayX : def.spawn[0],
       localZ = s.ready ? s.displayY : def.spawn[1];
     const ready = heroine.complete && !!heroine.naturalWidth;
+    if (s.map !== 0) this.wind.advance(dt);
     const settled =
       s.map === 0 &&
       !reset &&
@@ -364,6 +392,8 @@ export class HDRenderer {
     this.cameraYaw += (this.targetYaw - this.cameraYaw) * -Math.expm1(-dt * 14);
     this.temp.set(localX, 6.3, localZ);
     this.matte.uniforms.focus.value = this.temp;
+    this.plantMaterial.uniforms.focus.value = this.temp;
+    this.plantMaterial.uniforms.mist.value = this.matte.uniforms.mist.value;
     this.leaves!.mesh.material.uniforms.focus.value = this.temp;
     if (reset) this.aim.copy(this.temp);
     else this.aim.lerp(this.temp, -Math.expm1(-dt * 10));
@@ -445,6 +475,8 @@ export class HDRenderer {
     this.ownRing.visible = s.ready;
     const target = def.beast;
     this.beast.visible = !!target && s.beast > 0;
+    if (!this.beast.visible && this.deerStrands)
+      this.deerStrands.mesh.visible = false;
     this.hp.visible = this.bar.visible = this.beast.visible;
     this.contacts[SLOT_COUNT + 1].visible = this.beast.visible;
     this.warning.visible = !!target && s.windup > 0;
@@ -455,6 +487,8 @@ export class HDRenderer {
       this.contacts[SLOT_COUNT + 1].position.set(x + 1, 0.09, z);
       this.contacts[SLOT_COUNT + 1].scale.set(5, 3.6, 1);
       this.beast.rotation.y = Math.atan2(localX - x, localZ - z);
+      if (this.beast.visible)
+        this.animateDeer(dt, reset || dt === 0, s.windup > 0);
       this.bar.position.set(x, 23, z);
       this.bar.scale.set(9, 0.85, 1);
       this.hp.position.copy(this.bar.position);
@@ -477,6 +511,55 @@ export class HDRenderer {
       this.fast = 0;
       this.resize();
     }
+  }
+  private animateDeer(dt: number, reset: boolean, charging: boolean) {
+    if (!this.deerStrands) {
+      this.deerStrands = new StrandFigure(strandAsset(mistDeerStrands));
+      this.beast.add(this.deerStrands.mesh);
+    }
+    const strands = this.deerStrands,
+      mesh = strands.mesh,
+      yaw = this.beast.rotation.y;
+    this.strandBounds.copy(mesh.geometry.boundingSphere!);
+    this.strandBounds.center.copy(this.beast.position);
+    this.viewProjection.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse,
+    );
+    this.frustum.setFromProjectionMatrix(this.viewProjection);
+    const e = this.camera.matrixWorldInverse.elements,
+      p = this.beast.position;
+    const viewDepth = -(e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14]);
+    const pxPerUnit =
+      (this.canvas.height * this.camera.projectionMatrix.elements[5]) /
+      (2 * Math.max(1, viewDepth));
+    if (
+      !this.frustum.intersectsSphere(this.strandBounds) ||
+      pxPerUnit < (mesh.visible ? 1.2 : 1.6)
+    ) {
+      mesh.visible = false;
+      return;
+    }
+    const wake = reset || !mesh.visible;
+    const turn = wake
+      ? 0
+      : Math.atan2(Math.sin(yaw - this.deerYaw), Math.cos(yaw - this.deerYaw)) /
+        Math.max(0.001, dt);
+    this.deerYaw = yaw;
+    const wave = this.wind.uniform.value;
+    const breeze =
+      wave.y *
+      Math.sin(
+        wave.x + this.beast.position.x * 0.054 + this.beast.position.z * 0.031,
+      );
+    strands.update(
+      dt,
+      16 * breeze * (Math.cos(yaw) - 0.4 * Math.sin(yaw)) -
+        Math.max(-45, Math.min(45, turn * 9)),
+      charging ? 32 : -10,
+      16 * breeze * (Math.sin(yaw) + 0.4 * Math.cos(yaw)) - 4,
+      wake,
+    );
   }
   sheet() {
     return heroSheet((this.previewAtlas ??= new Atlas()));

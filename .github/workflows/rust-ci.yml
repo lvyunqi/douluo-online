@@ -122,6 +122,7 @@ jobs:
           cp target/wasm32-unknown-unknown/release/soul_field.wasm apps/web/src/
           npm ci --no-audit --no-fund
           npm run build
+          node scripts/motion-smoke.mjs
 
       - name: Play the solo and multiplayer trials in Chrome
         run: |

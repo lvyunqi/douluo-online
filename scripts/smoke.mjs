@@ -25,6 +25,10 @@ try {
   const enter = async () => {
     const page = await context.newPage();
     page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (/Shader Error|VALIDATE_STATUS false/.test(msg.text()))
+        errors.push(msg.text());
+    });
     await page.goto(base + "/?dev=1&mode=" + mode);
     await page.waitForFunction(
       (m) => window.soulDemo?.snapshot().mode === m,
@@ -119,6 +123,10 @@ try {
     assert.equal((await read()).visible, 1);
   }
   await approach(350);
+  await p.waitForFunction(() => {
+    const s = window.soulDemo.snapshot();
+    return s.beastStrandPoints > 0 && s.windAmplitude > 0.3;
+  });
   await p.keyboard.down("Space");
   try {
     await p.waitForFunction(
@@ -131,6 +139,7 @@ try {
   }
   await p.getByRole("button", { name: /吸收百年魂环/ }).click();
   await p.waitForFunction(() => window.soulDemo.snapshot().phase === 3);
+  assert.equal((await read()).beastStrandPoints, 0);
   await p.getByRole("button", { name: "观测台" }).click();
   assert.equal(await p.locator("dialog canvas").count(), 1);
   if (mode === "training") {
@@ -163,6 +172,8 @@ try {
     assert.notEqual(frost, original);
     await p.getByRole("button", { name: "主角试用高斯泼溅" }).click();
     await p.waitForFunction(() => window.soulDemo.snapshot().heroSplats > 100);
+    const pointPreview = await read();
+    assert.equal(pointPreview.skinPointBytes, 26 * pointPreview.heroSplats);
     const importSkin = async (path, name) => {
       await p.locator("input[type=file]").setInputFiles(path);
       await p.waitForFunction(

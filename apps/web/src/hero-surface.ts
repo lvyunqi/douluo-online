@@ -164,12 +164,23 @@ export function sampleSurface(
       const [atlasX, atlasY] = views[row];
       let previousRing = -1;
       for (const [i, band] of bands.entries()) {
+        // Reject unsampled rings before evaluating skull depth, slope and weights.
+        if (cloud === "tips") {
+          const tip =
+            (col === 2 && band.y > 64) ||
+            (drape && band.y > 68) ||
+            (col === 3 && band.y > 101);
+          if (!tip || i % 3 !== 0) continue;
+        } else if (cloud === "full") {
+          if (col !== headSlot && i % 2 !== 0) continue;
+        } else if (i % 3 !== 0 && i !== bands.length - 1) continue;
         const mid = (band.left + band.right) / 2,
           rx = (band.right - band.left) / 2;
         // The painted outline includes jewellery. Fit skull depth to height so a clasp
         // protruding on one scanline cannot inflate the forehead or the cheek behind it.
-        const skullDepth =
-          17.4 * Math.sqrt(Math.max(0.05, 1 - ((band.y - 31.5) / 21) ** 2));
+        const skullDepth = skull
+          ? 17.4 * Math.sqrt(Math.max(0.05, 1 - ((band.y - 31.5) / 21) ** 2))
+          : 0;
         const rz = skull
           ? Math.min(rx * 1.09, skullDepth)
           : Math.min(rx * depth, col === 3 ? 18 : 13);
@@ -246,7 +257,7 @@ export function sampleSurface(
           if (cloud) radii.push(col === headSlot ? 1.12 * unit : 1.85 * unit);
         };
         // Generate only every third mesh ring, retaining the thin ends and the UV silhouette.
-        if (!cloud && (i % 3 === 0 || i === bands.length - 1)) {
+        if (!cloud) {
           const edge = positions.length / 3;
           for (let k = 0; k <= segments; k++) emit(k / segments);
           if (previousRing >= 0)
@@ -263,17 +274,9 @@ export function sampleSurface(
               indices.push(centre, edge + k, edge + k + 1);
           }
           previousRing = edge;
-        }
-        const tip =
-          (col === 2 && band.y > 64) ||
-          (drape && band.y > 68) ||
-          (col === 3 && band.y > 101);
-        const spacing = cloud === "tips" ? 3.4 : col === headSlot ? 1.35 : 2.25;
-        if (
-          cloud &&
-          (cloud === "full" || tip) &&
-          i % (cloud === "tips" ? 3 : col === headSlot ? 1 : 2) === 0
-        ) {
+        } else {
+          const spacing =
+            cloud === "tips" ? 3.4 : col === headSlot ? 1.35 : 2.25;
           const count = Math.max(
             2,
             Math.ceil(((to - from) * (rx + rz) * 0.5) / spacing),

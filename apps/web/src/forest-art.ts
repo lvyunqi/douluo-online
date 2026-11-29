@@ -8,6 +8,7 @@ import {
 import { PaintMesh, random, type Point } from "./painted-mesh";
 import { field } from "./state";
 import type { Brush } from "./leaf-brushes";
+import { windShader, type PlantWind } from "./plant-wind";
 
 const WOOD = "#815140",
   EAVE = "#354354",
@@ -23,17 +24,21 @@ export type Splat = {
   c: string;
   a: number;
 };
-export const brushMaterial = () =>
+export const brushMaterial = (wind?: PlantWind) =>
   new ShaderMaterial({
     side: DoubleSide,
     vertexColors: true,
     uniforms: {
+      ...(wind && { breeze: wind.uniform }),
       mist: { value: [0.65, 0.77, 0.76] },
       focus: { value: [0, 0, 0] },
     },
-    vertexShader: `
+    vertexShader:
+      (wind ? windShader : "") +
+      `
     varying vec3 pos, norm, tint; varying float depth;
     void main(){vec4 wp=modelMatrix*vec4(position,1.); pos=wp.xyz;
+      ${wind ? "float flex=windAt(wp.xz)*.036*position.y*position.y;wp.xz+=vec2(flex,.4*flex);" : ""}
       norm=normalize(mat3(modelMatrix)*normal); tint=color;vec4 view=viewMatrix*wp;
       depth=-view.z; gl_Position=projectionMatrix*view;}`,
     fragmentShader: `
@@ -447,6 +452,7 @@ function peak(
 
 export function scenery(map: number) {
   const g = new PaintMesh(),
+    grasses = map ? new PaintMesh() : g,
     s: Splat[] = [],
     r = random(field.seed + map * 821);
   const grove = new Map<string, PaintMesh>();
@@ -532,14 +538,14 @@ export function scenery(map: number) {
         bz = z + (r() - 0.5) * 4,
         h = 1.3 + r() * 3.3,
         bend = 0.3 + r();
-      g.tri(
+      grasses.tri(
         [bx - 0.25, 0, bz],
         [bx + 0.35, 0, bz],
         [bx + bend, h, bz + 0.3],
         j % 2 ? "#728f64" : "#859c67",
       );
       if (pale && j % 2 === 0)
-        g.lump(
+        grasses.lump(
           bx + bend,
           h,
           bz,
@@ -592,14 +598,14 @@ export function scenery(map: number) {
       const xx = x + r() * 3,
         zz = z + r() * 2,
         h = 1.3 + r() * 2.4;
-      g.tri(
+      grasses.tri(
         [xx, 0, zz],
         [xx + 0.7, 0, zz + 0.2],
         [xx + 0.6, h, zz + 0.4],
         k === 0 ? "#6b9468" : "#9bb47e",
       );
       if (flower) {
-        g.quad(
+        grasses.quad(
           [xx + 0.2, h, zz],
           [xx + 1, h + 0.3, zz - 0.35],
           [xx + 1.35, h, zz + 0.3],
@@ -649,7 +655,13 @@ export function scenery(map: number) {
       a: 0.12 + r() * 0.1,
     });
   }
-  return { models: [g, ...grove.values()], splats: s, shadows, leaves };
+  return {
+    models: [g, ...grove.values()],
+    grasses: map ? grasses : null,
+    splats: s,
+    shadows,
+    leaves,
+  };
 }
 
 export function meadow(

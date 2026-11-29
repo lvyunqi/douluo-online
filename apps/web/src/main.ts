@@ -286,6 +286,9 @@ const report = () => ({
   skin: skinName,
   clothSplats: hd?.clothPoints ?? 0,
   heroSplats: hd?.pointCount ?? 0,
+  skinPointBytes: hd?.skinPointBytes ?? 0,
+  beastStrandPoints: hd?.strandPoints ?? 0,
+  windAmplitude: hd?.windAmplitude ?? 0,
   resolution: [world.width, world.height],
   ...samples.report(),
 });
@@ -360,6 +363,10 @@ function inspect() {
       "手机左半屏按下移动，右半屏拖动环视、双指开合缩放。桌面拖动环视、滚轮缩放。点「北」找回朝向。",
     );
   const r = report();
+  if (hd)
+    line(
+      `皮肤点属性 ${(r.skinPointBytes / 1024).toFixed(1)} KiB · 雾鹿柔性高斯 ${r.beastStrandPoints} 点 · 林间风力 ${Math.round(r.windAmplitude * 100)}%`,
+    );
   line(
     r.renderer +
       " · " +
