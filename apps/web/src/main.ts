@@ -353,6 +353,7 @@ function setTime(options: Parameters<WorldClock["setTime"]>[0] | null) {
   clock.sample(performance.now(), scene.prediction?.tick, scene.last);
   if (options === null) clock.setHour(null);
   else clock.setTime(options);
+  if (options === null || options.hour !== undefined) hd?.refreshLighting();
 }
 function setTrial(patch: Partial<TrialState>) {
   if (!link?.setTrial) throw Error("试炼状态调控仅在单人试炼可用");

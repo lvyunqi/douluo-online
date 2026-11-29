@@ -309,6 +309,10 @@ export class HDRenderer {
     this.invalidate = true;
     this.sizePending = true;
   }
+  refreshLighting() {
+    this.environment.shadows.invalidate();
+    this.invalidate = true;
+  }
   private applySize() {
     this.sizePending = false;
     const w = Math.max(1, this.canvas.clientWidth),
@@ -391,7 +395,6 @@ export class HDRenderer {
         this.environment.uniforms,
       ),
     );
-    this.environment.shadows.invalidate();
     this.groundTexture = meadow(index);
     const terrain = new Mesh(
       new PlaneGeometry(896, 576, 64, 40),
@@ -453,7 +456,10 @@ export class HDRenderer {
     const changed = this.map !== s.map;
     if (changed) this.changeMap(s.map);
     const reset = changed || this.session !== s;
-    if (reset) this.waterMotion.clear();
+    if (reset) {
+      this.waterMotion.clear();
+      this.refreshLighting();
+    }
     this.session = s;
     const def = field.maps[s.map],
       p = s.player,
@@ -736,6 +742,7 @@ export class HDRenderer {
       this.environment.uniforms.uKeyDirection.value,
       this.wind.uniform.value,
       this.shafts!.visible,
+      now,
     );
     this.gl.render(this.scene, this.camera);
     if (dt > 0.035) this.slow += dt;
