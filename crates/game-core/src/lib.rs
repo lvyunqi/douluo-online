@@ -19,7 +19,7 @@ pub struct Input {
 
 impl Input {
     pub fn decode(data: &[u8]) -> Option<Self> {
-        if data.len() != INPUT_BYTES || data[0] != 1 || data[3] > 3 {
+        if data.len() != INPUT_BYTES || data[0] != 1 || data[3] > 31 {
             return None;
         }
         Some(Self {
@@ -42,6 +42,8 @@ struct Player {
     cooldown: u8,
     swing: u8,
     damage: u8,
+    jump_ticks: u8,
+    male: bool,
     input: Input,
     stale: u8,
     down: u16,
@@ -54,6 +56,7 @@ impl Player {
         self.x = i32::from(x) * SUB;
         self.y = i32::from(y) * SUB;
         self.input = Input::default();
+        self.jump_ticks = 0;
     }
 
     fn near(&self, point: (i16, i16), reach: i32) -> bool {
@@ -183,6 +186,13 @@ impl Field {
                 p.face = if p.input.x > 0 { 1 } else { -1 };
             }
             let buttons = std::mem::take(&mut p.input.buttons);
+            p.jump_ticks = p.jump_ticks.saturating_sub(1);
+            if buttons & 4 != 0 && p.jump_ticks == 0 {
+                p.jump_ticks = 21;
+            }
+            if buttons & 24 != 0 {
+                p.male = buttons & 16 != 0;
+            }
             p.cooldown = p.cooldown.saturating_sub(1);
             if buttons & 2 != 0 {
                 if p.map == 0 && p.near(GUIDE, 34) && p.phase == 0 {
@@ -234,6 +244,7 @@ impl Field {
                         p.damage = p.damage.wrapping_add(1);
                         if p.hp == 0 {
                             p.down = 60 * HZ as u16;
+                            p.jump_ticks = 0;
                         }
                     }
                 }
@@ -281,7 +292,7 @@ impl Field {
                 p.face as u8,
                 p.swing,
                 p.damage,
-                p.cooldown,
+                p.cooldown | (p.jump_ticks.div_ceil(3) << 4) | (u8::from(p.male) << 7),
                 p.down.div_ceil(HZ as u16) as u8,
             ]);
             at += 12;
@@ -320,7 +331,7 @@ pub extern "C" fn field_input(x: i32, y: i32, buttons: u32) {
             Input {
                 x: x.clamp(-127, 127) as i8,
                 y: y.clamp(-127, 127) as i8,
-                buttons: (buttons & 3) as u8,
+                buttons: (buttons & 31) as u8,
             },
         )
     });
@@ -353,6 +364,9 @@ pub extern "C" fn field_training_state(map: i32, phase: i32, hp: i32, beast_hp: 
         if hp >= 0 {
             p.hp = hp as u8;
             p.down = if hp == 0 { 60 * HZ as u16 } else { 0 };
+            if hp == 0 {
+                p.jump_ticks = 0;
+            }
         }
         if beast_hp >= 0 {
             w.beast_hp = beast_hp as u8;
