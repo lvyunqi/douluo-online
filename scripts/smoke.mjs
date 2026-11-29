@@ -99,10 +99,23 @@ try {
         return (
           sign * light.direction[0] > 0.6 &&
           light.strength > 0.5 &&
+          light.shaftGain > 0.5 &&
           light.captures > 0
         );
       }, sign);
     }
+    await p.evaluate(() => soulDemo.setEffect("sunShafts", 0));
+    await p.waitForFunction(
+      () => soulDemo.snapshot().forestLighting.shaftGain === 0,
+    );
+    await p.evaluate(() => {
+      soulDemo.setHour(0);
+      soulDemo.setEffect("sunShafts", 1);
+    });
+    await p.waitForFunction(
+      () => soulDemo.snapshot().forestLighting.strength < 0.4,
+    );
+    assert.equal((await read()).forestLighting.shaftGain, 0);
     await p.evaluate(() => soulDemo.setHour(null));
     const assets = await p.evaluate(() => soulDemo.vegetation());
     assert.equal(Object.keys(assets.trees).length, 7);

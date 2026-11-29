@@ -3,6 +3,7 @@ import type { WorldClock } from "./world-clock";
 // The inspector and scripting API share the same ranges and live values.
 export const effectLabels = {
   treeShadows: "树木投影",
+  sunShafts: "林间日光束",
   leafPigment: "树冠笔触",
   clouds: "云量",
   cloudSpeed: "云速",
@@ -27,6 +28,7 @@ export type Effect = keyof typeof effectLabels;
 export class Effects {
   readonly values = {
     treeShadows: 1,
+    sunShafts: 1,
     leafPigment: 1,
     clouds: 1,
     cloudSpeed: 1,

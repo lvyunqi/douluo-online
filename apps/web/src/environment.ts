@@ -131,7 +131,7 @@ export class WorldEnvironment {
   private cloudTime?: number;
   private cloudSpeed = 1;
   private readonly cloudDrift = { value: 0 };
-  private readonly cloudUniforms = {
+  readonly cloudUniforms = {
     cloudMap: { value: cloudStrip() },
     uCloudDrift: this.cloudDrift,
     uCloudShadows: { value: 1 },

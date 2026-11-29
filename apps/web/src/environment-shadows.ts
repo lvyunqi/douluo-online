@@ -65,8 +65,14 @@ export class ForestShadow {
   invalidate() {
     this.previous.set(0, 0, 0);
   }
-  capture(renderer: WebGLRenderer, scene: Scene, key: Vector3, wind: Vector2) {
-    if (this.uniforms.uShadowStrength.value < 0.001) return;
+  capture(
+    renderer: WebGLRenderer,
+    scene: Scene,
+    key: Vector3,
+    wind: Vector2,
+    shaftsVisible: boolean,
+  ) {
+    if (this.uniforms.uShadowStrength.value < 0.001 && !shaftsVisible) return;
     const last = this.material.uniforms.breeze.value;
     const phase = Math.abs(wind.x - last.x);
     const windChanged =
@@ -98,10 +104,9 @@ export class ForestShadow {
 
 // Four comparisons with bilinear weights keep a one-texel penumbra. World units
 // of bias travel along the light, independent of screen zoom and resolution.
-export const forestShadowGLSL = `
-uniform sampler2D uForestDepth;uniform mat4 uShadowMatrix;uniform float uShadowStrength;
-float forestShade(vec3 world, float bias){
-  if(uShadowStrength<.001)return 0.;
+export const forestOcclusionGLSL = `
+uniform sampler2D uForestDepth;uniform mat4 uShadowMatrix;
+float forestOcclusion(vec3 world, float bias){
   vec3 uv=(uShadowMatrix*vec4(world,1.)).xyz*.5+.5;
   if(any(lessThan(uv,vec3(0.)))||any(greaterThanEqual(uv,vec3(1.))))return 0.;
   vec2 p=uv.xy*1024.-.5, f=fract(p);
@@ -110,7 +115,15 @@ float forestShade(vec3 world, float bias){
   vec4 depths=vec4(texelFetch(uForestDepth,t,0).r,texelFetch(uForestDepth,t+ivec2(1,0),0).r,
     texelFetch(uForestDepth,t+ivec2(0,1),0).r,texelFetch(uForestDepth,t+ivec2(1,1),0).r);
   vec4 occluded=step(depths,vec4(d));
-  return uShadowStrength*mix(mix(occluded.x,occluded.y,f.x),mix(occluded.z,occluded.w,f.x),f.y);
+  return mix(mix(occluded.x,occluded.y,f.x),mix(occluded.z,occluded.w,f.x),f.y);
+}`;
+export const forestShadowGLSL =
+  forestOcclusionGLSL +
+  `
+uniform float uShadowStrength;
+float forestShade(vec3 world,float bias){
+  if(uShadowStrength<.001)return 0.;
+  return uShadowStrength*forestOcclusion(world,bias);
 }
 vec3 shadeTint(float shade){return vec3(1.)-shade*vec3(.80,.71,.54);}
 `;

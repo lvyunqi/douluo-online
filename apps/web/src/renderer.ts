@@ -1,4 +1,4 @@
-import type { WorldClock } from "./world-clock";
+import { shaftDaylight, type WorldClock } from "./world-clock";
 import { Effects } from "./demo-controls";
 import { Atlas, groundChunk } from "./art";
 import { Scene, field, Actor } from "./state";
@@ -19,6 +19,7 @@ export class Renderer {
   }
   readonly g: CanvasRenderingContext2D;
   private readonly shadowSprites = new Map<string, HTMLCanvasElement>();
+  private readonly shaftStamp: HTMLCanvasElement;
   private chunks = new Map<number, HTMLCanvasElement>();
   private items: Item[] = [];
   private order: Actor[] = [];
@@ -38,6 +39,18 @@ export class Renderer {
   }
   constructor(readonly canvas: HTMLCanvasElement) {
     this.g = canvas.getContext("2d", { alpha: false })!;
+    const stamp = document.createElement("canvas");
+    stamp.width = 24;
+    stamp.height = 48;
+    const ink = stamp.getContext("2d")!;
+    ink.scale(stamp.width / 2, stamp.height / 2);
+    const glow = ink.createRadialGradient(1, 1, 0, 1, 1, 1);
+    glow.addColorStop(0, "#ffdfab");
+    glow.addColorStop(0.5, "#ffdfab80");
+    glow.addColorStop(1, "#ffdfab00");
+    ink.fillStyle = glow;
+    ink.fillRect(0, 0, 2, 2);
+    this.shaftStamp = stamp;
   }
   resize() {
     const w = this.canvas.clientWidth,
@@ -351,6 +364,8 @@ export class Renderer {
     for (const actor of s.actors) if (actor.active) this.order.push(actor);
     const displayY = (a: Actor) => (a === p ? py : lerp(a.fromY, a.y));
     this.order.sort((u, v) => displayY(u) - displayY(v) || u.id - v.id);
+    const shafts = shaftDaylight(clock, this.effects.values.sunShafts);
+    const invAltitude = 1 / Math.max(0.065, clock.sun.y);
     let i = 0,
       j = 0,
       beastDrawn = !beast;
@@ -378,6 +393,32 @@ export class Renderer {
       }
       if (!obj) break;
       i++;
+      if (shafts > 0.002 && obj.sx && obj.sy) {
+        const sprite = this.atlas.sprites.get(obj.key)!;
+        const height = obj.sy * sprite.oy * 0.74;
+        const travel = Math.min(90, height * invAltitude);
+        const dx = -clock.sun.x * travel,
+          dy = height - clock.sun.z * travel;
+        const side = Math.round(obj.x + obj.y) % 2 ? 1 : -1;
+        const x = obj.x + sprite.img.width * obj.sx * 0.36 * side,
+          y = obj.y - height;
+        const width = Math.min(9, height * 0.14);
+        if (
+          Math.max(x, x + dx) + width >= left &&
+          Math.min(x, x + dx) - width <= left + w &&
+          Math.max(y, y + dy) + width >= top &&
+          Math.min(y, y + dy) - width <= top + h
+        ) {
+          const length = Math.hypot(dx, dy);
+          g.save();
+          g.globalCompositeOperation = "lighter";
+          g.globalAlpha = 0.17 * shafts;
+          g.translate(x, y);
+          g.transform(dy / length, -dx / length, dx, dy, 0, 0);
+          g.drawImage(this.shaftStamp, -width, 0, 2 * width, 1);
+          g.restore();
+        }
+      }
       if (
         obj.x < left - 64 * (obj.sx ?? 1) ||
         obj.x > left + w + 64 * (obj.sx ?? 1) ||

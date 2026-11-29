@@ -8,6 +8,16 @@ export function daylightAt(altitude: number) {
   return t * t * (3 - 2 * t);
 }
 
+export function shaftDaylight(clock: WorldClock, strength: number) {
+  if (clock.sun.y <= 0) return 0;
+  return (
+    strength *
+    clock.directVisibility *
+    clock.daylight *
+    (1 - 0.38 * clock.sun.y)
+  );
+}
+
 export class WorldClock {
   seconds = 0;
   hour = startHour;

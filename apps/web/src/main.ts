@@ -41,7 +41,16 @@ const clock = new WorldClock();
 const hd = renderer instanceof HDRenderer ? renderer : null;
 const supportedEffects: Effect[] = hd
   ? (Object.keys(effectLabels) as Effect[])
-  : ["wind", "treeShadows", "fireflies", "flames", "flow", "ripples", "inflow"];
+  : [
+      "wind",
+      "treeShadows",
+      "sunShafts",
+      "fireflies",
+      "flames",
+      "flow",
+      "ripples",
+      "inflow",
+    ];
 enableLandscape();
 const compass = el<HTMLButtonElement>("compass");
 compass.hidden = !hd;

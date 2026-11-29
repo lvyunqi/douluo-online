@@ -25,10 +25,11 @@ import { onBridge } from "./stream";
 import { springRibbon } from "./creek-art";
 import { GaussianBatch } from "./gaussian";
 import { WorldEnvironment } from "./environment";
-import type { WorldClock } from "./world-clock";
+import { shaftDaylight, type WorldClock } from "./world-clock";
 import { casterLayer } from "./environment-shadows";
 import { Effects } from "./demo-controls";
 import { CrownLibrary } from "./leaf-brushes";
+import { sunShafts } from "./sun-shafts";
 import { PlantWind } from "./plant-wind";
 import { FlameSprites } from "./flame-sprites";
 import { burstScale } from "./flame";
@@ -192,12 +193,14 @@ export class HDRenderer {
   }
   private lastAtmosphere = -Infinity;
   private readonly crowns = new CrownLibrary();
+  private shafts?: ReturnType<typeof sunShafts>;
   get forestLighting() {
     const { uKeyDirection, uShadowStrength } = this.environment.uniforms;
     return {
       direction: uKeyDirection.value.toArray(),
       strength: uShadowStrength.value,
       captures: this.environment.shadows.captures,
+      shaftGain: this.shafts?.material.uniforms.uShaftGain.value ?? 0,
     };
   }
   private groundTexture: CanvasTexture | null = null;
@@ -354,6 +357,12 @@ export class HDRenderer {
     const art = scenery(index),
       def = field.maps[index];
     this.cameraTrees = art.cameraTrees;
+    this.shafts = sunShafts(
+      art.crowns,
+      this.environment.uniforms,
+      this.environment.cloudUniforms,
+    );
+    this.world.add(this.shafts);
     this.bearings.fill(0);
     const cast = (mesh: Mesh) => {
       mesh.layers.enable(casterLayer);
@@ -491,6 +500,9 @@ export class HDRenderer {
     this.lastAtmosphere = now;
     this.environment.selectLamps(localX, localZ);
     this.environment.update(clock, fx);
+    const gain = shaftDaylight(clock, fx.sunShafts);
+    this.shafts!.material.uniforms.uShaftGain.value = gain;
+    this.shafts!.visible = gain > 0.002;
     this.wood.uniforms.uRootPigment.value = fx.rootPigment;
     this.waterMotion.expire(clock.seconds);
     this.spring!.visible = fx.inflow > 0;
@@ -702,6 +714,7 @@ export class HDRenderer {
       this.scene,
       this.environment.uniforms.uKeyDirection.value,
       this.wind.uniform.value,
+      this.shafts!.visible,
     );
     this.gl.render(this.scene, this.camera);
     if (dt > 0.035) this.slow += dt;
