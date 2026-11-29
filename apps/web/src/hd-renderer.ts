@@ -28,8 +28,8 @@ import {
 } from "./forest-art";
 import { Gaussians } from "./gaussian";
 import { leafBrushes } from "./leaf-brushes";
-import { facing, poseAt, heroSheet, heroine, skinRevision } from "./hero";
-import { HeroFigures } from "./hero-billboard";
+import { poseAt, heroSheet, heroine, skinRevision } from "./hero";
+import { HeroFigures } from "./hero-model";
 import { HeroSplats } from "./hero-splats";
 import { Atlas, surface } from "./art";
 
@@ -159,6 +159,7 @@ export class HDRenderer {
     const model = ring(5.6, 0.52, "#ffc858");
     return this.players.map(() => model.clone());
   })();
+  motion(id: number) { return this.players[id].motion; }
   get yaw() {
     return this.cameraYaw;
   }
@@ -312,8 +313,8 @@ export class HDRenderer {
     const def = field.maps[s.map],
       p = s.player,
       alpha = s.alpha(now),
-      localX = s.ready ? p.fromX + (p.x - p.fromX) * alpha : def.spawn[0],
-      localZ = s.ready ? p.fromY + (p.y - p.fromY) * alpha : def.spawn[1];
+      localX = s.ready ? s.displayX : def.spawn[0],
+      localZ = s.ready ? s.displayY : def.spawn[1];
     const ready = heroine.complete && !!heroine.naturalWidth;
     const settled =
       s.map === 0 &&
@@ -333,10 +334,11 @@ export class HDRenderer {
           body.visible ===
             (a.active && !(a.id === s.own && this.usePoints && ready)) &&
           (!a.active ||
-            (Math.abs(body.position.x - (a.fromX + (a.x - a.fromX) * alpha)) +
-              Math.abs(body.position.z - (a.fromY + (a.y - a.fromY) * alpha)) <
+            (Math.abs(body.position.x - (a === p ? localX : a.fromX + (a.x - a.fromX) * alpha)) +
+              Math.abs(body.position.z - (a === p ? localZ : a.fromY + (a.y - a.fromY) * alpha)) <
               0.008 &&
               this.equippedRings[a.id].visible === (a.phase === 3) &&
+              !body.motion.unsettled &&
               this.priorPose[a.id] === poseAt(now, a.id, false, a.swingAt)))
         );
       })
@@ -376,13 +378,14 @@ export class HDRenderer {
         this.pointHero.mesh.visible = a.active && points;
       arc.visible = false;
       equipped.visible = a.active && a.phase === 3;
-      if (!a.active) continue;
-      const x = a.fromX + (a.x - a.fromX) * alpha,
-        z = a.fromY + (a.y - a.fromY) * alpha,
-        dx = a.x - a.fromX,
-        dz = a.y - a.fromY;
-      const moving =
-        now - s.last < s.period * 1.5 && Math.abs(dx) + Math.abs(dz) > 0.14;
+      if (!a.active) { body.motion.active = false; continue; }
+      const predicted = a === p ? s.prediction : undefined;
+      const x = a === p ? localX : a.fromX + (a.x - a.fromX) * alpha,
+        z = a === p ? localZ : a.fromY + (a.y - a.fromY) * alpha,
+        dx = predicted ? predicted.dx / 64 : a.x - a.fromX,
+        dz = predicted ? predicted.dy / 64 : a.y - a.fromY;
+      const speed = predicted || now - s.last < s.period
+        ? Math.min(1, Math.hypot(dx, dz) / (84 * (predicted ? 1 / 30 : s.period / 1000))) : 0;
       const deck =
         Math.abs(x - stream(z)) < 20 && Math.abs(z - trail(x)) < 6 ? 1.9 : 0;
       body.position.set(x, deck, z);
@@ -391,29 +394,14 @@ export class HDRenderer {
         this.bearings[a.id] = Math.atan2(dx, dz);
       if (!s.map && changed) this.bearings[a.id] = 0;
       if (now - a.swingAt < 180) this.bearings[a.id] = (a.face * Math.PI) / 2;
-      const direction = facing(this.bearings[a.id], this.yaw),
-        pose = poseAt(now, a.id, moving, a.swingAt);
+      const pose = poseAt(now, a.id, speed > .05, a.swingAt);
       this.priorPose[a.id] = pose;
-      if (!points)
-        this.heroArt.apply(
-          body,
-          direction.row,
-          pose,
-          direction.flip,
-          a.id === s.own,
-        );
-      body.material.uniforms.flash.value = now - a.hurtAt < 130 ? 0.36 : 0;
-      body.rotation.y = this.cameraYaw;
+      body.motion.animate(this.bearings[a.id], a.down ? 0 : speed, now - a.swingAt, dt, changed);
+      this.heroArt.apply(body, a === p, pose >= 20 ? 3 : pose === 2 ? 1 : pose === 3 ? 2 : 0,
+        now - a.hurtAt < 130 ? .36 : 0);
+      body.rotation.y = body.motion.yaw;
       body.rotation.z = a.down ? 1.35 : now - a.hurtAt < 180 ? 0.17 : 0;
-      if (points) {
-        const figure = this.pointHero!;
-        figure.update(direction.row, pose);
-        figure.mesh.position.copy(body.position);
-        figure.mesh.quaternion.copy(body.quaternion);
-        figure.mesh.scale.x = direction.flip ? -1 : 1;
-        figure.mesh.material.uniforms.flash.value =
-          body.material.uniforms.flash.value;
-      }
+      if (points) this.pointHero!.update(body);
       if (a.id === s.own) this.ownRing.position.set(x, deck + 0.18, z);
       if (equipped.visible) equipped.position.set(x, deck + 1.7, z);
       const elapsed = now - a.swingAt;

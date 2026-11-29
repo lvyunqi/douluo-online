@@ -126,8 +126,8 @@ export class Renderer {
       a = s.alpha(t),
       p = s.player;
     const lerp = (from: number, to: number) => from + (to - from) * a;
-    const px = s.ready ? lerp(p.fromX, p.x) : def.spawn[0],
-      py = s.ready ? lerp(p.fromY, p.y) : def.spawn[1];
+    const px = s.ready ? s.displayX : def.spawn[0],
+      py = s.ready ? s.displayY : def.spawn[1];
     const targetX = Math.max(0, Math.min(field.width - w, px - w * 0.5)),
       targetY = Math.max(0, Math.min(field.height - h, py - h * 0.56));
     const ease = switched ? 1 : -Math.expm1(-dt * 12);
@@ -190,8 +190,9 @@ export class Renderer {
     };
     this.order.length = 0;
     for (const actor of s.actors) if (actor.active) this.order.push(actor);
+    const displayY = (a: Actor) => a === p ? py : lerp(a.fromY, a.y);
     this.order.sort(
-      (u, v) => lerp(u.fromY, u.y) - lerp(v.fromY, v.y) || u.id - v.id,
+      (u, v) => displayY(u) - displayY(v) || u.id - v.id,
     );
     let i = 0,
       j = 0,
@@ -199,7 +200,7 @@ export class Renderer {
     while (i < this.items.length || j < this.order.length || !beastDrawn) {
       const obj = this.items[i],
         hero = this.order[j],
-        hy = hero ? lerp(hero.fromY, hero.y) : Infinity,
+        hy = hero ? displayY(hero) : Infinity,
         oy = obj?.y ?? Infinity;
       if (!beastDrawn && by <= Math.min(hy, oy)) {
         drawBeast();
@@ -209,7 +210,7 @@ export class Renderer {
       if (hero && hy < oy) {
         this.player(
           hero,
-          Math.round(lerp(hero.fromX, hero.x)),
+          Math.round(hero === p ? px : lerp(hero.fromX, hero.x)),
           Math.round(hy),
           t,
           hero.id === s.own,

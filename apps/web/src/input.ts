@@ -18,7 +18,6 @@ export class Controls {
     attack: HTMLButtonElement,
     private allow: () => boolean,
     onInteract: () => void,
-    private onMovementEdge: () => void,
   ) {
     this.stick = stick;
     this.thumb = stick.firstElementChild as HTMLElement;
@@ -46,14 +45,11 @@ export class Controls {
         return;
       e.preventDefault();
       this.keys.add(e.code);
-      if (!e.repeat && e.code !== "Space" && e.code !== "KeyE")
-        this.onMovementEdge();
       if (!e.repeat && e.code === "KeyE") onInteract();
       if (!e.repeat && e.code === "Space") this.edges |= 1;
     });
     window.addEventListener("keyup", (e) => {
-      if (this.keys.delete(e.code) && e.code !== "Space" && e.code !== "KeyE")
-        this.onMovementEdge();
+      this.keys.delete(e.code);
     });
     world.addEventListener("pointermove", (e) => this.moveStick(e));
     // Narrow desktop layouts also expose the dial as a mouse control.
@@ -115,11 +111,9 @@ export class Controls {
     const dead = this.travel * 0.13;
     const gain =
       length > dead ? (length - dead) / (length * (this.travel - dead)) : 0;
-    const wasMoving = !!(this.sx || this.sy);
     this.sx = dx * gain;
     this.sy = dy * gain;
     this.thumb.style.transform = `translate(${dx}px,${dy}px)`;
-    if (wasMoving !== !!(this.sx || this.sy)) this.onMovementEdge();
   }
   private clearStick() {
     this.stickId = -1;
@@ -128,7 +122,6 @@ export class Controls {
     this.stick.style.left = this.stick.style.top = "";
     this.sx = this.sy = 0;
     this.thumb.style.transform = "";
-    this.onMovementEdge();
   }
   clear() {
     this.keys.clear();

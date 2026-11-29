@@ -133,6 +133,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/health
           DEMO_MODE=training DEMO_SCREENSHOT=/tmp/forest.png node scripts/smoke.mjs
           DEMO_MODE=online node scripts/smoke.mjs
+          node scripts/prediction-smoke.mjs
           node scripts/landscape-smoke.mjs
 
       - uses: actions/upload-artifact@v4

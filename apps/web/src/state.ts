@@ -1,3 +1,4 @@
+import type { Prediction } from './prediction';
 import content from "../../../content/field.json";
 type Prop = [string, number, number, number, number];
 export type MapDef = {
@@ -61,6 +62,23 @@ export class Scene {
   ready = false;
   last = 0;
   period = 100;
+  prediction?: Prediction;
+  displayX = 0;
+  displayY = 0;
+  sampleLocal(now: number, fraction: number, dt: number) {
+    const q = this.prediction, p = this.player;
+    if (q) {
+      const decay = Math.exp(-dt * 18);
+      q.offsetX *= decay;
+      q.offsetY *= decay;
+      this.displayX = (q.previousX + (q.x - q.previousX) * fraction + q.offsetX) / 64;
+      this.displayY = (q.previousY + (q.y - q.previousY) * fraction + q.offsetY) / 64;
+    } else {
+      const blend = this.alpha(now);
+      this.displayX = p.fromX + (p.x - p.fromX) * blend;
+      this.displayY = p.fromY + (p.y - p.fromY) * blend;
+    }
+  }
   get player() {
     return this.actors[this.own];
   }

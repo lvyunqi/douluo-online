@@ -1,3 +1,4 @@
+import { Prediction } from "./prediction";
 import { Scene } from "./state";
 import coreUrl from "./soul_field.wasm?url";
 export type Mode = "training" | "online";
@@ -8,6 +9,7 @@ export interface Transport {
 }
 interface Core extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
+  field_move: (map: number, x: number, y: number, dx: number, dy: number) => number;
   field_init: () => void;
   field_input: (x: number, y: number, b: number) => void;
   field_tick: () => void;
@@ -18,27 +20,27 @@ export async function connect(
   scene: Scene,
   onClose: () => void,
 ): Promise<Transport> {
+  const response = await fetch(coreUrl);
+  if (!response.ok) throw Error("未找到 CI 生成的试炼核心");
+  const { instance } = await WebAssembly.instantiate(
+    await response.arrayBuffer(),
+    {},
+  );
+  const core = instance.exports as Core;
   if (mode === "training") {
-    const response = await fetch(coreUrl);
-    if (!response.ok) throw Error("未找到 CI 生成的试炼核心");
-    const { instance } = await WebAssembly.instantiate(
-      await response.arrayBuffer(),
-      {},
-    );
-    const api = instance.exports as Core;
-    api.field_init();
-    const pointer = api.field_snapshot(),
-      scratch = new Uint8Array(api.memory.buffer, pointer, 18);
+    core.field_init();
+    const pointer = core.field_snapshot(),
+      scratch = new Uint8Array(core.memory.buffer, pointer, 18);
     const publish = () => {
-      api.field_snapshot();
+      core.field_snapshot();
       scene.accept(scratch, performance.now(), 1000 / 30);
     };
     publish();
     return {
       mode,
       step(x, y, b) {
-        api.field_input(x, y, b);
-        api.field_tick();
+        core.field_input(x, y, b);
+        core.field_tick();
         publish();
       },
       stop() {},
@@ -50,9 +52,12 @@ export async function connect(
       : location.origin;
   const url = new URL("/play", api);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("v", "2");
+  const prediction = new Prediction(core.field_move);
+  scene.prediction = prediction;
   const socket = new WebSocket(url);
   socket.binaryType = "arraybuffer";
-  const packet = new Uint8Array([1, 0, 0, 0]);
+  const packet = new Uint8Array(7);
   let ended = false;
   await new Promise<void>((resolve, reject) => {
     let initialized = false;
@@ -72,7 +77,19 @@ export async function connect(
     }, 6000);
     socket.onmessage = (e) => {
       try {
-        scene.accept(new Uint8Array(e.data), performance.now(), 100);
+        const bytes = new Uint8Array(e.data);
+        if (bytes[0] !== 2 || bytes.length < 25) throw Error("缺少预测快照");
+        const end = bytes.length - 7;
+        const trailer = new DataView(e.data, end);
+        const tick = trailer.getUint32(3, true);
+        const spacing = (tick - prediction.tick) >>> 0;
+        const warp = !scene.ready || scene.map !== bytes[2];
+        const down = !!scene.player.down;
+        bytes[0] = 1;
+        scene.accept(bytes.subarray(0, end), performance.now(), Math.max(75, Math.min(150, spacing * 1000 / 30)));
+        const p = scene.player, fraction = bytes[end + 2];
+        prediction.reconcile(scene.map, p.x * 64 + (fraction & 3), p.y * 64 + (fraction >> 2),
+          trailer.getUint16(0, true), tick, warp || !!p.down !== down);
         initialized = true;
         clearTimeout(timer);
         resolve();
@@ -84,31 +101,21 @@ export async function connect(
     socket.onerror = fail;
     socket.onclose = fail;
   });
-  let tick = 0,
-    previousX = 0,
-    previousY = 0;
   return {
     mode,
     step(x, y, b) {
-      if (socket.readyState !== WebSocket.OPEN) return;
-      // Send direction changes immediately and refresh held movement every 100 ms.
-      if (
-        !b &&
-        x === previousX &&
-        y === previousY &&
-        (!(x || y) || ++tick % 3 !== 0)
-      )
-        return;
-      if (socket.bufferedAmount > 4096) {
-        socket.close();
-        return;
-      }
-      packet[1] = x;
-      packet[2] = y;
-      packet[3] = b;
+      prediction.beginTick();
+      if (socket.readyState !== WebSocket.OPEN || scene.player.down || !(x || y || b)) return;
+      if (prediction.full || socket.bufferedAmount > 4096) return;
+      const seq = prediction.command(scene.map, x, y);
+      packet[0] = 2;
+      packet[1] = seq & 255;
+      packet[2] = seq >> 8;
+      packet[3] = scene.map;
+      packet[4] = x;
+      packet[5] = y;
+      packet[6] = b;
       socket.send(packet);
-      previousX = x;
-      previousY = y;
     },
     stop() {
       ended = true;

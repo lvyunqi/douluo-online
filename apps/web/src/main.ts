@@ -162,9 +162,6 @@ const controls = new Controls(
   attack,
   () => !!link && !dialog.open,
   interact,
-  () => {
-    if (link?.mode === "online") sendInput(0);
-  },
 );
 use.onclick = () => {
   interact();
@@ -265,6 +262,11 @@ const report = () => ({
   visible: scene.count,
   x: scene.player.x,
   y: scene.player.y,
+  displayX: scene.displayX,
+  displayY: scene.displayY,
+  pending: scene.prediction?.pending ?? 0,
+  ack: scene.prediction?.ack ?? 0,
+  serverTick: scene.prediction?.tick ?? 0,
   phase: scene.player.phase,
   hp: scene.player.hp,
   beastHP: scene.beast,
@@ -275,6 +277,9 @@ const report = () => ({
   renderer: hd?.backend ?? "Canvas 2D",
   splats: hd?.splatCount ?? 0,
   heading: hd?.yaw ?? 0,
+  bodyYaw: hd?.motion(scene.own).yaw ?? 0,
+  hairTip: hd?.motion(scene.own).hairTip ?? 0,
+  skirtHem: hd?.motion(scene.own).skirtHem ?? 0,
   heroReady: heroine.complete && !!heroine.naturalWidth,
   skin: skinName,
   heroSplats: hd?.pointCount ?? 0,
@@ -383,7 +388,7 @@ document.addEventListener("visibilitychange", () => {
   controls.clear();
   pointers.clear();
   prev = acc = 0;
-  if (document.hidden && link?.mode === "online") link.step(0, 0, 0);
+
 });
 function sendInput(buttons: number) {
   const angle = hd?.yaw ?? 0,
@@ -412,6 +417,7 @@ function frame(now: number) {
       acc -= step;
     }
     const since = performance.now();
+    scene.sampleLocal(now, acc / step, Math.min(0.15, delta / 1000));
     renderer.draw(scene, now, Math.min(0.15, delta / 1000));
     const heading = Math.round(((hd?.yaw ?? 0) * 180) / Math.PI);
     if (heading !== lastHeading) {
