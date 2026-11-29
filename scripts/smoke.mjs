@@ -14,7 +14,10 @@ const browser = await chromium.launch({
 });
 try {
   const context = await browser.newContext({
-    viewport: { width: 1280, height: 720 },
+    viewport:
+      mode === "online"
+        ? { width: 854, height: 480 }
+        : { width: 1280, height: 720 },
   });
   const errors = [];
   const enter = async () => {
@@ -70,20 +73,39 @@ try {
   await p.locator("#interact").click();
   await p.getByRole("button", { name: "接取试炼" }).click();
   await p.waitForFunction(() => window.soulDemo.snapshot().phase === 1);
-  async function walk(key, axis, limit, sign) {
+  async function approach(target) {
+    // In a shared world the server keeps ticking while a software GPU is busy.
+    // Approach in short bursts and use the next snapshot to correct overshoot.
+    if (mode === "online") {
+      for (let i = 0; i < 16; i++) {
+        const gap = target - (await read()).x;
+        if (Math.abs(gap) < 13) return;
+        const key = gap > 0 ? "KeyD" : "KeyA";
+        await p.keyboard.down(key);
+        try {
+          await p.waitForTimeout(Math.min(230, Math.abs(gap) * 9));
+        } finally {
+          await p.keyboard.up(key);
+        }
+        await p.waitForTimeout(230);
+      }
+      assert.fail(
+        "Failed to approach " + target + ": " + JSON.stringify(await read()),
+      );
+    }
+    const key = "KeyD";
     await p.keyboard.down(key);
     try {
       await p.waitForFunction(
-        ({ axis, limit, sign }) =>
-          sign * (window.soulDemo.snapshot()[axis] - limit) >= 0,
-        { axis, limit, sign },
+        (target) => window.soulDemo.snapshot().x >= target - 12,
+        target,
         { timeout: 15000, polling: 20 },
       );
     } finally {
       await p.keyboard.up(key);
     }
   }
-  await walk("KeyD", "x", 424, 1);
+  await approach(434);
   await p.getByRole("button", { name: /进入雾鹿林地/ }).click();
   await p.waitForFunction(() => window.soulDemo.snapshot().map === "雾鹿林地");
   if (second) {
@@ -92,7 +114,7 @@ try {
     );
     assert.equal((await read()).visible, 1);
   }
-  await walk("KeyD", "x", 331, 1);
+  await approach(350);
   await p.keyboard.down("Space");
   try {
     await p.waitForFunction(

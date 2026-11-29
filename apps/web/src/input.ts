@@ -13,6 +13,7 @@ export class Controls {
     attack: HTMLButtonElement,
     allow: () => boolean,
     onInteract: () => void,
+    private onMovementEdge: () => void,
   ) {
     this.stick = stick;
     this.thumb = stick.firstElementChild as HTMLElement;
@@ -40,10 +41,15 @@ export class Controls {
         return;
       e.preventDefault();
       this.keys.add(e.code);
+      if (!e.repeat && e.code !== "Space" && e.code !== "KeyE")
+        this.onMovementEdge();
       if (!e.repeat && e.code === "KeyE") onInteract();
       if (!e.repeat && e.code === "Space") this.edges |= 1;
     });
-    window.addEventListener("keyup", (e) => this.keys.delete(e.code));
+    window.addEventListener("keyup", (e) => {
+      if (this.keys.delete(e.code) && e.code !== "Space" && e.code !== "KeyE")
+        this.onMovementEdge();
+    });
     const move = (e: PointerEvent) => {
       if (e.pointerId !== this.stickId) return;
       const b = stick.getBoundingClientRect();
@@ -53,8 +59,10 @@ export class Controls {
       );
       const mag = Math.hypot(x, y),
         factor = mag < 0.13 ? 0 : (Math.min(1, mag) - 0.13) / (0.87 * mag);
+      const wasMoving = !!(this.sx || this.sy);
       this.sx = x * factor;
       this.sy = y * factor;
+      if (wasMoving !== !!(this.sx || this.sy)) this.onMovementEdge();
       this.thumb.style.transform =
         "translate(" +
         this.sx * b.width * 0.27 +
@@ -97,6 +105,7 @@ export class Controls {
     this.stickId = -1;
     this.sx = this.sy = 0;
     this.thumb.style.transform = "";
+    this.onMovementEdge();
   }
   clear() {
     this.keys.clear();

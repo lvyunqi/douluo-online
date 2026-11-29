@@ -150,6 +150,9 @@ const controls = new Controls(
   attack,
   () => !!link && !dialog.open,
   interact,
+  () => {
+    if (link?.mode === "online") sendInput(0);
+  },
 );
 use.onclick = () => {
   interact();
@@ -316,6 +319,19 @@ document.addEventListener("visibilitychange", () => {
   prev = acc = 0;
   if (document.hidden && link?.mode === "online") link.step(0, 0, 0);
 });
+function sendInput(buttons: number) {
+  const angle = hd?.yaw ?? 0,
+    c = Math.cos(angle),
+    s = Math.sin(angle),
+    x = controls.x,
+    z = controls.y;
+  const length = Math.max(1, Math.hypot(x, z) / 127);
+  link?.step(
+    Math.round((c * x + s * z) / length),
+    Math.round((-s * x + c * z) / length),
+    buttons,
+  );
+}
 function frame(now: number) {
   const delta = prev ? now - prev : 0;
   prev = now;
@@ -326,17 +342,7 @@ function frame(now: number) {
       acc = step * 4;
     }
     while (acc >= step) {
-      const angle = hd?.yaw ?? 0,
-        c = Math.cos(angle),
-        s = Math.sin(angle),
-        x = controls.x,
-        z = controls.y;
-      const length = Math.max(1, Math.hypot(x, z) / 127);
-      link?.step(
-        Math.round((c * x + s * z) / length),
-        Math.round((-s * x + c * z) / length),
-        controls.consume(),
-      );
+      sendInput(controls.consume());
       acc -= step;
     }
     const since = performance.now();

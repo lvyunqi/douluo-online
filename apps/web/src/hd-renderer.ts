@@ -398,16 +398,16 @@ export class HDRenderer {
       this.reward.position.set(x, 2.8 + Math.sin(now * 0.003) * 0.5, z);
     }
     this.gl.render(this.scene, this.camera);
-    if (dt > 0.035) this.slow++;
-    else this.slow = Math.max(0, this.slow - 1);
-    if (dt > 0 && dt < 0.019) this.fast++;
+    if (dt > 0.035) this.slow += dt;
+    else this.slow = Math.max(0, this.slow - dt * 2);
+    if (dt > 0 && dt < 0.019) this.fast += dt;
     else this.fast = 0;
-    if (this.slow > 70 && this.cap > 0.75) {
+    if (this.slow > 1.5 && this.cap > 0.75) {
       this.cap = 0.75;
       this.slow = 0;
       this.resize();
     }
-    if (this.fast > 550 && this.cap < 1) {
+    if (this.fast > 8 && this.cap < 1) {
       this.cap = 1;
       this.fast = 0;
       this.resize();
