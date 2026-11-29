@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { Vector3 } from "three";
+import { TreeCamera } from "../apps/web/src/tree-camera.ts";
 import {
   DampedSpring,
   StrandMotion,
@@ -51,6 +53,28 @@ for (const hz of [30, 90, 120, 144]) {
     `pose diverged at ${hz} Hz`,
   );
 }
+const trees = new TreeCamera();
+trees.add(0, 32, 70, 12, 9);
+const focus = new Vector3(0, 6, 0),
+  eye = new Vector3();
+function arm(y, z, gain = 1, dt = 1 / 60) {
+  eye.set(0, y, z);
+  trees.resolve(focus, eye, gain, dt);
+  return eye;
+}
+assert.equal(
+  arm(60, 140).z,
+  140,
+  "a distant tree along the ray must remain visible",
+);
+assert.equal(arm(98, 70).y, 98, "high lens above crown must stay clear");
+const near = arm(32, 70).clone();
+assert(near.z < 60);
+assert(((near.y - 32) / 13) ** 2 + ((near.z - 70) / 16) ** 2 >= 1);
+for (let i = 0; i < 60; i++) assert(arm(32, 70).distanceTo(near) < 0.25);
+for (let i = 0; i < 200; i++) arm(98, 70);
+assert(eye.distanceTo(new Vector3(0, 98, 70)) < 0.02);
+assert.equal(arm(32, 70, 0).z, 70);
 console.log(
   "Pinned root, fixed edge lengths, refresh-rate equivalence, reset and bounded catch-up passed.",
 );

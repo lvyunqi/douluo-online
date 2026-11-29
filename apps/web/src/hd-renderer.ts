@@ -36,6 +36,7 @@ import { leafBrushes } from "./leaf-brushes";
 import { PlantWind } from "./plant-wind";
 import { FlameSprites } from "./flame-sprites";
 import { burstScale } from "./flame";
+import type { TreeCamera } from "./tree-camera";
 import { StrandFigure, strandAsset } from "./strand-splats";
 import { mistDeerStrands } from "./mist-deer";
 import { poseAt, heroSheet, heroine, skinRevision } from "./hero";
@@ -178,6 +179,7 @@ export class HDRenderer {
   private previewAt = -Infinity;
   private nearFlame = false;
   cameraDistance = 149;
+  private cameraTrees!: TreeCamera;
   get flameCount() {
     return (
       this.campfires.filter((s) => s.visible).length +
@@ -338,6 +340,7 @@ export class HDRenderer {
     this.map = index;
     const art = scenery(index),
       def = field.maps[index];
+    this.cameraTrees = art.cameraTrees;
     this.bearings.fill(0);
     this.world.add(art.props.mesh(this.matte));
     for (const tree of art.trees) this.world.add(tree.mesh(this.wood));
@@ -484,6 +487,12 @@ export class HDRenderer {
       this.aim.y - 3.8 * shoulder + Math.sin(armAngle) * distance,
       this.aim.z + Math.cos(this.yaw) * horizontal,
     );
+    this.cameraTrees.resolve(
+      this.aim,
+      this.camera.position,
+      fx.treeClearance,
+      dt,
+    );
     this.camera.rotation.set(-this.pitch, this.yaw, 0, "YXZ");
     this.camera.updateMatrixWorld();
     this.environment.sky.position.copy(this.camera.position);
@@ -505,7 +514,7 @@ export class HDRenderer {
     this.mist!.mesh.material.uniforms.tint.value.copy(
       this.environment.groundTint,
     );
-    this.mist!.update(this.camera, distance, clock.seconds, fx.mist);
+    this.mist!.update(this.camera, this.cameraDistance, clock.seconds, fx.mist);
     this.lamps!.update(
       this.camera,
       distance,

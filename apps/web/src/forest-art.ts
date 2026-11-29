@@ -12,6 +12,7 @@ import { windShader, type PlantWind } from "./plant-wind";
 import { lampLight, type EnvironmentUniforms } from "./environment";
 import type { GaussianSplat } from "./gaussian";
 import { fireflySwarm } from "./fireflies";
+import { TreeCamera } from "./tree-camera";
 import { stream } from "./stream";
 export { stream } from "./stream";
 
@@ -294,6 +295,7 @@ function broadleaf(
   pink: boolean,
   detailed: boolean,
   leaves: Brush[],
+  cameraTrees: TreeCamera,
 ) {
   g.beam(
     [x, 0, z],
@@ -332,6 +334,7 @@ function broadleaf(
     g.beam([x - 1, h * 0.45, z + 1], bend, h * 0.029, h * 0.018, "#705846");
     g.beam(bend, [cx, cy, cz], h * 0.021, h * 0.008, "#92775e");
     const w = h * (0.17 + r() * 0.085) * (detailed ? 1.12 : 1.05);
+    cameraTrees.add(cx, cy, cz, w * 1.43, w * 1.06);
     g.lump(cx, cy, cz, w, w * 0.71, w, shade[i % 3], r, 9);
     for (let k = 0; k < (detailed ? 26 : 9); k++) {
       const az = r() * 6.28,
@@ -383,12 +386,20 @@ function broadleaf(
       }
   }
 }
-function fir(g: PaintMesh, x: number, z: number, h: number, r: () => number) {
+function fir(
+  g: PaintMesh,
+  x: number,
+  z: number,
+  h: number,
+  r: () => number,
+  cameraTrees: TreeCamera,
+) {
   g.beam([x, 0, z], [x, h, z], h * 0.041, 0.28, "#6b5b4a");
   for (let i = 0; i < 5; i++) {
     const cy = h * (0.29 + i * 0.145),
       radius = h * (0.22 - i * 0.037),
       n = 12;
+    cameraTrees.add(x, cy + 0.1 * h, z, radius * 1.18, h * 0.23);
     for (let j = 0; j < n; j++) {
       const a = (j / n) * 6.28 + i,
         b = ((j + 1) / n) * 6.28 + i,
@@ -477,6 +488,7 @@ export function scenery(map: number) {
     s: Splat[] = [],
     r = random(field.seed + map * 821);
   const grove = new Map<string, PaintMesh>();
+  const cameraTrees = new TreeCamera();
   const leaves: Brush[] = [];
   const shadows: {
     x: number;
@@ -501,8 +513,10 @@ export function scenery(map: number) {
       foliage = new PaintMesh();
       grove.set(key, foliage);
     }
-    if (type === 0) fir(foliage, x, z, h, r);
-    else broadleaf(foliage, x, z, h, r, type === 2, detailed, leaves);
+    cameraTrees.add(x, h * 0.26, z, h * 0.06, h * 0.28);
+    if (type === 0) fir(foliage, x, z, h, r, cameraTrees);
+    else
+      broadleaf(foliage, x, z, h, r, type === 2, detailed, leaves, cameraTrees);
     shadows.push({ x, z, r: h * 0.25, h, canopy: true });
   };
   for (const [kind, x, z] of def.props) {
@@ -686,6 +700,7 @@ export function scenery(map: number) {
   return {
     props: g,
     trees: grove.values(),
+    cameraTrees,
     grasses,
     fireLights,
     lamps: s,

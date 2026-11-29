@@ -148,6 +148,11 @@ try {
     await touch("touchMove", [{ x: 535, y: to, id: 2 }]);
     await touch("touchEnd", []);
   };
+  // Isolate touch zoom from the tree clearance at the joystick's stopping point.
+  await page.evaluate(() => window.soulDemo.setEffect("treeClearance", 0));
+  await page.waitForFunction(
+    () => Math.abs(window.soulDemo.snapshot().cameraDistance - 149) < 0.01,
+  );
   const normalDistance = (await read()).cameraDistance;
   await swipe(250, 216);
   await page.waitForFunction(
@@ -166,6 +171,7 @@ try {
   await page.getByRole("button", { name: "镜头朝北" }).tap();
   await page.waitForFunction(() => window.soulDemo.snapshot().pitch === 0.31);
   assert.ok(Math.abs((await read()).cameraDistance - normalDistance) < 0.01);
+  await page.evaluate(() => window.soulDemo.setEffect("treeClearance", 1));
   await page.getByRole("button", { name: "观测台" }).tap();
   assert.ok(await page.locator("dialog canvas").isVisible());
   console.log("landscape", JSON.stringify(await read()));
