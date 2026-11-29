@@ -227,7 +227,7 @@ export function sampleSurface(
         // The painted outline includes jewellery. Fit skull depth to height so a clasp
         // protruding on one scanline cannot inflate the forehead or the cheek behind it.
         const skullDepth = skull
-          ? 17.4 * Math.sqrt(Math.max(0.05, 1 - ((band.y - 31.5) / 21) ** 2))
+          ? 16.1 * Math.sqrt(Math.max(0.05, 1 - ((band.y - 31.5) / 21) ** 2))
           : 0;
         const rz = skull
           ? Math.min(rx * 1.09, skullDepth)
@@ -253,12 +253,12 @@ export function sampleSurface(
           const forward = capCentre ? 0 : Math.cos(angle);
           const nose =
             skull && forward > 0
-              ? 3.4 * Math.exp(-((bx - 51) ** 2) / 8 - (band.y - 36) ** 2 / 10)
+              ? 2.7 * Math.exp(-((bx - 51) ** 2) / 8 - (band.y - 36) ** 2 / 10)
               : 0;
           // A gently rounded facial plane keeps the two eyes at similar depth.
           const cheek =
             skull && forward > 0
-              ? 1.35 *
+              ? 1.05 *
                 Math.exp(
                   -((Math.abs(bx - 51) - 7) ** 2) / 16 -
                     (band.y - 38) ** 2 / 18,
@@ -302,7 +302,7 @@ export function sampleSurface(
           );
           bones.push(...binding);
           uv.push(px / image.naturalWidth, 1 - py / image.naturalHeight);
-          if (cloud) radii.push(col === headSlot ? 1.12 * unit : 1.85 * unit);
+          if (cloud) radii.push(col === headSlot ? 1.01 * unit : 1.85 * unit);
         };
         // Generate only every third mesh ring, retaining the thin ends and the UV silhouette.
         if (!cloud) {

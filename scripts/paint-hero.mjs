@@ -301,7 +301,7 @@ try {
       g.save();
       // Smaller face anchored at the collar, keeping the eyes in the original head slot.
       g.translate(51, 52);
-      g.scale(0.9, 0.93);
+      g.scale(0.86, 0.9);
       g.translate(-51, -52);
       // The neck remains visible between the jaw and the cross collar.
       path(
@@ -577,7 +577,7 @@ try {
         layer = { 3: "focus", 4: "blink", 5: "glance" }[pose] ?? "head";
         g.save();
         g.translate(51, 52);
-        g.scale(0.9, 0.93);
+        g.scale(0.86, 0.9);
         g.translate(-51, -52);
         if (back) {
           path(

@@ -140,7 +140,7 @@ export function partsAt(
   // Scale around the collar so both hair layers and facial decals stay registered.
   for (const col of [2, headSlot]) {
     const j = joints[col],
-      scale = 0.84;
+      scale = 0.8;
     j.x += (1 - scale) * (j.a * 51 - j.b * 51);
     j.y += (1 - scale) * (j.b * 51 + j.a * 51);
     j.a *= scale;

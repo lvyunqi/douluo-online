@@ -1,45 +1,95 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import {
-  solveLeg,
-  jumpLift,
-  movementStyle,
-} from "../apps/web/src/locomotion.ts";
-
-// A bent knee preserves both segment lengths. Wider running reach and
-// higher recovery give a different silhouette even in a frozen side view.
-for (const profile of ["male", "female"]) {
-  const angles = new Float32Array(3);
-  const stats = [0, 1].map((run) => {
-    let front = -Infinity,
-      rear = Infinity,
-      highest = 0;
-    for (let i = 0; i < 120; i++) {
-      solveLeg(i / 120, 1, run, -6, profile, 1, 1, angles);
-      const [hip, knee] = angles,
-        z = -25 * Math.sin(hip) - 21 * Math.sin(hip + knee);
-      assert.ok(knee >= 0 && angles.every(Number.isFinite));
-      front = Math.max(front, z);
-      rear = Math.min(rear, z);
-      highest = Math.max(
-        highest,
-        40 - 25 * Math.cos(hip) - 21 * Math.cos(hip + knee),
-      );
-    }
-    return { span: front - rear, highest };
-  });
-  assert.ok(
-    stats[1].span > stats[0].span * 1.5 &&
-      stats[1].highest > stats[0].highest * 1.65,
-  );
-}
-assert.ok(movementStyle("male").reach > movementStyle("female").reach);
-assert.equal(jumpLift(0), 0);
-assert.equal(jumpLift(1), 0);
-assert.ok(jumpLift(0.5) > 8.9);
+import { createServer } from "vite";
+import { Matrix4 } from "three";
 
 const base = process.env.DEMO_URL ?? "http://127.0.0.1:8080";
 const mode = process.env.DEMO_MODE ?? "training";
+
+// Replay the actual rig with known rendered positions, including sub-tick
+// movement. Measure world ankle transforms only across the same contact.
+if (mode === "training") {
+  const loader = await createServer({
+    configFile: false,
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const { HeroMotion, unit } = await loader.ssrLoadModule(
+      "/apps/web/src/hero-motion.ts",
+    );
+    for (const profile of ["female", "male"])
+      for (const hz of [30, 60, 120]) {
+        const rig = new HeroMotion(),
+          matrix = new Matrix4();
+        const prev = [null, null];
+        let x = 0,
+          z = 0,
+          yaw = 0;
+        for (const speed of [0.12, 0.47, 1, 0]) {
+          let samples = 0,
+            totalCycles = 0;
+          for (let i = 0; i < hz * 3; i++) {
+            const turnRate = i < hz ? 1.2 : 0;
+            yaw += turnRate / hz;
+            x += (Math.sin(yaw) * speed * 84) / hz;
+            z += (Math.cos(yaw) * speed * 84) / hz;
+            const phase = rig.phase;
+            rig.animate(
+              yaw,
+              speed,
+              1000,
+              1 / hz,
+              false,
+              profile,
+              1,
+              i / hz,
+              x,
+              z,
+            );
+            if (i >= hz)
+              totalCycles += (rig.phase - phase + 2 * Math.PI) % (2 * Math.PI);
+            for (let side = 0; side < 2; side++) {
+              rig.socketMatrix(side ? "rightFoot" : "leftFoot", matrix);
+              const e = matrix.elements,
+                c = Math.cos(rig.yaw),
+                s = Math.sin(rig.yaw);
+              const foot = [
+                x + c * e[12] + s * e[14],
+                z - s * e[12] + c * e[14],
+              ];
+              const contact = rig.contacts & (1 << side);
+              if (contact && prev[side]) {
+                assert.ok(
+                  Math.hypot(foot[0] - prev[side][0], foot[1] - prev[side][1]) <
+                    0.001,
+                );
+                assert.ok(Math.abs(e[13] - 6 * unit) < 0.001);
+                samples++;
+              }
+              prev[side] = contact ? foot : null;
+            }
+          }
+          if (speed) assert.ok(samples > 3);
+          else assert.equal(totalCycles, 0);
+          if (speed === 1)
+            assert.ok(
+              totalCycles / (4 * Math.PI) > 1.6 &&
+                totalCycles / (4 * Math.PI) < 1.8,
+            );
+        }
+        rig.animate(2, 1, 1000, 1 / hz, false, profile, 0.5, 6, x + 300, z);
+        assert.equal(rig.contacts, 0);
+        assert.equal(rig.phase, 0);
+        assert.equal(rig.action, "jump");
+        rig.animate(2, 0, 1000, 1 / hz, false, profile, 1, 7, x + 300, z);
+        assert.ok(rig.matrices.every(Number.isFinite));
+      }
+  } finally {
+    await loader.close();
+  }
+}
+
 const browser = await chromium.launch({
   channel: "chrome",
   args: ["--enable-unsafe-swiftshader"],

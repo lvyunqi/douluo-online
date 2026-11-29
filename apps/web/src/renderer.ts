@@ -10,8 +10,14 @@ import {
   localProfile,
   baseSkin,
 } from "./hero";
-import { RUN, JUMP } from "./hero-rig";
-import { jumpProgress, jumpLift, movementStyle } from "./locomotion";
+import { WALK, RUN, JUMP } from "./hero-rig";
+import {
+  jumpProgress,
+  jumpLift,
+  cycleDistance,
+  maxGaitDelta,
+  smooth,
+} from "./locomotion";
 import { fireflySwarm } from "./fireflies";
 import { burstScale, paintFlame } from "./flame";
 import { stream, inStream, onBridge, springSite } from "./stream";
@@ -35,6 +41,11 @@ export class Renderer {
   private map = -1;
   readonly waterMotion = new WaterMotion(SLOT_COUNT);
   private session?: Scene;
+  private tracks = Array.from({ length: SLOT_COUNT }, () => ({
+    x: NaN,
+    y: 0,
+    cycle: 0,
+  }));
   private cx = 0;
   private cy = 0;
   private swarm: ReturnType<typeof fireflySwarm> = [];
@@ -112,6 +123,12 @@ export class Renderer {
     own: boolean,
     seconds: number,
   ) {
+    const track = this.tracks[p.id];
+    const distance = Math.hypot(x - track.x, y - track.y);
+    track.x = x;
+    track.y = y;
+    x = Math.round(x);
+    y = Math.round(y);
     const g = this.g;
     g.fillStyle = "#425845";
     g.beginPath();
@@ -130,12 +147,18 @@ export class Renderer {
     const moving = speed > 2,
       profile = own ? localProfile : p.male ? "male" : "female";
     const jump = p.down ? 1 : jumpProgress(t, p.jumpAt);
+    const run = smooth(0.49, 0.82, speed / 84);
+    if (!Number.isFinite(distance) || distance > maxGaitDelta || p.down)
+      track.cycle = 0;
+    else if (jump >= 1)
+      track.cycle =
+        (track.cycle + distance / cycleDistance(profile, speed / 84, run)) % 1;
     const pose =
       jump < 1
         ? JUMP + Math.min(11, Math.floor(jump * 12))
-        : speed > 54 && t - p.swingAt >= 250
-          ? RUN + (Math.floor((t * movementStyle(profile).cadence) / 26) % 16)
-          : poseAt(t, p.id, moving, p.swingAt);
+        : moving && t - p.swingAt >= 250
+          ? (run > 0.5 ? RUN : WALK) + Math.floor(track.cycle * 16)
+          : poseAt(t, p.id, false, p.swingAt);
     paintHero(
       g,
       x,
@@ -198,6 +221,7 @@ export class Renderer {
     if (switched) this.prepare(map);
     if (switched || this.session !== s) {
       this.waterMotion.clear();
+      for (const track of this.tracks) track.x = NaN;
       this.session = s;
     }
     const g = this.g,
@@ -302,6 +326,7 @@ export class Renderer {
     for (const actor of s.actors) {
       if (!actor.active) {
         this.waterMotion.retire(actor.id);
+        this.tracks[actor.id].x = NaN;
         continue;
       }
       this.waterMotion.track(
@@ -404,8 +429,8 @@ export class Renderer {
       if (hero && hy < oy) {
         this.player(
           hero,
-          Math.round(hero === p ? px : lerp(hero.fromX, hero.x)),
-          Math.round(hy),
+          hero === p ? px : lerp(hero.fromX, hero.x),
+          hy,
           t,
           hero.id === s.own,
           clock.seconds,

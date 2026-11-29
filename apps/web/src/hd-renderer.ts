@@ -679,6 +679,8 @@ export class HDRenderer {
         a === p ? localProfile : a.male ? "male" : "female",
         jump,
         now * 0.001 + a.id * 1.7,
+        x,
+        z,
       );
       this.heroArt.apply(
         body,

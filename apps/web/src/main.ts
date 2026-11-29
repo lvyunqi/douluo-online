@@ -326,6 +326,7 @@ const report = () => ({
   heading: hd?.yaw ?? 0,
   pitch: hd?.viewPitch ?? 0,
   bodyYaw: hd?.motion(scene.own).yaw ?? 0,
+  footContacts: hd?.motion(scene.own).contacts ?? null,
   hairTip: hd?.motion(scene.own).hairTip ?? 0,
   skirtHem: hd?.motion(scene.own).skirtHem ?? 0,
   heroReady: heroine.complete && !!heroine.naturalWidth,

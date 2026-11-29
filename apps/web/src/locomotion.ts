@@ -6,7 +6,8 @@ const styles = {
     elbow: 1.04,
     arm: 0.92,
     lean: 0.19,
-    cadence: 1.04,
+    walkStride: 16.5,
+    runStride: 48,
     roll: 0.065,
     tuck: 0.76,
   },
@@ -16,12 +17,24 @@ const styles = {
     elbow: 1.19,
     arm: 1.04,
     lean: 0.25,
-    cadence: 0.96,
+    walkStride: 17.5,
+    runStride: 50,
     roll: 0.042,
     tuck: 0.89,
   },
 };
 export const movementStyle = (profile: BodyProfile) => styles[profile];
+// Distance between two consecutive contacts of the same foot, in map units.
+export function cycleDistance(
+  profile: BodyProfile,
+  speed: number,
+  run: number,
+) {
+  const style = styles[profile];
+  const walk = 6 + (style.walkStride - 6) * smooth(0, 0.49, speed);
+  return walk + (style.runStride - walk) * run;
+}
+export const maxGaitDelta = 14;
 export function smooth(lo: number, hi: number, value: number) {
   const t = Math.max(0, Math.min(1, (value - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
@@ -34,57 +47,24 @@ export function jumpLift(progress: number) {
 export const jumpProgress = (now: number, started: number) =>
   Math.max(0, Math.min(1, (now - started) / jumpMs));
 
-// Ankle target in sagittal bind-space, followed by analytic two-link IK.
-// Stance sweeps backwards; the returning foot lifts early and extends before contact.
+// All targets are relative to the hip, in skin pixels. Resolve out-of-plane
+// movement with hip roll, then solve the remaining triangle in its bend plane.
 export function solveLeg(
-  cycle: number,
-  gait: number,
-  run: number,
-  bob: number,
-  profile: BodyProfile,
-  jump: number,
-  side: number,
-  angles: Float32Array,
+  forward: number,
+  lateral: number,
+  down: number,
+  angles: Float64Array,
 ) {
-  const style = styles[profile],
-    stance = 0.62 - 0.24 * run;
-  const reach = (14 + (style.reach - 14) * run) * gait;
-  let forward = 0,
-    lift = 0,
-    toe = 0;
-  if (cycle < stance) {
-    const t = cycle / stance;
-    forward = reach * (1 - 2 * t);
-    toe =
-      (0.26 * (1 - smooth(0, 0.28, t)) -
-        (0.35 + run * 0.39) * smooth(0.6, 1, t)) *
-      gait;
-  } else {
-    const t = (cycle - stance) / (1 - stance);
-    const s = smooth(0, 1, t);
-    forward =
-      reach * (2 * s - 1) -
-      ((reach * (1 - stance)) / stance) * 2 * t * (1 - t) * (1 - 2 * t);
-    lift =
-      Math.sin(Math.PI * t) ** 2 *
-      (8 + run * (style.lift - 8)) *
-      (1.25 - 0.5 * t) *
-      gait;
-    toe = (-0.45 + 0.71 * s) * gait;
-  }
-  const air = smooth(0.05, 0.36, jump) * (1 - smooth(0.59, 0.91, jump));
-  forward += (side * 7 * style.tuck - forward) * air;
-  lift += (side > 0 ? 15 : 10) * style.tuck * air;
-  const down = 46 + bob - lift,
-    thigh = 25,
+  const thigh = 25,
     shin = 21;
-  const d = Math.max(4.1, Math.min(45.98, Math.hypot(down, forward)));
+  const vertical = Math.hypot(down, lateral);
+  const d = Math.max(4.01, Math.min(45.99, Math.hypot(vertical, forward)));
   const knee = Math.acos(
     (d * d - thigh * thigh - shin * shin) / (2 * thigh * shin),
   );
   angles[0] =
-    -Math.atan2(forward, down) -
+    -Math.atan2(forward, vertical) -
     Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
   angles[1] = knee;
-  angles[2] = -angles[0] - knee - toe;
+  angles[2] = Math.atan2(lateral, down);
 }
