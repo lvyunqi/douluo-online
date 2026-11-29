@@ -1,5 +1,6 @@
 import { Matrix4, Object3D } from "three";
 import { FOOT_Y, TILE_H, TILE_W } from "./hero-rig";
+import { handRig } from "./skin-layout";
 
 export const unit = 23 / TILE_H;
 // Parent index, pivot in the skin template, depth in template pixels (+Z forward).
@@ -11,11 +12,11 @@ const pivots = [
   [3, 44, 117, 0],
   [0, 58, 99, 0],
   [5, 58, 118, 0],
-  [1, 39, 55, 0],
-  [7, 37, 66, 1],
-  [1, 63, 55, 0],
-  [9, 65, 66, 1],
-  [10, 67, 73, 2], // sword at the wrist
+  [1, ...handRig.leftShoulder],
+  [7, ...handRig.leftElbow],
+  [1, ...handRig.rightShoulder],
+  [9, ...handRig.rightElbow],
+  [10, ...handRig.rightPalm], // open hand
   [2, 37, 39, -7],
   [12, 31, 63, -8],
   [2, 65, 39, -7],
@@ -26,6 +27,7 @@ const pivots = [
   [18, 64, 94, 0],
   [2, 51, 44, -11],
   [20, 51, 64, -11],
+  [8, ...handRig.leftPalm],
 ];
 export const boneCount = pivots.length;
 const bind = pivots.map(([, x, y, z]) =>

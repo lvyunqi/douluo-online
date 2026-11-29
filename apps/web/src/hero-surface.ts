@@ -5,8 +5,8 @@ import {
   NearestFilter,
   Texture,
 } from "three";
-import layout from "../../../content/hero-skin.json";
-import { FOOT_Y, TILE_W, skinHeight, skinSlots } from "./hero-rig";
+import { FOOT_Y, TILE_W } from "./hero-rig";
+import { handRig, headSlot, skinFormat } from "./skin-layout";
 import { unit } from "./hero-motion";
 
 const sections = [
@@ -19,10 +19,9 @@ const sections = [
   [4, 0, 104, 0, 140, 0, 0.85, 0, 4],
   [5, 0, 104, 0, 140, 1, 0.9, 0, 4],
   [6, 0, 104, 0, 140, 1, 0.9, 0, 4],
-  [7, 0, 104, 0, 140, 2, 0.34, 0, 0],
-  [8, 0, 104, 0, 56, 0, 0.78, 0, 4],
+  [headSlot, 0, 104, 0, 56, 0, 0.78, 0, 4],
   // Locks on the back of the head have their own two joints.
-  [8, 0, 104, 42, 88, -10, 0.27, 4, 4],
+  [headSlot, 0, 104, 42, 88, -10, 0.27, 4, 4],
 ];
 function bindWeight(col: number, x: number, y: number, drape: boolean) {
   let base = 0,
@@ -54,12 +53,14 @@ function bindWeight(col: number, x: number, y: number, drape: boolean) {
     case 6:
       base = col === 5 ? 7 : 9;
       child = base + 1;
-      jointY = 66;
+      jointY = col === 5 ? handRig.leftElbow[1] : handRig.rightElbow[1];
+      if (y > jointY + 6) {
+        base = child;
+        child = col === 5 ? 22 : 11;
+        jointY = col === 5 ? handRig.leftPalm[1] : handRig.rightPalm[1];
+      }
       break;
-    case 7:
-      base = child = 11;
-      break;
-    case 8:
+    case headSlot:
       base = drape ? 20 : 2;
       child = drape ? 21 : 2;
       jointY = 64;
@@ -72,9 +73,9 @@ type Band = { y: number; left: number; right: number };
 function scanSkin(image: HTMLImageElement) {
   const c = document.createElement("canvas");
   const skinWidth = image.naturalWidth,
-    tiles = skinSlots(skinWidth);
+    tiles = skinFormat(skinWidth).tiles;
   c.width = skinWidth;
-  c.height = skinHeight;
+  c.height = image.naturalHeight;
   const g = c.getContext("2d")!;
   g.drawImage(image, 0, 0);
   const pixels = g.getImageData(0, 0, c.width, c.height).data;
@@ -82,13 +83,15 @@ function scanSkin(image: HTMLImageElement) {
     ([col, minX, maxX, minY, maxY, z, depth, front, rear]) => {
       const {
         rect: [ox, oy, w, h],
-        origin: [u],
+        views,
+        sides,
       } = tiles[col];
       const scan = (row: number, y: number): Band | undefined => {
+        const [u, v] = views[row];
         let left = Infinity,
           right = -Infinity;
         for (let x = Math.max(ox, minX); x < Math.min(ox + w, maxX); x++) {
-          const k = ((row * layout.cell + y - oy) * skinWidth + u + x - ox) * 4;
+          const k = ((v + y - oy) * skinWidth + u + x - ox) * 4;
           if (pixels[k + 3] >= 128) {
             left = Math.min(left, x);
             right = x + 1;
@@ -104,7 +107,7 @@ function scanSkin(image: HTMLImageElement) {
         bands.push(band);
         backs.set(band.y, scan(rear, y) ?? band);
       }
-      return { col, u, ox, oy, z, depth, front, rear, bands, backs };
+      return { col, views, sides, ox, oy, z, depth, front, rear, bands, backs };
     },
   );
 }
@@ -129,7 +132,8 @@ export function sampleSurface(
     normals: number[] = [];
   for (const {
     col,
-    u: atlasX,
+    views,
+    sides,
     ox,
     oy,
     z,
@@ -139,16 +143,29 @@ export function sampleSurface(
     bands,
     backs,
   } of outlines) {
-    const drape = col === 8 && front === 4;
-    // Use separate vertices on the two UV seams. Both halves share exactly the same rim.
-    for (const half of [0, 1]) {
-      const start = positions.length / 3;
-      const row = half ? rear : front;
-      const segments = col === 8 && !drape ? 24 : 14;
+    const drape = col === headSlot && front === 4;
+    const skull = col === headSlot && !drape;
+    // Neighbouring sectors share positions and normals, but no triangle crosses UV islands.
+    const a = sides ? Math.PI * 0.38 : Math.PI / 2;
+    const sectors = [
+      { from: -a, to: a, side: -1, row: front },
+      { from: Math.PI - a, to: Math.PI + a, side: -1, row: rear },
+    ];
+    if (sides)
+      sectors.push(
+        { from: Math.PI + a, to: 2 * Math.PI - a, side: 0, row: front },
+        { from: a, to: Math.PI - a, side: 1, row: front },
+      );
+    for (const { from, to, side, row } of sectors) {
+      const segments = Math.max(
+        2,
+        Math.round(((to - from) / Math.PI) * (skull ? 24 : 14)),
+      );
+      const [atlasX, atlasY] = views[row];
+      let previousRing = -1;
       for (const [i, band] of bands.entries()) {
         const mid = (band.left + band.right) / 2,
           rx = (band.right - band.left) / 2;
-        const skull = col === 8 && !drape;
         // The painted outline includes jewellery. Fit skull depth to height so a clasp
         // protruding on one scanline cannot inflate the forehead or the cheek behind it.
         const skullDepth =
@@ -166,14 +183,15 @@ export function sampleSurface(
               (2 * Math.max(1, below.y - above.y)),
           ),
         );
-        const source = half ? backs.get(band.y)! : band;
-        const emit = (angle: number) => {
-          const horizontal = Math.sin(angle) * (half ? -1 : 1);
+        const source = row === rear ? backs.get(band.y)! : band;
+        const emit = (t: number, capCentre = false) => {
+          const angle = from + (to - from) * t;
+          const horizontal = capCentre ? 0 : Math.sin(angle);
           const span = skull
             ? Math.sign(horizontal) * Math.abs(horizontal) ** 0.72
             : horizontal;
           const bx = mid + rx * span;
-          const forward = Math.cos(angle) * (half ? -1 : 1);
+          const forward = capCentre ? 0 : Math.cos(angle);
           const nose =
             skull && forward > 0
               ? 3.4 * Math.exp(-((bx - 51) ** 2) / 8 - (band.y - 36) ** 2 / 10)
@@ -191,22 +209,32 @@ export function sampleSurface(
           const nx = horizontal / Math.max(1, rx),
             ny = slope / Math.max(1, rx),
             nz = forward / Math.max(1, rz),
-            length = Math.hypot(nx, ny, nz);
+            length = Math.hypot(nx, ny, nz) || 1;
           normals.push(
             Math.round((nx * 127) / length),
-            Math.round((ny * 127) / length),
+            capCentre
+              ? i === 0
+                ? 127
+                : -127
+              : Math.round((ny * 127) / length),
             Math.round((nz * 127) / length),
           );
           const pigmentX =
-            skull && !half
+            skull && row === front
               ? Math.sign(horizontal) * Math.abs(horizontal) ** 1.18
               : span;
           const tx =
             source.left +
             0.5 +
             (pigmentX + 1) * 0.5 * Math.max(0, source.right - source.left - 1);
-          const u = (atlasX + tx - ox) / image.naturalWidth;
-          const v = 1 - (row * layout.cell + band.y - oy) / skinHeight;
+          let px = atlasX + tx - ox,
+            py = atlasY + band.y - oy;
+          if (side >= 0 && sides) {
+            const [sx, sy, width] = sides;
+            px =
+              sx + side * width + 0.5 + (side === 0 ? t : 1 - t) * (width - 1);
+            py = sy + band.y - oy;
+          }
           const binding = bindWeight(col, bx, band.y, drape);
           positions.push(
             (bx - TILE_W / 2) * unit,
@@ -214,42 +242,43 @@ export function sampleSurface(
             bz * unit,
           );
           bones.push(...binding);
-          uv.push(u, v);
-          if (cloud) radii.push(col === 8 ? 1.12 * unit : 1.85 * unit);
+          uv.push(px / image.naturalWidth, 1 - py / image.naturalHeight);
+          if (cloud) radii.push(col === headSlot ? 1.12 * unit : 1.85 * unit);
         };
         // Generate only every third mesh ring, retaining the thin ends and the UV silhouette.
         if (!cloud && (i % 3 === 0 || i === bands.length - 1)) {
           const edge = positions.length / 3;
-          for (let k = 0; k <= segments; k++)
-            emit(Math.PI * (k / segments - 0.5));
-          if (edge !== start)
+          for (let k = 0; k <= segments; k++) emit(k / segments);
+          if (previousRing >= 0)
             for (let k = 0; k < segments; k++) {
               const a = edge + k,
-                b = a - segments - 1;
+                b = previousRing + k;
               indices.push(a, b, b + 1, a, b + 1, a + 1);
             }
           if (i === 0 || i === bands.length - 1) {
             // Close horizontal cuts so the crown and hem stay solid from above.
-            for (let k = 1; k < segments; k++)
-              indices.push(edge, edge + k, edge + k + 1);
+            const centre = positions.length / 3;
+            emit(0.5, true);
+            for (let k = 0; k < segments; k++)
+              indices.push(centre, edge + k, edge + k + 1);
           }
+          previousRing = edge;
         }
         const tip =
           (col === 2 && band.y > 64) ||
           (drape && band.y > 68) ||
           (col === 3 && band.y > 101);
-        const spacing = cloud === "tips" ? 3.4 : col === 8 ? 1.35 : 2.25;
+        const spacing = cloud === "tips" ? 3.4 : col === headSlot ? 1.35 : 2.25;
         if (
           cloud &&
           (cloud === "full" || tip) &&
-          i % (cloud === "tips" ? 3 : col === 8 ? 1 : 2) === 0
+          i % (cloud === "tips" ? 3 : col === headSlot ? 1 : 2) === 0
         ) {
           const count = Math.max(
             2,
-            Math.ceil((Math.PI * (rx + rz) * 0.5) / spacing),
+            Math.ceil(((to - from) * (rx + rz) * 0.5) / spacing),
           );
-          for (let k = 0; k < count; k++)
-            emit(Math.PI * ((k + 0.5) / count - 0.5));
+          for (let k = 0; k < count; k++) emit((k + 0.5) / count);
         }
       }
     }
@@ -269,6 +298,23 @@ export function heroSurface(image: HTMLImageElement) {
   atlas.magFilter = atlas.minFilter = NearestFilter;
   atlas.generateMipmaps = false;
   atlas.needsUpdate = true;
-  return { geometry, atlas };
+  const { width, height, tiles, fullHeads } = skinFormat(image.naturalWidth);
+  const head = tiles[headSlot],
+    patches = tiles.slice(headSlot + 1);
+  const [x, y, w, h] = patches[0].rect;
+  const u = head.views[0][0] + x - head.rect[0];
+  const v = head.views[0][1] + y - head.rect[1];
+  const face = {
+    fullHeads,
+    bounds: [u / width, 1 - (v + h) / height, (u + w) / width, 1 - v / height],
+    shifts: [
+      [0, 0],
+      ...patches.map(({ views }) => [
+        (views[0][0] - u) / width,
+        (v - views[0][1]) / height,
+      ]),
+    ],
+  };
+  return { geometry, atlas, face };
 }
 export type HeroSurface = ReturnType<typeof heroSurface>;

@@ -11,10 +11,10 @@ try {
     const W = 104,
       H = 140,
       S = 3,
-      rows = layout.rows;
+      rows = layout.directions.length;
     const atlas = document.createElement("canvas");
     atlas.width = layout.width;
-    atlas.height = layout.cell * rows;
+    atlas.height = layout.height;
     const out = atlas.getContext("2d");
     // Dark ink, sapphire hair, porcelain, copper, skin and glazed jade.
     const pal = [
@@ -290,37 +290,6 @@ try {
         path("M48 71 L52 70 L55 73 L51 76 L48 74Z", gold, "#5a493e", 0.8);
         dot(50, 72, 2, 2, "#b9e1cd");
         dot(56, 72, 2, 2, "#f4d49a");
-        // Arm and blade track the leg cycle. The contact pose carries the full extension.
-        function arm(x, y, angle, left) {
-          layer = left ? "leftArm" : "rightArm";
-          g.save();
-          g.translate(x, y);
-          g.rotate(angle);
-          path("M-3 -1 Q-6 -1 -6 4 L-4 13 L1 15 Q4 8 3 3Z", coat);
-          path("M-4 -2 Q2 -3 4 3 L3 7 L-5 6Z", "#428686", "#344360", 1);
-          line("M-4 3 L2 5 M-3 7 L1 8", gold, 0.9);
-          path("M-4 10 L2 11 L2 15 L-4 14Z", silk);
-          line("M-4 11 L2 12", gold);
-          path("M-4 14 Q-5 18 -2 19 Q0 20 2 17 L2 15Z", skin, "#8d6870", 0.9);
-          if (!left) {
-            layer = "blade";
-            g.save();
-            g.translate(0, 17);
-            g.rotate(-0.49);
-            path("M0 2 L3 2 L4 21 L2 29 L0 21Z", "#b0ced2", "#4b6075", 0.95);
-            line("M2 5 L2 23", "#f5f1de", 0.9);
-            path(
-              "M-3 1 L-1 0 L1 1 L4 -1 L7 0 L4 3 L0 4 L-3 3Z",
-              gold,
-              "#736052",
-              0.8,
-            );
-            g.restore();
-          }
-          g.restore();
-        }
-        arm(39, 55, side ? 0.15 : 0.27, true);
-        arm(side ? 58 : 63, 56, -0.22, false);
       }
       // Keep facial landmarks in one bind pose. A blink changes the lids, not the skull.
       layer = { 3: "focus", 4: "blink", 5: "glance" }[pose] ?? "head";
@@ -577,27 +546,6 @@ try {
         path("M38 70 Q51 72 62 69 L61 76 L39 75Z", "#443956");
         line("M39 72 Q52 74 61 71", silver, 1.25);
         path("M48 71 L52 69 L55 72 L52 76Z", "#76acb9", ice, 0.9);
-        for (const [name, x, y] of [
-          ["leftArm", 39, 55],
-          ["rightArm", side ? 58 : 63, 56],
-        ]) {
-          layer = name;
-          g.save();
-          g.translate(x, y);
-          path("M-5 -2 L2 -3 L5 3 L3 12 L4 15 L-4 16 L-5 9Z", plum);
-          path("M-5 -2 L2 -3 L5 0 L5 6 L2 4 L0 7 L-5 4Z", ice, silver, 0.9);
-          path("M-4 10 L3 9 L3 14 L-4 15Z", silver);
-          path("M-3 15 L2 14 L2 18 L-1 20 L-3 18Z", skin, "#8d6870", 0.9);
-          g.restore();
-        }
-        layer = "blade";
-        const h = side ? 61 : 66;
-        g.save();
-        g.translate(h, 72);
-        path("M0 1 L3 1 L17 22 L19 30 L12 24Z", "#99bed0", "#405576", 1.2);
-        line("M3 4 L16 24", ice, 1.2);
-        path("M-3 0 L0 0 L2 2 L6 -2 L8 -2 L6 3 L1 5Z", silver, plum, 1);
-        g.restore();
         // A silver fringe and temple feather change the contour of the shared face.
         layer = { 3: "focus", 4: "blink", 5: "glance" }[pose] ?? "head";
         g.save();
@@ -660,6 +608,49 @@ try {
         path("M34 29 L37 26 L38 30 L35 33Z", plum, "#cbbbd1", 0.8);
         g.restore();
       }
+      // Upper sleeve, forearm and relaxed palm are painted around the same joint anchors.
+      for (const [name, shoulder] of [
+        ["leftArm", layout.handRig.leftShoulder],
+        ["rightArm", layout.handRig.rightShoulder],
+      ]) {
+        layer = name;
+        const left = name === "leftArm";
+        g.save();
+        g.translate(shoulder[0] - (!left && side ? 5 : 0), shoulder[1]);
+        g.rotate(left ? (side ? 0.13 : 0.24) : -0.2);
+        const fabric = frost ? "#5a496c" : coat;
+        path(
+          "M-4.8 -1.8 Q-.5 -4 3.6 -.7 L4.3 5.3 L2.5 14.3 L-3.3 15.5 L-4.5 9Z",
+          fabric,
+        );
+        path(
+          "M-3.5 12.7 Q-1.1 14 2.8 12.9 L2.7 21.3 L1.8 25.6 L-2.4 26.1 L-3.6 21Z",
+          frost ? "#938097" : "#405576",
+        );
+        path(
+          frost
+            ? "M-5 -2 L2 -3 L4.7 .5 L4.3 6 L1.8 4.8 L-.4 7 L-5 5Z"
+            : "M-4.9 -2 Q.2 -3.4 3.7 .6 L3.4 5.8 L-4.4 5Z",
+          frost ? "#dce5ed" : "#428686",
+          frost ? "#8096aa" : ink,
+          0.95,
+        );
+        path(
+          "M-3.6 19.1 Q-.5 20.4 2.8 18.9 L2.1 25.8 Q-.1 27 -2.7 25.8Z",
+          frost ? "#a0b9c8" : silk,
+          "#64728b",
+          0.85,
+        );
+        line("M-2.6 21 L2 20.4", frost ? "#dce5ed" : gold, 1);
+        path(
+          "M-2.3 25.9 Q-.2 26.6 1.8 25.6 L2.6 28.7 L3 30.3 Q2.4 31.4 1.7 30.5 L1.1 29.4 L1.4 32.1 Q-.2 33.2 -1.3 32.2 L-2.5 30 Q-3.2 28.4 -2.3 25.9Z",
+          skin,
+          "#986f71",
+          0.85,
+        );
+        line("M-1.2 27.1 L-.8 29.2", "#ffe3cb", 0.8);
+        g.restore();
+      }
       // Collapse subpixel coverage to a transparent, fixed-palette pixel grid.
       const small = document.createElement("canvas");
       small.width = W;
@@ -695,25 +686,39 @@ try {
       sm.putImageData(data, 0, 0);
       return small;
     }
+    const shared = new Map();
+    // Reject overlaps, including transparent padding inside a declared editable part.
+    const occupied = new Uint8Array(atlas.width * atlas.height);
+    function reserve(x, y, w, h) {
+      if (x < 0 || y < 0 || x + w > atlas.width || y + h > atlas.height)
+        throw Error("Skin tile outside atlas");
+      for (let j = y; j < y + h; j++)
+        for (let i = x; i < x + w; i++) {
+          const k = j * atlas.width + i;
+          if (occupied[k])
+            throw Error("Overlapping skin tiles at " + i + "," + j);
+          occupied[k] = 1;
+        }
+    }
     for (let y = 0; y < rows; y++) {
       let baseHead;
-      for (const [col, { name, rect, origin }] of layout.slots.entries()) {
-        const [x, top, w, h] = rect;
-        if (y >= 3 && col > 8) continue;
+      for (const { name, rect, views } of layout.slots) {
+        if (!views[y]) continue;
+        const [x, top, w, h] = rect,
+          [u, v] = views[y];
+        const expression = ["blink", "glance", "focus"].includes(name);
         const part = draw(y, name);
         const ctx = part.getContext("2d"),
           rgba = ctx.getImageData(0, 0, W, H);
-        if (col === 8) baseHead = rgba;
+        if (name === "head") baseHead = rgba;
         for (let i = 0; i < rgba.data.length; i += 4) {
-          if (col > 8) {
-            // Store only pixels changed by this expression, so hairstyle edits stay shared.
+          if (expression) {
             if (
-              rgba.data[i] === baseHead.data[i] &&
-              rgba.data[i + 1] === baseHead.data[i + 1] &&
-              rgba.data[i + 2] === baseHead.data[i + 2] &&
-              rgba.data[i + 3] === baseHead.data[i + 3]
+              rgba.data
+                .subarray(i, i + 4)
+                .every((val, k) => val === baseHead.data[i + k])
             ) {
-              rgba.data[i + 3] = 0;
+              rgba.data.fill(0, i, i + 4);
               continue;
             }
             if (!rgba.data[i + 3])
@@ -726,22 +731,82 @@ try {
             rgba.data[i + 3]
           )
             throw Error(
-              `Skin template clips ${name} in row ${y} at ${px},${py}`,
+              `Skin template clips ${name} in view ${y} at ${px},${py}`,
             );
         }
-        if (col > 8) ctx.putImageData(rgba, 0, 0);
-        out.drawImage(
-          part,
-          x,
-          top,
-          w,
-          h,
-          origin[0],
-          y * layout.cell + origin[1],
-          w,
-          h,
-        );
+        if (expression) ctx.putImageData(rgba, 0, 0);
+        const tile = ctx.getImageData(x, top, w, h);
+        const key = u + "," + v;
+        const original = shared.get(key);
+        if (original) {
+          if (!tile.data.every((val, k) => val === original[k]))
+            throw Error("Shared tile has different art: " + name + " " + y);
+        } else {
+          reserve(u, v, w, h);
+          out.putImageData(tile, u, v);
+          shared.set(key, tile.data);
+        }
       }
+    }
+    // Continue the front and rear pigments at the two ends of each side strip.
+    // The middle uses profile colours and can be repainted independently.
+    function rowInk(pixels, y, width) {
+      const ink = [];
+      for (let x = 0; x < width; x++)
+        if (pixels[(y * width + x) * 4 + 3]) ink.push(x);
+      return ink;
+    }
+    for (const { name, rect, views, sides } of layout.slots) {
+      if (!sides) continue;
+      const [, , w, h] = rect,
+        [destX, destY, sw] = sides;
+      reserve(destX, destY, sw * 2, h);
+      const profile = out.getImageData(...views[2], w, h).data;
+      const front = out.getImageData(...views[0], w, h).data;
+      const rear = out.getImageData(...views[4], w, h).data;
+      const strip = out.createImageData(sw * 2, h);
+      for (let j = 0; j < h; j++) {
+        const frontInk = rowInk(front, j, w),
+          rearInk = rowInk(rear, j, w),
+          profileInk = rowInk(profile, j, w);
+        const source = profileInk.length
+          ? profile
+          : rearInk.length
+            ? rear
+            : front;
+        const ink = profileInk.length
+          ? profileInk
+          : rearInk.length
+            ? rearInk
+            : frontInk;
+        if (!ink.length) continue;
+        for (let side = 0; side < 2; side++)
+          for (let i = 0; i < sw; i++) {
+            const frontness = i / (sw - 1); // back to front, on both sides
+            const fraction =
+              name === "head"
+                ? 0.14 + 0.2 * frontness
+                : name === "hair"
+                  ? (side ? 0.6 : 0.14) + 0.22 * frontness
+                  : 0.18 + 0.65 * frontness;
+            let pigment = source,
+              x = ink[Math.round(fraction * (ink.length - 1))];
+            if (i === 0 || i === sw - 1) {
+              const border = i === 0 ? rearInk : frontInk;
+              if (border.length) {
+                pigment = i === 0 ? rear : front;
+                const end = side === 0 ? 0.035 : 0.965;
+                x = border[Math.round(end * (border.length - 1))];
+              }
+            }
+            const k = (j * w + x) * 4;
+            strip.data.set(
+              pigment.subarray(k, k + 4),
+              (j * sw * 2 + side * sw + i) * 4,
+            );
+          }
+      }
+      out.putImageData(strip, destX, destY);
     }
     const pixels = out.getImageData(0, 0, atlas.width, atlas.height).data,
       lookup = new Map(
@@ -788,15 +853,25 @@ try {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(png.w);
   header.writeUInt32BE(png.h, 4);
-  header[8] = 8;
   header[9] = 3;
   async function writeSkin(path, palette, indices = png.indices) {
+    const packed = palette.length <= 16 * 3;
+    header[8] = packed ? 4 : 8;
+    let scanlines = Buffer.from(indices);
+    if (packed) {
+      const stride = 1 + Math.ceil(png.w / 2);
+      scanlines = Buffer.alloc(stride * png.h);
+      for (let y = 0; y < png.h; y++)
+        for (let x = 0; x < png.w; x++)
+          scanlines[y * stride + 1 + (x >> 1)] |=
+            indices[y * (png.w + 1) + 1 + x] << (x % 2 ? 0 : 4);
+    }
     const bytes = Buffer.concat([
       Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       chunk("IHDR", header),
       chunk("PLTE", Buffer.from(palette)),
       chunk("tRNS", Buffer.from([0])),
-      chunk("IDAT", deflateSync(Buffer.from(indices), { level: 9 })),
+      chunk("IDAT", deflateSync(scanlines, { level: 9 })),
       chunk("IEND", Buffer.alloc(0)),
     ]);
     await writeFile(path, bytes);
@@ -839,19 +914,27 @@ try {
         16,
       );
   await writeSkin("apps/web/src/assets/maple-swordswoman.png", autumn);
-  // A paintable value study. Every transparent texel and each pose stays aligned to v1.
+  // A paintable value study aligned to the production atlas.
   const guide = Buffer.from(png.indices);
   const ramps = [
     ["33404c", "5d7380", "889ea7", "b6c7cc", "e3eae8"], // body, limbs
     ["34404d", "56677a", "8499ab", "afc4cc", "dee8e8"], // hair and expressions
     ["324b50", "4f7375", "82a09b", "adc6bb", "dfe9d7"], // cloth
-    ["4b4351", "766a7a", "a89fa4", "c8bfc0", "ece4df"], // blade
   ];
-  const columns = Array.from({ length: png.w }, (_, x) =>
-    layout.slots.findIndex(
-      (slot) => x >= slot.origin[0] && x < slot.origin[0] + slot.rect[2],
-    ),
-  );
+  const groups = new Uint8Array(png.w * png.h);
+  for (const { name, rect, views, sides } of layout.slots) {
+    const value = ["skirt", "bodice"].includes(name)
+      ? 2
+      : ["hair", "head", "blink", "glance", "focus"].includes(name)
+        ? 1
+        : 0;
+    const mark = (x, y, w, h) => {
+      for (let j = 0; j < h; j++)
+        groups.fill(value, (y + j) * png.w + x, (y + j) * png.w + x + w);
+    };
+    for (const [x, y] of views) mark(x, y, rect[2], rect[3]);
+    if (sides) mark(sides[0], sides[1], 2 * sides[2], rect[3]);
+  }
   for (let y = 0; y < png.h; y++) {
     for (let x = 0; x < png.w; x++) {
       const i = y * (png.w + 1) + x + 1,
@@ -859,15 +942,7 @@ try {
       if (!index) continue;
       const [r, g, b] = png.palette.slice(index * 3, index * 3 + 3);
       const value = 0.213 * r + 0.715 * g + 0.072 * b;
-      const slot = columns[x];
-      const ramp =
-        slot === 7
-          ? 3
-          : slot === 3 || slot === 4
-            ? 2
-            : slot === 2 || slot >= 8
-              ? 1
-              : 0;
+      const ramp = groups[y * png.w + x];
       guide[i] = 1 + ramp * 5 + Math.min(4, Math.floor(value / 51));
     }
   }
@@ -881,7 +956,7 @@ try {
   ];
   await mkdir("apps/web/public/skins", { recursive: true });
   await writeSkin(
-    "apps/web/public/skins/hero-template-v2.png",
+    `apps/web/public/skins/hero-template-v${layout.version}.png`,
     guideColors,
     guide,
   );

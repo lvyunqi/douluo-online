@@ -14,6 +14,7 @@ import {
   STRIKE,
 } from "./hero";
 import { enableLandscape, gameDelta, layoutRotation } from "./landscape";
+import { skinWidth, skinHeight, templateName } from "./skin-layout";
 import { Controls } from "./input";
 import { connect, type Mode, type Transport } from "./transport";
 
@@ -292,7 +293,7 @@ function inspect() {
   open("观测台");
   panel.append(renderer.sheet());
   line(
-    "主角像素原画 · 正面、回眸、挥剑与背面。下排为守林人、雾鹿和场景素材的二维版本。",
+    "主角像素原画 · 正面、回眸、出招与背面。下排为守林人、雾鹿和场景素材的二维版本。",
   );
   async function equip(choice: SkinChoice) {
     try {
@@ -327,14 +328,14 @@ function inspect() {
   panel.append(upload);
   action("导入皮肤 PNG", () => upload.click(), true);
   line(
-    "模板 PNG · 460 × 440。每行一个朝向，右侧三格只画表情变化。旧版 1056 × 440 皮肤也可导入。",
+    `模板 PNG · ${skinWidth} × ${skinHeight}。顶部画五向头部，窄条画左右侧纹。后发和衣身在多个朝向共用。`,
   );
   action(
     "下载皮肤模板",
     () => {
       const a = document.createElement("a");
-      a.href = new URL("skins/hero-template-v2.png", document.baseURI).href;
-      a.download = "hero-template-v2.png";
+      a.download = templateName;
+      a.href = new URL("skins/" + a.download, document.baseURI).href;
       a.click();
     },
     true,

@@ -1,6 +1,4 @@
 import { BufferGeometry, DoubleSide, Mesh, ShaderMaterial } from "three";
-import layout from "../../../content/hero-skin.json";
-import { legacyWidth, skinWidth, skinHeight } from "./hero-rig";
 import { heroine, localSkin } from "./hero";
 import { HeroMotion, boneCount } from "./hero-motion";
 import { heroSurface, type HeroSurface } from "./hero-surface";
@@ -8,37 +6,19 @@ import { heroSurface, type HeroSurface } from "./hero-surface";
 export const skinning = `attribute vec3 binding;
 uniform mat4 joints[${boneCount}];
 mat4 skin(){return joints[int(binding.x)]*(1.-binding.z)+joints[int(binding.y)]*binding.z;}`;
-// One expression shifts a legacy head column or composites a compact facial decal.
-const head = layout.slots[8],
-  patch = layout.slots[9];
-const patchStart = [
-  head.origin[0] + patch.rect[0] - head.rect[0],
-  patch.rect[1] - head.rect[1],
-];
-const patchOffsets = layout.slots
-  .slice(9)
-  .map((s) => `vec2(${s.origin[0]}.0,${s.origin[1]}.0)`);
 export const lighting = `varying float light;
 float skinLight(mat4 bone,vec3 localNormal){
   vec3 n=normalize(mat3(modelMatrix)*mat3(bone)*localNormal);
   return .92+.15*max(0.,dot(n,vec3(-.45,.74,.50)));
 }`;
 export const skinColor = `uniform sampler2D atlas; uniform float flash;
-uniform float expression; uniform bool legacy; varying vec2 coord; varying float light;
+uniform float expression; uniform bool fullHeads; uniform vec4 faceBounds; uniform vec2 faceShift;
+varying vec2 coord; varying float light;
 vec4 pigment(){
-  vec2 uv=coord;
-  if(legacy && uv.x>=8./12. && uv.x<9./12. && uv.y>.8) uv.x+=expression/12.;
-  vec4 p=texture2D(atlas,uv);
-  if(!legacy && expression>0.){
-    vec2 dims=vec2(${skinWidth}.,${skinHeight}.);
-    vec2 offset=vec2(uv.x,1.-uv.y)*dims-vec2(${patchStart[0]}.,${patchStart[1]}.);
-    if(all(greaterThanEqual(offset,vec2(0.))) && all(lessThan(offset,vec2(${patch.rect[2]}.,${patch.rect[3]}.)))){
-      vec2 cell=expression<1.5?${patchOffsets[0]}:expression<2.5?${patchOffsets[1]}:${patchOffsets[2]};
-      vec2 q=(cell+offset)/dims;
-      vec4 decal=texture2D(atlas,vec2(q.x,1.-q.y));
-      p.rgb=mix(p.rgb,decal.rgb,decal.a);
-      p.a=max(p.a,decal.a);
-    }
+  vec4 p=texture2D(atlas,coord);
+  if(expression>0. && all(greaterThanEqual(coord,faceBounds.xy)) && all(lessThan(coord,faceBounds.zw))){
+    vec4 decal=texture2D(atlas,coord+faceShift);
+    p=fullHeads?decal:vec4(mix(p.rgb,decal.rgb,decal.a),max(p.a,decal.a));
   }
   return vec4(mix(p.rgb*light,vec3(1.,.86,.72),flash),p.a);
 }`;
@@ -57,7 +37,9 @@ export class HeroFigures {
           atlas: { value: null },
           flash: { value: 0 },
           expression: { value: 0 },
-          legacy: { value: false },
+          fullHeads: { value: false },
+          faceBounds: { value: null },
+          faceShift: { value: null },
         },
         vertexShader:
           skinning +
@@ -91,7 +73,9 @@ export class HeroFigures {
     body.geometry = asset.geometry;
     const u = body.material.uniforms;
     u.atlas.value = asset.atlas;
-    u.legacy.value = asset.atlas.image.naturalWidth === legacyWidth;
+    u.fullHeads.value = asset.face.fullHeads;
+    u.faceBounds.value = asset.face.bounds;
+    u.faceShift.value = asset.face.shifts[expression];
     u.expression.value = expression;
     u.flash.value = flash;
   }

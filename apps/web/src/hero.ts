@@ -2,17 +2,8 @@ import heroUrl from "./assets/tide-swordswoman.png?inline";
 import mapleUrl from "./assets/maple-swordswoman.png?no-inline";
 import frostUrl from "./assets/frost-swordswoman.png?no-inline";
 import type { Atlas } from "./art";
-import {
-  FOOT_Y,
-  TILE_W,
-  TILE_H,
-  WALK,
-  STRIKE,
-  partsAt,
-  skinWidth,
-  legacyWidth,
-  skinHeight,
-} from "./hero-rig";
+import { FOOT_Y, TILE_W, TILE_H, WALK, STRIKE, partsAt } from "./hero-rig";
+import { skinWidth, skinHeight, supportsSkin } from "./skin-layout";
 export { poseAt, WALK, STRIKE } from "./hero-rig";
 export const heroine = new Image();
 heroine.src = heroUrl;
@@ -22,11 +13,9 @@ export let localSkin = heroine,
   skinRevision = 0;
 const wardrobe = { 潮蓝: heroUrl, 枫衣: mapleUrl, 霜翎: frostUrl };
 export type SkinChoice = keyof typeof wardrobe | File;
-const supported = (w: number, h: number) =>
-  h === skinHeight && (w === skinWidth || w === legacyWidth);
 const sizeError = () =>
   Error(
-    `请选择 ${skinWidth} × ${skinHeight} 或 ${legacyWidth} × ${skinHeight} 的 PNG 部件图集。`,
+    `请选择 ${skinWidth} × ${skinHeight} 的 PNG 皮肤（兼容 460 × 440、1056 × 440）。`,
   );
 let request = 0;
 export async function changeSkin(choice: SkinChoice) {
@@ -42,7 +31,7 @@ export async function changeSkin(choice: SkinChoice) {
         header.getUint32(0) !== 0x89504e47 ||
         header.getUint32(4) !== 0x0d0a1a0a ||
         header.getUint32(12) !== 0x49484452 ||
-        !supported(header.getUint32(16), header.getUint32(20))
+        !supportsSkin(header.getUint32(16), header.getUint32(20))
       )
         throw sizeError();
     }
@@ -50,7 +39,7 @@ export async function changeSkin(choice: SkinChoice) {
     try {
       image.src = url;
       await image.decode();
-      if (!supported(image.naturalWidth, image.naturalHeight))
+      if (!supportsSkin(image.naturalWidth, image.naturalHeight))
         throw sizeError();
     } finally {
       if (file) URL.revokeObjectURL(url);

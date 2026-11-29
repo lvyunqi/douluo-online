@@ -140,7 +140,7 @@ try {
     const download = p.waitForEvent("download");
     await p.getByRole("button", { name: "下载皮肤模板" }).click();
     const template = await download;
-    assert.equal(template.suggestedFilename(), "hero-template-v2.png");
+    assert.equal(template.suggestedFilename(), "hero-template-v3.png");
     const file = await template.path();
     await p.locator("input[type=file]").setInputFiles({
       name: template.suggestedFilename(),
@@ -148,7 +148,7 @@ try {
       buffer: await readFile(file),
     });
     await p.waitForFunction(
-      () => window.soulDemo.snapshot().skin === "hero-template-v2.png",
+      () => window.soulDemo.snapshot().skin === "hero-template-v3.png",
     );
     assert.notEqual(await sheet(), original);
     await p.getByRole("button", { name: "换回潮蓝" }).click();
@@ -173,6 +173,11 @@ try {
     await importSkin(
       "apps/web/public/skins/hero-template-v1.png",
       "hero-template-v1.png",
+    );
+    assert.notEqual(await sheet(), frost);
+    await importSkin(
+      "apps/web/public/skins/hero-template-v2.png",
+      "hero-template-v2.png",
     );
     assert.notEqual(await sheet(), frost);
     await importSkin(

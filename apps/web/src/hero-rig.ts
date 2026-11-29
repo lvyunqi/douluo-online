@@ -1,4 +1,4 @@
-import layout from "../../../content/hero-skin.json";
+import { headSlot, handRig, skinFormat } from "./skin-layout";
 
 export const TILE_W = 104,
   TILE_H = 140,
@@ -6,17 +6,6 @@ export const TILE_W = 104,
 export const WALK = 4,
   STRIKE = 20,
   POSE_COUNT = 30;
-export const skinWidth = layout.width,
-  legacyWidth = layout.cell * layout.slots.length,
-  skinHeight = layout.cell * layout.rows;
-const oldSlots = layout.slots.map(({ name, rect }, col) => ({
-  name,
-  rect: col > 8 ? layout.slots[8].rect : rect,
-  origin: [col * layout.cell, 0],
-}));
-export const skinSlots = (width: number) =>
-  width === legacyWidth ? oldSlots : layout.slots;
-
 export function poseAt(
   now: number,
   id: number,
@@ -71,14 +60,11 @@ const poses = new Map<number, SkinPart[]>();
 const swingArm = [
   0.18, 0.36, 0.48, 0.2, -0.47, -1.14, -1.28, -0.99, -0.55, -0.2,
 ];
-const swingWrist = [
-  0.08, 0.26, 0.34, 0.2, -0.26, -0.68, -0.78, -0.43, -0.18, -0.05,
-];
 export function partsAt(row: number, pose: number, width: number): SkinPart[] {
-  const key =
-      (row + (width === legacyWidth ? layout.rows : 0)) * POSE_COUNT + pose,
+  const key = (width * 5 + row) * POSE_COUNT + pose,
     cached = poses.get(key);
   if (cached) return cached;
+  const format = skinFormat(width);
   const walking = pose >= WALK && pose < STRIKE,
     attack = pose >= STRIKE;
   const cycle = walking ? ((pose - WALK) * Math.PI) / 8 : 0;
@@ -97,7 +83,7 @@ export function partsAt(row: number, pose: number, width: number): SkinPart[] {
     walking ? -lift * 1.8 : pose === 1 ? -1 : 0,
   );
   const arm = joint(torso, armX, 56, attack ? swingArm[hit] : step * 0.28);
-  const face = attack ? 11 : pose === 2 ? 9 : pose === 3 ? 10 : 8;
+  const face = headSlot + (attack ? 3 : pose === 2 ? 1 : pose === 3 ? 2 : 0);
   const joints = [
     joint(
       identity,
@@ -123,28 +109,28 @@ export function partsAt(row: number, pose: number, width: number): SkinPart[] {
     ),
     joint(torso, 51, 74, -step * 0.047),
     torso,
-    joint(torso, 39, 55, attack ? -swingArm[hit] * 0.3 : -step * 0.3),
-    arm,
     joint(
-      arm,
-      armX + 17 * Math.sin(0.22),
-      56 + 17 * Math.cos(0.22),
-      attack ? swingWrist[hit] : -step * 0.08,
+      torso,
+      handRig.leftShoulder[0],
+      handRig.leftShoulder[1],
+      attack ? -swingArm[hit] * 0.3 : -step * 0.3,
     ),
+    arm,
     joint(torso, 51, 48, -step * 0.02),
   ];
-  const tiles = skinSlots(width);
+  const tiles = format.tiles;
   const place = (col: number, joint: Joint) => {
     const {
       rect: [x, y, w, h],
-      origin: [u, v],
     } = tiles[col];
-    return { joint, sx: u, sy: row * layout.cell + v, x, y, w, h };
+    const [u, v] = tiles[col].views[row];
+    return { joint, sx: u, sy: v, x, y, w, h };
   };
   const parts = joints.map((joint, i) =>
-    place(i === 8 && width === legacyWidth ? face : i, joint),
+    place(i === headSlot && format.fullHeads ? face : i, joint),
   );
-  if (width === skinWidth && face !== 8) parts.push(place(face, joints[8]));
+  if (!format.fullHeads && face !== headSlot && tiles[face].views[row])
+    parts.push(place(face, joints[headSlot]));
   poses.set(key, parts);
   return parts;
 }
