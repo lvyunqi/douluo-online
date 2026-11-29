@@ -11,52 +11,62 @@
     <link rel="icon" href="data:," />
   </head>
   <body>
-    <header class="mast">
-      <div class="brand">
-        <i class="sigil"></i><strong>魂迹</strong><span>斗罗大陆</span>
-      </div>
-      <nav aria-label="试玩工具">
-        <button id="mode">单人试炼 ⇄</button
-        ><button id="tools" aria-haspopup="dialog">观测台</button>
-      </nav>
-    </header>
-    <main id="field">
-      <canvas
-        id="world"
-        tabindex="-1"
-        aria-label="星斗森林，使用方向键或触控摇杆移动"
-      ></canvas>
-      <section class="location">
-        <div class="location-meta"><i></i><span id="rule">安全区</span></div>
-        <h1 id="place">星斗林驿</h1>
-        <p id="objective">与守林人交谈 · 接取入林试炼</p>
-      </section>
-      <div id="toast" role="status"></div>
-      <div class="character">
-        <canvas
-          id="portrait"
-          width="28"
-          height="28"
-          aria-hidden="true"
-        ></canvas>
-        <div>
-          <b id="level">魂士 · Lv.10</b>
-          <div id="health" aria-label="生命值"></div>
+    <div id="play-surface">
+      <header class="mast">
+        <div class="brand">
+          <i class="sigil"></i><strong>魂迹</strong><span>斗罗大陆</span>
         </div>
-      </div>
-      <button id="interact" class="context" hidden>
-        与守林人交谈 <kbd>E</kbd>
-      </button>
-      <div id="stick" role="group" aria-label="移动摇杆"><i></i></div>
-      <div class="actions">
-        <button id="attack" title="挥斩（空格）" aria-label="挥斩">
-          <span>斩</span></button
-        ><small>挥斩 <kbd>空格</kbd></small>
-      </div>
-      <div class="keys">
-        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>移动</span>
-      </div>
-    </main>
+        <nav aria-label="试玩工具">
+          <button
+            id="compass"
+            title="拖动画面或按 Q / R 环视，点击朝北"
+            aria-label="镜头朝北"
+          >
+            <span>↑</span> 北
+          </button>
+          <button id="mode">单人试炼 ⇄</button
+          ><button id="tools" aria-haspopup="dialog">观测台</button>
+        </nav>
+      </header>
+      <main id="field">
+        <canvas
+          id="world"
+          tabindex="-1"
+          aria-label="星斗森林，使用方向键或触控摇杆移动"
+        ></canvas>
+        <section class="location">
+          <div class="location-meta"><i></i><span id="rule">安全区</span></div>
+          <h1 id="place">星斗林驿</h1>
+          <p id="objective">与守林人交谈 · 接取入林试炼</p>
+        </section>
+        <div id="toast" role="status"></div>
+        <div class="character">
+          <canvas
+            id="portrait"
+            width="56"
+            height="56"
+            aria-hidden="true"
+          ></canvas>
+          <div>
+            <b id="level">魂士 · Lv.10</b>
+            <div id="health" aria-label="生命值"></div>
+          </div>
+        </div>
+        <button id="interact" class="context" hidden>
+          与守林人交谈 <kbd>E</kbd>
+        </button>
+        <div id="stick" role="group" aria-label="移动摇杆"><i></i></div>
+        <div class="actions">
+          <button id="attack" title="挥斩（空格）" aria-label="挥斩">
+            <span>斩</span></button
+          ><small>挥斩 <kbd>空格</kbd></small>
+        </div>
+        <div class="keys">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>移动</span>
+          <span id="orbit-hint">拖动环视</span>
+        </div>
+      </main>
+    </div>
     <dialog id="dialog">
       <div class="dialog-head">
         <h2 id="panel-title"></h2>

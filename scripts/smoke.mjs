@@ -6,7 +6,11 @@ const mode = process.env.DEMO_MODE ?? "online";
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
-  args: ["--disable-dev-shm-usage"],
+  args: [
+    "--disable-dev-shm-usage",
+    "--enable-webgl",
+    "--enable-unsafe-swiftshader",
+  ],
 });
 try {
   const context = await browser.newContext({
@@ -31,16 +35,36 @@ try {
     await p.waitForFunction(() => window.soulDemo.snapshot().visible === 2);
   }
   await p.bringToFront();
-  const saturated = p.locator("#world").evaluate((c) => {
-    const pixels = c
-      .getContext("2d")
-      .getImageData(0, 0, c.width, c.height).data;
-    let count = 0;
-    for (let i = 0; i < pixels.length; i += 4)
-      if (pixels[i + 1] === 255 && pixels[i + 2] === 255) count++;
-    return count / (pixels.length / 4);
-  });
-  assert.ok((await saturated) < 0.02, "terrain palette clipped to cyan");
+  const visual = await read();
+  await p.waitForFunction(() => window.soulDemo.snapshot().heroReady);
+  assert.match(visual.renderer, /WebGL2/);
+  assert.ok(visual.splats >= 20 && visual.resolution[0] > 470);
+  await p.keyboard.press("KeyR");
+  await p.waitForFunction(() => window.soulDemo.snapshot().heading > 0.2);
+  await p.getByRole("button", { name: "镜头朝北" }).click();
+  await p.waitForFunction(
+    () => Math.abs(window.soulDemo.snapshot().heading) < 0.005,
+  );
+  const image = await p.locator("#world").screenshot();
+  const rendered = await p.evaluate(async (encoded) => {
+    const frame = new Image();
+    frame.src = "data:image/png;base64," + encoded;
+    await frame.decode();
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 72;
+    const g = c.getContext("2d");
+    g.drawImage(frame, 0, 0, 128, 72);
+    const pixels = g.getImageData(0, 0, 128, 72).data;
+    let cyan = 0,
+      visible = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 1] === 255 && pixels[i + 2] === 255) cyan++;
+      if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 20) visible++;
+    }
+    return visible > pixels.length * 0.2 && cyan / visible < 0.02;
+  }, image.toString("base64"));
+  assert.ok(rendered, "world missing or clipped to cyan");
   if (process.env.DEMO_SCREENSHOT)
     await p.screenshot({ path: process.env.DEMO_SCREENSHOT });
   await p.locator("#interact").click();
@@ -53,7 +77,7 @@ try {
         ({ axis, limit, sign }) =>
           sign * (window.soulDemo.snapshot()[axis] - limit) >= 0,
         { axis, limit, sign },
-        { timeout: 5500, polling: 20 },
+        { timeout: 15000, polling: 20 },
       );
     } finally {
       await p.keyboard.up(key);
@@ -74,7 +98,7 @@ try {
     await p.waitForFunction(
       () => window.soulDemo.snapshot().phase === 2,
       null,
-      { timeout: 6000 },
+      { timeout: 15000 },
     );
   } finally {
     await p.keyboard.up("Space");

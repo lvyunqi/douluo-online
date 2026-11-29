@@ -9,8 +9,12 @@
     "preview": "vite preview apps/web --outDir ../../dist --host 127.0.0.1"
   },
   "devDependencies": {
+    "@types/three": "^0.181.0",
+    "playwright-core": "^1.56.1",
     "typescript": "~5.9.3",
-    "vite": "^7.3.1",
-    "playwright-core": "^1.56.1"
+    "vite": "^7.3.1"
+  },
+  "dependencies": {
+    "three": "^0.181.2"
   }
 }

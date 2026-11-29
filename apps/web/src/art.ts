@@ -370,7 +370,7 @@ export class Atlas {
   constructor() {
     for (const id of ["stone", "lamp", "fire", "lodge", "ruin", "gate"])
       this.sprites.set(id, motif(id));
-    for (const id of ["hero", "guide", "beast"])
+    for (const id of ["guide", "beast"])
       this.sprites.set(id, actor(id));
     for (let i = 0; i < 6; i++)
       this.sprites.set(

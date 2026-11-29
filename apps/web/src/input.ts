@@ -1,3 +1,4 @@
+import { gameDelta } from "./landscape";
 export class Controls {
   private keys = new Set<string>();
   private sx = 0;
@@ -45,9 +46,11 @@ export class Controls {
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
     const move = (e: PointerEvent) => {
       if (e.pointerId !== this.stickId) return;
-      const b = stick.getBoundingClientRect(),
-        x = (e.clientX - b.left - b.width / 2) / (b.width * 0.35),
-        y = (e.clientY - b.top - b.height / 2) / (b.height * 0.35);
+      const b = stick.getBoundingClientRect();
+      const [x, y] = gameDelta(
+        (e.clientX - b.left - b.width / 2) / (b.width * 0.35),
+        (e.clientY - b.top - b.height / 2) / (b.height * 0.35),
+      );
       const mag = Math.hypot(x, y),
         factor = mag < 0.13 ? 0 : (Math.min(1, mag) - 0.13) / (0.87 * mag);
       this.sx = x * factor;

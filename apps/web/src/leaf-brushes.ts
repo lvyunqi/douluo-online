@@ -1,0 +1,93 @@
+import {
+  CanvasTexture,
+  BufferAttribute,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Mesh,
+  ShaderMaterial,
+  DoubleSide,
+} from "three";
+import { random, type Point } from "./painted-mesh";
+
+export interface Brush {
+  p: Point;
+  size: number;
+  style: number;
+}
+// Three hand-directed brush palettes share one tiny alpha-cut atlas. Cutout leaves
+// give the solid canopy a broken silhouette and participate in scene depth.
+export function leafBrushes(leaves: Brush[]) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 144;
+  canvas.height = 36;
+  const g = canvas.getContext("2d")!,
+    r = random(369);
+  const ramps = [
+    ["#416c59", "#648766", "#829e70", "#acc089", "#c9d39d"],
+    ["#755456", "#b67c87", "#de959d", "#f2b6ae", "#f9d7bc"],
+    ["#4e6757", "#7e9363", "#a2ab74", "#bec68c", "#dde0ac"],
+  ];
+  for (let style = 0; style < 3; style++) {
+    const ox = style * 48;
+    for (let i = 0; i < 110; i++) {
+      const dx = r() * 2 - 1,
+        dy = r() * 2 - 1;
+      if (dx * dx + dy * dy > 1) continue;
+      const x = ox + 23 + dx * 20,
+        y = 17 + dy * 13 + dx * 2,
+        w = 1.2 + r() * 2.8,
+        h = 1 + r() * 1.7;
+      g.fillStyle =
+        ramps[style][
+          Math.min(
+            4,
+            Math.max(0, Math.floor(2.1 - dy * 0.9 - dx * 0.5 + r() * 2 - 0.65)),
+          )
+        ];
+      g.beginPath();
+      g.moveTo(x - w, y + h * 0.4);
+      g.lineTo(x - 0.3, y - h);
+      g.lineTo(x + w, y - h * 0.66);
+      g.lineTo(x + w * 0.66, y + h * 0.48);
+      g.lineTo(x - w * 0.4, y + h);
+      g.fill();
+    }
+  }
+  const texture = new CanvasTexture(canvas),
+    geo = new InstancedBufferGeometry();
+  geo.setAttribute(
+    "position",
+    new BufferAttribute(
+      new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]),
+      3,
+    ),
+  );
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const center = new InstancedBufferAttribute(
+      new Float32Array(leaves.length * 3),
+      3,
+    ),
+    info = new InstancedBufferAttribute(new Float32Array(leaves.length * 2), 2);
+  leaves.forEach((l, i) => {
+    center.setXYZ(i, ...l.p);
+    info.setXY(i, l.size, l.style);
+  });
+  geo.setAttribute("center", center);
+  geo.setAttribute("info", info);
+  geo.instanceCount = leaves.length;
+  const material = new ShaderMaterial({
+    side: DoubleSide,
+    uniforms: { atlas: { value: texture }, focus: { value: [0, 0, 0] } },
+    vertexShader: `attribute vec3 center;attribute vec2 info;varying vec2 coord;varying vec3 wp;varying float depth;
+    void main(){wp=center;vec4 view=viewMatrix*vec4(center,1.);view.xy+=position.xy*vec2(info.x,info.x*.7);
+    coord=vec2((info.y+.5+position.x*.48)/3.,.5+position.y*.48);depth=-view.z;gl_Position=projectionMatrix*view;}`,
+    fragmentShader: `uniform sampler2D atlas;uniform vec3 focus;varying vec2 coord;varying vec3 wp;varying float depth;
+    void main(){vec4 p=texture2D(atlas,coord);if(p.a<.48)discard;
+      vec3 ray=normalize(cameraPosition-focus);vec3 off=wp-focus;float d=dot(off,ray);
+      if(d>15.&&length(off-ray*d)<20.)discard;
+      p.rgb=mix(p.rgb,vec3(.8,.85,.79),smoothstep(230.,690.,depth)*.7);gl_FragColor=vec4(p.rgb,1.);}`,
+  });
+  const mesh = new Mesh(geo, material);
+  mesh.frustumCulled = false;
+  return { mesh, texture };
+}

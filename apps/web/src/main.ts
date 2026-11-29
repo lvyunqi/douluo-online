@@ -1,13 +1,85 @@
 import "./style.css";
 import { Scene, Samples, nearby, field } from "./state";
 import { Renderer } from "./renderer";
+import { HDRenderer } from "./hd-renderer";
+import { heroine, poseAt, portrait as paintPortrait } from "./hero";
+import { enableLandscape, gameDelta } from "./landscape";
 import { Controls } from "./input";
 import { connect, type Mode, type Transport } from "./transport";
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
 }
-const renderer = new Renderer(el<HTMLCanvasElement>("world"));
+const world = el<HTMLCanvasElement>("world");
+const context = world.getContext("webgl2", {
+  alpha: false,
+  antialias: false,
+  powerPreference: "high-performance",
+});
+const renderer = context ? new HDRenderer(world, context) : new Renderer(world);
+const hd = renderer instanceof HDRenderer ? renderer : null;
+enableLandscape();
+const compass = el<HTMLButtonElement>("compass");
+compass.hidden = !hd;
+el("orbit-hint").hidden = !hd;
+compass.onclick = () => {
+  hd?.north();
+  world.focus({ preventScroll: true });
+};
+const pointers = new Map<number, { x: number; y: number }>();
+world.addEventListener("pointerdown", (e) => {
+  if (!hd || pointers.size >= 2 || e.button !== 0) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  world.setPointerCapture(e.pointerId);
+});
+world.addEventListener("pointermove", (e) => {
+  const prior = pointers.get(e.pointerId);
+  if (!prior || !hd) return;
+  if (pointers.size === 1) {
+    const [dx] = gameDelta(e.clientX - prior.x, e.clientY - prior.y);
+    hd.orbit(-dx * 0.007);
+  } else {
+    for (const [id, other] of pointers) {
+      if (id === e.pointerId) continue;
+      const before = Math.hypot(prior.x - other.x, prior.y - other.y),
+        after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+      if (before > 1 && after > 1) hd.magnify(Math.log(after / before));
+    }
+  }
+  prior.x = e.clientX;
+  prior.y = e.clientY;
+});
+for (const event of [
+  "pointerup",
+  "pointercancel",
+  "lostpointercapture",
+] as const)
+  world.addEventListener(event, (e) => pointers.delete(e.pointerId));
+window.addEventListener("blur", () => pointers.clear());
+window.addEventListener("keydown", (e) => {
+  if (
+    !hd ||
+    el<HTMLDialogElement>("dialog").open ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey
+  )
+    return;
+  if (e.code === "KeyQ" || e.code === "KeyR") {
+    e.preventDefault();
+    hd.orbit(e.code === "KeyQ" ? -0.26 : 0.26);
+  }
+});
+world.addEventListener(
+  "wheel",
+  (e) => {
+    if (hd) {
+      e.preventDefault();
+      hd.magnify(-e.deltaY * 0.001);
+    }
+  },
+  { passive: false },
+);
 const samples = new Samples(),
   dialog = el<HTMLDialogElement>("dialog"),
   panel = el("panel"),
@@ -21,7 +93,7 @@ let scene = new Scene(),
   contextKey = "",
   firstReady = 0;
 const portrait = el<HTMLCanvasElement>("portrait").getContext("2d")!;
-renderer.atlas.draw(portrait, "hero", 14, 24);
+let portraitPose = -1;
 const hp = el("health");
 for (let i = 0; i < 5; i++) hp.append(document.createElement("i"));
 function notice(msg: string) {
@@ -31,6 +103,7 @@ function notice(msg: string) {
 }
 function open(title: string) {
   controls.clear();
+  pointers.clear();
   el("panel-title").textContent = title;
   panel.replaceChildren();
   if (!dialog.open) dialog.showModal();
@@ -184,13 +257,29 @@ const report = () => ({
   down: scene.player.down,
   firstReadyMs: Math.round(firstReady),
   cachedChunks: renderer.cachedChunks,
+  renderer: hd?.backend ?? "Canvas 2D",
+  splats: hd?.splatCount ?? 0,
+  heading: hd?.yaw ?? 0,
+  heroReady: heroine.complete && !!heroine.naturalWidth,
+  resolution: [world.width, world.height],
   ...samples.report(),
 });
 function inspect() {
   open("观测台");
   panel.append(renderer.sheet());
-  line("素材预览 · 魂师、守林人、雾鹿与林地构件");
+  line(
+    "主角像素原画 · 正面、回眸、挥剑与背面。下排为守林人、雾鹿和场景素材的二维版本。",
+  );
+  if (hd) line("拖动画面环视，双指开合或滚轮缩放。点「北」找回朝向。");
   const r = report();
+  line(
+    r.renderer +
+      " · " +
+      r.resolution.join(" × ") +
+      " · 环境高斯 " +
+      r.splats +
+      " 个",
+  );
   line("同图角色 " + r.visible + "　地表缓存 " + r.cachedChunks + " 块");
   line(
     "最近 " +
@@ -211,15 +300,19 @@ if (new URLSearchParams(location.search).has("dev"))
   });
 const resize = () => {
   controls.clear();
+  pointers.clear();
   renderer.resize();
 };
 new ResizeObserver(resize).observe(el("field"));
 resize();
+const needle = compass.querySelector("span")!;
+let lastHeading = Infinity;
 let prev = 0,
   acc = 0;
 const step = 1000 / 30;
 document.addEventListener("visibilitychange", () => {
   controls.clear();
+  pointers.clear();
   prev = acc = 0;
   if (document.hidden && link?.mode === "online") link.step(0, 0, 0);
 });
@@ -233,14 +326,38 @@ function frame(now: number) {
       acc = step * 4;
     }
     while (acc >= step) {
-      link?.step(controls.x, controls.y, controls.consume());
+      const angle = hd?.yaw ?? 0,
+        c = Math.cos(angle),
+        s = Math.sin(angle),
+        x = controls.x,
+        z = controls.y;
+      const length = Math.max(1, Math.hypot(x, z) / 127);
+      link?.step(
+        Math.round((c * x + s * z) / length),
+        Math.round((-s * x + c * z) / length),
+        controls.consume(),
+      );
       acc -= step;
     }
     const since = performance.now();
     renderer.draw(scene, now, Math.min(0.15, delta / 1000));
+    const heading = Math.round(((hd?.yaw ?? 0) * 180) / Math.PI);
+    if (heading !== lastHeading) {
+      needle.style.transform = "rotate(" + heading + "deg)";
+      lastHeading = heading;
+    }
     if (link) {
       updateHud();
-      if (!firstReady) firstReady = performance.now();
+      if (scene.ready && heroine.complete && heroine.naturalWidth) {
+        const p = scene.player;
+        const pose = poseAt(now, p.id, !!(controls.x || controls.y), p.swingAt);
+        const expression = pose === 1 || pose === 2 ? 0 : pose;
+        if (expression !== portraitPose) {
+          paintPortrait(portrait, expression);
+          portraitPose = expression;
+        }
+        if (!firstReady) firstReady = performance.now();
+      }
     }
     if (delta > 0) samples.push(delta, performance.now() - since);
   }

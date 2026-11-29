@@ -18,6 +18,50 @@ body {
   display: flex;
   flex-direction: column;
 }
+#play-surface {
+  display: flex;
+  flex-direction: column;
+  width: 100dvw;
+  height: 100dvh;
+  overflow: hidden;
+}
+#compass span {
+  display: inline-block;
+  color: #e2c88d;
+}
+#world {
+  cursor: grab;
+}
+#world:active {
+  cursor: grabbing;
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  #play-surface {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: 0 0;
+    transform: translateX(100dvw) rotate(90deg);
+  }
+  #play-surface .mast {
+    padding-inline: max(12px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-bottom));
+  }
+  #play-surface #field {
+    --edge: max(14px, env(safe-area-inset-top));
+    --bottom: max(12px, env(safe-area-inset-left));
+  }
+  dialog[open] {
+    position: fixed;
+    inset: 50% auto auto 50%;
+    margin: 0;
+    transform: translate(-50%, -50%) rotate(90deg);
+    width: min(420px, 84dvh);
+    max-height: 86dvw;
+  }
+}
 button {
   font: inherit;
   cursor: pointer;

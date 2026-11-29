@@ -1,5 +1,6 @@
-import { Atlas, groundChunk, surface } from "./art";
+import { Atlas, groundChunk } from "./art";
 import { Scene, field, Actor } from "./state";
+import { paintHero, poseAt, heroSheet } from "./hero";
 type Item = { key: string; x: number; y: number };
 const CHUNK = 128;
 export class Renderer {
@@ -76,7 +77,15 @@ export class Renderer {
     }
     const moving = Math.abs(p.x - p.fromX) + Math.abs(p.y - p.fromY) > 0.12;
     const bob = moving ? (Math.sin(t * 0.023) > 0 ? 1 : 0) : 0;
-    this.atlas.draw(g, "hero", x, y - bob, p.face < 0);
+    paintHero(
+      g,
+      x,
+      y - bob,
+      29,
+      moving ? 2 : 0,
+      poseAt(t, p.id, moving, p.swingAt),
+      moving && p.face < 0,
+    );
     if (p.phase === 3) {
       g.strokeStyle = "#f1c656";
       g.beginPath();
@@ -247,17 +256,6 @@ export class Renderer {
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
   sheet() {
-    const canvas = surface(180, 61),
-      g = canvas.getContext("2d")!;
-    for (const [i, key] of [
-      "hero",
-      "guide",
-      "beast",
-      "lamp",
-      "gate",
-      "ruin",
-    ].entries())
-      this.atlas.draw(g, key, 15 + i * 30, 48);
-    return canvas;
+    return heroSheet(this.atlas);
   }
 }

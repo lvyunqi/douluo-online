@@ -1,0 +1,419 @@
+import {
+  CanvasTexture,
+  CircleGeometry,
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  PlaneGeometry,
+  RingGeometry,
+  Scene as Stage,
+  ShaderMaterial,
+  SphereGeometry,
+  Sprite,
+  SpriteMaterial,
+  SRGBColorSpace,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { field, Scene as State, SLOT_COUNT } from "./state";
+import {
+  brushMaterial,
+  figure,
+  meadow,
+  scenery,
+  stream,
+  trail,
+} from "./forest-art";
+import { Gaussians } from "./gaussian";
+import { leafBrushes } from "./leaf-brushes";
+import { facing, poseAt, heroSheet, heroine } from "./hero";
+import { HeroFigures } from "./hero-billboard";
+import { Atlas, surface } from "./art";
+
+function label(text: string) {
+  const c = surface(176, 40),
+    g = c.getContext("2d")!;
+  g.fillStyle = "rgba(35,53,52,.79)";
+  g.beginPath();
+  g.roundRect(5, 2, 166, 35, 12);
+  g.fill();
+  g.fillStyle = "#f7e4b6";
+  g.font = "20px system-ui";
+  g.textAlign = "center";
+  g.fillText(text, 88, 28);
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  const sprite = new Sprite(
+    new SpriteMaterial({ map: tex, transparent: true, depthWrite: false }),
+  );
+  sprite.scale.set(19, 4.4, 1);
+  return sprite;
+}
+function ring(radius: number, width: number, color: string) {
+  const mesh = new Mesh(
+    new RingGeometry(radius - width, radius, 64),
+    new MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.89,
+      side: DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+export class HDRenderer {
+  readonly backend = "HD 2.5D · WebGL2";
+  private gl: WebGLRenderer;
+  private scene = new Stage();
+  private camera = new PerspectiveCamera(41, 1, 1, 1150);
+  private matte = brushMaterial();
+  private world = new Group();
+  private map = -1;
+  private heroArt = new HeroFigures();
+  private guide = figure("guide").mesh(this.matte);
+  private beast = figure("beast").mesh(this.matte);
+  private players = Array.from({ length: SLOT_COUNT }, () =>
+    this.heroArt.create(),
+  );
+  private bearings = new Float32Array(SLOT_COUNT);
+  private priorPose = new Int8Array(SLOT_COUNT).fill(-1);
+  private shadow = new Mesh(
+    new CircleGeometry(1, 18),
+    new MeshBasicMaterial({
+      color: "#344547",
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    }),
+  );
+  private contacts = Array.from({ length: SLOT_COUNT + 2 }, () =>
+    this.shadow.clone(),
+  );
+  private ownRing = ring(4, 0.47, "#f8dfa0");
+  private warning = ring(48, 0.92, "#e37957");
+  private reward = ring(7, 0.75, "#ffda75");
+  private arcs = this.players.map(() => {
+    const arc = new Mesh(
+      new RingGeometry(6.8, 7.9, 24, 1, -1.1, 2.2),
+      new MeshBasicMaterial({
+        color: "#ffeeac",
+        side: DoubleSide,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    arc.rotation.x = -Math.PI / 2;
+    return arc;
+  });
+  private hp = new Sprite(
+    new SpriteMaterial({ color: "#dea575", depthTest: false }),
+  );
+  private bar = new Sprite(
+    new SpriteMaterial({ color: "#504c4a", depthTest: false }),
+  );
+  private labels = [label("守 林 人"), label("入 林"), label("林 驿")];
+  private splats: Gaussians | null = null;
+  private leaves: ReturnType<typeof leafBrushes> | null = null;
+  private sky: Mesh;
+  private groundTexture: CanvasTexture | null = null;
+  private aim = new Vector3();
+  private temp = new Vector3();
+  private cameraYaw = 0;
+  private targetYaw = 0;
+  private zoom = 1;
+  private cap = 1;
+  private slow = 0;
+  private fast = 0;
+  private invalidate = true;
+  private lastVisible = -1;
+  private lastOwn = -1;
+  private spriteReady = false;
+  private previewAtlas?: Atlas;
+  private equippedRings = (() => {
+    const model = ring(5.6, 0.52, "#ffc858");
+    return this.players.map(() => model.clone());
+  })();
+  get yaw() {
+    return this.cameraYaw;
+  }
+  get cachedChunks() {
+    return this.map >= 0 ? 1 : 0;
+  }
+  get splatCount() {
+    return this.splats?.points.length ?? 0;
+  }
+  get size() {
+    return [this.canvas.width, this.canvas.height];
+  }
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    context: WebGL2RenderingContext,
+  ) {
+    this.gl = new WebGLRenderer({
+      canvas,
+      context,
+      antialias: false,
+      alpha: false,
+      powerPreference: "high-performance",
+    });
+    this.gl.outputColorSpace = SRGBColorSpace;
+    for (const contact of this.contacts) {
+      contact.rotation.x = -Math.PI / 2;
+      contact.scale.set(4.5, 2.5, 1);
+    }
+    this.scene.add(
+      this.world,
+      this.guide,
+      this.beast,
+      this.hp,
+      this.bar,
+      ...this.players,
+      ...this.contacts,
+      ...this.labels,
+      ...this.arcs,
+      ...this.equippedRings,
+      this.ownRing,
+      this.warning,
+      this.reward,
+    );
+    this.hp.renderOrder = 5;
+    this.bar.renderOrder = 4;
+    const sky = new Mesh(
+      new SphereGeometry(930, 48, 20),
+      new ShaderMaterial({
+        side: DoubleSide,
+        depthWrite: false,
+        vertexShader: `varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: `varying vec3 dir;void main(){vec3 n=normalize(dir);vec3 col=mix(vec3(.84,.81,.69),vec3(.35,.58,.63),smoothstep(-.05,.64,n.y));float glow=max(0.,dot(n,normalize(vec3(-.58,.35,-.68))));col+=vec3(.19,.12,.04)*pow(glow,28.);gl_FragColor=vec4(col,1.);
+      #include <colorspace_fragment>
+      }`,
+      }),
+    );
+    this.sky = sky;
+    sky.renderOrder = -5;
+    this.scene.add(sky);
+    this.resize();
+  }
+  resize() {
+    this.invalidate = true;
+    const w = Math.max(1, this.canvas.clientWidth),
+      h = Math.max(1, this.canvas.clientHeight);
+    const ratio =
+      Math.min(devicePixelRatio || 1, 1.65, 1536 / w, 900 / h) * this.cap;
+    this.gl.setPixelRatio(ratio);
+    this.gl.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+  orbit(delta: number) {
+    this.targetYaw += delta;
+  }
+  north() {
+    this.targetYaw += Math.atan2(
+      -Math.sin(this.targetYaw),
+      Math.cos(this.targetYaw),
+    );
+  }
+  magnify(delta: number) {
+    this.zoom = Math.min(1.65, Math.max(0.78, this.zoom * Math.exp(delta)));
+    this.invalidate = true;
+  }
+  private changeMap(index: number) {
+    for (const obj of this.world.children) {
+      if (obj instanceof Mesh) {
+        obj.geometry.dispose();
+        if (obj.material !== this.matte) obj.material.dispose();
+      }
+    }
+    this.world.clear();
+    this.groundTexture?.dispose();
+    this.leaves?.texture.dispose();
+    if (this.splats) {
+      this.scene.remove(this.splats.mesh);
+      this.splats.dispose();
+    }
+    this.map = index;
+    const art = scenery(index),
+      def = field.maps[index];
+    this.bearings.fill(0);
+    for (const model of art.models) this.world.add(model.mesh(this.matte));
+    this.leaves = leafBrushes(art.leaves);
+    this.world.add(this.leaves.mesh);
+    this.groundTexture = meadow(index, art.shadows);
+    const terrain = new Mesh(
+      new PlaneGeometry(896, 576),
+      new MeshBasicMaterial({ map: this.groundTexture }),
+    );
+    terrain.rotation.x = -Math.PI / 2;
+    terrain.position.set(320, -0.02, 192);
+    this.world.add(terrain);
+    this.splats = new Gaussians(art.splats);
+    this.scene.add(this.splats.mesh);
+    this.matte.uniforms.mist.value = index
+      ? [0.56, 0.72, 0.73]
+      : [0.72, 0.79, 0.71];
+    this.guide.visible = !!def.guide;
+    this.labels[0].visible = !!def.guide;
+    this.contacts[SLOT_COUNT].visible = !!def.guide;
+    if (def.guide)
+      this.contacts[SLOT_COUNT].position.set(
+        def.guide[0] + 1,
+        0.12,
+        def.guide[1],
+      );
+    if (def.guide) {
+      this.guide.position.set(def.guide[0], 0, def.guide[1]);
+      this.labels[0].position.set(def.guide[0], 19, def.guide[1]);
+    }
+    for (let i = 0; i < 2; i++) {
+      const sign = this.labels[i + 1];
+      sign.visible = i === index;
+      sign.position.set(def.gate[0], 31.3, def.gate[1]);
+    }
+  }
+  draw(s: State, now: number, dt: number) {
+    const changed = this.map !== s.map;
+    if (changed) this.changeMap(s.map);
+    const def = field.maps[s.map],
+      p = s.player,
+      alpha = s.alpha(now),
+      localX = s.ready ? p.fromX + (p.x - p.fromX) * alpha : def.spawn[0],
+      localZ = s.ready ? p.fromY + (p.y - p.fromY) * alpha : def.spawn[1];
+    const ready = heroine.complete && !!heroine.naturalWidth;
+    const settled =
+      s.map === 0 &&
+      !changed &&
+      !this.invalidate &&
+      ready === this.spriteReady &&
+      s.count === this.lastVisible &&
+      s.own === this.lastOwn &&
+      Math.abs(this.targetYaw - this.cameraYaw) < 0.00008 &&
+      Math.abs(this.aim.x - localX) + Math.abs(this.aim.z - localZ) < 0.015;
+    if (
+      settled &&
+      s.actors.every((a) => {
+        const body = this.players[a.id];
+        return (
+          body.visible === a.active &&
+          (!a.active ||
+            (Math.abs(body.position.x - (a.fromX + (a.x - a.fromX) * alpha)) +
+              Math.abs(body.position.z - (a.fromY + (a.y - a.fromY) * alpha)) <
+              0.008 &&
+              this.equippedRings[a.id].visible === (a.phase === 3) &&
+              this.priorPose[a.id] === poseAt(now, a.id, false, a.swingAt)))
+        );
+      })
+    )
+      return;
+    this.spriteReady = ready;
+    this.invalidate = false;
+    this.lastVisible = s.count;
+    this.lastOwn = s.own;
+    this.cameraYaw += (this.targetYaw - this.cameraYaw) * -Math.expm1(-dt * 14);
+    this.temp.set(localX, 6.3, localZ);
+    this.matte.uniforms.focus.value = this.temp;
+    this.leaves!.mesh.material.uniforms.focus.value = this.temp;
+    if (changed) this.aim.copy(this.temp);
+    else this.aim.lerp(this.temp, -Math.expm1(-dt * 10));
+    const distance = 149 / this.zoom,
+      pitch = 0.31;
+    this.camera.position.set(
+      this.aim.x + Math.sin(this.yaw) * distance * Math.cos(pitch),
+      this.aim.y + Math.sin(pitch) * distance,
+      this.aim.z + Math.cos(this.yaw) * distance * Math.cos(pitch),
+    );
+    this.camera.lookAt(this.aim);
+    this.camera.updateMatrixWorld();
+    this.sky.position.copy(this.camera.position);
+    this.splats!.sort(this.camera);
+    for (const a of s.actors) {
+      const body = this.players[a.id],
+        arc = this.arcs[a.id],
+        shadow = this.contacts[a.id],
+        equipped = this.equippedRings[a.id];
+      body.visible = shadow.visible = a.active;
+      arc.visible = false;
+      equipped.visible = a.active && a.phase === 3;
+      if (!a.active) continue;
+      const x = a.fromX + (a.x - a.fromX) * alpha,
+        z = a.fromY + (a.y - a.fromY) * alpha,
+        dx = a.x - a.fromX,
+        dz = a.y - a.fromY;
+      const moving = alpha < 1 && Math.abs(dx) + Math.abs(dz) > 0.14;
+      const deck =
+        Math.abs(x - stream(z)) < 20 && Math.abs(z - trail(x)) < 6 ? 1.9 : 0;
+      body.position.set(
+        x,
+        deck + (moving ? 0.38 * Math.abs(Math.sin(now * 0.013)) : 0),
+        z,
+      );
+      shadow.position.set(x + 1, deck + 0.08, z - 0.5);
+      if (Math.abs(dx) + Math.abs(dz) > 0.14)
+        this.bearings[a.id] = Math.atan2(dx, dz);
+      if (!s.map && changed) this.bearings[a.id] = 0;
+      if (now - a.swingAt < 180) this.bearings[a.id] = (a.face * Math.PI) / 2;
+      const direction = facing(this.bearings[a.id], this.yaw),
+        pose = poseAt(now, a.id, moving, a.swingAt);
+      this.priorPose[a.id] = pose;
+      const tile = body.material.uniforms.tile.value;
+      tile[0] = pose;
+      tile[1] = direction.row;
+      tile[2] = direction.flip ? 1 : 0;
+      body.material.uniforms.flash.value = now - a.hurtAt < 130 ? 0.36 : 0;
+      body.rotation.y = this.cameraYaw;
+      body.rotation.z = a.down ? 1.35 : now - a.hurtAt < 180 ? 0.17 : 0;
+      if (a.id === s.own) this.ownRing.position.set(x, deck + 0.18, z);
+      if (equipped.visible) equipped.position.set(x, deck + 1.7, z);
+      const elapsed = now - a.swingAt;
+      if (elapsed >= 0 && elapsed < 220) {
+        arc.visible = true;
+        arc.position.set(x, deck + 5, z);
+        arc.rotation.z = (a.face < 0 ? Math.PI : 0) + 1 - elapsed * 0.007;
+        arc.scale.setScalar(1 + elapsed * 0.003);
+      }
+    }
+    this.ownRing.visible = s.ready;
+    const target = def.beast;
+    this.beast.visible = !!target && s.beast > 0;
+    this.hp.visible = this.bar.visible = this.beast.visible;
+    this.contacts[SLOT_COUNT + 1].visible = this.beast.visible;
+    this.warning.visible = !!target && s.windup > 0;
+    this.reward.visible = !!target && p.phase === 2;
+    if (target) {
+      const [x, z] = target;
+      this.beast.position.set(x, Math.sin(now * 0.003) * 0.15, z);
+      this.contacts[SLOT_COUNT + 1].position.set(x + 1, 0.09, z);
+      this.contacts[SLOT_COUNT + 1].scale.set(5, 3.6, 1);
+      this.beast.rotation.y = Math.atan2(localX - x, localZ - z);
+      this.bar.position.set(x, 23, z);
+      this.bar.scale.set(9, 0.85, 1);
+      this.hp.position.copy(this.bar.position);
+      this.hp.scale.set((9 * s.beast) / 5, 0.5, 1);
+      this.warning.position.set(x, 0.18, z);
+      this.reward.position.set(x, 2.8 + Math.sin(now * 0.003) * 0.5, z);
+    }
+    this.gl.render(this.scene, this.camera);
+    if (dt > 0.035) this.slow++;
+    else this.slow = Math.max(0, this.slow - 1);
+    if (dt > 0 && dt < 0.019) this.fast++;
+    else this.fast = 0;
+    if (this.slow > 70 && this.cap > 0.75) {
+      this.cap = 0.75;
+      this.slow = 0;
+      this.resize();
+    }
+    if (this.fast > 550 && this.cap < 1) {
+      this.cap = 1;
+      this.fast = 0;
+      this.resize();
+    }
+  }
+  sheet() {
+    return heroSheet((this.previewAtlas ??= new Atlas()));
+  }
+}
