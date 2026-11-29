@@ -472,6 +472,7 @@ export class HDRenderer {
     this.lastAtmosphere = now;
     this.environment.selectLamps(localX, localZ);
     this.environment.update(clock, fx);
+    this.wood.uniforms.uRootPigment.value = fx.rootPigment;
     this.waterMotion.expire(clock.seconds);
     this.spring!.visible = fx.inflow > 0;
     this.spriteReady = ready;

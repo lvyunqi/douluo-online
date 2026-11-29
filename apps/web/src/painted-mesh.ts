@@ -1,6 +1,7 @@
 import {
   BufferGeometry,
   Float32BufferAttribute,
+  Uint8BufferAttribute,
   Mesh,
   ShaderMaterial,
   Vector3,
@@ -26,15 +27,32 @@ export class PaintMesh {
   private xyz: number[] = [];
   private normals: number[] = [];
   private rgb: number[] = [];
-  tri(p: Point, q: Point, r: Point, color: Palette, tone = 1) {
+  constructor(private readonly barkPigment = false) {}
+  tri(
+    p: Point,
+    q: Point,
+    r: Point,
+    color: Palette,
+    tone = 1,
+    marks?: readonly number[],
+  ) {
     a.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
     b.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]);
     normal.crossVectors(a, b).normalize();
     ink.set(color);
+    let i = 0;
     for (const v of [p, q, r]) {
       this.xyz.push(...v);
       this.normals.push(normal.x, normal.y, normal.z);
-      this.rgb.push(ink.r * tone, ink.g * tone, ink.b * tone);
+      if (this.barkPigment) {
+        this.rgb.push(
+          Math.round(255 * Math.min(1, ink.r * tone)),
+          Math.round(255 * Math.min(1, ink.g * tone)),
+          Math.round(255 * Math.min(1, ink.b * tone)),
+          Math.round(255 * (marks?.[i] ?? 0)),
+        );
+        i++;
+      } else this.rgb.push(ink.r * tone, ink.g * tone, ink.b * tone);
     }
   }
   quad(p: Point, q: Point, r: Point, s: Point, color: Palette, tone = 1) {
@@ -135,9 +153,14 @@ export class PaintMesh {
     for (const [key, array] of [
       ["position", this.xyz],
       ["normal", this.normals],
-      ["color", this.rgb],
     ] as const)
       geo.setAttribute(key, new Float32BufferAttribute(array, 3));
+    geo.setAttribute(
+      "color",
+      this.barkPigment
+        ? new Uint8BufferAttribute(this.rgb, 4, true)
+        : new Float32BufferAttribute(this.rgb, 3),
+    );
     geo.computeBoundingSphere();
     return new Mesh(geo, material);
   }

@@ -21,3 +21,10 @@ vec2 footprint(vec2 corner,vec2 direction,vec2 radii){
   return corner.y*axis*radii.y+corner.x*vec2(axis.y,-axis.x)*radii.x;
 }`;
 export const gaussianKernel = `float gaussian(vec2 r){return exp(-.5*dot(r,r));}`;
+
+// Static surfaces can sample the same ellipsoidal footprint at build time.
+// Coordinates are in standard deviations along the three principal axes.
+export function gaussianWeight(x: number, y: number, z: number) {
+  const d = x * x + y * y + z * z;
+  return d < 16 ? Math.exp(-0.5 * d) : 0;
+}

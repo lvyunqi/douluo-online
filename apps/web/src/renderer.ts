@@ -54,8 +54,7 @@ export class Renderer {
     this.items = [];
     const def = field.maps[map],
       items = this.items;
-    for (const [key, x, y] of def.props)
-      if (key !== "oak") items.push({ key, x, y });
+    for (const [key, x, y] of def.props) items.push({ key, x, y });
     for (const [x, y, base, id, growth] of treeSites[map]) {
       const species = treeSpecies[id],
         size = treeSize(base, growth, species);

@@ -74,6 +74,16 @@ fn clear(map: u8, x: i32, y: i32) -> bool {
             (wx - i32::from(cx)).abs() > i32::from(rx) + 4
                 || (wy - i32::from(cy)).abs() > i32::from(ry) + 3
         })
+        && {
+            let row = map as usize * TREE_ROWS + wy as usize / TREE_CELL;
+            let cell = row * TREE_COLS + wx as usize / TREE_CELL;
+            let span = usize::from(TREE_OFFSETS[cell])..usize::from(TREE_OFFSETS[cell + 1]);
+            TREE_CIRCLES[span].iter().all(|&(cx, cy, radius)| {
+                let dx = x - i32::from(cx) * SUB;
+                let dy = y - i32::from(cy) * SUB;
+                dx * dx + dy * dy > (i32::from(radius) * SUB).pow(2)
+            })
+        }
 }
 
 fn movement(map: u8, mut px: i32, mut py: i32, axis_x: i8, axis_y: i8) -> (i32, i32) {
@@ -365,6 +375,22 @@ pub extern "C" fn field_snapshot() -> *const u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tree_shoulders_block_motion_but_leave_the_trail_open() {
+        let mut x = 363 * SUB;
+        let y = 246 * SUB;
+        for _ in 0..30 {
+            (x, _) = movement(0, x, y, 127, 0);
+        }
+        assert!((366 * SUB..370 * SUB).contains(&x));
+        assert!(clear(0, 376 * SUB, 254 * SUB));
+        assert!(!clear(0, 376 * SUB, 246 * SUB));
+        for (map, (start, end)) in [(308, 434), (277, 354)].into_iter().enumerate() {
+            for x in start..=end {
+                assert!(clear(map as u8, x * SUB, 208 * SUB));
+            }
+        }
+    }
     #[test]
     fn trial_uses_authoritative_ranges_and_map_visibility() {
         let mut world = Field::default();

@@ -1,0 +1,5 @@
+{
+  "trunk": { "oak": 0.067, "blossom": 0.053, "camphor": 0.077, "maple": 0.05, "birch": 0.039, "fir": 0.043, "cedar": 0.069 },
+  "maturity": 0.55,
+  "rootShoulder": 1.43
+}

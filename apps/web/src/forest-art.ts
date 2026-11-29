@@ -33,16 +33,20 @@ export const brushMaterial = (
     vertexColors: true,
     uniforms: {
       ...environment,
+      ...(tree && { uRootPigment: { value: 1 } }),
       ...(wind && { breeze: wind.uniform }),
     },
     vertexShader:
       lampLight +
       (wind ? windShader : "") +
+      (tree ? "uniform float uRootPigment;" : "") +
       `
     varying vec3 pos, norm, tint; varying float depth, lamp;
     void main(){vec4 wp=modelMatrix*vec4(position,1.); pos=wp.xyz; lamp=lamplight(pos);
       ${wind ? "float flex=windAt(wp.xz)*.036*position.y*position.y;wp.xz+=vec2(flex,.4*flex);" : ""}
-      norm=normalize(mat3(modelMatrix)*normal); tint=color;vec4 view=viewMatrix*wp;
+      norm=normalize(mat3(modelMatrix)*normal); tint=color.rgb;
+      ${tree ? "tint=mix(tint,vec3(.16,.21,.099),min(.92,color.a*uRootPigment));" : ""}
+      vec4 view=viewMatrix*wp;
       depth=-view.z; gl_Position=projectionMatrix*view;}`,
     fragmentShader:
       (tree ? treeClip : "") +

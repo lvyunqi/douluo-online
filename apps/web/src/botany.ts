@@ -1,11 +1,13 @@
 import sites from "../../../content/tree-sites.json";
+import growthProfile from "../../../content/tree-growth.json";
+export const rootShoulder = growthProfile.rootShoulder;
 
 export const treeSpecies = {
   oak: {
     name: "山栎",
     form: "round",
     crown: 0.38,
-    trunk: 0.067,
+    trunk: growthProfile.trunk.oak,
     lean: 0.045,
     bark: "#5d4536",
     wood: "#927455",
@@ -15,7 +17,7 @@ export const treeSpecies = {
     name: "绯樱",
     form: "round",
     crown: 0.36,
-    trunk: 0.053,
+    trunk: growthProfile.trunk.blossom,
     lean: 0.09,
     bark: "#70534c",
     wood: "#ad8774",
@@ -25,7 +27,7 @@ export const treeSpecies = {
     name: "青樟",
     form: "round",
     crown: 0.46,
-    trunk: 0.077,
+    trunk: growthProfile.trunk.camphor,
     lean: 0.035,
     bark: "#4d5042",
     wood: "#8e8965",
@@ -35,7 +37,7 @@ export const treeSpecies = {
     name: "枫香",
     form: "round",
     crown: 0.3,
-    trunk: 0.05,
+    trunk: growthProfile.trunk.maple,
     lean: 0.065,
     bark: "#655344",
     wood: "#a18a67",
@@ -45,7 +47,7 @@ export const treeSpecies = {
     name: "白桦",
     form: "round",
     crown: 0.23,
-    trunk: 0.039,
+    trunk: growthProfile.trunk.birch,
     lean: 0.085,
     bark: "#a8a18a",
     wood: "#ded6ae",
@@ -55,7 +57,7 @@ export const treeSpecies = {
     name: "冷杉",
     form: "spire",
     crown: 0.2,
-    trunk: 0.043,
+    trunk: growthProfile.trunk.fir,
     lean: 0.015,
     bark: "#625545",
     wood: "#9a795d",
@@ -65,7 +67,7 @@ export const treeSpecies = {
     name: "苍松",
     form: "tier",
     crown: 0.32,
-    trunk: 0.069,
+    trunk: growthProfile.trunk.cedar,
     lean: 0.075,
     bark: "#635044",
     wood: "#97775b",
@@ -93,7 +95,7 @@ export function treeSize(
     height = baseHeight * age;
   return {
     height,
-    radius: height * species.trunk * (1 + (age - 1) * 0.55),
+    radius: height * species.trunk * (1 + (age - 1) * growthProfile.maturity),
     crown: height * species.crown * (1 + (age - 1) * 0.12),
   };
 }

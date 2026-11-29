@@ -123,6 +123,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           node scripts/motion-smoke.mjs
+          node scripts/root-smoke.mjs
           node scripts/world-clock-smoke.mjs
 
       - name: Play the solo and multiplayer trials in Chrome

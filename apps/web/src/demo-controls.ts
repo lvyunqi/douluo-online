@@ -19,6 +19,7 @@ export const effectLabels = {
   inflow: "山泉汇流",
   wind: "林间风力",
   treeClearance: "镜头近树避让",
+  rootPigment: "根部苔纹",
 };
 export type Effect = keyof typeof effectLabels;
 export class Effects {
@@ -40,6 +41,7 @@ export class Effects {
     inflow: 1,
     wind: 1,
     treeClearance: 1,
+    rootPigment: 1,
   };
   set(name: Effect, value: number) {
     if (

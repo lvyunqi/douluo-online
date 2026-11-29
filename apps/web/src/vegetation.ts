@@ -10,6 +10,7 @@ import {
 import type { Brush } from "./leaf-brushes";
 import { TreeCamera } from "./tree-camera";
 import type { CanopyShadow } from "./environment-shadows";
+import { rootedTrunk } from "./tree-roots";
 
 export function groveArt(map: number, shadows: CanopyShadow[]) {
   const blocks = new Map<string, PaintMesh>(),
@@ -19,7 +20,7 @@ export function groveArt(map: number, shadows: CanopyShadow[]) {
     const key = Math.floor(x / 112) + "," + Math.floor(z / 112);
     let g = blocks.get(key);
     if (!g) {
-      g = new PaintMesh();
+      g = new PaintMesh(true);
       blocks.set(key, g);
     }
     const r = random(x * 512 + z + map * 3517),
@@ -29,9 +30,8 @@ export function groveArt(map: number, shadows: CanopyShadow[]) {
       dx = Math.cos(az) * h * s.lean,
       dz = Math.sin(az) * h * s.lean;
     const fork: Point = [x + dx, h * 0.43, z + dz];
-    g.beam([x, 0, z], fork, t, t * 0.72, s.bark, 8);
     const top: Point = [x + dx * 1.35, h, z + dz * 1.35];
-    g.beam(fork, top, t * 0.72, 0.13, s.wood, 7);
+    rootedTrunk(g, x, z, t, fork, top, az, growth >= 145 ? 7 : 4, s, r);
     if (id === "birch") {
       for (let k = 1; k < 6; k++) {
         const u = k / 7,
@@ -64,19 +64,7 @@ export function groveArt(map: number, shadows: CanopyShadow[]) {
       h * 0.26,
     );
     cameraTrees.add(top[0], h * 0.7, top[2], t * 0.8, h * 0.3);
-    for (let j = 0; j < (growth >= 145 ? 7 : 4); j++) {
-      const a = az + j * 2.4,
-        c = Math.cos(a),
-        b = Math.sin(a);
-      g.beam(
-        [x + t * 0.42 * c, t * 2.9, z + t * 0.42 * b],
-        [x + t * (2.7 + r()) * c, 0.12, z + t * (2.7 + r()) * b],
-        t * 0.61,
-        0.12,
-        j % 3 ? s.bark : s.wood,
-        5,
-      );
-    }
+    cameraTrees.add(x, 0, z, t * 2.66, t * 0.70);
     const style = treeIds.indexOf(id);
     if (s.form === "spire" || s.form === "tier") {
       for (let tier = 0; tier < 5; tier++) {
