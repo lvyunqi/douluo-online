@@ -62,18 +62,34 @@ impl Player {
         dx * dx + dy * dy <= reach * reach
     }
 
-    fn clear(&self, x: i32, y: i32) -> bool {
-        let wx = x / SUB;
-        let wy = y / SUB;
-        wx >= 8
-            && wx < i32::from(WIDTH) - 8
-            && wy >= 8
-            && wy < i32::from(HEIGHT) - 8
-            && BLOCKS[self.map as usize].iter().all(|&(cx, cy, rx, ry)| {
-                (wx - i32::from(cx)).abs() > i32::from(rx) + 4
-                    || (wy - i32::from(cy)).abs() > i32::from(ry) + 3
-            })
+}
+
+fn clear(map: u8, x: i32, y: i32) -> bool {
+    let wx = x / SUB;
+    let wy = y / SUB;
+    wx >= 8
+        && wx < i32::from(WIDTH) - 8
+        && wy >= 8
+        && wy < i32::from(HEIGHT) - 8
+        && BLOCKS[map as usize].iter().all(|&(cx, cy, rx, ry)| {
+            (wx - i32::from(cx)).abs() > i32::from(rx) + 4
+                || (wy - i32::from(cy)).abs() > i32::from(ry) + 3
+        })
+}
+
+fn movement(map: u8, mut px: i32, mut py: i32, axis_x: i8, axis_y: i8) -> (i32, i32) {
+    let x = f32::from(axis_x);
+    let y = f32::from(axis_y);
+    let scale = (84.0 * SUB as f32 / HZ as f32) / x.hypot(y).max(127.0);
+    let nx = px + (x * scale).round() as i32;
+    let ny = py + (y * scale).round() as i32;
+    if clear(map, nx, py) {
+        px = nx;
     }
+    if clear(map, px, ny) {
+        py = ny;
+    }
+    (px, py)
 }
 
 pub struct Field {
@@ -112,6 +128,15 @@ impl Field {
         Some(id)
     }
 
+    pub fn map(&self, id: usize) -> u8 {
+        self.players[id].map
+    }
+
+    pub fn subpixels(&self, id: usize) -> u8 {
+        let p = &self.players[id];
+        ((p.x & 3) | ((p.y & 3) << 2)) as u8
+    }
+
     pub fn leave(&mut self, id: usize) {
         self.players[id] = Player::default();
         self.tagged &= !(1 << id);
@@ -144,19 +169,9 @@ impl Field {
             if p.stale > 12 {
                 p.input = Input::default();
             }
-            let x = f32::from(p.input.x);
-            let y = f32::from(p.input.y);
-            let scale = (84.0 * SUB as f32 / HZ as f32) / x.hypot(y).max(127.0);
-            let nx = p.x + (x * scale).round() as i32;
-            let ny = p.y + (y * scale).round() as i32;
-            if p.clear(nx, p.y) {
-                p.x = nx;
-            }
-            if p.clear(p.x, ny) {
-                p.y = ny;
-            }
-            if x != 0.0 {
-                p.face = if x > 0.0 { 1 } else { -1 };
+            (p.x, p.y) = movement(p.map, p.x, p.y, p.input.x, p.input.y);
+            if p.input.x != 0 {
+                p.face = if p.input.x > 0 { 1 } else { -1 };
             }
             let buttons = std::mem::take(&mut p.input.buttons);
             p.cooldown = p.cooldown.saturating_sub(1);
@@ -265,6 +280,12 @@ impl Field {
         }
         at
     }
+}
+
+#[no_mangle]
+pub extern "C" fn field_move(map: u8, x: u16, y: u16, axis_x: i8, axis_y: i8) -> u32 {
+    let (x, y) = movement(map, i32::from(x), i32::from(y), axis_x, axis_y);
+    x as u32 | ((y as u32) << 16)
 }
 
 // Browser adapter deliberately exposes only one local training slot.

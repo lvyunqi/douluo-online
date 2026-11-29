@@ -1,7 +1,7 @@
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        State,
+        OriginalUri, State,
     },
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -10,6 +10,7 @@ use axum::{
 };
 use soul_field::{Field, Input, HZ, MAX_PACKET, SLOTS};
 use std::{
+    collections::VecDeque,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -18,9 +19,10 @@ use tower_http::{compression::CompressionLayer, services::ServeDir};
 
 type Snapshot = axum::body::Bytes;
 enum Command {
-    Join(oneshot::Sender<(usize, watch::Receiver<Snapshot>)>),
+    Join(bool, oneshot::Sender<(usize, watch::Receiver<Snapshot>)>),
     Leave(usize),
     Move(usize, Input),
+    Tick(usize, u16, u8, Input),
 }
 #[derive(Clone)]
 struct Hub {
@@ -28,13 +30,33 @@ struct Hub {
     slots: Arc<Semaphore>,
 }
 
+struct Peer {
+    tx: watch::Sender<Snapshot>,
+    sequenced: bool,
+    ack: u16,
+    queue: VecDeque<(u16, u8, Input)>,
+}
+
+fn encode(world: &Field, id: usize, ack: Option<u16>, tick: u32, out: &mut [u8; MAX_PACKET + 7]) -> usize {
+    let n = world.snapshot(id, (&mut out[..MAX_PACKET]).try_into().unwrap());
+    if let Some(seq) = ack {
+        out[0] = 2;
+        out[n..n + 2].copy_from_slice(&seq.to_le_bytes());
+        out[n + 2] = world.subpixels(id);
+        out[n + 3..n + 7].copy_from_slice(&tick.to_le_bytes());
+        n + 7
+    } else {
+        n
+    }
+}
+
 async fn run_field(mut inbox: mpsc::Receiver<Command>) {
     let mut world = Field::default();
-    let mut peers: [Option<watch::Sender<Snapshot>>; SLOTS] = std::array::from_fn(|_| None);
+    let mut peers: [Option<Peer>; SLOTS] = std::array::from_fn(|_| None);
     let mut ticks = tokio::time::interval(Duration::from_nanos(1_000_000_000 / u64::from(HZ)));
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut frame = 0u32;
-    let mut buffer = [0; MAX_PACKET];
+    let mut buffer = [0; MAX_PACKET + 7];
     loop {
         ticks.tick().await;
         for _ in 0..256 {
@@ -42,12 +64,12 @@ async fn run_field(mut inbox: mpsc::Receiver<Command>) {
                 break;
             };
             match command {
-                Command::Join(reply) => {
+                Command::Join(sequenced, reply) => {
                     if let Some(id) = world.join() {
-                        let n = world.snapshot(id, &mut buffer);
+                        let n = encode(&world, id, sequenced.then_some(0), frame, &mut buffer);
                         let (tx, rx) = watch::channel(Snapshot::copy_from_slice(&buffer[..n]));
                         if reply.send((id, rx)).is_ok() {
-                            peers[id] = Some(tx);
+                            peers[id] = Some(Peer { tx, sequenced, ack: 0, queue: VecDeque::new() });
                         } else {
                             world.leave(id);
                         }
@@ -58,6 +80,27 @@ async fn run_field(mut inbox: mpsc::Receiver<Command>) {
                     peers[id] = None;
                 }
                 Command::Move(id, input) => world.input(id, input),
+                Command::Tick(id, seq, map, input) => {
+                    if let Some(peer) = &mut peers[id] {
+                        if peer.queue.len() >= 32 {
+                            // Expire oldest commands on prolonged backlog without granting extra ticks.
+                            peer.ack = peer.queue.pop_front().unwrap().0;
+                        }
+                        peer.queue.push_back((seq, map, input));
+                    }
+                }
+            }
+        }
+        for (id, peer) in peers.iter_mut().enumerate() {
+            if let Some(peer) = peer.as_mut().filter(|p| p.sequenced) {
+                let mut input = Input::default();
+                if let Some((seq, map, command)) = peer.queue.pop_front() {
+                    peer.ack = seq;
+                    if map == world.map(id) {
+                        input = command;
+                    }
+                }
+                world.input(id, input);
             }
         }
         world.step();
@@ -66,19 +109,24 @@ async fn run_field(mut inbox: mpsc::Receiver<Command>) {
             continue;
         }
         for (id, peer) in peers.iter().enumerate() {
-            if let Some(tx) = peer {
-                let n = world.snapshot(id, &mut buffer);
-                if tx.borrow()[..] != buffer[..n] {
-                    tx.send_replace(Snapshot::copy_from_slice(&buffer[..n]));
+            if let Some(peer) = peer {
+                let n = encode(&world, id, peer.sequenced.then_some(peer.ack), frame, &mut buffer);
+                let compare = n - if peer.sequenced { 4 } else { 0 };
+                let changed = {
+                    let last = peer.tx.borrow();
+                    last.len() != n || last[..compare] != buffer[..compare]
+                };
+                if changed {
+                    peer.tx.send_replace(Snapshot::copy_from_slice(&buffer[..n]));
                 }
             }
         }
     }
 }
 
-async fn play(mut socket: WebSocket, hub: Hub) {
+async fn play(mut socket: WebSocket, hub: Hub, sequenced: bool) {
     let (reply, joined) = oneshot::channel();
-    if hub.commands.send(Command::Join(reply)).await.is_err() {
+    if hub.commands.send(Command::Join(sequenced, reply)).await.is_err() {
         return;
     }
     let Ok((id, mut snaps)) = joined.await else {
@@ -88,14 +136,25 @@ async fn play(mut socket: WebSocket, hub: Hub) {
     if socket.send(Message::Binary(first)).await.is_ok() {
         let mut rate_start = Instant::now();
         let mut received = 0u16;
+        let mut next_seq = 1u16;
         loop {
             tokio::select! {
                 packet=socket.recv()=>match packet {
                     Some(Ok(Message::Binary(data)))=>{
                         if rate_start.elapsed()>=Duration::from_secs(1){rate_start=Instant::now();received=0;}
                         received+=1;
-                        let Some(input)=Input::decode(&data) else {break;};
-                        if received>90 || hub.commands.try_send(Command::Move(id,input)).is_err(){break;}
+                        let command = if sequenced {
+                            if data.len()!=7 || data[0]!=2 || data[3]>1 {break;}
+                            let seq=u16::from_le_bytes([data[1],data[2]]);
+                            if seq!=next_seq {break;}
+                            next_seq=next_seq.wrapping_add(1);
+                            let Some(input)=Input::decode(&[1,data[4],data[5],data[6]]) else {break;};
+                            Command::Tick(id,seq,data[3],input)
+                        } else {
+                            let Some(input)=Input::decode(&data) else {break;};
+                            Command::Move(id,input)
+                        };
+                        if received>90 || hub.commands.try_send(command).is_err(){break;}
                     }
                     Some(Ok(Message::Ping(_) | Message::Pong(_)))=>{},
                     _=>break,
@@ -111,14 +170,14 @@ async fn play(mut socket: WebSocket, hub: Hub) {
     let _ = hub.commands.send(Command::Leave(id)).await;
 }
 
-async fn upgrade(State(hub): State<Hub>, ws: WebSocketUpgrade) -> Response {
+async fn upgrade(State(hub): State<Hub>, OriginalUri(uri): OriginalUri, ws: WebSocketUpgrade) -> Response {
     let Ok(slot) = hub.slots.clone().try_acquire_owned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     ws.max_message_size(128)
         .max_frame_size(128)
         .on_upgrade(move |socket| async move {
-            play(socket, hub).await;
+            play(socket, hub, uri.query() == Some("v=2")).await;
             drop(slot);
         })
 }
