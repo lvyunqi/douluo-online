@@ -1,0 +1,77 @@
+name: Rust CI
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "*.rs"
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - "AGENTS.md"
+      - ".github/workflows/rust-ci.yml"
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "*.rs"
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - "AGENTS.md"
+      - ".github/workflows/rust-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Format, build, lint, and test Rust workspace
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect Rust workspace
+        id: workspace
+        shell: bash
+        run: |
+          if [ -f Cargo.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No Rust workspace exists yet. Rust CI will run after Cargo.toml is added."
+          fi
+
+      - name: Set up stable Rust
+        if: steps.workspace.outputs.present == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Rust dependencies
+        if: steps.workspace.outputs.present == 'true'
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        if: steps.workspace.outputs.present == 'true'
+        run: cargo fmt --all -- --check
+
+      - name: Check workspace
+        if: steps.workspace.outputs.present == 'true'
+        run: cargo check --workspace --all-targets --locked
+
+      - name: Run Clippy
+        if: steps.workspace.outputs.present == 'true'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        if: steps.workspace.outputs.present == 'true'
+        run: cargo test --workspace --locked
+
+      - name: Build release artifacts
+        if: steps.workspace.outputs.present == 'true'
+        run: cargo build --workspace --release --locked
