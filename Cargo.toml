@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["crates/game-core", "crates/demo-server"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+

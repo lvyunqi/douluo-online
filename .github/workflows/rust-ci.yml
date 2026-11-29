@@ -11,6 +11,7 @@ on:
       - "**/*.rs"
       - "**/Cargo.toml"
       - "**/Cargo.lock"
+      - "content/**"
       - "AGENTS.md"
       - ".github/workflows/rust-ci.yml"
   pull_request:
@@ -21,6 +22,7 @@ on:
       - "**/*.rs"
       - "**/Cargo.toml"
       - "**/Cargo.lock"
+      - "content/**"
       - "AGENTS.md"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
@@ -51,6 +53,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+          targets: wasm32-unknown-unknown
 
       - name: Cache Rust dependencies
         if: steps.workspace.outputs.present == 'true'
@@ -58,7 +61,17 @@ jobs:
 
       - name: Check formatting
         if: steps.workspace.outputs.present == 'true'
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all
+          git diff --output=/tmp/rustfmt.patch
+          git diff --exit-code
+
+      - name: Attach formatting fixes
+        if: failure() && steps.workspace.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustfmt
+          path: /tmp/rustfmt.patch
 
       - name: Check workspace
         if: steps.workspace.outputs.present == 'true'
@@ -75,3 +88,16 @@ jobs:
       - name: Build release artifacts
         if: steps.workspace.outputs.present == 'true'
         run: cargo build --workspace --release --locked
+
+      - name: Build shared offline simulation
+        run: cargo build -p soul-field --target wasm32-unknown-unknown --release --locked
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-core
+          path: target/wasm32-unknown-unknown/release/soul_field.wasm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-server-linux
+          path: target/release/demo-server
