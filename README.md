@@ -13,6 +13,7 @@
 | 生物与植被动作 | [发梢、角穗、鹿尾与林地风场的模块化实现](docs/secondary-motion.md) |
 | 环境与光照 | [昼夜时钟、灯光与自有高斯渲染模块](docs/world-environment.md) |
 | 场景与特效 | [程序化场景与高斯泼溅](docs/procedural-scene-and-gaussian-rendering.md) · [角色骨骼、皮肤与高斯试绘](docs/hero-rig-and-skins.md) · [Pixelfx 像素特效与素材室](docs/pixel-vfx-pipeline.md) |
+| 开发工具 | [NewAPI 图片生成接口](docs/image-generation.md) |
 
 ## 当前状态
 

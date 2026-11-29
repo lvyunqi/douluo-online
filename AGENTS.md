@@ -11,3 +11,7 @@
 
 - Keep architecture and gameplay decisions in `docs/` and link new design documents from `README.md`.
 - Treat numeric values marked as proposals as unbalanced until simulation and playtesting validate them.
+
+## Image generation
+
+- For image generation requests in this project, use `npm run generate:image -- generate --prompt "..." --out artifacts/image.png` from the repository root. The command reads the local NewAPI channel settings. See [image generation](docs/image-generation.md).

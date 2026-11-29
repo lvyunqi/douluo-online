@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite apps/web --host 127.0.0.1",
     "build": "tsc --noEmit && vite build apps/web --outDir ../../dist --emptyOutDir && node scripts/size.mjs",
-    "preview": "vite preview apps/web --outDir ../../dist --host 127.0.0.1"
+    "preview": "vite preview apps/web --outDir ../../dist --host 127.0.0.1",
+    "generate:image": "node --env-file=.env.local scripts/newapi-image.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.181.0",

@@ -427,14 +427,16 @@ function inspect() {
   line(
     "方向键行走，按住 Shift 奔跑，J 跳跃。手机轻推摇杆行走，推到底奔跑，点「跃」起跳。",
   );
-  for (const name of ["潮蓝", "枫衣", "霜翎", "松岚"] as const) {
+  for (const name of ["墨樱", "潮蓝", "枫衣", "霜翎", "松岚"] as const) {
     if (name !== skinName)
       action(
-        name === "潮蓝"
-          ? "换回潮蓝"
-          : name === "松岚"
-            ? "男角色 · 松岚"
-            : "试穿" + name,
+        name === "墨樱"
+          ? "试穿墨樱 · 黑长直水手服"
+          : name === "潮蓝"
+            ? "换回潮蓝"
+            : name === "松岚"
+              ? "男角色 · 松岚"
+              : "试穿" + name,
         () => void equip(name),
         true,
       );
@@ -630,8 +632,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-void start(
-  new URLSearchParams(location.search).get("mode") === "online"
-    ? "online"
-    : "training",
-);
+const entry = new URLSearchParams(location.search);
+if (entry.get("skin") === "ink-sailor")
+  void changeSkin("墨樱").catch(() => notice("墨樱皮肤加载失败，可在观测台重试。"));
+void start(entry.get("mode") === "online" ? "online" : "training");

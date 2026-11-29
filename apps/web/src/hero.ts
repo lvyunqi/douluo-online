@@ -1,4 +1,5 @@
 import heroUrl from "./assets/tide-swordswoman.png?inline";
+import inkUrl from "./assets/ink-sailor.png?no-inline";
 import mapleUrl from "./assets/maple-swordswoman.png?no-inline";
 import frostUrl from "./assets/frost-swordswoman.png?no-inline";
 import maleUrl from "./assets/pine-ranger.png?no-inline";
@@ -24,6 +25,7 @@ export function baseSkin(male: boolean) {
   return ranger;
 }
 const wardrobe = {
+  墨樱: inkUrl,
   潮蓝: heroUrl,
   枫衣: mapleUrl,
   霜翎: frostUrl,
