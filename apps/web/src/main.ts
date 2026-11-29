@@ -60,7 +60,7 @@ world.addEventListener("pointermove", (e) => {
   if (!prior || !hd) return;
   if (pointers.size === 1) {
     const [dx, dy] = gameDelta(e.clientX - prior.x, e.clientY - prior.y);
-    hd.orbit(-dx * 0.007, dy * 0.003);
+    hd.orbit(-dx * 0.007, (dy * Math.PI) / Math.max(1, world.clientHeight));
   } else {
     for (const [id, other] of pointers) {
       if (id === e.pointerId) continue;
@@ -303,6 +303,7 @@ const report = () => ({
   environmentPointBytes: hd?.gaussianBytes ?? 0,
   splats: hd?.splatCount ?? 0,
   heading: hd?.yaw ?? 0,
+  pitch: hd?.viewPitch ?? 0,
   bodyYaw: hd?.motion(scene.own).yaw ?? 0,
   hairTip: hd?.motion(scene.own).hairTip ?? 0,
   skirtHem: hd?.motion(scene.own).skirtHem ?? 0,

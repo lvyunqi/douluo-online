@@ -142,6 +142,23 @@ try {
     812 - attackBox.x - attackBox.width > 36 &&
       375 - attackBox.y - attackBox.height > 28,
   );
+  // Use the right-side viewport, clear of HUD buttons, to reach both poles.
+  const swipe = async (from, to) => {
+    await touch("touchStart", [{ x: 535, y: from, id: 2 }]);
+    await touch("touchMove", [{ x: 535, y: to, id: 2 }]);
+    await touch("touchEnd", []);
+  };
+  await swipe(295, 65);
+  await page.waitForFunction(
+    () => window.soulDemo.snapshot().pitch === -Math.PI / 2,
+  );
+  await swipe(65, 295);
+  await swipe(65, 295);
+  await page.waitForFunction(
+    () => window.soulDemo.snapshot().pitch === Math.PI / 2,
+  );
+  await page.getByRole("button", { name: "镜头朝北" }).tap();
+  await page.waitForFunction(() => window.soulDemo.snapshot().pitch === 0.31);
   await page.getByRole("button", { name: "观测台" }).tap();
   assert.ok(await page.locator("dialog canvas").isVisible());
   console.log("landscape", JSON.stringify(await read()));

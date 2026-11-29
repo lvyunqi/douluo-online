@@ -199,6 +199,9 @@ export class HDRenderer {
   get yaw() {
     return this.cameraYaw;
   }
+  get viewPitch() {
+    return this.pitch;
+  }
   get cachedChunks() {
     return this.map >= 0 ? 1 : 0;
   }
@@ -279,7 +282,10 @@ export class HDRenderer {
   }
   orbit(delta: number, tilt = 0) {
     this.targetYaw += delta;
-    this.targetPitch = Math.max(0.06, Math.min(0.62, this.targetPitch + tilt));
+    this.targetPitch = Math.max(
+      -Math.PI / 2,
+      Math.min(Math.PI / 2, this.targetPitch + tilt),
+    );
   }
   north() {
     this.targetPitch = 0.31;
@@ -419,20 +425,25 @@ export class HDRenderer {
     const orbitBlend = -Math.expm1(-dt * 14);
     this.cameraYaw += (this.targetYaw - this.cameraYaw) * orbitBlend;
     this.pitch += (this.targetPitch - this.pitch) * orbitBlend;
+    if (Math.abs(this.targetPitch - this.pitch) < 0.00008)
+      this.pitch = this.targetPitch;
     this.temp.set(localX, 6.3, localZ);
     this.matte.uniforms.focus.value = this.temp;
     this.plantMaterial.uniforms.focus.value = this.temp;
     this.leaves!.mesh.material.uniforms.focus.value = this.temp;
     if (reset) this.aim.copy(this.temp);
     else this.aim.lerp(this.temp, -Math.expm1(-dt * 10));
+    // Above the horizon the camera tilts in place. The ground-facing arc
+    // orbits the player. An explicit yaw/pitch basis also works at both poles.
     const distance = 149 / this.zoom,
-      pitch = this.pitch;
+      armAngle = Math.max(0, this.pitch),
+      horizontal = distance * Math.cos(armAngle);
     this.camera.position.set(
-      this.aim.x + Math.sin(this.yaw) * distance * Math.cos(pitch),
-      this.aim.y + Math.sin(pitch) * distance,
-      this.aim.z + Math.cos(this.yaw) * distance * Math.cos(pitch),
+      this.aim.x + Math.sin(this.yaw) * horizontal,
+      this.aim.y + Math.sin(armAngle) * distance,
+      this.aim.z + Math.cos(this.yaw) * horizontal,
     );
-    this.camera.lookAt(this.aim);
+    this.camera.rotation.set(-this.pitch, this.yaw, 0, "YXZ");
     this.camera.updateMatrixWorld();
     this.environment.sky.position.copy(this.camera.position);
     const night = 1 - clock.daylight;
