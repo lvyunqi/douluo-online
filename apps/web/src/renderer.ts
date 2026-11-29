@@ -40,9 +40,10 @@ export class Renderer {
     for (let row = 0; row < 6; row++)
       for (let col = 0; col < 13; col++) {
         const n = (col * 61 + row * 179 + map * 73) % 29;
-        const x = col * 53 + (n % 17) - 8,
-          y = row * 70 + (n % 25);
+        const x = col * 53 + ((n * 13) % 35) - 16,
+          y = row * 70 + ((n * 7) % 49) - 12;
         if (y > 104 && y < 284 && x > 112 && x < 536) continue;
+        if ((col + row * 3) % 7 === 4) continue;
         if (Math.abs(x - 442 - Math.sin(y / 62) * 34) < 28) continue;
         items.push({ key: "oak" + (map * 3 + (n % 3)), x, y });
       }

@@ -17,7 +17,7 @@ let scene = new Scene(),
   link: Transport | null = null,
   busy = false,
   noticeTimer = 0,
-  goalKey = "",
+  goalKey = -1,
   contextKey = "",
   firstReady = 0;
 const portrait = el<HTMLCanvasElement>("portrait").getContext("2d")!;
@@ -97,8 +97,10 @@ function updateHud() {
   if (!scene.ready) return;
   const p = scene.player,
     def = field.maps[scene.map];
-  const key = scene.map + "|" + p.phase + "|" + p.hp + "|" + p.down;
+  const key = scene.map + (p.phase << 1) + (p.hp << 4) + (p.down << 8);
   if (key !== goalKey) {
+    if (p.phase === 3 && goalKey !== -1 && ((goalKey >> 1) & 7) !== 3)
+      notice("第一魂环 · 突破成功");
     const objectives = [
       "与守林人交谈 · 接取入林试炼",
       scene.map ? "击败雾鹿 · 留意蓄力范围" : "向东穿过木门 · 进入雾鹿林地",
@@ -147,10 +149,9 @@ async function start(mode: Mode) {
     link?.stop();
     link = fresh;
     scene = next;
-    goalKey = "";
+    goalKey = -1;
     controls.clear();
     updateHud();
-    if (!firstReady) firstReady = performance.now();
     el("mode").textContent =
       (mode === "online" ? "联机试炼" : "单人试炼") + " ⇄";
     if (dialog.open) dialog.close();
@@ -237,7 +238,10 @@ function frame(now: number) {
     }
     const since = performance.now();
     renderer.draw(scene, now, Math.min(0.15, delta / 1000));
-    updateHud();
+    if (link) {
+      updateHud();
+      if (!firstReady) firstReady = performance.now();
+    }
     if (delta > 0) samples.push(delta, performance.now() - since);
   }
   requestAnimationFrame(frame);

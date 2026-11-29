@@ -31,6 +31,16 @@ try {
     await p.waitForFunction(() => window.soulDemo.snapshot().visible === 2);
   }
   await p.bringToFront();
+  const saturated = p.locator("#world").evaluate((c) => {
+    const pixels = c
+      .getContext("2d")
+      .getImageData(0, 0, c.width, c.height).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if (pixels[i + 1] === 255 && pixels[i + 2] === 255) count++;
+    return count / (pixels.length / 4);
+  });
+  assert.ok((await saturated) < 0.02, "terrain palette clipped to cyan");
   if (process.env.DEMO_SCREENSHOT)
     await p.screenshot({ path: process.env.DEMO_SCREENSHOT });
   await p.locator("#interact").click();

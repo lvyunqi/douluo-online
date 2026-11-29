@@ -1,6 +1,6 @@
 # 斗罗大陆像素风多人 RPG
 
-玩家在手机或桌面浏览器中探索有界地图、组队猎杀魂兽、吸收魂环，并通过固定 NPC 接取任务或交易。项目目前处于设计阶段。
+首个可玩 demo「星斗林驿」支持桌面与手机。与守林人交谈，向东穿过木门，击败雾鹿并吸收百年魂环，即可由 10 级魂士突破为 11 级魂师。[试玩入口](https://douluo.mryunqi.com/) · [多人入口](https://douluo.mryunqi.com/?mode=online) · [运行与验证](docs/first-demo.md)
 
 ## 设计文档
 
@@ -14,8 +14,8 @@
 
 ## 当前状态
 
-- 本地 Git 仓库已初始化，主分支为 main。
-- 尚无游戏代码、构建脚本或可运行原型。
+- 单人试炼使用 CI 编译的 WebAssembly，联机试炼由 Rust 服务运行同一份模拟核心。角色进度按试玩会话计，正式账号与 PostgreSQL 存档属于下一阶段。
+- 「观测台」可以查看像素素材、可见角色数、地图块缓存与最近 240 帧的 P95。试玩版使用 Canvas 2D 建立程序化画面的性能基线。
 - Rust 格式检查、构建、Clippy 和测试仅在 GitHub Actions 执行，见 [.github/workflows/rust-ci.yml](.github/workflows/rust-ci.yml)。
 - 文档中的性能数字是首轮工程目标，需要在目标设备与代表性地图上实测后调整。
 

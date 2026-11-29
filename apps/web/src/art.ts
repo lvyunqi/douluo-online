@@ -92,7 +92,10 @@ function tree(seed: number, forest: boolean): Sprite {
     [57, 29, 21, 16],
     [41, 16, 19, 14],
   ];
-  for (const [x, y, w, h] of crowns) {
+  for (const [cx, cy, cw, h] of crowns) {
+    const x = cx + Math.floor(r() * 9) - 4,
+      y = cy + Math.floor(r() * 7) - 3,
+      w = cw + Math.floor(r() * 4) - 2;
     oval(g, colors[0], x, y + 3, w, h);
     oval(g, colors[1], x, y, w, h);
     oval(g, colors[2], x - 2, y - 3, w - 2, h - 3);
@@ -111,6 +114,52 @@ function tree(seed: number, forest: boolean): Sprite {
     }
   }
   return { img, ox: 42, oy: 78 };
+}
+function pine(seed: number, forest: boolean): Sprite {
+  const img = surface(70, 90),
+    g = ink(img),
+    r = rng(seed);
+  const ramp = forest
+    ? ["#1b3936", "#285148", "#396357", "#58816a"]
+    : ["#253e35", "#355e49", "#507755", "#789160"];
+  oval(g, "#354c3e", 31, 84, 12, 3);
+  rect(g, "#574b37", 32, 55, 6, 29);
+  rect(g, "#9e8054", 35, 71, 2, 12);
+  for (let l = 0; l < 5; l++) {
+    const y = 75 - l * 13,
+      w = 28 - l * 5,
+      cx = 34 + (l % 2);
+    poly(g, ramp[0], [
+      [cx, y - 36],
+      [cx + w - 5, y - 9],
+      [cx + w + 3, y - 3],
+      [cx + w - 3, y - 2],
+      [cx + w, y],
+      [cx + 4, y + 3],
+      [cx - 6, y],
+      [cx - w + 3, y + 3],
+      [cx - w, y - 3],
+    ]);
+    poly(g, ramp[1], [
+      [cx, y - 31],
+      [cx + 9, y - 6],
+      [cx - 2, y - 4],
+      [cx - w + 2, y - 1],
+    ]);
+    for (let j = 0; j < 15; j++) {
+      const dy = r() * 20,
+        dx = r() * (w * 0.68) * (dy / 20);
+      rect(
+        g,
+        j % 4 ? ramp[2] : ramp[3],
+        cx - dx - 4,
+        y - 23 + dy,
+        (2 + r() * 4) | 0,
+        1,
+      );
+    }
+  }
+  return { img, ox: 35, oy: 84 };
 }
 function lodge(): Sprite {
   const img = surface(112, 86),
@@ -324,7 +373,10 @@ export class Atlas {
     for (const id of ["hero", "guide", "beast"])
       this.sprites.set(id, actor(id));
     for (let i = 0; i < 6; i++)
-      this.sprites.set("oak" + i, tree(919 + i * 61, i >= 3));
+      this.sprites.set(
+        "oak" + i,
+        i % 3 === 1 ? pine(919 + i * 61, i >= 3) : tree(919 + i * 61, i >= 3),
+      );
   }
   draw(g: Ctx, key: string, x: number, y: number, flip = false) {
     const s = this.sprites.get(key)!;
@@ -388,14 +440,14 @@ export function groundChunk(
       const color = rgb[band],
         i = (y * w + x) * 4;
       pixels[i] = color >> 16;
-      pixels[i + 1] = color >> 8;
-      pixels[i + 2] = color;
+      pixels[i + 1] = (color >> 8) & 255;
+      pixels[i + 2] = color & 255;
       pixels[i + 3] = 255;
     }
   }
   g.putImageData(data, 0, 0);
   const r = rng(seed + left * 147 + top * 283);
-  for (let i = 0; i < (w * h) / 17; i++) {
+  for (let i = 0; i < (w * h) / 37; i++) {
     const x = (r() * w) | 0,
       y = (r() * h) | 0,
       wx = x + left,
