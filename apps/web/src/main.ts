@@ -8,6 +8,8 @@ import {
   type TrialState,
 } from "./demo-controls";
 import { Renderer } from "./renderer";
+import { treeSpecies, treeSites, herbs } from "./botany";
+import { springSite } from "./stream";
 import { HDRenderer } from "./hd-renderer";
 import {
   heroine,
@@ -39,7 +41,7 @@ const clock = new WorldClock();
 const hd = renderer instanceof HDRenderer ? renderer : null;
 const supportedEffects: Effect[] = hd
   ? (Object.keys(effectLabels) as Effect[])
-  : ["fireflies", "flames", "flow"];
+  : ["fireflies", "flames", "flow", "ripples", "inflow"];
 enableLandscape();
 const compass = el<HTMLButtonElement>("compass");
 compass.hidden = !hd;
@@ -301,6 +303,7 @@ const report = () => ({
   ),
   fireflies: renderer.fireflyCount,
   flameSprites: hd?.flameCount ?? 0,
+  waterRipples: renderer.waterMotion.count,
   cameraDistance: hd?.cameraDistance ?? null,
   environmentPointBytes: hd?.gaussianBytes ?? 0,
   splats: hd?.splatCount ?? 0,
@@ -351,6 +354,23 @@ function inspect() {
       : null,
   );
   panel.append(renderer.sheet());
+  const plants = document.createElement("details");
+  const title = document.createElement("summary");
+  title.textContent = "植被素材";
+  plants.append(title);
+  plants.addEventListener("toggle", () => {
+    if (!plants.open || plants.childElementCount > 1) return;
+    const atlas = renderer.plantAtlas();
+    for (const [id, recipe] of Object.entries({ ...treeSpecies, ...herbs })) {
+      const item = document.createElement("figure"),
+        caption = document.createElement("figcaption");
+      caption.textContent = recipe.name;
+      item.append(atlas.sprites.get(id)!.img, caption);
+      plants.append(item);
+    }
+  });
+  plants.className = "plant-catalog";
+  panel.append(plants);
   action(
     "预览魂技火焰",
     () => {
@@ -458,6 +478,15 @@ Object.defineProperty(window, "soulDemo", {
     snapshot: report,
     inspect,
     previewFlame: () => renderer.previewFlame(),
+    waterImpact: (x: number, z: number, power = 1) =>
+      renderer.waterMotion.impact(x, z, clock.seconds, power),
+    vegetation: () =>
+      structuredClone({
+        trees: treeSpecies,
+        herbs,
+        sites: treeSites[scene.map],
+        spring: springSite(scene.map),
+      }),
     setHour: (hour: number | null) =>
       setTime(hour === null ? null : { hour, rate: 0 }),
     setTime,

@@ -19,20 +19,15 @@ import {
   WebGLRenderer,
 } from "three";
 import { field, Scene as State, SLOT_COUNT } from "./state";
-import {
-  brushMaterial,
-  figure,
-  meadow,
-  scenery,
-  stream,
-  trail,
-} from "./forest-art";
+import { brushMaterial, figure, meadow, scenery } from "./forest-art";
+import { onBridge } from "./stream";
+import { springRibbon } from "./creek-art";
 import { GaussianBatch } from "./gaussian";
 import { WorldEnvironment } from "./environment";
 import type { WorldClock } from "./world-clock";
 import { canopyShadows } from "./environment-shadows";
 import { Effects } from "./demo-controls";
-import { leafBrushes } from "./leaf-brushes";
+import { leafBrushes, leafAtlas } from "./leaf-brushes";
 import { PlantWind } from "./plant-wind";
 import { FlameSprites } from "./flame-sprites";
 import { burstScale } from "./flame";
@@ -85,6 +80,10 @@ export class HDRenderer {
   private scene = new Stage();
   private camera = new PerspectiveCamera(41, 1, 1, 1150);
   private environment = new WorldEnvironment();
+  get waterMotion() {
+    return this.environment.creek.motion;
+  }
+  private spring?: ReturnType<typeof springRibbon>;
   private matte = brushMaterial(undefined, this.environment.uniforms);
   private wood = brushMaterial(undefined, this.environment.uniforms, true);
   private wind = new PlantWind();
@@ -191,7 +190,7 @@ export class HDRenderer {
     this.invalidate = true;
   }
   private lastAtmosphere = -Infinity;
-  private leaves: ReturnType<typeof leafBrushes> | null = null;
+  private readonly leafTexture = leafAtlas();
   private groundTexture: CanvasTexture | null = null;
   private aim = new Vector3();
   private temp = new Vector3();
@@ -333,7 +332,6 @@ export class HDRenderer {
     }
     this.world.clear();
     this.groundTexture?.dispose();
-    this.leaves?.texture.dispose();
     this.mist?.dispose();
     this.lamps?.dispose();
     this.fireflies?.dispose();
@@ -346,8 +344,14 @@ export class HDRenderer {
     for (const tree of art.trees) this.world.add(tree.mesh(this.wood));
     this.world.add(art.grasses.mesh(this.plantMaterial));
     this.wind.uniform.value.set(0, 0);
-    this.leaves = leafBrushes(art.leaves, this.wind, this.environment.uniforms);
-    this.world.add(this.leaves.mesh);
+    this.world.add(
+      leafBrushes(
+        art.leaves,
+        this.wind,
+        this.environment.uniforms,
+        this.leafTexture,
+      ).mesh,
+    );
     this.groundTexture = meadow(index);
     const terrain = new Mesh(
       new PlaneGeometry(896, 576, 64, 40),
@@ -358,6 +362,13 @@ export class HDRenderer {
     this.world.add(terrain);
     this.world.add(canopyShadows(art.shadows, this.environment.uniforms));
     this.environment.setMap(index, art.lamps, art.fireLights);
+    this.spring = springRibbon(
+      index,
+      this.environment.creek,
+      this.environment.uniforms.uTime,
+      this.environment.uniforms.uDaylight,
+    );
+    this.world.add(this.spring);
     this.campfires = art.fireLights.map((light) => {
       const sprite = this.flameArt.create();
       sprite.position.set(light.p[0], 1.4, light.p[2]);
@@ -403,6 +414,7 @@ export class HDRenderer {
     const changed = this.map !== s.map;
     if (changed) this.changeMap(s.map);
     const reset = changed || this.session !== s;
+    if (reset) this.waterMotion.clear();
     this.session = s;
     const def = field.maps[s.map],
       p = s.player,
@@ -460,6 +472,8 @@ export class HDRenderer {
     this.lastAtmosphere = now;
     this.environment.selectLamps(localX, localZ);
     this.environment.update(clock, fx);
+    this.waterMotion.expire(clock.seconds);
+    this.spring!.visible = fx.inflow > 0;
     this.spriteReady = ready;
     this.lastSkin = skinRevision;
     this.invalidate = false;
@@ -553,6 +567,7 @@ export class HDRenderer {
       equipped.visible = a.active && a.phase === 3;
       let sprite = this.bursts[a.id];
       if (!a.active) {
+        this.waterMotion.retire(a.id);
         if (sprite) sprite.visible = false;
         body.motion.active = false;
         continue;
@@ -570,8 +585,14 @@ export class HDRenderer {
                 (84 * (predicted ? 1 / 30 : s.period / 1000)),
             )
           : 0;
-      const deck =
-        Math.abs(x - stream(z)) < 20 && Math.abs(z - trail(x)) < 6 ? 1.9 : 0;
+      const deck = onBridge(x, z) ? 1.9 : 0;
+      this.waterMotion.track(
+        a.id,
+        x,
+        z,
+        clock.seconds,
+        !a.down && fx.ripples > 0,
+      );
       body.position.set(x, deck, z);
       const burstAge =
         (now -
@@ -654,6 +675,7 @@ export class HDRenderer {
       this.warning.position.set(x, 0.18, z);
       this.reward.position.set(x, 2.8 + Math.sin(now * 0.003) * 0.5, z);
     }
+    this.environment.creek.sample(fx);
     this.gl.render(this.scene, this.camera);
     if (dt > 0.035) this.slow += dt;
     else this.slow = Math.max(0, this.slow - dt * 2);
@@ -718,6 +740,9 @@ export class HDRenderer {
     );
   }
   sheet() {
-    return heroSheet((this.previewAtlas ??= new Atlas()));
+    return heroSheet(this.plantAtlas());
+  }
+  plantAtlas() {
+    return (this.previewAtlas ??= new Atlas());
   }
 }

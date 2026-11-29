@@ -3,9 +3,24 @@ const middle = 443,
   amplitude = 34,
   bend = 62;
 export const stream = (z: number) => middle + Math.sin(z / bend) * amplitude;
+export const trail = (x: number) => 201 + Math.sin(x / 66) * 12;
+export const bridgeX = stream(trail(468)),
+  bridgeZ = trail(bridgeX);
+export const onBridge = (x: number, z: number) =>
+  Math.abs(x - bridgeX) < 20.9 && Math.abs(z - bridgeZ) <= 6;
+export const bankWidth = (z: number) => 9.2 + 1.1 * Math.sin(z * 0.14);
+export const inStream = (x: number, z: number) =>
+  Math.abs(x - middle) < amplitude + 11 &&
+  Math.abs(x - stream(z)) < bankWidth(z);
+export function springSite(map: number) {
+  const z = map ? 164 : bridgeZ + 23;
+  const side = map ? -1 : 1;
+  return { x: stream(z) + side * 4.5, z, side };
+}
 export const streamMask = `
+float bankWidth(float z){return 9.2+1.1*sin(z*.14);}
 float streamOffset(vec2 p){
-  if(abs(p.x-${middle}.)>${amplitude + 10}.)return 16.;
+  if(abs(p.x-${middle}.)>${amplitude + 11}.)return 16.;
   return p.x-(${middle}.+${amplitude}.*sin(p.y/${bend}.));
 }
 // Cross-stream coordinate follows each bend. Both wave trains advect downstream.

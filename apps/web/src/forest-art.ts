@@ -7,21 +7,21 @@ import {
 } from "three";
 import { PaintMesh, random, type Point } from "./painted-mesh";
 import { field } from "./state";
-import { treeClip, type Brush } from "./leaf-brushes";
+import { treeClip } from "./leaf-brushes";
 import { windShader, type PlantWind } from "./plant-wind";
 import { lampLight, type EnvironmentUniforms } from "./environment";
 import type { GaussianSplat } from "./gaussian";
 import { fireflySwarm } from "./fireflies";
-import { TreeCamera } from "./tree-camera";
-import { stream } from "./stream";
-export { stream } from "./stream";
+import { groveArt, plantPatch } from "./vegetation";
+import { treeSpecies, treeSites } from "./botany";
+import { stream, trail, bridgeX, bridgeZ } from "./stream";
+import { springRock } from "./creek-art";
 
 const WOOD = "#815140",
   EAVE = "#354354",
   TILE = "#526d79",
   WALL = "#edcf9c",
   GOLD = "#d2a36b";
-export const trail = (x: number) => 201 + Math.sin(x / 66) * 12;
 type Splat = GaussianSplat;
 export const brushMaterial = (
   wind: PlantWind | undefined,
@@ -286,161 +286,6 @@ function torii(
   g.box(x, 21, z, 8.7, 3.3, 1.4, "#4e686a");
   lantern(g, x + 10, 17, z, 1.7, r, s);
 }
-function broadleaf(
-  g: PaintMesh,
-  x: number,
-  z: number,
-  h: number,
-  r: () => number,
-  pink: boolean,
-  detailed: boolean,
-  leaves: Brush[],
-  cameraTrees: TreeCamera,
-) {
-  g.beam(
-    [x, 0, z],
-    [x - 1, h * 0.6, z + 1],
-    h * 0.058,
-    h * 0.033,
-    "#655647",
-    8,
-  );
-  if (detailed) {
-    // Buttress roots taper into the turf. The narrow lighter face reads as bark.
-    for (let i = 0; i < 5; i++) {
-      const a = i * 2.4,
-        dx = Math.cos(a),
-        dz = Math.sin(a);
-      g.beam(
-        [x + dx, h * 0.18, z + dz],
-        [x + dx * h * 0.13, 0.12, z + dz * h * 0.13],
-        h * 0.033,
-        0.12,
-        i % 2 ? "#695746" : "#826a50",
-        4,
-      );
-    }
-  }
-  const shade = pink
-    ? ["#bd7881", "#dd959c", "#ecb2b2", "#f4c8b7", "#ffe0c3"]
-    : ["#547b69", "#66916b", "#87aa74", "#a4b777", "#c4cb90"];
-  for (let i = 0; i < 8; i++) {
-    const angle = i * 2.4 + r() * 0.3,
-      rad = i === 7 ? 0 : h * (0.13 + r() * 0.21),
-      cx = x + Math.cos(angle) * rad,
-      cz = z + Math.sin(angle) * rad,
-      cy = h * (0.62 + r() * 0.22) + (i === 7 ? h * 0.16 : 0);
-    const bend: Point = [(x + cx) * 0.5, cy - h * 0.12, (z + cz) * 0.5];
-    g.beam([x - 1, h * 0.45, z + 1], bend, h * 0.029, h * 0.018, "#705846");
-    g.beam(bend, [cx, cy, cz], h * 0.021, h * 0.008, "#92775e");
-    const w = h * (0.17 + r() * 0.085) * (detailed ? 1.12 : 1.05);
-    cameraTrees.add(cx, cy, cz, w * 1.43, w * 1.06);
-    g.lump(cx, cy, cz, w, w * 0.71, w, shade[i % 3], r, 9);
-    for (let k = 0; k < (detailed ? 26 : 9); k++) {
-      const az = r() * 6.28,
-        v = r() * 1.5 - 0.5,
-        rad = Math.sqrt(1 - v * v);
-      leaves.push({
-        p: [
-          cx + Math.cos(az) * w * rad,
-          cy + v * w * 0.68,
-          cz + Math.sin(az) * w * rad,
-        ],
-        size: w * (0.27 + r() * 0.21),
-        style: pink ? 1 : k % 4 === 0 ? 2 : 0,
-        normal: [Math.cos(az) * rad, v, Math.sin(az) * rad],
-      });
-    }
-    for (let k = 0; k < (detailed ? 9 : 2); k++) {
-      const a = r() * 6.28,
-        dist = r() * w * 0.87;
-      const sx = cx + Math.cos(a) * dist,
-        sz = cz + Math.sin(a) * dist,
-        sy = cy + w * (0.42 + r() * 0.29) * (1 - (dist / w) * 0.4);
-      g.lump(
-        sx,
-        sy,
-        sz,
-        w * 0.24,
-        w * 0.14,
-        w * 0.25,
-        shade[2 + (k % 3)],
-        r,
-        5,
-      );
-    }
-    if (detailed)
-      for (let k = 0; k < 40; k++) {
-        const a = r() * 6.28,
-          v = r() * 0.98;
-        const sx = cx + Math.cos(a) * w * v,
-          sz = cz + Math.sin(a) * w * v,
-          sy = cy + w * 0.71 * Math.sqrt(1 - v * v) + 0.23;
-        g.quad(
-          [sx - 0.55, sy, sz],
-          [sx, sy + 0.43, sz + 0.16],
-          [sx + 0.7, sy + 0.47, sz + 0.18],
-          [sx + 0.4, sy + 0.03, sz + 0.45],
-          shade[2 + (k % 3)],
-        );
-      }
-  }
-}
-function fir(
-  g: PaintMesh,
-  x: number,
-  z: number,
-  h: number,
-  r: () => number,
-  cameraTrees: TreeCamera,
-) {
-  g.beam([x, 0, z], [x, h, z], h * 0.041, 0.28, "#6b5b4a");
-  for (let i = 0; i < 5; i++) {
-    const cy = h * (0.29 + i * 0.145),
-      radius = h * (0.22 - i * 0.037),
-      n = 12;
-    cameraTrees.add(x, cy + 0.1 * h, z, radius * 1.18, h * 0.23);
-    for (let j = 0; j < n; j++) {
-      const a = (j / n) * 6.28 + i,
-        b = ((j + 1) / n) * 6.28 + i,
-        extent = radius * (0.82 + r() * 0.35);
-      const p: Point = [
-          x + Math.cos(a) * extent,
-          cy + r() * 2,
-          z + Math.sin(a) * extent,
-        ],
-        q: Point = [
-          x + Math.cos(b) * extent,
-          cy + r() * 1.5,
-          z + Math.sin(b) * extent,
-        ];
-      g.tri(
-        [x, cy + h * 0.33, z],
-        q,
-        p,
-        j % 3 === 0 ? "#739177" : i > 2 ? "#56816c" : "#41665c",
-      );
-      const mid = (a + b) / 2,
-        mx = x + Math.cos(mid) * (extent * 0.9),
-        mz = z + Math.sin(mid) * (extent * 0.9);
-      g.tri(
-        [
-          x + Math.cos(a) * extent * 0.64,
-          cy + h * 0.068,
-          z + Math.sin(a) * extent * 0.64,
-        ],
-        [mx, cy - h * 0.035, mz],
-        [
-          x + Math.cos(b) * extent * 0.86,
-          cy + h * 0.013,
-          z + Math.sin(b) * extent * 0.86,
-        ],
-        j % 3 ? "#577d66" : "#89a17c",
-      );
-    }
-  }
-}
-
 function peak(
   g: PaintMesh,
   x: number,
@@ -487,9 +332,6 @@ export function scenery(map: number) {
     grasses = new PaintMesh(),
     s: Splat[] = [],
     r = random(field.seed + map * 821);
-  const grove = new Map<string, PaintMesh>();
-  const cameraTrees = new TreeCamera();
-  const leaves: Brush[] = [];
   const shadows: {
     x: number;
     z: number;
@@ -500,32 +342,12 @@ export function scenery(map: number) {
   const mist: Splat[] = [];
   const fireLights: Splat[] = [];
   const def = field.maps[map];
-  const tree = (
-    x: number,
-    z: number,
-    h: number,
-    type: number,
-    detailed = false,
-  ) => {
-    const key = Math.floor(x / 112) + "," + Math.floor(z / 112);
-    let foliage = grove.get(key);
-    if (!foliage) {
-      foliage = new PaintMesh();
-      grove.set(key, foliage);
-    }
-    cameraTrees.add(x, h * 0.26, z, h * 0.06, h * 0.28);
-    if (type === 0) fir(foliage, x, z, h, r, cameraTrees);
-    else
-      broadleaf(foliage, x, z, h, r, type === 2, detailed, leaves, cameraTrees);
-    shadows.push({ x, z, r: h * 0.25, h, canopy: true });
-  };
+  const grove = groveArt(map, shadows);
   for (const [kind, x, z] of def.props) {
     if (kind === "lodge") {
       house(g, x, z, r, s);
       shadows.push({ x, z, r: 32, h: 31 });
     }
-    if (kind === "oak")
-      tree(x, z, 35 + r() * 12, map ? 1 : x === 172 || x === 366 ? 2 : 1, true);
     if (kind === "stone") g.lump(x, 2, z, 9, 4.8, 6, "#99a296", r);
     if (kind === "ruin") {
       for (let i = 0; i < 3; i++)
@@ -568,38 +390,29 @@ export function scenery(map: number) {
     }
   }
   torii(g, def.gate[0], def.gate[1], r, s);
-  if (!map) tree(376, 246, 39, r() < 0.5 ? 1 : 2, true);
-  // Natural clusters frame the trail. Tall blades catch the key light, small blossoms
-  // mark the sunny edges, and the path through the middle stays unobstructed.
-  for (let i = 0; i < 125; i++) {
+  for (let i = 0; i < 132; i++) {
     const x = 140 + r() * 370,
-      z = trail(x) + (i % 2 ? 1 : -1) * (13 + r() * 18),
-      pale = i % 4 === 0;
+      z = trail(x) + (i % 2 ? 1 : -1) * (14 + r() * 16);
     if (Math.abs(x - stream(z)) < 12) continue;
-    for (let j = 0; j < 9; j++) {
-      const bx = x + (r() - 0.5) * 5,
-        bz = z + (r() - 0.5) * 4,
-        h = 1.3 + r() * 3.3,
-        bend = 0.3 + r();
-      grasses.tri(
-        [bx - 0.25, 0, bz],
-        [bx + 0.35, 0, bz],
-        [bx + bend, h, bz + 0.3],
-        j % 3 ? "#799660" : "#adc27c",
-      );
-      if (pale && j % 2 === 0)
-        grasses.quad(
-          [bx + bend - 0.6, h, bz],
-          [bx + bend, h + 0.45, bz - 0.4],
-          [bx + bend + 0.65, h + 0.15, bz],
-          [bx + bend, h - 0.18, bz + 0.5],
-          i % 8 ? "#d99e99" : "#f0cc89",
-        );
-    }
+    plantPatch(
+      grasses,
+      i % 7 === 0
+        ? "bells"
+        : i % 4 === 0
+          ? "daisy"
+          : i % 3 === 0
+            ? "fern"
+            : "sedge",
+      x,
+      z,
+      r,
+      5,
+    );
   }
   // Split-rail bridge over the actual stream crossing.
-  const bx = stream(trail(468)),
-    bz = trail(bx);
+  const bx = bridgeX,
+    bz = bridgeZ;
+  springRock(g, map, r);
   for (let i = -9; i <= 9; i++) {
     const xx = bx + i * 2.2;
     g.box(xx, 0.4, bz, 2.15, 1.2 + (1 - Math.abs(i) / 10) * 1.1, 12, "#ab8965");
@@ -616,46 +429,29 @@ export function scenery(map: number) {
       4,
     );
   }
-  // Keep the playable clearing legible from all headings.
-  for (let i = 0; i < 124; i++) {
-    const x = r() * 770 - 60,
-      z = r() * 534 - 70;
-    if (
-      (x > 130 && x < 525 && z > 90 && z < 303) ||
-      (Math.abs(x - def.spawn[0]) < 38 &&
-        z > def.spawn[1] &&
-        z < def.spawn[1] + 164) ||
-      Math.abs(x - stream(z)) < 17 ||
-      Math.abs(z - trail(x)) < 20
-    )
-      continue;
-    tree(x, z, 29 + r() * 26, r() < 0.72 ? 0 : r() < 0.12 ? 2 : 1);
-  }
-  for (let i = 0; i < 850; i++) {
+  for (let i = 0; i < 680; i++) {
     const x = r() * 650,
       z = r() * 390;
-    if (Math.abs(z - trail(x)) < 13 || Math.abs(x - stream(z)) < 12) continue;
-    const flower = r() < 0.3;
-    for (let k = 0; k < 3; k++) {
-      const xx = x + r() * 3,
-        zz = z + r() * 2,
-        h = 1.3 + r() * 2.4;
-      grasses.tri(
-        [xx, 0, zz],
-        [xx + 0.7, 0, zz + 0.2],
-        [xx + 0.6, h, zz + 0.4],
-        k === 0 ? "#6b9468" : "#9bb47e",
-      );
-      if (flower) {
-        grasses.quad(
-          [xx + 0.2, h, zz],
-          [xx + 1, h + 0.3, zz - 0.35],
-          [xx + 1.35, h, zz + 0.3],
-          [xx + 0.7, h - 0.15, zz + 0.7],
-          i % 2 ? "#ebc5a6" : "#e2a9ab",
-        );
-      }
-    }
+    if (Math.abs(z - trail(x)) < 14 || Math.abs(x - stream(z)) < 12) continue;
+    plantPatch(
+      grasses,
+      i % 9 === 0
+        ? "fern"
+        : i % 13 === 0
+          ? "bells"
+          : i % 11 === 0
+            ? "daisy"
+            : "sedge",
+      x,
+      z,
+      r,
+      3,
+    );
+  }
+  for (let i = 0; i < 44; i++) {
+    const z = r() * 384,
+      x = stream(z) + (i % 2 ? 1 : -1) * (10 + r() * 4);
+    if (Math.abs(z - trail(x)) > 12) plantPatch(grasses, "reed", x, z, r, 4);
   }
   for (let i = 0; i < 64; i++) {
     const z = i * 7 - 24,
@@ -699,15 +495,13 @@ export function scenery(map: number) {
   }
   return {
     props: g,
-    trees: grove.values(),
-    cameraTrees,
+    ...grove,
     grasses,
     fireLights,
     lamps: s,
     mist,
     fireflies: fireflySwarm(map),
     shadows,
-    leaves,
   };
 }
 
@@ -783,8 +577,20 @@ export function meadow(map: number) {
   ribbon(trail, false, 13, map ? "#b4a791" : "#ceb795");
   ribbon(trail, false, 9, map ? "#c3b399" : "#ddc7a3");
   ribbon(stream, true, 11, "#bbc8a8");
-  ribbon(stream, true, 9.2, "#78a9a0");
-  ribbon(stream, true, 6, "#63988d");
+  ribbon(stream, true, 9.2, "#9ea690");
+  ribbon(stream, true, 6, "#718c83");
+  // Dark rim and pale facet make refracted pebbles legible through the shallows.
+  for (let i = 0; i < 2200; i++) {
+    const z = r() * 576 - 96,
+      x = stream(z) + (r() - 0.5) * 18,
+      span = 0.6 + r() * 2.1;
+    g.fillStyle = i % 3 ? "#647a70" : "#b8b99a";
+    g.fillRect(Math.round(x), Math.round(z), span, 1.2);
+    if (i % 3 === 0) {
+      g.fillStyle = "#d1c6a2";
+      g.fillRect(Math.round(x), Math.round(z) - 1, span * 0.7, 1);
+    }
+  }
   // Broken pale sandstone laid into the dirt in front of the inn.
   for (let i = 0; i < 250; i++) {
     const x = 125 + r() * 405,
@@ -822,25 +628,23 @@ export function meadow(map: number) {
       0.6 + r() * 0.6,
     );
   }
-  for (const [kind, x, z] of field.maps[map].props) {
-    if (kind === "oak") {
-      const contact = g.createRadialGradient(x, z, 1, x, z, 16);
-      contact.addColorStop(0, "#394f41a0");
-      contact.addColorStop(1, "#394f4100");
-      g.fillStyle = contact;
-      g.fillRect(x - 16, z - 16, 32, 32);
-      for (let i = 0; i < 130; i++) {
-        const a = r() * 6.28,
-          dist = Math.sqrt(r()) * 25;
-        g.fillStyle =
-          !map && (x === 172 || x === 366) ? "#e7b5b787" : "#98835181";
-        g.fillRect(
-          x + Math.cos(a) * dist,
-          z + Math.sin(a) * dist,
-          1 + r(),
-          0.7 + r() * 0.5,
-        );
-      }
+  for (const [x, z, base, species, growth] of treeSites[map]) {
+    const radius = ((base * growth) / 100) * treeSpecies[species].crown;
+    const contact = g.createRadialGradient(x, z, 1, x, z, radius);
+    contact.addColorStop(0, "#394f41a0");
+    contact.addColorStop(1, "#394f4100");
+    g.fillStyle = contact;
+    g.fillRect(x - radius, z - radius, 2 * radius, 2 * radius);
+    for (let i = 0; i < 18; i++) {
+      const a = r() * 6.28,
+        dist = Math.sqrt(r()) * radius;
+      g.fillStyle = species === "blossom" ? "#e7b5b787" : "#98835181";
+      g.fillRect(
+        x + Math.cos(a) * dist,
+        z + Math.sin(a) * dist,
+        1 + r(),
+        0.7 + r() * 0.5,
+      );
     }
   }
   const tex = new CanvasTexture(canvas);

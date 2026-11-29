@@ -12,6 +12,11 @@ export const effectLabels = {
   fireflies: "萤火虫",
   flames: "火焰",
   flow: "流水波纹",
+  refraction: "像素折射",
+  caustics: "水底焦散",
+  foam: "岸线泡沫",
+  ripples: "交互涟漪",
+  inflow: "山泉汇流",
   wind: "林间风力",
   treeClearance: "镜头近树避让",
 };
@@ -28,6 +33,11 @@ export class Effects {
     fireflies: 1,
     flames: 1,
     flow: 1,
+    refraction: 1,
+    caustics: 1,
+    foam: 1,
+    ripples: 1,
+    inflow: 1,
     wind: 1,
     treeClearance: 1,
   };

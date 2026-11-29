@@ -1,5 +1,12 @@
 // Rasterize each original motif once. The world renderer only blits cached pixels.
-import { stream } from "./stream";
+import { stream, bankWidth, onBridge } from "./stream";
+import {
+  treeIds,
+  treeSpecies,
+  herbs,
+  type HerbId,
+  type TreeSpecies,
+} from "./botany";
 export type Surface = HTMLCanvasElement;
 export function surface(w: number, h: number): Surface {
   const c = document.createElement("canvas");
@@ -58,15 +65,13 @@ export interface Sprite {
   ox: number;
   oy: number;
 }
-function tree(seed: number, forest: boolean): Sprite {
+function tree(seed: number, s: TreeSpecies): Sprite {
   const img = surface(84, 84),
     g = ink(img),
     r = rng(seed);
-  const colors = forest
-    ? ["#203f39", "#2b5043", "#3e674c", "#5b7c52", "#779454", "#a1b56c"]
-    : ["#244737", "#325a3e", "#497142", "#6b8c4b", "#8eaa55", "#b6c571"];
+  const colors = s.leaf;
   oval(g, "#263e34", 39, 77, 13, 4);
-  poly(g, "#463f32", [
+  poly(g, s.bark, [
     [32, 78],
     [38, 69],
     [39, 39],
@@ -76,8 +81,8 @@ function tree(seed: number, forest: boolean): Sprite {
     [45, 75],
     [40, 72],
   ]);
-  rect(g, "#826843", 41, 52, 3, 19);
-  poly(g, "#5e5037", [
+  rect(g, s.wood, 41, 52, 3, 19);
+  poly(g, s.bark, [
     [41, 60],
     [24, 43],
     [27, 40],
@@ -94,9 +99,10 @@ function tree(seed: number, forest: boolean): Sprite {
     [41, 16, 19, 14],
   ];
   for (const [cx, cy, cw, h] of crowns) {
-    const x = cx + Math.floor(r() * 9) - 4,
+    const spread = Math.min(1.05, s.crown / 0.35);
+    const x = 41 + (cx - 41) * spread + Math.floor(r() * 9) - 4,
       y = cy + Math.floor(r() * 7) - 3,
-      w = cw + Math.floor(r() * 4) - 2;
+      w = cw * spread + Math.floor(r() * 4) - 2;
     oval(g, colors[0], x, y + 3, w, h);
     oval(g, colors[1], x, y, w, h);
     oval(g, colors[2], x - 2, y - 3, w - 2, h - 3);
@@ -106,7 +112,7 @@ function tree(seed: number, forest: boolean): Sprite {
       if ((dx * dx) / (w * w) + (dy * dy) / (h * h) > 0.86) continue;
       const shade = Math.max(
         1,
-        Math.min(5, Math.floor(3.8 - dy / h - (dx / w) * 0.65 + r() * 1.8)),
+        Math.min(4, Math.floor(3.4 - dy / h - (dx / w) * 0.65 + r() * 1.5)),
       );
       const sx = (x + dx) | 0,
         sy = (y + dy) | 0;
@@ -116,22 +122,21 @@ function tree(seed: number, forest: boolean): Sprite {
   }
   return { img, ox: 42, oy: 78 };
 }
-function pine(seed: number, forest: boolean): Sprite {
+function pine(seed: number, s: TreeSpecies): Sprite {
   const img = surface(70, 90),
     g = ink(img),
     r = rng(seed);
-  const ramp = forest
-    ? ["#1b3936", "#285148", "#396357", "#58816a"]
-    : ["#253e35", "#355e49", "#507755", "#789160"];
+  const ramp = s.leaf;
   oval(g, "#354c3e", 31, 84, 12, 3);
-  rect(g, "#574b37", 32, 55, 6, 29);
-  rect(g, "#9e8054", 35, 71, 2, 12);
+  rect(g, s.bark, 32, 55, 6, 29);
+  rect(g, s.wood, 35, 71, 2, 12);
   for (let l = 0; l < 5; l++) {
     const y = 75 - l * 13,
-      w = 28 - l * 5,
-      cx = 34 + (l % 2);
+      w = (28 - l * 5) * (s.form === "spire" ? 0.81 : 1.08),
+      rise = s.form === "tier" ? 24 : 36,
+      cx = 34 + (s.form === "tier" ? Math.sin(l * 1.4) * 3 : l % 2);
     poly(g, ramp[0], [
-      [cx, y - 36],
+      [cx, y - rise],
       [cx + w - 5, y - 9],
       [cx + w + 3, y - 3],
       [cx + w - 3, y - 2],
@@ -142,7 +147,7 @@ function pine(seed: number, forest: boolean): Sprite {
       [cx - w, y - 3],
     ]);
     poly(g, ramp[1], [
-      [cx, y - 31],
+      [cx, y - rise + 5],
       [cx + 9, y - 6],
       [cx - 2, y - 4],
       [cx - w + 2, y - 1],
@@ -364,13 +369,25 @@ export class Atlas {
     for (const id of ["stone", "lamp", "fire", "lodge", "ruin", "gate"])
       this.sprites.set(id, motif(id));
     for (const id of ["guide", "beast"]) this.sprites.set(id, actor(id));
-    for (let i = 0; i < 6; i++)
+    for (const [i, id] of treeIds.entries()) {
+      const species = treeSpecies[id];
       this.sprites.set(
-        "oak" + i,
-        i % 3 === 1 ? pine(919 + i * 61, i >= 3) : tree(919 + i * 61, i >= 3),
+        id,
+        (species.form === "round" ? tree : pine)(919 + i * 61, species),
       );
+    }
+    for (const id of Object.keys(herbs) as HerbId[])
+      this.sprites.set(id, herbSprite(id));
   }
-  draw(g: Ctx, key: string, x: number, y: number, flip = false) {
+  draw(
+    g: Ctx,
+    key: string,
+    x: number,
+    y: number,
+    flip = false,
+    scaleX = 1,
+    scaleY = 1,
+  ) {
     const s = this.sprites.get(key)!;
     if (flip) {
       g.save();
@@ -378,8 +395,54 @@ export class Atlas {
       g.scale(-1, 1);
       g.drawImage(s.img, -s.ox, -s.oy);
       g.restore();
-    } else g.drawImage(s.img, Math.round(x) - s.ox, Math.round(y) - s.oy);
+    } else
+      g.drawImage(
+        s.img,
+        Math.round(x - s.ox * scaleX),
+        Math.round(y - s.oy * scaleY),
+        s.img.width * scaleX,
+        s.img.height * scaleY,
+      );
   }
+}
+function herbSprite(id: HerbId): Sprite {
+  const img = surface(26, 26),
+    g = ink(img),
+    s = herbs[id],
+    r = rng(381);
+  for (let j = 0; j < 5; j++) {
+    const x = 4 + j * 4,
+      top = 22 - s.height * (1.65 + r() * 0.75),
+      lean = 2 * r() - 1;
+    poly(g, s.leaf, [
+      [12, 24],
+      [x, top],
+      [x + lean * 2 + 1, top + 6],
+    ]);
+    if (id === "fern")
+      for (let y = top + 2; y < 21; y += 3) {
+        poly(g, s.tip, [
+          [x, y],
+          [x - 3, y - 2],
+          [x + 1, y + 2],
+        ]);
+        poly(g, s.leaf, [
+          [x, y + 1],
+          [x + 3, y - 1],
+          [x, y + 3],
+        ]);
+      }
+    if (id === "reed") rect(g, s.tip, x - 1, top - 3, 2, 5);
+    if (id === "daisy") {
+      rect(g, s.tip, x - 2, top, 5, 1);
+      rect(g, s.tip, x - 1, top - 1, 3, 3);
+      rect(g, "#deac50", x, top, 1, 1);
+    }
+    if (id === "bells")
+      for (let k = 0; k < 3; k++)
+        rect(g, s.tip, x + (k % 2) - 1, top + k * 2 - 2, 2, 2);
+  }
+  return { img, ox: 13, oy: 24 };
 }
 export function groundChunk(
   map: number,
@@ -388,6 +451,7 @@ export function groundChunk(
   w: number,
   h: number,
   seed: number,
+  atlas: Atlas,
 ): Surface {
   const img = surface(w, h),
     g = ink(img),
@@ -417,7 +481,8 @@ export function groundChunk(
   const rgb = colors.map((v) => parseInt(v, 16));
   for (let y = 0; y < h; y++) {
     const wy = top + y,
-      creek = stream(wy);
+      creek = stream(wy),
+      widthAtRow = bankWidth(wy);
     for (let x = 0; x < w; x++) {
       const wx = x + left,
         hash = (Math.imul(wx + seed, 6733) ^ Math.imul(wy + seed, 15473)) >>> 0;
@@ -427,13 +492,20 @@ export function groundChunk(
       let band = light > 0.77 ? 3 : light > 0.1 ? 2 : light > -0.66 ? 1 : 0;
       if (Math.abs(wy - trail) < 12 + 3 * Math.sin(wx / 17) + (hash % 4))
         band = hash % 13 === 0 ? 4 : 5;
-      if (Math.abs(wx - creek) < 8 + (hash % 4) && Math.abs(wy - trail) > 14)
-        band = hash % 53 < 3 ? 7 : 6;
+      const bank = widthAtRow - Math.abs(wx - creek);
+      if (bank > 0 && !onBridge(wx, wy))
+        band = bank < 3 || hash % 53 < 3 ? 7 : 6;
       const color = rgb[band],
         i = (y * w + x) * 4;
       pixels[i] = color >> 16;
       pixels[i + 1] = (color >> 8) & 255;
       pixels[i + 2] = color & 255;
+      if (band === 6 || band === 7) {
+        const depth = Math.min(1, bank / 8);
+        pixels[i] -= depth * 24;
+        pixels[i + 1] -= depth * 14;
+        pixels[i + 2] += depth * 3;
+      }
       pixels[i + 3] = 255;
     }
   }
@@ -450,6 +522,19 @@ export function groundChunk(
     }
     if (Math.abs(wy - 201 - Math.sin(wx / 66) * 12) < 17) {
       if (r() < 0.26) rect(g, "#ac9e74", x, y, 2, 1);
+      continue;
+    }
+    if (i % 19 === 0) {
+      const bank = Math.abs(wx - stream(wy));
+      const id =
+        bank < 18
+          ? "reed"
+          : i % 3 === 0
+            ? "daisy"
+            : i % 3 === 1
+              ? "bells"
+              : "fern";
+      atlas.draw(g, id, x, y, false, 0.56, 0.56);
       continue;
     }
     const c = r() < 0.5 ? "#708b54" : "#a0ae6e";

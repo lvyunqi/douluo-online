@@ -5,17 +5,25 @@ import { Scene, field, Actor } from "./state";
 import { paintHero, poseAt, heroSheet, localSkin, heroine } from "./hero";
 import { fireflySwarm } from "./fireflies";
 import { burstScale, paintFlame } from "./flame";
-import { stream } from "./stream";
-type Item = { key: string; x: number; y: number };
+import { stream, inStream, onBridge, springSite } from "./stream";
+import { WaterMotion, rippleLife } from "./water-motion";
+import { SLOT_COUNT } from "./state";
+import { treeSites, treeSize, treeSpecies } from "./botany";
+type Item = { key: string; x: number; y: number; sx?: number; sy?: number };
 const CHUNK = 128;
 export class Renderer {
   readonly effects = new Effects();
   readonly atlas = new Atlas();
+  plantAtlas() {
+    return this.atlas;
+  }
   readonly g: CanvasRenderingContext2D;
   private chunks = new Map<number, HTMLCanvasElement>();
   private items: Item[] = [];
   private order: Actor[] = [];
   private map = -1;
+  readonly waterMotion = new WaterMotion(SLOT_COUNT);
+  private session?: Scene;
   private cx = 0;
   private cy = 0;
   private swarm: ReturnType<typeof fireflySwarm> = [];
@@ -47,21 +55,18 @@ export class Renderer {
     const def = field.maps[map],
       items = this.items;
     for (const [key, x, y] of def.props)
+      if (key !== "oak") items.push({ key, x, y });
+    for (const [x, y, base, id, growth] of treeSites[map]) {
+      const species = treeSpecies[id],
+        size = treeSize(base, growth, species);
       items.push({
-        key: key === "oak" ? "oak" + (map * 3 + ((x + y) % 3)) : key,
+        key: id,
         x,
         y,
+        sx: (Math.max(1, base / 48) * size.crown) / (base * species.crown),
+        sy: (Math.max(1, base / 48) * growth) / 100,
       });
-    for (let row = 0; row < 6; row++)
-      for (let col = 0; col < 13; col++) {
-        const n = (col * 61 + row * 179 + map * 73) % 29;
-        const x = col * 53 + ((n * 13) % 35) - 16,
-          y = row * 70 + ((n * 7) % 49) - 12;
-        if (y > 104 && y < 284 && x > 112 && x < 536) continue;
-        if ((col + row * 3) % 7 === 4) continue;
-        if (Math.abs(x - stream(y)) < 28) continue;
-        items.push({ key: "oak" + (map * 3 + (n % 3)), x, y });
-      }
+    }
     items.push({ key: "gate", x: def.gate[0], y: def.gate[1] });
     if (def.guide)
       items.push({ key: "guide", x: def.guide[0], y: def.guide[1] });
@@ -156,6 +161,10 @@ export class Renderer {
       def = field.maps[map],
       switched = map !== this.map;
     if (switched) this.prepare(map);
+    if (switched || this.session !== s) {
+      this.waterMotion.clear();
+      this.session = s;
+    }
     const g = this.g,
       w = this.canvas.width,
       h = this.canvas.height,
@@ -190,6 +199,7 @@ export class Renderer {
             CHUNK,
             CHUNK,
             field.seed,
+            this.atlas,
           );
           this.chunks.set(key, tile);
         }
@@ -207,6 +217,62 @@ export class Renderer {
         g.globalAlpha = Math.min(1, flow * (0.26 + 0.15 * wave));
         g.fillRect(Math.round(stream(y) + wave * 4 - 2), Math.round(y), 4, 1);
       }
+      g.globalAlpha = 1;
+    }
+    this.waterMotion.expire(clock.seconds);
+    const rippleGain = this.effects.values.ripples;
+    for (const actor of s.actors) {
+      if (!actor.active) {
+        this.waterMotion.retire(actor.id);
+        continue;
+      }
+      this.waterMotion.track(
+        actor.id,
+        actor === p ? px : lerp(actor.fromX, actor.x),
+        actor === p ? py : lerp(actor.fromY, actor.y),
+        clock.seconds,
+        rippleGain > 0 && !actor.down,
+      );
+    }
+    const ripples = this.waterMotion;
+    for (let i = 0; rippleGain > 0 && i < ripples.count; i++) {
+      const offset = i * 4,
+        x = ripples.points[offset],
+        z = ripples.points[offset + 1],
+        age = clock.seconds - ripples.points[offset + 2];
+      g.fillStyle = "#dce9cf";
+      g.globalAlpha = Math.min(
+        1,
+        rippleGain * (1 - age / rippleLife) * ripples.points[offset + 3],
+      );
+      for (let k = 0; k < 20; k++) {
+        const a = (Math.PI * k) / 10,
+          xx = x + Math.cos(a) * age * 6.6,
+          zz = z + Math.sin(a) * age * 6.6 + age * 1.35;
+        if (inStream(xx, zz) && !onBridge(xx, zz))
+          g.fillRect(Math.round(xx), Math.round(zz), 1, 1);
+      }
+    }
+    g.globalAlpha = 1;
+    const inflow = this.effects.values.inflow;
+    if (inflow > 0) {
+      const spring = springSite(map);
+      g.strokeStyle = "#c3e2d3";
+      g.globalAlpha = Math.min(1, inflow * 0.7);
+      g.beginPath();
+      g.moveTo(spring.x + spring.side * 6.8, spring.z - 6);
+      g.quadraticCurveTo(
+        spring.x + spring.side * 2,
+        spring.z - 5,
+        spring.x,
+        spring.z,
+      );
+      g.stroke();
+      const pulse = (clock.seconds * 4) % 7;
+      g.beginPath();
+      g.moveTo(spring.x, spring.z + pulse);
+      g.lineTo(spring.x - spring.side * pulse * 0.5, spring.z + pulse + 2);
+      g.stroke();
       g.globalAlpha = 1;
     }
     const beast = def.beast,
@@ -270,13 +336,13 @@ export class Renderer {
       if (!obj) break;
       i++;
       if (
-        obj.x < left - 64 ||
-        obj.x > left + w + 64 ||
+        obj.x < left - 64 * (obj.sx ?? 1) ||
+        obj.x > left + w + 64 * (obj.sx ?? 1) ||
         obj.y < top - 3 ||
-        obj.y > top + h + 86
+        obj.y > top + h + 90 * (obj.sy ?? 1)
       )
         continue;
-      this.atlas.draw(g, obj.key, obj.x, obj.y);
+      this.atlas.draw(g, obj.key, obj.x, obj.y, false, obj.sx, obj.sy);
       if (obj.key === "fire")
         paintFlame(
           g,

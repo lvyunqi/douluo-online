@@ -13,6 +13,7 @@ import type { WorldClock } from "./world-clock";
 import type { Effects } from "./demo-controls";
 import { cloudField, cloudShader, cloudStrip } from "./sky-clouds";
 import { streamMask } from "./stream";
+import { Creek, waterShader } from "./creek-art";
 import type { GaussianSplat } from "./gaussian";
 
 export interface EnvironmentUniforms {
@@ -89,6 +90,7 @@ void main(){
 }`;
 
 export class WorldEnvironment {
+  readonly creek = new Creek();
   readonly uniforms: EnvironmentUniforms = {
     uTime: { value: 0 },
     uSunDirection: { value: new Vector3(0, 1, 0) },
@@ -154,6 +156,7 @@ export class WorldEnvironment {
         ...this.uniforms,
         ...this.cloudUniforms,
         ground: { value: texture },
+        ...this.creek.uniforms,
         tint: { value: this.groundTint },
       },
       vertexShader:
@@ -175,26 +178,21 @@ export class WorldEnvironment {
       fragmentShader:
         cloudShader +
         streamMask +
+        waterShader +
         `
         uniform sampler2D ground;uniform vec3 tint,uSunDirection,uMoonDirection;
         uniform float uDaylight,uTwilight,uReflections,uFlow,uTime;
         varying vec2 coord,groundXZ;varying float lamp,shade;
-        void main(){vec3 base=texture2D(ground,coord).rgb*(tint*(1.-shade)+lamp*vec3(1.3,.67,.21));
+        void main(){vec3 lighting=tint*(1.-shade)+lamp*vec3(1.3,.67,.21);
+          vec3 base=texture2D(ground,coord).rgb*lighting;
           float across=streamOffset(groundXZ);
-          float water=1.-smoothstep(6.5,8.7,abs(across));
-          if(water>0.){
-            vec2 wave=vec2(0.);
-            if(uFlow>0.){
-              wave=streamWave(across,groundXZ.y,uTime);
-              float crest=smoothstep(.68,.95,wave.x)*smoothstep(-.3,.65,wave.y);
-              float shoal=smoothstep(4.,8.,abs(across));
-              base+=water*uFlow*(.22+.78*uDaylight)*((.04+.12*shoal)*crest*vec3(.6,.93,.84)
-                +.02*wave.x*vec3(.22,.67,.64));
-            }
-            if(uReflections>0. && uClouds>0.){
+          if(abs(across)<11.){
+            float water;vec2 tilt;
+            base=paintWater(ground,base,lighting,coord,groundXZ,across,uTime,uFlow,uDaylight,tilt,water);
+            if(water>0. && uReflections>0. && uClouds>0.){
             vec3 origin=vec3(groundXZ.x,-.02,groundXZ.y);
             vec3 eye=normalize(cameraPosition-origin);
-            vec3 reflected=reflect(-eye,normalize(vec3(wave.y*.025*uFlow,1.,wave.x*.055*uFlow)));
+            vec3 reflected=reflect(-eye,normalize(vec3(tilt.x,1.,tilt.y)));
             float grazing=1.-eye.y;
             float gain=water*uReflections*(.10+.48*grazing*grazing);
             base=paintClouds(base,origin,reflected,mix(uMoonDirection,uSunDirection,uDaylight),uDaylight,uTwilight,gain);
@@ -212,6 +210,7 @@ export class WorldEnvironment {
     fireLights: readonly GaussianSplat[],
   ) {
     this.biomeFog.set(map ? "#b9d8de" : "#d2d2b4");
+    this.creek.map(map);
     this.lamps = [...lamps, ...fireLights];
     this.fireLights = fireLights;
     this.lampX = Infinity;

@@ -89,6 +89,23 @@ try {
   if (process.env.DEMO_SCREENSHOT)
     await p.screenshot({ path: process.env.DEMO_SCREENSHOT });
   if (mode === "training") {
+    const assets = await p.evaluate(() => soulDemo.vegetation());
+    assert.equal(Object.keys(assets.trees).length, 7);
+    assert.equal(Object.keys(assets.herbs).length, 5);
+    assert.ok(
+      assets.sites.every(
+        ([, , floor, id, growth]) =>
+          floor > 0 && assets.trees[id] && growth >= 100,
+      ),
+    );
+    const pooled = await p.evaluate(() => {
+      const { x, z } = soulDemo.vegetation().spring;
+      for (let j = 0; j < 12; j++) soulDemo.waterImpact(x, z);
+      return soulDemo.snapshot().waterRipples;
+    });
+    assert.equal(pooled, 8);
+    assert.equal(await p.evaluate(() => soulDemo.waterImpact(308, 208)), false);
+    await p.waitForFunction(() => soulDemo.snapshot().waterRipples === 0);
     await p.evaluate(() => soulDemo.setTime({ hour: 0, rate: 0 }));
     await p.waitForFunction(() => soulDemo.snapshot().fireflies === 36);
     await p.evaluate(() => soulDemo.previewFlame());

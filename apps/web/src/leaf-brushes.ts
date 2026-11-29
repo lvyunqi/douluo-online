@@ -9,6 +9,7 @@ import {
 } from "three";
 import { random, type Point } from "./painted-mesh";
 import { instancedQuad } from "./splat-geometry";
+import { treeIds, treeSpecies } from "./botany";
 import { windShader, type PlantWind } from "./plant-wind";
 import type { EnvironmentUniforms } from "./environment";
 
@@ -21,24 +22,16 @@ export interface Brush {
 // Evaluate at the actual surface fragment in world or view space, in scene units.
 export const treeClip = `uniform float uTreeClearanceSq;
 void clipNearLens(vec3 fromEye){if(dot(fromEye,fromEye)<uTreeClearanceSq)discard;}`;
-// Three hand-directed brush palettes share one tiny alpha-cut atlas. Cutout leaves
+// Species brush palettes share one tiny alpha-cut atlas. Cutout leaves
 // give the solid canopy a broken silhouette and participate in scene depth.
-export function leafBrushes(
-  leaves: Brush[],
-  wind: PlantWind,
-  environment: EnvironmentUniforms,
-) {
+export function leafAtlas() {
   const canvas = document.createElement("canvas");
-  canvas.width = 144;
+  canvas.width = treeIds.length * 48;
   canvas.height = 36;
   const g = canvas.getContext("2d")!,
     r = random(369);
-  const ramps = [
-    ["#416c59", "#648766", "#829e70", "#acc089", "#c9d39d"],
-    ["#755456", "#b67c87", "#de959d", "#f2b6ae", "#f9d7bc"],
-    ["#4e6757", "#7e9363", "#a2ab74", "#bec68c", "#dde0ac"],
-  ];
-  for (let style = 0; style < 3; style++) {
+  for (let style = 0; style < treeIds.length; style++) {
+    const ramp = treeSpecies[treeIds[style]].leaf;
     const ox = style * 48;
     for (let i = 0; i < 110; i++) {
       const dx = r() * 2 - 1,
@@ -49,7 +42,7 @@ export function leafBrushes(
         w = 1.2 + r() * 2.8,
         h = 1 + r() * 1.7;
       g.fillStyle =
-        ramps[style][
+        ramp[
           Math.min(
             4,
             Math.max(0, Math.floor(2.1 - dy * 0.9 - dx * 0.5 + r() * 2 - 0.65)),
@@ -63,10 +56,18 @@ export function leafBrushes(
       g.fillRect(px, py - 1, span, 1);
     }
   }
-  const texture = new CanvasTexture(canvas),
-    geo = instancedQuad();
+  const texture = new CanvasTexture(canvas);
   texture.magFilter = NearestFilter;
   texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+export function leafBrushes(
+  leaves: Brush[],
+  wind: PlantWind,
+  environment: EnvironmentUniforms,
+  texture: CanvasTexture,
+) {
+  const geo = instancedQuad();
   const center = new InstancedBufferAttribute(
       new Float32Array(leaves.length * 3),
       3,
@@ -99,7 +100,7 @@ export function leafBrushes(
     float diffuse=max(0.,dot(crown,mix(uMoonDirection,uSunDirection,uDaylight)));
     light=uAmbientColor+uKeyColor*(.26+.74*diffuse)+.06;
     vec4 view=viewMatrix*vec4(center+vec3(flex,0.,.4*flex),1.);view.xy+=position.xy*vec2(info.x,info.x*.7);
-    coord=vec2((info.y+.5+position.x*.48)/3.,.5+position.y*.48);viewPos=view.xyz;gl_Position=projectionMatrix*view;}`,
+    coord=vec2((info.y+.5+position.x*.48)/${treeIds.length}.,.5+position.y*.48);viewPos=view.xyz;gl_Position=projectionMatrix*view;}`,
     fragmentShader:
       treeClip +
       `uniform sampler2D atlas;uniform vec3 uFogColor;
@@ -112,5 +113,5 @@ export function leafBrushes(
   });
   const mesh = new Mesh(geo, material);
   mesh.frustumCulled = false;
-  return { mesh, texture };
+  return { mesh };
 }
