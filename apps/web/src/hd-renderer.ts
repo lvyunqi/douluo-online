@@ -340,7 +340,7 @@ export class HDRenderer {
     this.camera.lookAt(this.aim);
     this.camera.updateMatrixWorld();
     this.sky.position.copy(this.camera.position);
-    this.splats!.sort(this.camera);
+    this.splats!.update(this.camera, distance);
     for (const a of s.actors) {
       const body = this.players[a.id],
         arc = this.arcs[a.id],

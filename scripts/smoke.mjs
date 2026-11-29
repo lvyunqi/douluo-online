@@ -1,6 +1,7 @@
 // Uses the same buttons, keys, WebSocket endpoint and CI-built WASM as a player.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { checkMist } from "./check-mist.mjs";
 const base = process.env.DEMO_URL ?? "http://127.0.0.1:8080";
 const mode = process.env.DEMO_MODE ?? "online";
 const browser = await chromium.launch({
@@ -70,6 +71,7 @@ try {
   assert.ok(rendered, "world missing or clipped to cyan");
   if (process.env.DEMO_SCREENSHOT)
     await p.screenshot({ path: process.env.DEMO_SCREENSHOT });
+  if (mode === "training") await checkMist(p, -3);
   await p.locator("#interact").click();
   await p.getByRole("button", { name: "接取试炼" }).click();
   await p.waitForFunction(() => window.soulDemo.snapshot().phase === 1);
@@ -108,6 +110,7 @@ try {
   await approach(434);
   await p.getByRole("button", { name: /进入雾鹿林地/ }).click();
   await p.waitForFunction(() => window.soulDemo.snapshot().map === "雾鹿林地");
+  if (mode === "training") await checkMist(p, 8);
   if (second) {
     await second.waitForFunction(
       () => window.soulDemo.snapshot().visible === 1,

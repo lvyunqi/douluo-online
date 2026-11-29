@@ -16,7 +16,13 @@ const WOOD = "#815140",
   GOLD = "#d2a36b";
 export const trail = (x: number) => 201 + Math.sin(x / 66) * 12;
 export const stream = (z: number) => 443 + Math.sin(z / 62) * 34;
-export type Splat = { p: Point; s: Point; c: string; a: number };
+export type Splat = {
+  kind: "mist" | "glow";
+  p: Point;
+  s: Point;
+  c: string;
+  a: number;
+};
 export const brushMaterial = () =>
   new ShaderMaterial({
     side: DoubleSide,
@@ -137,6 +143,7 @@ function lantern(
   g.box(x, y - size * 1.14, z, size * 1.24, 0.66, size * 1.24, GOLD);
   g.beam([x, y - size, z], [x, y - size * 2.05, z], 0.32, 0.2, "#bc6848");
   lights.push({
+    kind: "glow",
     p: [x, y, z],
     s: [size * 1.8, size * 1.65, size * 1.8],
     c: "#ffd397",
@@ -468,7 +475,13 @@ export function scenery(map: number) {
           0,
           "#ffac59",
         );
-      s.push({ p: [x, 4, z], s: [4, 4, 4], c: "#ffb46a", a: 0.3 });
+      s.push({
+        kind: "glow",
+        p: [x, 4, z],
+        s: [4, 4, 4],
+        c: "#ffb46a",
+        a: 0.3,
+      });
     }
   }
   torii(g, def.gate[0], def.gate[1], r, s);
@@ -595,6 +608,7 @@ export function scenery(map: number) {
     const a = i * 2.4,
       dist = 185 + r() * 210;
     s.push({
+      kind: "mist",
       p: [320 + Math.cos(a) * dist, 10 + r() * 19, 192 + Math.sin(a) * dist],
       s: [28 + r() * 26, 3 + r() * 4, 12 + r() * 19],
       c: map ? "#b9d8de" : "#ffedcc",
