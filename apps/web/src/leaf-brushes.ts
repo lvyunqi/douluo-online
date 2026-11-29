@@ -78,13 +78,14 @@ export function leafBrushes(leaves: Brush[]) {
   const material = new ShaderMaterial({
     side: DoubleSide,
     uniforms: { atlas: { value: texture }, focus: { value: [0, 0, 0] } },
-    vertexShader: `attribute vec3 center;attribute vec2 info;varying vec2 coord;varying vec3 wp;varying float depth;
-    void main(){wp=center;vec4 view=viewMatrix*vec4(center,1.);view.xy+=position.xy*vec2(info.x,info.x*.7);
+    vertexShader: `attribute vec3 center;attribute vec2 info;uniform vec3 focus;varying vec2 coord;varying float depth;
+    void main(){vec3 ray=normalize(cameraPosition-focus),off=center-focus;
+    float d=dot(off,ray),r=length(off-ray*d);
+    float scale=1.-smoothstep(12.,24.,d)*(1.-smoothstep(12.,26.,r));
+    vec4 view=viewMatrix*vec4(center,1.);view.xy+=position.xy*vec2(info.x,info.x*.7)*scale;
     coord=vec2((info.y+.5+position.x*.48)/3.,.5+position.y*.48);depth=-view.z;gl_Position=projectionMatrix*view;}`,
-    fragmentShader: `uniform sampler2D atlas;uniform vec3 focus;varying vec2 coord;varying vec3 wp;varying float depth;
+    fragmentShader: `uniform sampler2D atlas;varying vec2 coord;varying float depth;
     void main(){vec4 p=texture2D(atlas,coord);if(p.a<.48)discard;
-      vec3 ray=normalize(cameraPosition-focus);vec3 off=wp-focus;float d=dot(off,ray);
-      if(d>15.&&length(off-ray*d)<20.)discard;
       p.rgb=mix(p.rgb,vec3(.8,.85,.79),smoothstep(230.,690.,depth)*.7);gl_FragColor=vec4(p.rgb,1.);}`,
   });
   const mesh = new Mesh(geo, material);

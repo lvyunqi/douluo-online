@@ -52,6 +52,9 @@ body {
   #play-surface #field {
     --edge: max(14px, env(safe-area-inset-top));
     --bottom: max(12px, env(safe-area-inset-left));
+    --safe-left: env(safe-area-inset-top);
+    --safe-right: env(safe-area-inset-bottom);
+    --safe-bottom: env(safe-area-inset-left);
   }
   dialog[open] {
     position: fixed;
@@ -154,6 +157,10 @@ nav button:hover,
   --edge: max(18px, env(safe-area-inset-left));
   --bottom: max(18px, env(safe-area-inset-bottom));
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  --safe-left: env(safe-area-inset-left);
+  --safe-right: env(safe-area-inset-right);
+  --safe-bottom: env(safe-area-inset-bottom);
 }
 #world {
   width: 100%;
@@ -325,6 +332,36 @@ kbd {
 #stick {
   display: none;
   touch-action: none;
+  position: absolute;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  left: max(calc(var(--safe-left) + 46px), clamp(74px, 16%, 160px));
+  top: min(72%, calc(100% - var(--safe-bottom) - 52px));
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid #d3d3a270;
+  background: #20392d55;
+  box-shadow: inset 0 0 0 7px #b5c59f12;
+  pointer-events: none;
+}
+#stick i {
+  width: 34%;
+  height: 34%;
+  border-radius: 50%;
+  background: #d4cd9e80;
+  border: 1px solid #ebe3bb90;
+  pointer-events: none;
+}
+#stick.held {
+  display: grid;
+  background: #20392d84;
+  border-color: #e4ddadad;
+}
+@media (pointer: fine) and (max-width: 720px) {
+  #stick:not(.held) {
+    pointer-events: auto;
+  }
 }
 dialog {
   border: 1px solid #ad966d;
@@ -442,35 +479,17 @@ h2 {
   }
   #stick {
     display: grid;
-    place-items: center;
-    position: absolute;
-    left: var(--edge);
-    bottom: var(--bottom);
-    width: 90px;
-    height: 90px;
-    border-radius: 50%;
-    background: #20392d80;
-    border: 1px solid #d3d3a278;
-    box-shadow: inset 0 0 0 8px #b5c59f18;
-  }
-  #stick i {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: #d4cd9e90;
-    border: 1px solid #ebe3bb90;
-    pointer-events: none;
   }
   .context {
-    bottom: calc(var(--bottom) + 10px);
+    bottom: max(calc(var(--safe-bottom) + 16px), clamp(24px, 9%, 52px));
     max-width: calc(100% - 172px);
     white-space: normal;
     font-size: 13px;
     padding: 6px 10px;
   }
   .actions {
-    bottom: calc(var(--bottom) + 7px);
-    right: max(12px, env(safe-area-inset-right));
+    bottom: max(calc(var(--safe-bottom) + 18px), clamp(40px, 18%, 82px));
+    right: max(calc(var(--safe-right) + 22px), clamp(42px, 11%, 116px));
   }
   #toast {
     top: 90px;
@@ -489,9 +508,6 @@ h2 {
   }
   .location {
     top: 7px;
-  }
-  .context {
-    bottom: var(--bottom);
   }
   #stick {
     width: 76px;

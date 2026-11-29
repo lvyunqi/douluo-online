@@ -3,7 +3,7 @@ import { Scene, Samples, nearby, field } from "./state";
 import { Renderer } from "./renderer";
 import { HDRenderer } from "./hd-renderer";
 import { heroine, poseAt, portrait as paintPortrait } from "./hero";
-import { enableLandscape, gameDelta } from "./landscape";
+import { enableLandscape, gameDelta, layoutRotation } from "./landscape";
 import { Controls } from "./input";
 import { connect, type Mode, type Transport } from "./transport";
 
@@ -28,6 +28,7 @@ compass.onclick = () => {
 };
 const pointers = new Map<number, { x: number; y: number }>();
 world.addEventListener("pointerdown", (e) => {
+  if (controls.beginStick(e)) return;
   if (!hd || pointers.size >= 2 || e.button !== 0) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   world.setPointerCapture(e.pointerId);
@@ -146,6 +147,7 @@ function interact() {
   controls.interact();
 }
 const controls = new Controls(
+  world,
   el("stick"),
   attack,
   () => !!link && !dialog.open,
@@ -273,7 +275,10 @@ function inspect() {
   line(
     "主角像素原画 · 正面、回眸、挥剑与背面。下排为守林人、雾鹿和场景素材的二维版本。",
   );
-  if (hd) line("拖动画面环视，双指开合或滚轮缩放。点「北」找回朝向。");
+  if (hd)
+    line(
+      "手机左半屏按下移动，右半屏拖动环视、双指开合缩放。桌面拖动环视、滚轮缩放。点「北」找回朝向。",
+    );
   const r = report();
   line(
     r.renderer +
@@ -307,6 +312,7 @@ const resize = () => {
   renderer.resize();
 };
 new ResizeObserver(resize).observe(el("field"));
+layoutRotation.addEventListener("change", resize);
 resize();
 const needle = compass.querySelector("span")!;
 let lastHeading = Infinity;

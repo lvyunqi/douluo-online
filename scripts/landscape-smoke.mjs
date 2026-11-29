@@ -13,9 +13,38 @@ try {
   });
   // Keep the emulated phone upright to exercise the CSS landscape path.
   await page.addInitScript(() => {
+    window.fullscreenAttempts = 0;
     Element.prototype.requestFullscreen = async () => {
+      window.fullscreenAttempts++;
       throw new Error("unavailable");
     };
+    const raf = window.requestAnimationFrame.bind(window);
+    window.resizedFrames = [];
+    window.requestAnimationFrame = (callback) =>
+      raf((t) => {
+        const c = document.querySelector("#world");
+        const width = c?.width,
+          height = c?.height;
+        callback(t);
+        if (
+          window.sampleResize &&
+          c &&
+          (width !== c.width || height !== c.height)
+        ) {
+          const gl = c.getContext("webgl2"),
+            sky = new Uint8Array(4);
+          gl.readPixels(
+            c.width >> 1,
+            c.height - 4,
+            1,
+            1,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            sky,
+          );
+          window.resizedFrames.push([...sky]);
+        }
+      });
   });
   await page.goto(
     (process.env.DEMO_URL ?? "http://127.0.0.1:8080") + "/?dev=1",
@@ -30,34 +59,76 @@ try {
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, touchPoints) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
-  const stick = await page.locator("#stick").boundingBox();
-  const x = stick.x + stick.width / 2,
-    y = stick.y + stick.height / 2;
-  await touch("touchStart", [{ x, y }]);
-  await touch("touchMove", [{ x, y: y + stick.height * 0.34 }]);
+  const dial = page.locator("#stick");
+  const home = await dial.boundingBox();
+  const x = 185,
+    y = 232;
+  assert.ok(y > home.y + home.height);
+  await touch("touchStart", [{ x, y, id: 1 }]);
+  let at = await dial.boundingBox();
+  assert.ok(
+    Math.abs(at.x + at.width / 2 - x) < 2 &&
+      Math.abs(at.y + at.height / 2 - y) < 2,
+  );
+  await touch("touchMove", [{ x, y: y + 2, id: 1 }]);
+  await page.waitForTimeout(120);
+  assert.equal((await read()).x, initial.x, "dead zone drift");
+  await touch("touchMove", [{ x, y: y + 78, id: 1 }]);
   await page.waitForFunction(
     (start) => window.soulDemo.snapshot().x > start + 8,
     initial.x,
   );
-  await touch("touchEnd", []);
   const moved = await read();
   assert.ok(Math.abs(moved.y - initial.y) < 1);
-  await page.waitForTimeout(300);
-  assert.ok(Math.abs((await read()).x - moved.x) < 4);
-
-  await touch("touchStart", [{ x: 180, y: 420 }]);
-  await touch("touchMove", [{ x: 180, y: 480 }]);
-  await touch("touchEnd", []);
+  assert.equal(moved.heading, 0, "moving rotated the camera");
+  at = await dial.boundingBox();
+  assert.ok(
+    at.y - home.y > 30 &&
+      Math.abs(y + 78 - (at.y + at.height / 2) - at.height * 0.32) < 2,
+  );
+  const left = { x, y: y + 78, id: 1 },
+    right = { x: 180, y: 540, id: 2 };
+  await touch("touchStart", [left, right]);
+  await touch("touchMove", [left, { ...right, y: 600 }]);
   await page.waitForFunction(() => window.soulDemo.snapshot().heading < -0.25);
+  assert.ok(await dial.evaluate((el) => el.classList.contains("held")));
+  await touch("touchEnd", []);
+  assert.equal(
+    await page.evaluate(() => window.fullscreenAttempts),
+    0,
+    "fullscreen interrupted drag",
+  );
+  const stopped = await read();
+  await page.waitForTimeout(300);
+  assert.ok(Math.abs((await read()).x - stopped.x) < 4);
+  assert.deepEqual(await dial.boundingBox(), home);
   await page.getByRole("button", { name: "镜头朝北" }).tap();
   await page.waitForFunction(
     () => Math.abs(window.soulDemo.snapshot().heading) < 0.005,
   );
-  await page.setViewportSize({ width: 844, height: 390 });
+  await touch("touchStart", [{ x, y, id: 1 }]);
+  await page.evaluate(() => (window.sampleResize = true));
+  await page.setViewportSize({ width: 812, height: 375 });
   await page.waitForFunction(
     () =>
       getComputedStyle(document.querySelector("#play-surface")).transform ===
       "none",
+  );
+  await page.waitForFunction(() => window.resizedFrames.length > 0);
+  assert.ok(
+    await page.evaluate(() =>
+      window.resizedFrames.every(([r, g, b]) => r + g + b > 50),
+    ),
+    "blank resized frame",
+  );
+  assert.ok(!(await dial.evaluate((el) => el.classList.contains("held"))));
+  await touch("touchEnd", []);
+  const attackBox = await page.locator("#attack").boundingBox();
+  const idle = await dial.boundingBox();
+  assert.ok(idle.x > 36 && 375 - idle.y - idle.height > 28);
+  assert.ok(
+    812 - attackBox.x - attackBox.width > 36 &&
+      375 - attackBox.y - attackBox.height > 28,
   );
   await page.getByRole("button", { name: "观测台" }).tap();
   assert.ok(await page.locator("dialog canvas").isVisible());

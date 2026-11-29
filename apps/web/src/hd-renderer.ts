@@ -130,6 +130,7 @@ export class HDRenderer {
   private slow = 0;
   private fast = 0;
   private invalidate = true;
+  private sizePending = true;
   private lastVisible = -1;
   private lastOwn = -1;
   private spriteReady = false;
@@ -201,12 +202,19 @@ export class HDRenderer {
   }
   resize() {
     this.invalidate = true;
+    this.sizePending = true;
+  }
+  private applySize() {
+    this.sizePending = false;
     const w = Math.max(1, this.canvas.clientWidth),
       h = Math.max(1, this.canvas.clientHeight);
     const ratio =
       Math.min(devicePixelRatio || 1, 1.65, 1536 / w, 900 / h) * this.cap;
-    this.gl.setPixelRatio(ratio);
-    this.gl.setSize(w, h, false);
+    if (
+      this.canvas.width !== Math.floor(w * ratio) ||
+      this.canvas.height !== Math.floor(h * ratio)
+    )
+      this.gl.setDrawingBufferSize(w, h, ratio);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -277,6 +285,8 @@ export class HDRenderer {
     }
   }
   draw(s: State, now: number, dt: number) {
+    // Resizing clears the WebGL buffer. Always paint the replacement in this same frame.
+    if (this.sizePending) this.applySize();
     const changed = this.map !== s.map;
     if (changed) this.changeMap(s.map);
     const def = field.maps[s.map],

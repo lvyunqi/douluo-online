@@ -1,4 +1,4 @@
-import { gameDelta } from "./landscape";
+import { gamePoint } from "./landscape";
 export class Controls {
   private keys = new Set<string>();
   private sx = 0;
@@ -8,10 +8,15 @@ export class Controls {
   private edges = 0;
   private stick: HTMLElement;
   private thumb: HTMLElement;
+  private bounds?: DOMRect;
+  private baseX = 0;
+  private baseY = 0;
+  private travel = 1;
   constructor(
+    private world: HTMLCanvasElement,
     stick: HTMLElement,
     attack: HTMLButtonElement,
-    allow: () => boolean,
+    private allow: () => boolean,
     onInteract: () => void,
     private onMovementEdge: () => void,
   ) {
@@ -50,33 +55,9 @@ export class Controls {
       if (this.keys.delete(e.code) && e.code !== "Space" && e.code !== "KeyE")
         this.onMovementEdge();
     });
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== this.stickId) return;
-      const b = stick.getBoundingClientRect();
-      const [x, y] = gameDelta(
-        (e.clientX - b.left - b.width / 2) / (b.width * 0.35),
-        (e.clientY - b.top - b.height / 2) / (b.height * 0.35),
-      );
-      const mag = Math.hypot(x, y),
-        factor = mag < 0.13 ? 0 : (Math.min(1, mag) - 0.13) / (0.87 * mag);
-      const wasMoving = !!(this.sx || this.sy);
-      this.sx = x * factor;
-      this.sy = y * factor;
-      if (wasMoving !== !!(this.sx || this.sy)) this.onMovementEdge();
-      this.thumb.style.transform =
-        "translate(" +
-        this.sx * b.width * 0.27 +
-        "px," +
-        this.sy * b.height * 0.27 +
-        "px)";
-    };
-    stick.addEventListener("pointerdown", (e) => {
-      if (this.stickId !== -1 || !allow()) return;
-      this.stickId = e.pointerId;
-      stick.setPointerCapture(e.pointerId);
-      move(e);
-    });
-    stick.addEventListener("pointermove", move);
+    world.addEventListener("pointermove", (e) => this.moveStick(e));
+    // Narrow desktop layouts also expose the dial as a mouse control.
+    stick.addEventListener("pointerdown", (e) => this.beginStick(e, true));
     attack.addEventListener("pointerdown", (e) => {
       if (this.attackId !== -1 || !allow()) return;
       e.preventDefault();
@@ -92,7 +73,7 @@ export class Controls {
       "pointercancel",
       "lostpointercapture",
     ] as const) {
-      stick.addEventListener(event, (e) => {
+      world.addEventListener(event, (e) => {
         if (e.pointerId === this.stickId) this.clearStick();
       });
       attack.addEventListener(event, (e) => {
@@ -101,8 +82,56 @@ export class Controls {
     }
     window.addEventListener("blur", () => this.clear());
   }
+  beginStick(e: PointerEvent, onDial = false) {
+    if (e.button !== 0 || (!onDial && e.pointerType === "mouse")) return false;
+    const bounds = this.world.getBoundingClientRect();
+    const [x, y] = gamePoint(e.clientX, e.clientY, bounds);
+    if (!onDial && x >= this.world.clientWidth * 0.5) return false;
+    // A second touch in the movement zone cannot steal the stick or orbit the camera.
+    if (this.stickId !== -1 || !this.allow()) return true;
+    this.stickId = e.pointerId;
+    this.bounds = bounds;
+    this.baseX = x;
+    this.baseY = y;
+    this.stick.classList.add("held");
+    this.travel = Math.max(1, this.stick.offsetWidth * 0.32);
+    this.placeStick();
+    this.world.setPointerCapture(e.pointerId);
+    return true;
+  }
+  private placeStick() {
+    this.stick.style.left = this.baseX + "px";
+    this.stick.style.top = this.baseY + "px";
+  }
+  private moveStick(e: PointerEvent) {
+    if (e.pointerId !== this.stickId || !this.bounds) return;
+    const [x, y] = gamePoint(e.clientX, e.clientY, this.bounds);
+    let dx = x - this.baseX,
+      dy = y - this.baseY;
+    const distance = Math.hypot(dx, dy);
+    if (distance > this.travel) {
+      const scale = this.travel / distance;
+      dx *= scale;
+      dy *= scale;
+      this.baseX = x - dx;
+      this.baseY = y - dy;
+      this.placeStick();
+    }
+    const length = Math.min(distance, this.travel);
+    const dead = this.travel * 0.13;
+    const gain =
+      length > dead ? (length - dead) / (length * (this.travel - dead)) : 0;
+    const wasMoving = !!(this.sx || this.sy);
+    this.sx = dx * gain;
+    this.sy = dy * gain;
+    this.thumb.style.transform = `translate(${dx}px,${dy}px)`;
+    if (wasMoving !== !!(this.sx || this.sy)) this.onMovementEdge();
+  }
   private clearStick() {
     this.stickId = -1;
+    this.bounds = undefined;
+    this.stick.classList.remove("held");
+    this.stick.style.left = this.stick.style.top = "";
     this.sx = this.sy = 0;
     this.thumb.style.transform = "";
     this.onMovementEdge();
