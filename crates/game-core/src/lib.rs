@@ -22,7 +22,11 @@ impl Input {
         if data.len() != INPUT_BYTES || data[0] != 1 || data[3] > 3 {
             return None;
         }
-        Some(Self { x: data[1] as i8, y: data[2] as i8, buttons: data[3] })
+        Some(Self {
+            x: data[1] as i8,
+            y: data[2] as i8,
+            buttons: data[3],
+        })
     }
 }
 
@@ -52,7 +56,7 @@ impl Player {
         self.input = Input::default();
     }
 
-    fn near(&self, point: (i16,i16), reach: i32) -> bool {
+    fn near(&self, point: (i16, i16), reach: i32) -> bool {
         let dx = self.x / SUB - i32::from(point.0);
         let dy = self.y / SUB - i32::from(point.1);
         dx * dx + dy * dy <= reach * reach
@@ -61,9 +65,14 @@ impl Player {
     fn clear(&self, x: i32, y: i32) -> bool {
         let wx = x / SUB;
         let wy = y / SUB;
-        wx >= 8 && wx < i32::from(WIDTH) - 8 && wy >= 8 && wy < i32::from(HEIGHT) - 8 &&
-            BLOCKS[self.map as usize].iter().all(|&(cx,cy,rx,ry)|
-                (wx-i32::from(cx)).abs() > i32::from(rx) + 4 || (wy-i32::from(cy)).abs() > i32::from(ry) + 3)
+        wx >= 8
+            && wx < i32::from(WIDTH) - 8
+            && wy >= 8
+            && wy < i32::from(HEIGHT) - 8
+            && BLOCKS[self.map as usize].iter().all(|&(cx, cy, rx, ry)| {
+                (wx - i32::from(cx)).abs() > i32::from(rx) + 4
+                    || (wy - i32::from(cy)).abs() > i32::from(ry) + 3
+            })
     }
 }
 
@@ -78,14 +87,26 @@ pub struct Field {
 
 impl Default for Field {
     fn default() -> Self {
-        Self { players: [Player::default(); SLOTS], beast_hp: HP, windup: 0, next_attack: 30, respawn: 0, tagged: 0 }
+        Self {
+            players: [Player::default(); SLOTS],
+            beast_hp: HP,
+            windup: 0,
+            next_attack: 30,
+            respawn: 0,
+            tagged: 0,
+        }
     }
 }
 
 impl Field {
     pub fn join(&mut self) -> Option<usize> {
         let id = self.players.iter().position(|p| !p.active)?;
-        let mut player = Player { active: true, hp: HP, face: 1, ..Player::default() };
+        let mut player = Player {
+            active: true,
+            hp: HP,
+            face: 1,
+            ..Player::default()
+        };
         player.warp(0);
         self.players[id] = player;
         Some(id)
@@ -98,86 +119,149 @@ impl Field {
 
     pub fn input(&mut self, id: usize, input: Input) {
         let p = &mut self.players[id];
-        p.input = Input { buttons: input.buttons | p.input.buttons, ..input };
+        p.input = Input {
+            buttons: input.buttons | p.input.buttons,
+            ..input
+        };
         p.stale = 0;
     }
 
     pub fn step(&mut self) {
-        for (id,p) in self.players.iter_mut().enumerate() {
-            if !p.active { continue; }
+        for (id, p) in self.players.iter_mut().enumerate() {
+            if !p.active {
+                continue;
+            }
             if p.down > 0 {
                 p.down -= 1;
                 p.input = Input::default();
-                if p.down == 0 { p.hp = HP; p.warp(0); }
+                if p.down == 0 {
+                    p.hp = HP;
+                    p.warp(0);
+                }
                 continue;
             }
             p.stale = p.stale.saturating_add(1);
-            if p.stale > 12 { p.input = Input::default(); }
+            if p.stale > 12 {
+                p.input = Input::default();
+            }
             let x = f32::from(p.input.x);
             let y = f32::from(p.input.y);
             let scale = (84.0 * SUB as f32 / HZ as f32) / x.hypot(y).max(127.0);
             let nx = p.x + (x * scale).round() as i32;
             let ny = p.y + (y * scale).round() as i32;
-            if p.clear(nx,p.y) { p.x = nx; }
-            if p.clear(p.x,ny) { p.y = ny; }
-            if x != 0.0 { p.face = if x > 0.0 { 1 } else { -1 }; }
+            if p.clear(nx, p.y) {
+                p.x = nx;
+            }
+            if p.clear(p.x, ny) {
+                p.y = ny;
+            }
+            if x != 0.0 {
+                p.face = if x > 0.0 { 1 } else { -1 };
+            }
             let buttons = std::mem::take(&mut p.input.buttons);
             p.cooldown = p.cooldown.saturating_sub(1);
             if buttons & 2 != 0 {
-                if p.map == 0 && p.near(GUIDE, 34) && p.phase == 0 { p.phase = 1; }
-                else if p.map == 1 && p.phase == 2 && p.near(BEAST, 38) { p.phase = 3; }
-                else if p.near(GATE[p.map as usize], 27) { p.warp(1-p.map); }
+                if p.map == 0 && p.near(GUIDE, 34) && p.phase == 0 {
+                    p.phase = 1;
+                } else if p.map == 1 && p.phase == 2 && p.near(BEAST, 38) {
+                    p.phase = 3;
+                } else if p.near(GATE[p.map as usize], 27) {
+                    p.warp(1 - p.map);
+                }
                 continue;
             }
             if buttons & 1 != 0 && p.map == 1 && p.cooldown == 0 {
                 p.swing = p.swing.wrapping_add(1);
                 p.cooldown = 9;
-                if self.beast_hp > 0 && p.near(BEAST,HIT_REACH) {
-                    p.face = if i32::from(BEAST.0) * SUB >= p.x { 1 } else { -1 };
+                if self.beast_hp > 0 && p.near(BEAST, HIT_REACH) {
+                    p.face = if i32::from(BEAST.0) * SUB >= p.x {
+                        1
+                    } else {
+                        -1
+                    };
                     self.beast_hp -= 1;
                     self.tagged |= 1 << id;
-                    if self.beast_hp == 0 { self.respawn = 300; self.windup = 0; }
+                    if self.beast_hp == 0 {
+                        self.respawn = 300;
+                        self.windup = 0;
+                    }
                 }
             }
         }
         if self.beast_hp == 0 {
-            for (i,p) in self.players.iter_mut().enumerate() {
-                if self.tagged & (1 << i) != 0 && p.active && p.map == 1 && p.phase == 1 && p.hp > 0 {
+            for (i, p) in self.players.iter_mut().enumerate() {
+                if self.tagged & (1 << i) != 0 && p.active && p.map == 1 && p.phase == 1 && p.hp > 0
+                {
                     p.phase = 2;
                 }
             }
             self.tagged = 0;
             self.respawn = self.respawn.saturating_sub(1);
-            if self.respawn == 0 { self.beast_hp = HP; self.next_attack = 40; }
+            if self.respawn == 0 {
+                self.beast_hp = HP;
+                self.next_attack = 40;
+            }
         } else if self.windup > 0 {
             self.windup -= 1;
             if self.windup == 0 {
                 for p in &mut self.players {
-                    if p.active && p.map == 1 && p.hp > 0 && p.near(BEAST,48) {
+                    if p.active && p.map == 1 && p.hp > 0 && p.near(BEAST, 48) {
                         p.hp -= 1;
                         p.damage = p.damage.wrapping_add(1);
-                        if p.hp == 0 { p.down = 60 * HZ as u16; }
+                        if p.hp == 0 {
+                            p.down = 60 * HZ as u16;
+                        }
                     }
                 }
                 self.next_attack = 36;
             }
         } else {
             self.next_attack = self.next_attack.saturating_sub(1);
-            if self.next_attack == 0 && self.players.iter().any(|p| p.active && p.map == 1 && p.hp > 0 && p.near(BEAST,48)) { self.windup = 18; }
+            if self.next_attack == 0
+                && self
+                    .players
+                    .iter()
+                    .any(|p| p.active && p.map == 1 && p.hp > 0 && p.near(BEAST, 48))
+            {
+                self.windup = 18;
+            }
         }
     }
 
     /// Only actors in the recipient's bounded map are visible. At most 198 bytes.
     pub fn snapshot(&self, id: usize, out: &mut [u8; MAX_PACKET]) -> usize {
         let map = self.players[id].map;
-        out[..6].copy_from_slice(&[1,id as u8,map,0,if map == 1 {self.beast_hp} else {0},if map == 1 {self.windup} else {0}]);
+        out[..6].copy_from_slice(&[
+            1,
+            id as u8,
+            map,
+            0,
+            if map == 1 { self.beast_hp } else { 0 },
+            if map == 1 { self.windup } else { 0 },
+        ]);
         let mut at = 6;
-        for (i,p) in self.players.iter().enumerate() {
-            if !p.active || p.map != map {continue;}
-            let x = (p.x / (SUB/16)) as u16;
-            let y = (p.y / (SUB/16)) as u16;
-            out[at..at+12].copy_from_slice(&[i as u8,x as u8,(x>>8) as u8,y as u8,(y>>8) as u8,p.hp,p.phase,p.face as u8,p.swing,p.damage,p.cooldown,p.down.div_ceil(HZ as u16) as u8]);
-            at += 12; out[3] += 1;
+        for (i, p) in self.players.iter().enumerate() {
+            if !p.active || p.map != map {
+                continue;
+            }
+            let x = (p.x / (SUB / 16)) as u16;
+            let y = (p.y / (SUB / 16)) as u16;
+            out[at..at + 12].copy_from_slice(&[
+                i as u8,
+                x as u8,
+                (x >> 8) as u8,
+                y as u8,
+                (y >> 8) as u8,
+                p.hp,
+                p.phase,
+                p.face as u8,
+                p.swing,
+                p.damage,
+                p.cooldown,
+                p.down.div_ceil(HZ as u16) as u8,
+            ]);
+            at += 12;
+            out[3] += 1;
         }
         at
     }
@@ -193,17 +277,34 @@ thread_local! {
 }
 #[no_mangle]
 pub extern "C" fn field_init() {
-    TRAINING.with_borrow_mut(|t| {t.world=Field::default();t.world.join();});
+    TRAINING.with_borrow_mut(|t| {
+        t.world = Field::default();
+        t.world.join();
+    });
 }
 #[no_mangle]
-pub extern "C" fn field_input(x:i32,y:i32,buttons:u32) {
-    TRAINING.with_borrow_mut(|t| t.world.input(0,Input{x:x.clamp(-127,127) as i8,y:y.clamp(-127,127) as i8,buttons:(buttons & 3) as u8}));
+pub extern "C" fn field_input(x: i32, y: i32, buttons: u32) {
+    TRAINING.with_borrow_mut(|t| {
+        t.world.input(
+            0,
+            Input {
+                x: x.clamp(-127, 127) as i8,
+                y: y.clamp(-127, 127) as i8,
+                buttons: (buttons & 3) as u8,
+            },
+        )
+    });
 }
 #[no_mangle]
-pub extern "C" fn field_tick() {TRAINING.with_borrow_mut(|t| t.world.step());}
+pub extern "C" fn field_tick() {
+    TRAINING.with_borrow_mut(|t| t.world.step());
+}
 #[no_mangle]
 pub extern "C" fn field_snapshot() -> *const u8 {
-    TRAINING.with_borrow_mut(|t| {t.world.snapshot(0,&mut t.bytes);t.bytes.as_ptr()})
+    TRAINING.with_borrow_mut(|t| {
+        t.world.snapshot(0, &mut t.bytes);
+        t.bytes.as_ptr()
+    })
 }
 
 #[cfg(test)]
@@ -211,38 +312,72 @@ mod tests {
     use super::*;
     #[test]
     fn trial_uses_authoritative_ranges_and_map_visibility() {
-        let mut world=Field::default();
-        let a=world.join().unwrap();
-        let b=world.join().unwrap();
-        let press=|w:&mut Field,buttons:u8|{w.input(a,Input{buttons,..Input::default()});w.step();};
-        press(&mut world,3);
-        assert_eq!(world.players[a].phase,1);
-        press(&mut world,1);
-        assert_eq!(world.players[a].swing,0);
-        world.players[a].x=i32::from(GATE[0].0)*SUB;
-        world.players[a].y=i32::from(GATE[0].1)*SUB;
-        press(&mut world,2);
-        let mut bytes=[0;MAX_PACKET];
-        assert_eq!(world.snapshot(b,&mut bytes),18);
-        press(&mut world,1);
-        assert_eq!(world.beast_hp,HP);
-        world.players[a].x=i32::from(BEAST.0)*SUB;
-        for _ in 0..HP {for _ in 0..9 {world.step();} press(&mut world,1);}
-        assert_eq!(world.players[a].phase,2);
-        press(&mut world,2);
-        assert_eq!(world.players[a].phase,3);
-        assert_eq!(world.players[b].phase,0);
+        let mut world = Field::default();
+        let a = world.join().unwrap();
+        let b = world.join().unwrap();
+        let press = |w: &mut Field, buttons: u8| {
+            w.input(
+                a,
+                Input {
+                    buttons,
+                    ..Input::default()
+                },
+            );
+            w.step();
+        };
+        press(&mut world, 3);
+        assert_eq!(world.players[a].phase, 1);
+        press(&mut world, 1);
+        assert_eq!(world.players[a].swing, 0);
+        world.players[a].x = i32::from(GATE[0].0) * SUB;
+        world.players[a].y = i32::from(GATE[0].1) * SUB;
+        press(&mut world, 2);
+        let mut bytes = [0; MAX_PACKET];
+        assert_eq!(world.snapshot(b, &mut bytes), 18);
+        press(&mut world, 1);
+        assert_eq!(world.beast_hp, HP);
+        world.players[a].x = i32::from(BEAST.0) * SUB;
+        for _ in 0..HP {
+            for _ in 0..9 {
+                world.step();
+            }
+            press(&mut world, 1);
+        }
+        assert_eq!(world.players[a].phase, 2);
+        press(&mut world, 2);
+        assert_eq!(world.players[a].phase, 3);
+        assert_eq!(world.players[b].phase, 0);
     }
     #[test]
     fn stale_input_stops_and_blocked_axis_cannot_cross_prop() {
-        let mut w=Field::default(); let id=w.join().unwrap();
-        w.input(id,Input{x:127,..Input::default()});
-        for _ in 0..13 {w.step();}
-        let x=w.players[id].x;w.step();assert_eq!(w.players[id].x,x);
-        let (cx,cy,rx,_)=BLOCKS[0][0];
-        w.players[id].x=i32::from(cx-rx-6)*SUB;w.players[id].y=i32::from(cy)*SUB;
-        for _ in 0..40 {w.input(id,Input{x:127,..Input::default()});w.step();}
-        assert!(w.players[id].x/SUB < i32::from(cx-rx));
+        let mut w = Field::default();
+        let id = w.join().unwrap();
+        w.input(
+            id,
+            Input {
+                x: 127,
+                ..Input::default()
+            },
+        );
+        for _ in 0..13 {
+            w.step();
+        }
+        let x = w.players[id].x;
+        w.step();
+        assert_eq!(w.players[id].x, x);
+        let (cx, cy, rx, _) = BLOCKS[0][0];
+        w.players[id].x = i32::from(cx - rx - 6) * SUB;
+        w.players[id].y = i32::from(cy) * SUB;
+        for _ in 0..40 {
+            w.input(
+                id,
+                Input {
+                    x: 127,
+                    ..Input::default()
+                },
+            );
+            w.step();
+        }
+        assert!(w.players[id].x / SUB < i32::from(cx - rx));
     }
 }
-
