@@ -96,19 +96,14 @@ function scanSkin(image: HTMLImageElement) {
         if (right > left) return { y: y + 0.5, left, right };
       };
       const bands: Band[] = [];
-      const backs = new Map<number, Band>(),
-        sides = new Map<number, Band>();
+      const backs = new Map<number, Band>();
       for (let y = Math.max(oy, minY); y < Math.min(oy + h, maxY); y++) {
         const band = scan(front, y);
         if (!band) continue;
         bands.push(band);
         backs.set(band.y, scan(rear, y) ?? band);
-        if (col === 8 && front === 0) {
-          const profile = scan(2, y);
-          if (profile) sides.set(band.y, profile);
-        }
       }
-      return { col, ox, oy, z, depth, front, rear, bands, sides, backs };
+      return { col, ox, oy, z, depth, front, rear, bands, backs };
     },
   );
 }
@@ -129,20 +124,8 @@ export function sampleSurface(
     uv: number[] = [],
     bones: number[] = [],
     indices: number[] = [];
-  const profiles: number[] = [],
-    radii: number[] = [];
-  for (const {
-    col,
-    ox,
-    oy,
-    z,
-    depth,
-    front,
-    rear,
-    bands,
-    backs,
-    sides,
-  } of outlines) {
+  const radii: number[] = [];
+  for (const { col, ox, oy, z, depth, front, rear, bands, backs } of outlines) {
     const drape = col === 8 && front === 4;
     // Use separate vertices on the two UV seams. Both halves share exactly the same rim.
     for (const half of [0, 1]) {
@@ -173,30 +156,17 @@ export function sampleSurface(
               ? 3.4 * Math.exp(-((bx - 51) ** 2) / 8 - (band.y - 36) ** 2 / 10)
               : 0;
           // A gently rounded facial plane keeps the two eyes at similar depth.
-          const forehead = skull && forward > 0 ? forward ** 0.72 : forward;
-          const bz = z + forehead * rz + nose;
+          const bz = z + forward * rz + nose;
+          const pigmentX =
+            skull && !half
+              ? Math.sign(horizontal) * Math.abs(horizontal) ** 1.18
+              : span;
           const tx =
             source.left +
             0.5 +
-            (span + 1) * 0.5 * Math.max(0, source.right - source.left - 1);
+            (pigmentX + 1) * 0.5 * Math.max(0, source.right - source.left - 1);
           const u = (col * layout.cell + tx - ox) / skinWidth;
           const v = 1 - (row * layout.cell + band.y - oy) / skinHeight;
-          const profile = sides.get(band.y);
-          const profileU = profile
-            ? (col * layout.cell +
-                profile.left -
-                ox +
-                0.5 +
-                (Math.sign(forward) * Math.abs(forward) ** 0.62 + 1) *
-                  0.5 *
-                  Math.max(0, profile.right - profile.left - 1)) /
-              skinWidth
-            : 0;
-          // The profile is confined to the side panels. Frontal face texels keep their own UVs.
-          const sideWeight = profile
-            ? Math.max(0, Math.min(1, (Math.abs(horizontal) - 0.69) / 0.15))
-            : 0;
-          profiles.push(profileU, sideWeight);
           const binding = bindWeight(col, bx, band.y, drape);
           positions.push(
             (bx - TILE_W / 2) * unit,
@@ -244,13 +214,12 @@ export function sampleSurface(
       }
     }
   }
-  return { positions, uv, bones, indices, profiles, radii };
+  return { positions, uv, bones, indices, radii };
 }
 export function heroSurface(image: HTMLImageElement) {
-  const { positions, uv, bones, indices, profiles } = sampleSurface(image);
+  const { positions, uv, bones, indices } = sampleSurface(image);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("profile", new Float32BufferAttribute(profiles, 2));
   geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   geometry.setAttribute("binding", new Float32BufferAttribute(bones, 3));
   geometry.setIndex(indices);

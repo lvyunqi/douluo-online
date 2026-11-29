@@ -428,7 +428,6 @@ export class HDRenderer {
         a === p,
         pose >= 20 ? 3 : pose === 2 ? 1 : pose === 3 ? 2 : 0,
         now - a.hurtAt < 130 ? 0.36 : 0,
-        this.cameraYaw,
       );
       body.rotation.y = body.motion.yaw;
       body.rotation.z = a.down ? 1.35 : now - a.hurtAt < 180 ? 0.17 : 0;

@@ -31,11 +31,11 @@ export class HeroSplats {
       },
       vertexShader:
         skinning +
-        `attribute vec3 centre;attribute vec2 texel;attribute float size;attribute vec2 profile;varying vec2 sideUV;
+        `attribute vec3 centre;attribute vec2 texel;attribute float size;
     varying vec2 coord;varying vec2 radius;
     void main(){mat4 m=modelViewMatrix*skin(); vec4 p=m*vec4(centre,1.);
       vec2 axis=normalize(mat3(m)[1].xy+vec2(0.,.0001));
-      radius=position.xy*2.; coord=texel;sideUV=profile;
+      radius=position.xy*2.; coord=texel;
       p.xy+=size*(axis*position.y+vec2(axis.y,-axis.x)*position.x*.86);
       gl_Position=projectionMatrix*p;}`,
       fragmentShader:
@@ -59,7 +59,7 @@ export class HeroSplats {
     }
     let cloud = full ? this.fullGeometry : this.tipGeometry;
     if (!cloud) {
-      const { positions, bones, uv, radii, profiles } = sampleSurface(
+      const { positions, bones, uv, radii } = sampleSurface(
         localSkin,
         full ? "full" : "tips",
       );
@@ -73,7 +73,6 @@ export class HeroSplats {
       );
       cloud.setIndex([0, 1, 2, 0, 2, 3]);
       for (const [key, data, n] of [
-        ["profile", profiles, 2],
         ["centre", positions, 3],
         ["binding", bones, 3],
         ["texel", uv, 2],
