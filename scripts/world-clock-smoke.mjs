@@ -52,6 +52,22 @@ assert.ok(clock.hour > paused);
 clock.setHour(null);
 assert.equal(clock.rate, 1);
 assert.ok(Math.abs(clock.hour - (9 + (11 * 24) / daySeconds)) < 1e-8);
+// The horizontal ray from a unit height lands opposite the dominant light.
+const projected = (hour) => {
+  clock.setHour(hour);
+  const { x, y, z } = clock.sun;
+  assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 1e-8);
+  return [-x / y, -z / y];
+};
+const east = projected(9),
+  noon = projected(12),
+  west = projected(15);
+assert.ok(east[0] < 0 && west[0] > 0 && Math.abs(noon[0]) < 1e-8);
+assert.ok(Math.hypot(...east) > Math.hypot(...noon));
+clock.setHour(18);
+assert.ok(clock.shadowLevel < 1e-8);
+clock.setHour(0);
+assert.ok(clock.shadowLevel > 0 && clock.shadowLevel < 0.35);
 console.log(
   "Clock cadence, wrap, sleep, day boundary, preview and late join passed.",
 );

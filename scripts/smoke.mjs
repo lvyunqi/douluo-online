@@ -89,6 +89,21 @@ try {
   if (process.env.DEMO_SCREENSHOT)
     await p.screenshot({ path: process.env.DEMO_SCREENSHOT });
   if (mode === "training") {
+    for (const [hour, sign] of [
+      [9, 1],
+      [15, -1],
+    ]) {
+      await p.evaluate((hour) => soulDemo.setHour(hour), hour);
+      await p.waitForFunction((sign) => {
+        const light = soulDemo.snapshot().forestLighting;
+        return (
+          sign * light.direction[0] > 0.6 &&
+          light.strength > 0.5 &&
+          light.captures > 0
+        );
+      }, sign);
+    }
+    await p.evaluate(() => soulDemo.setHour(null));
     const assets = await p.evaluate(() => soulDemo.vegetation());
     assert.equal(Object.keys(assets.trees).length, 7);
     assert.equal(Object.keys(assets.herbs).length, 5);

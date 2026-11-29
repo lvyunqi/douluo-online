@@ -1,3 +1,4 @@
+import { forestShadowGLSL } from "./environment-shadows";
 import { BufferGeometry, DoubleSide, Mesh, ShaderMaterial } from "three";
 import { heroine, localSkin } from "./hero";
 import { HeroMotion, boneCount } from "./hero-motion";
@@ -13,11 +14,13 @@ mat4 skin(){
   #endif
   return joints[int(binding.x)]*(1.-weight)+joints[int(binding.y)]*weight;
 }`;
-export const lighting = `varying float light;
-uniform vec3 uSunDirection;uniform float uDaylight;
+export const lighting =
+  forestShadowGLSL +
+  `varying float light;
+uniform float uDirectVisibility;uniform vec3 uKeyDirection;uniform float uDaylight;
 float skinLight(mat4 bone,vec3 localNormal){
   vec3 n=normalize(mat3(modelMatrix)*mat3(bone)*localNormal);
-  return .72+.25*uDaylight+.13*max(0.,dot(n,normalize(uSunDirection)))*uDaylight;
+  return (.72+.20*uDaylight+.18*max(0.,dot(n,uKeyDirection))*uDirectVisibility*uDaylight)*(1.-.34*forestShade(modelMatrix[3].xyz+vec3(0.,5.,0.),1.));
 }`;
 export const skinColor = `uniform sampler2D atlas; uniform float flash;uniform float uNight;
 uniform float expression; uniform bool fullHeads; uniform vec4 faceBounds; uniform vec2 faceShift;

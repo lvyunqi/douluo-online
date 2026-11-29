@@ -1,21 +1,13 @@
 import { PaintMesh, random, type Point } from "./painted-mesh";
-import {
-  herbs,
-  treeIds,
-  treeSites,
-  treeSpecies,
-  treeSize,
-  type HerbId,
-} from "./botany";
-import type { Brush } from "./leaf-brushes";
+import { herbs, treeSites, treeSpecies, treeSize, type HerbId } from "./botany";
+import type { Crown } from "./leaf-brushes";
 import { TreeCamera } from "./tree-camera";
-import type { CanopyShadow } from "./environment-shadows";
 import { rootedTrunk } from "./tree-roots";
 
-export function groveArt(map: number, shadows: CanopyShadow[]) {
+export function groveArt(map: number) {
   const blocks = new Map<string, PaintMesh>(),
     cameraTrees = new TreeCamera(),
-    leaves: Brush[] = [];
+    crowns: Crown[] = [];
   for (const [x, z, floor, id, growth] of treeSites[map]) {
     const key = Math.floor(x / 112) + "," + Math.floor(z / 112);
     let g = blocks.get(key);
@@ -64,104 +56,40 @@ export function groveArt(map: number, shadows: CanopyShadow[]) {
       h * 0.26,
     );
     cameraTrees.add(top[0], h * 0.7, top[2], t * 0.8, h * 0.3);
-    cameraTrees.add(x, 0, z, t * 2.66, t * 0.70);
-    const style = treeIds.indexOf(id);
-    if (s.form === "spire" || s.form === "tier") {
-      for (let tier = 0; tier < 5; tier++) {
-        const u = tier / 4,
-          y = h * (0.27 + 0.59 * u),
-          radius = w * (1 - 0.81 * u);
-        const cx = x + dx * (0.6 + u),
-          cz = z + dz * (0.6 + u);
-        const tip: Point = [
-          top[0],
-          tier === 4 ? h : y + h * (s.form === "tier" ? 0.17 : 0.3),
-          top[2],
+    cameraTrees.add(x, 0, z, t * 2.66, t * 0.7);
+    const broad = s.form === "round";
+    const bottom = broad ? 0.43 : 0.235;
+    const halfHeight = h * (1 - bottom) * 0.5;
+    crowns.push({
+      x: top[0],
+      y: h - halfHeight,
+      z: top[2],
+      width: w * (broad ? 1.18 : 1),
+      halfHeight,
+      yaw: az,
+      id,
+    });
+    if (broad) {
+      const branches = id === "birch" ? 5 : 7;
+      for (let k = 0; k < branches; k++) {
+        const a = az + 2.4 * k,
+          length = w * (0.46 + 0.23 * r());
+        const end: Point = [
+          top[0] + Math.cos(a) * length,
+          h * (0.63 + 0.17 * r()),
+          top[2] + Math.sin(a) * length,
         ];
-        const n = 11,
-          ring: Point[] = [];
-        for (let k = 0; k < n; k++) {
-          const a = (k * 2 * Math.PI) / n + az + tier * 0.44,
-            rad = radius * (0.86 + 0.18 * r());
-          ring.push([
-            cx + rad * Math.cos(a),
-            y + h * (r() - 0.5) * 0.03,
-            cz + rad * Math.sin(a),
-          ]);
-        }
-        for (let k = 0; k < n; k++) {
-          const p = ring[k],
-            q = ring[(k + 1) % n];
-          g.tri(tip, q, p, s.leaf[1 + ((k + tier) % 3)]);
-          g.tri([cx, y - 0.04 * h, cz], p, q, s.leaf[k % 2]);
-          const mid: Point = [
-            (p[0] + q[0]) * 0.5,
-            (p[1] + q[1]) * 0.5,
-            (p[2] + q[2]) * 0.5,
-          ];
-          g.tri(
-            p,
-            [
-              cx + (mid[0] - cx) * 1.05,
-              mid[1] - h * 0.032,
-              cz + (mid[2] - cz) * 1.05,
-            ],
-            [mid[0], mid[1] + h * 0.045, mid[2]],
-            s.leaf[(k + 1) % 4],
-          );
-          if (s.form === "tier" && k % 3 === 0)
-            g.beam([cx, y - 0.06 * h, cz], p, t * 0.3, t * 0.05, s.bark, 4);
-        }
-        cameraTrees.add(
-          cx,
-          (y + tip[1]) / 2,
-          cz,
-          radius * 1.18,
-          (tip[1] - y) * 0.68,
-        );
-      }
-    } else {
-      const clusters = id === "birch" ? 6 : 8;
-      for (let k = 0; k < clusters; k++) {
-        const cap = k === clusters - 1,
-          a = az + 2.4 * k,
-          reach = cap ? 0 : w * (0.56 + 0.24 * r());
-        const size = w * (cap ? 0.59 : 0.38 + 0.23 * r()),
-          ry = size * (id === "birch" ? 0.99 : 0.69);
-        const cx = top[0] + reach * Math.cos(a),
-          cz = top[2] + reach * Math.sin(a),
-          cy = cap ? h - ry : h * (0.61 + 0.21 * r());
         const elbow: Point = [
-          fork[0] + (cx - fork[0]) * 0.56,
-          cy - h * 0.17,
-          fork[2] + (cz - fork[2]) * 0.56,
+          fork[0] + (end[0] - fork[0]) * 0.52,
+          end[1] - 0.14 * h,
+          fork[2] + (end[2] - fork[2]) * 0.52,
         ];
-        g.beam(fork, elbow, t * 0.52, t * 0.27, s.bark, 5);
-        g.beam(elbow, [cx, cy, cz], t * 0.29, t * 0.07, s.wood, 5);
-        g.lump(cx, cy, cz, size, ry, size, s.leaf[k % 3], r, 8);
-        cameraTrees.add(cx, cy, cz, size * 1.49, ry + size * 0.44);
-        for (
-          let j = 0;
-          j < (x > 145 && x < 504 && z > 97 && z < 300 ? 26 : 12);
-          j++
-        ) {
-          const a = r() * Math.PI * 2,
-            v = r() * 1.65 - 0.65,
-            side = Math.sqrt(1 - v * v),
-            nx = Math.cos(a) * side,
-            nz = Math.sin(a) * side;
-          leaves.push({
-            p: [cx + size * nx, cy + ry * v, cz + size * nz],
-            size: size * (0.3 + r() * 0.19),
-            style,
-            normal: [nx, v, nz],
-          });
-        }
+        g.beam(fork, elbow, t * 0.49, t * 0.24, s.bark, 5);
+        g.beam(elbow, end, t * 0.25, t * 0.06, s.wood, 5);
       }
     }
-    shadows.push({ x, z, r: w * 0.92, h, canopy: true });
   }
-  return { trees: blocks.values(), cameraTrees, leaves };
+  return { trees: blocks.values(), cameraTrees, crowns };
 }
 
 // Each stamp goes into the same wind-deformed grass buffer. Roots stay on y=0.

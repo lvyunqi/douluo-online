@@ -18,6 +18,7 @@ export class Renderer {
     return this.atlas;
   }
   readonly g: CanvasRenderingContext2D;
+  private readonly shadowSprites = new Map<string, HTMLCanvasElement>();
   private chunks = new Map<number, HTMLCanvasElement>();
   private items: Item[] = [];
   private order: Actor[] = [];
@@ -204,6 +205,49 @@ export class Renderer {
         }
         g.drawImage(tile, x * CHUNK, y * CHUNK);
       }
+    const shadow = clock.shadowLevel * this.effects.values.treeShadows;
+    if (shadow > 0.003) {
+      const sun = clock.sun,
+        denom = Math.sign(sun.y) * Math.max(0.3, Math.abs(sun.y));
+      g.save();
+      g.globalAlpha = Math.min(0.73, shadow * 0.76);
+      for (const tree of this.items) {
+        if (tree.sy === undefined || tree.sx === undefined) continue;
+        const source = this.atlas.sprites.get(tree.key)!;
+        const dx = (sun.x / denom) * tree.sy,
+          dz = (sun.z / denom) * tree.sy;
+        const span = source.img.width * tree.sx,
+          dstX = tree.x - dx * source.oy,
+          dstZ = tree.y - dz * source.oy;
+        if (
+          Math.max(tree.x, dstX) + span < left ||
+          Math.min(tree.x, dstX) - span > left + w ||
+          Math.max(tree.y, dstZ) + span < top ||
+          Math.min(tree.y, dstZ) - span > top + h
+        )
+          continue;
+        let stamp = this.shadowSprites.get(tree.key);
+        if (!stamp) {
+          stamp = document.createElement("canvas");
+          stamp.width = source.img.width;
+          stamp.height = source.img.height;
+          const ink = stamp.getContext("2d")!;
+          ink.drawImage(source.img, 0, 0);
+          ink.globalCompositeOperation = "source-in";
+          ink.fillStyle = "#243f43";
+          ink.fillRect(0, 0, stamp.width, stamp.height);
+          this.shadowSprites.set(tree.key, stamp);
+        }
+        const len = Math.hypot(dx, dz);
+        g.save();
+        g.translate(tree.x, tree.y);
+        // Transverse crown width and projected height share the sprite's root pivot.
+        g.transform((-dz / len) * tree.sx, (dx / len) * tree.sx, dx, dz, 0, 0);
+        g.drawImage(stamp, -source.ox, -source.oy);
+        g.restore();
+      }
+      g.restore();
+    }
     const flow = this.effects.values.flow;
     if (flow > 0 && left + w > 400 && left < 487) {
       const drift = clock.seconds * 4.5,
@@ -341,7 +385,42 @@ export class Renderer {
         obj.y > top + h + 90 * (obj.sy ?? 1)
       )
         continue;
-      this.atlas.draw(g, obj.key, obj.x, obj.y, false, obj.sx, obj.sy);
+      if (obj.sx && obj.sy && this.effects.values.wind > 0) {
+        const sprite = this.atlas.sprites.get(obj.key)!;
+        const phase = clock.seconds * 1.65 + obj.x * 0.054 + obj.y * 0.031;
+        const bend =
+          (0.018 * Math.sin(phase) + 0.006 * Math.sin(2 * phase + obj.x)) *
+          this.effects.values.wind;
+        const split = Math.round(sprite.oy * 0.71);
+        const left = Math.round(obj.x - sprite.ox * obj.sx),
+          base = Math.round(obj.y + (split - sprite.oy) * obj.sy);
+        g.save();
+        g.translate(left, base);
+        g.transform(obj.sx, 0, bend, obj.sy, 0, 0);
+        g.drawImage(
+          sprite.img,
+          0,
+          0,
+          sprite.img.width,
+          split,
+          0,
+          -split,
+          sprite.img.width,
+          split,
+        );
+        g.restore();
+        g.drawImage(
+          sprite.img,
+          0,
+          split,
+          sprite.img.width,
+          sprite.img.height - split,
+          left,
+          base,
+          sprite.img.width * obj.sx,
+          (sprite.img.height - split) * obj.sy,
+        );
+      } else this.atlas.draw(g, obj.key, obj.x, obj.y, false, obj.sx, obj.sy);
       if (obj.key === "fire")
         paintFlame(
           g,

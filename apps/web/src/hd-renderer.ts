@@ -7,6 +7,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  InstancedMesh,
   PerspectiveCamera,
   PlaneGeometry,
   RingGeometry,
@@ -25,9 +26,9 @@ import { springRibbon } from "./creek-art";
 import { GaussianBatch } from "./gaussian";
 import { WorldEnvironment } from "./environment";
 import type { WorldClock } from "./world-clock";
-import { canopyShadows } from "./environment-shadows";
+import { casterLayer } from "./environment-shadows";
 import { Effects } from "./demo-controls";
-import { leafBrushes, leafAtlas } from "./leaf-brushes";
+import { CrownLibrary } from "./leaf-brushes";
 import { PlantWind } from "./plant-wind";
 import { FlameSprites } from "./flame-sprites";
 import { burstScale } from "./flame";
@@ -190,7 +191,15 @@ export class HDRenderer {
     this.invalidate = true;
   }
   private lastAtmosphere = -Infinity;
-  private readonly leafTexture = leafAtlas();
+  private readonly crowns = new CrownLibrary();
+  get forestLighting() {
+    const { uKeyDirection, uShadowStrength } = this.environment.uniforms;
+    return {
+      direction: uKeyDirection.value.toArray(),
+      strength: uShadowStrength.value,
+      captures: this.environment.shadows.captures,
+    };
+  }
   private groundTexture: CanvasTexture | null = null;
   private aim = new Vector3();
   private temp = new Vector3();
@@ -321,6 +330,12 @@ export class HDRenderer {
   private changeMap(index: number) {
     for (const obj of this.world.children) {
       if (obj instanceof Mesh) {
+        if (obj instanceof InstancedMesh) {
+          obj.dispose();
+          // Both LODs and the shadow proxy share a material owned by the group.
+          if (obj.layers.mask === 1 << casterLayer) obj.material.dispose();
+          continue;
+        }
         obj.geometry.dispose();
         if (
           obj.material !== this.matte &&
@@ -340,18 +355,23 @@ export class HDRenderer {
       def = field.maps[index];
     this.cameraTrees = art.cameraTrees;
     this.bearings.fill(0);
-    this.world.add(art.props.mesh(this.matte));
-    for (const tree of art.trees) this.world.add(tree.mesh(this.wood));
+    const cast = (mesh: Mesh) => {
+      mesh.layers.enable(casterLayer);
+      this.world.add(mesh);
+    };
+    cast(art.props.mesh(this.matte));
+    for (const tree of art.trees) cast(tree.mesh(this.wood));
     this.world.add(art.grasses.mesh(this.plantMaterial));
     this.wind.uniform.value.set(0, 0);
     this.world.add(
-      leafBrushes(
-        art.leaves,
+      ...this.crowns.build(
+        art.crowns,
+        this.cameraTrees,
         this.wind,
         this.environment.uniforms,
-        this.leafTexture,
-      ).mesh,
+      ),
     );
+    this.environment.shadows.invalidate();
     this.groundTexture = meadow(index);
     const terrain = new Mesh(
       new PlaneGeometry(896, 576, 64, 40),
@@ -360,7 +380,6 @@ export class HDRenderer {
     terrain.rotation.x = -Math.PI / 2;
     terrain.position.set(320, -0.02, 192);
     this.world.add(terrain);
-    this.world.add(canopyShadows(art.shadows, this.environment.uniforms));
     this.environment.setMap(index, art.lamps, art.fireLights);
     this.spring = springRibbon(
       index,
@@ -517,6 +536,7 @@ export class HDRenderer {
       this.camera.matrixWorldInverse,
     );
     this.frustum.setFromProjectionMatrix(this.viewProjection);
+    this.crowns.cull(this.frustum, this.camera.position);
     this.nearFlame = false;
     this.flameArt.sample(clock.seconds);
     for (const sprite of this.campfires) {
@@ -545,7 +565,7 @@ export class HDRenderer {
       clock.seconds,
       night * 1.35 * fx.fireflies,
     );
-    const sun = this.environment.uniforms.uSunDirection.value;
+    const sun = this.environment.uniforms.uKeyDirection.value;
     const shadowX = -sun.x * (2.7 * clock.daylight);
     const shadowZ = -sun.z * (2.7 * clock.daylight);
     this.shadow.material.opacity = 0.18 + 0.18 * clock.daylight;
@@ -677,6 +697,12 @@ export class HDRenderer {
       this.reward.position.set(x, 2.8 + Math.sin(now * 0.003) * 0.5, z);
     }
     this.environment.creek.sample(fx);
+    this.environment.shadows.capture(
+      this.gl,
+      this.scene,
+      this.environment.uniforms.uKeyDirection.value,
+      this.wind.uniform.value,
+    );
     this.gl.render(this.scene, this.camera);
     if (dt > 0.035) this.slow += dt;
     else this.slow = Math.max(0, this.slow - dt * 2);

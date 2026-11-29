@@ -1,3 +1,4 @@
+import { ForestShadow, forestShadowGLSL } from "./environment-shadows";
 import {
   BackSide,
   Texture,
@@ -16,7 +17,11 @@ import { streamMask } from "./stream";
 import { Creek, waterShader } from "./creek-art";
 import type { GaussianSplat } from "./gaussian";
 
-export interface EnvironmentUniforms {
+type ShadowUniforms = ForestShadow["uniforms"];
+export interface EnvironmentUniforms extends ShadowUniforms {
+  uKeyDirection: { value: Vector3 };
+  uLeafPigment: { value: number };
+  uDirectVisibility: { value: number };
   uTime: { value: number };
   uSunDirection: { value: Vector3 };
   uMoonDirection: { value: Vector3 };
@@ -29,7 +34,6 @@ export interface EnvironmentUniforms {
   uFogColor: { value: Color };
   uLamps: { value: Vector4[] };
   uLampEnergy: { value: Vector4 };
-  uShadowStrength: { value: number };
   uTreeClearanceSq: { value: number };
   uClouds: { value: number };
   uStars: { value: number };
@@ -91,6 +95,7 @@ void main(){
 
 export class WorldEnvironment {
   readonly creek = new Creek();
+  readonly shadows = new ForestShadow();
   readonly uniforms: EnvironmentUniforms = {
     uTime: { value: 0 },
     uSunDirection: { value: new Vector3(0, 1, 0) },
@@ -104,7 +109,10 @@ export class WorldEnvironment {
     uFogColor: { value: new Color() },
     uLamps: { value: Array.from({ length: 4 }, () => new Vector4()) },
     uLampEnergy: { value: new Vector4(1, 1, 1, 1) },
-    uShadowStrength: { value: 0.2 },
+    ...this.shadows.uniforms,
+    uKeyDirection: { value: new Vector3(0, 1, 0) },
+    uLeafPigment: { value: 1 },
+    uDirectVisibility: { value: 1 },
     uTreeClearanceSq: { value: 16 },
     uClouds: { value: 1 },
     uStars: { value: 1 },
@@ -178,12 +186,13 @@ export class WorldEnvironment {
       fragmentShader:
         cloudShader +
         streamMask +
+        forestShadowGLSL +
         waterShader +
         `
         uniform sampler2D ground;uniform vec3 tint,uSunDirection,uMoonDirection;
         uniform float uDaylight,uTwilight,uReflections,uFlow,uTime;
         varying vec2 coord,groundXZ;varying float lamp,shade;
-        void main(){vec3 lighting=tint*(1.-shade)+lamp*vec3(1.3,.67,.21);
+        void main(){vec3 lighting=tint*(1.-shade)*shadeTint(forestShade(vec3(groundXZ.x,-.02,groundXZ.y),.7))+lamp*vec3(1.3,.67,.21);
           vec3 base=texture2D(ground,coord).rgb*lighting;
           float across=streamOffset(groundXZ);
           if(abs(across)<11.){
@@ -234,9 +243,8 @@ export class WorldEnvironment {
   }
 
   update(clock: WorldClock, fx: Effects["values"]) {
-    const { daylight, twilight, moonPhase, orbit } = clock;
+    const { daylight, twilight, moonPhase, sun } = clock;
     const night = 1 - daylight;
-    const altitude = Math.sin(orbit);
     const u = this.uniforms;
 
     u.uTime.value = clock.seconds;
@@ -261,25 +269,26 @@ export class WorldEnvironment {
     }
     u.uStars.value = fx.stars;
     u.uLampGain.value = fx.lamps;
-    u.uSunDirection.value.set(
-      Math.cos(orbit),
-      altitude * 0.76,
-      -altitude * Math.sqrt(1 - 0.76 ** 2),
-    );
+    u.uSunDirection.value.set(sun.x, sun.y, sun.z);
     u.uMoonDirection.value.copy(u.uSunDirection.value).negate();
+    u.uKeyDirection.value.copy(
+      sun.y >= 0 ? u.uSunDirection.value : u.uMoonDirection.value,
+    );
+    u.uLeafPigment.value = fx.leafPigment;
+    u.uDirectVisibility.value = clock.directVisibility;
     u.uDaylight.value = daylight;
     u.uNight.value = night;
     u.uTwilight.value = twilight;
     u.uMoonPhase.value = moonPhase;
     u.uAmbientColor.value.set(
-      0.14 + daylight * 0.3 + twilight * 0.035,
-      0.19 + daylight * 0.34 + twilight * 0.015,
-      0.3 + daylight * 0.32 - twilight * 0.06,
+      0.14 + daylight * 0.18 + twilight * 0.035,
+      0.19 + daylight * 0.22 + twilight * 0.015,
+      0.3 + daylight * 0.2 - twilight * 0.06,
     );
     u.uKeyColor.value.set(
-      0.025 + daylight * 0.74 + twilight * 0.22,
-      0.045 + daylight * 0.58 + twilight * 0.12,
-      0.09 + daylight * 0.4 + twilight * 0.035,
+      0.025 + daylight * 0.91 + twilight * 0.22,
+      0.045 + daylight * 0.75 + twilight * 0.12,
+      0.09 + daylight * 0.49 + twilight * 0.035,
     );
     u.uFogColor.value
       .copy(this.nightFog)
@@ -290,7 +299,10 @@ export class WorldEnvironment {
       0.24 + daylight * 0.76,
       0.42 + daylight * 0.58,
     );
-    u.uShadowStrength.value = 0.035 + daylight * 0.23;
+    u.uShadowStrength.value = Math.min(
+      0.96,
+      fx.treeShadows * clock.shadowLevel,
+    );
   }
 }
 

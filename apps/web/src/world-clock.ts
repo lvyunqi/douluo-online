@@ -15,6 +15,10 @@ export class WorldClock {
   daylight = 1;
   twilight = 0;
   moonPhase = 1;
+  // Direction from a receiver toward the sun. The moon follows the opposite orbit.
+  readonly sun = { x: 0, y: 1, z: 0 };
+  shadowLevel = 0;
+  directVisibility = 0;
   rate = 1;
   resumeRate = 1;
   private previewMs: number | null = null;
@@ -92,10 +96,19 @@ export class WorldClock {
     const days = this.calendarSeconds / daySeconds;
     this.hour = (((days * 24 + startHour) % 24) + 24) % 24;
     this.orbit = (this.hour / 24 - 0.25) * tau;
-    const altitude = Math.sin(this.orbit) * 0.76;
+    const sin = Math.sin(this.orbit),
+      altitude = sin * 0.76;
+    this.sun.x = Math.cos(this.orbit);
+    this.sun.y = altitude;
+    this.sun.z = -sin * Math.sqrt(1 - 0.76 ** 2);
     this.daylight = daylightAt(altitude);
     this.twilight = Math.exp(-((altitude / 0.2) ** 2));
     this.moonPhase = 0.5 + 0.5 * Math.cos((days / 28) * tau);
+    const fade = Math.min(1, Math.abs(altitude) / 0.17);
+    this.directVisibility = fade * fade * (3 - 2 * fade);
+    this.shadowLevel =
+      (altitude >= 0 ? 0.87 : 0.14 + 0.18 * this.moonPhase) *
+      this.directVisibility;
   }
 
   snapshot() {

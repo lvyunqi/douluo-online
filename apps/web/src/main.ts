@@ -41,7 +41,7 @@ const clock = new WorldClock();
 const hd = renderer instanceof HDRenderer ? renderer : null;
 const supportedEffects: Effect[] = hd
   ? (Object.keys(effectLabels) as Effect[])
-  : ["fireflies", "flames", "flow", "ripples", "inflow"];
+  : ["wind", "treeShadows", "fireflies", "flames", "flow", "ripples", "inflow"];
 enableLandscape();
 const compass = el<HTMLButtonElement>("compass");
 compass.hidden = !hd;
@@ -298,6 +298,7 @@ const report = () => ({
   cachedChunks: renderer.cachedChunks,
   renderer: hd?.backend ?? "Canvas 2D",
   environment: clock.snapshot(),
+  forestLighting: hd?.forestLighting ?? null,
   effects: Object.fromEntries(
     supportedEffects.map((name) => [name, renderer.effects.values[name]]),
   ),

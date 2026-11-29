@@ -1,3 +1,4 @@
+import { forestShadowGLSL } from "./environment-shadows";
 import {
   DoubleSide,
   ShaderMaterial,
@@ -49,20 +50,21 @@ export const brushMaterial = (
       vec4 view=viewMatrix*wp;
       depth=-view.z; gl_Position=projectionMatrix*view;}`,
     fragmentShader:
+      forestShadowGLSL +
       (tree ? treeClip : "") +
       `
     varying vec3 pos,norm,tint; varying float depth,lamp;
-    uniform vec3 uSunDirection,uMoonDirection,uAmbientColor,uKeyColor,uFogColor;
+    uniform float uDirectVisibility;uniform vec3 uKeyDirection,uAmbientColor,uKeyColor,uFogColor;
     uniform float uDaylight;
     float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
     void main(){
       ${tree ? "clipNearLens(pos-cameraPosition);" : ""}
-      vec3 n=normalize(norm);float sun=max(0.,dot(n,mix(uMoonDirection,uSunDirection,uDaylight)));
+      vec3 n=normalize(norm);float sun=max(0.,dot(n,uKeyDirection))*uDirectVisibility;
       vec2 grain=floor(vec2(pos.x*.55+pos.z*.18+pos.y*.32,pos.z*.75+pos.y*.81));
       float brush=(floor(hash(grain)*4.)-1.5)*.055*(1.-smoothstep(140.,390.,depth));
       float bands=sun*5.+.5;
       float band=(floor(bands)+smoothstep(.82,1.,fract(bands)))/5.;
-      vec3 col=tint*(uAmbientColor+uKeyColor*band+brush+lamp*vec3(.81,.39,.12));
+      vec3 col=tint*((uAmbientColor+uKeyColor*band+brush)*shadeTint(forestShade(pos,1.7))+lamp*vec3(.81,.39,.12));
       col=mix(col,uFogColor,smoothstep(220.,790.,depth)*.76);
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
@@ -336,21 +338,13 @@ export function scenery(map: number) {
     grasses = new PaintMesh(),
     s: Splat[] = [],
     r = random(field.seed + map * 821);
-  const shadows: {
-    x: number;
-    z: number;
-    r: number;
-    h: number;
-    canopy?: boolean;
-  }[] = [];
   const mist: Splat[] = [];
   const fireLights: Splat[] = [];
   const def = field.maps[map];
-  const grove = groveArt(map, shadows);
+  const grove = groveArt(map);
   for (const [kind, x, z] of def.props) {
     if (kind === "lodge") {
       house(g, x, z, r, s);
-      shadows.push({ x, z, r: 32, h: 31 });
     }
     if (kind === "stone") g.lump(x, 2, z, 9, 4.8, 6, "#99a296", r);
     if (kind === "ruin") {
@@ -505,7 +499,6 @@ export function scenery(map: number) {
     lamps: s,
     mist,
     fireflies: fireflySwarm(map),
-    shadows,
   };
 }
 
