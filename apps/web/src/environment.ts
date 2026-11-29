@@ -122,6 +122,8 @@ export class WorldEnvironment {
   readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
   private lamps: readonly GaussianSplat[] = [];
   private fireLights: readonly GaussianSplat[] = [];
+  private readonly nearestLamps: (GaussianSplat | undefined)[] = Array(4);
+  private readonly nearestLampDistances = new Float64Array(4);
   private fireSlots = 0;
   private lampX = Infinity;
   private lampZ = Infinity;
@@ -229,14 +231,29 @@ export class WorldEnvironment {
     if ((x - this.lampX) ** 2 + (z - this.lampZ) ** 2 < 64) return;
     this.lampX = x;
     this.lampZ = z;
-    const distance = (p: GaussianSplat) =>
-      (x - p.p[0]) ** 2 + (z - p.p[2]) ** 2;
-    const nearest = [...this.lamps].sort((a, b) => distance(a) - distance(b));
+    this.nearestLamps.fill(undefined);
+    this.nearestLampDistances.fill(Infinity);
+    for (const lamp of this.lamps) {
+      const distance = (x - lamp.p[0]) ** 2 + (z - lamp.p[2]) ** 2;
+      if (distance >= this.nearestLampDistances[3]) continue;
+      let index = 3;
+      while (
+        index > 0 &&
+        distance < this.nearestLampDistances[index - 1]
+      ) {
+        this.nearestLampDistances[index] =
+          this.nearestLampDistances[index - 1];
+        this.nearestLamps[index] = this.nearestLamps[index - 1];
+        index--;
+      }
+      this.nearestLampDistances[index] = distance;
+      this.nearestLamps[index] = lamp;
+    }
     this.fireSlots = 0;
     this.uniforms.uLampEnergy.value.set(1, 1, 1, 1);
     this.uniforms.uLamps.value.forEach((v, i) => {
-      const lamp = nearest[i];
-      if (this.fireLights.includes(lamp)) this.fireSlots |= 1 << i;
+      const lamp = this.nearestLamps[i];
+      if (lamp && this.fireLights.includes(lamp)) this.fireSlots |= 1 << i;
       if (lamp) v.set(...lamp.p, 1 / (32 * 32));
       else v.set(0, 0, 0, 0);
     });

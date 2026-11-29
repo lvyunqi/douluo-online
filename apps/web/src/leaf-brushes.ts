@@ -38,6 +38,28 @@ export interface Crown {
   id: TreeId;
 }
 
+type CrownBatch = {
+  records: CrownRecord[];
+  near: InstancedMesh;
+  far: InstancedMesh;
+  nearIds: number[];
+  farIds: number[];
+  nearCount: number;
+  farCount: number;
+  uploadNear: boolean;
+  uploadFar: boolean;
+};
+
+type CrownRecord = {
+  matrix: Matrix4;
+  bounds: Sphere;
+  near: boolean;
+  batch: CrownBatch;
+  index: number;
+};
+
+type CrownBucket = { bounds: Sphere; records: CrownRecord[] };
+
 // Splat ellipsoids into a small local lattice. Surface nets take one vertex per
 // crossed cell at the mean of its edge intersections. Adjacent clumps share a
 // single opaque boundary even when seen from underneath or from another azimuth.
@@ -294,13 +316,8 @@ function leafPigment() {
 }
 export class CrownLibrary {
   private readonly forms = new Map<string, ReturnType<typeof crownSurface>>();
-  private readonly batches: {
-    records: { matrix: Matrix4; bounds: Sphere; near: boolean }[];
-    near: InstancedMesh;
-    far: InstancedMesh;
-    nearIds: number[];
-    farIds: number[];
-  }[] = [];
+  private readonly batches: CrownBatch[] = [];
+  private readonly buckets: CrownBucket[] = [];
   private template(form: Form, detailed: boolean) {
     const key = form + Number(detailed);
     let shape = this.forms.get(key);
@@ -315,6 +332,7 @@ export class CrownLibrary {
     env: EnvironmentUniforms,
   ) {
     this.batches.length = 0;
+    this.buckets.length = 0;
     const groups = new Map<TreeId, Crown[]>();
     for (const c of crowns) {
       let group = groups.get(c.id);
@@ -377,6 +395,17 @@ export class CrownLibrary {
       near.count = far.count = 0;
       near.frustumCulled = far.frustumCulled = false;
       caster.layers.set(casterLayer);
+      const batch: CrownBatch = {
+        records: [],
+        near,
+        far,
+        nearIds: [],
+        farIds: [],
+        nearCount: 0,
+        farCount: 0,
+        uploadNear: false,
+        uploadFar: false,
+      };
       const object = new Object3D();
       const records = group.map((c, i) => {
         object.position.set(c.x, c.y, c.z);
@@ -400,47 +429,87 @@ export class CrownLibrary {
             Math.max(c.width, c.halfHeight) * 1.53,
           ),
           near: false,
+          batch,
+          index: i,
         };
       });
+      batch.records = records;
       caster.computeBoundingSphere();
       result.push(near, far, caster);
-      this.batches.push({ records, near, far, nearIds: [], farIds: [] });
+      this.batches.push(batch);
+    }
+
+    // Index tree crowns once by their world-space centers. A conservative
+    // bucket sphere rejects groups of trees before individual frustum tests.
+    const cells = new Map<string, CrownRecord[]>();
+    for (const batch of this.batches)
+      for (const record of batch.records) {
+        const x = Math.floor(record.bounds.center.x / 112);
+        const z = Math.floor(record.bounds.center.z / 112);
+        const key = `${x},${z}`;
+        let records = cells.get(key);
+        if (!records) cells.set(key, (records = []));
+        records.push(record);
+      }
+    for (const records of cells.values()) {
+      const min = new Vector3(Infinity, Infinity, Infinity);
+      const max = new Vector3(-Infinity, -Infinity, -Infinity);
+      for (const record of records) {
+        const { center, radius } = record.bounds;
+        min.x = Math.min(min.x, center.x - radius);
+        min.y = Math.min(min.y, center.y - radius);
+        min.z = Math.min(min.z, center.z - radius);
+        max.x = Math.max(max.x, center.x + radius);
+        max.y = Math.max(max.y, center.y + radius);
+        max.z = Math.max(max.z, center.z + radius);
+      }
+      const center = min.add(max).multiplyScalar(0.5);
+      let radius = 0;
+      for (const record of records)
+        radius = Math.max(
+          radius,
+          center.distanceTo(record.bounds.center) + record.bounds.radius,
+        );
+      this.buckets.push({ bounds: new Sphere(center, radius), records });
     }
     return result;
   }
   cull(frustum: Frustum, eye: Vector3) {
-    for (const b of this.batches) {
-      let n = 0,
-        f = 0,
-        uploadNear = false,
-        uploadFar = false;
-      for (let i = 0; i < b.records.length; i++) {
-        const r = b.records[i];
+    for (const batch of this.batches) {
+      batch.nearCount = batch.farCount = 0;
+      batch.uploadNear = batch.uploadFar = false;
+    }
+    for (const bucket of this.buckets) {
+      if (!frustum.intersectsSphere(bucket.bounds)) continue;
+      for (const r of bucket.records) {
         if (!frustum.intersectsSphere(r.bounds)) continue;
+        const b = r.batch;
         const limit = r.bounds.radius * (r.near ? 7.4 : 6.5);
         r.near = r.bounds.center.distanceToSquared(eye) < limit * limit;
         if (r.near) {
-          if (b.nearIds[n] !== i) {
-            b.nearIds[n] = i;
-            b.near.setMatrixAt(n, r.matrix);
-            uploadNear = true;
+          const i = b.nearCount++;
+          if (b.nearIds[i] !== r.index) {
+            b.nearIds[i] = r.index;
+            b.near.setMatrixAt(i, r.matrix);
+            b.uploadNear = true;
           }
-          n++;
         } else {
-          if (b.farIds[f] !== i) {
-            b.farIds[f] = i;
-            b.far.setMatrixAt(f, r.matrix);
-            uploadFar = true;
+          const i = b.farCount++;
+          if (b.farIds[i] !== r.index) {
+            b.farIds[i] = r.index;
+            b.far.setMatrixAt(i, r.matrix);
+            b.uploadFar = true;
           }
-          f++;
         }
       }
-      b.near.count = n;
-      b.far.count = f;
-      b.near.visible = n > 0;
-      b.far.visible = f > 0;
-      if (uploadNear) b.near.instanceMatrix.needsUpdate = true;
-      if (uploadFar) b.far.instanceMatrix.needsUpdate = true;
+    }
+    for (const batch of this.batches) {
+      batch.near.count = batch.nearCount;
+      batch.far.count = batch.farCount;
+      batch.near.visible = batch.nearCount > 0;
+      batch.far.visible = batch.farCount > 0;
+      if (batch.uploadNear) batch.near.instanceMatrix.needsUpdate = true;
+      if (batch.uploadFar) batch.far.instanceMatrix.needsUpdate = true;
     }
   }
 }
