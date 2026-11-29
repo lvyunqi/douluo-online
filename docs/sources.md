@@ -4,6 +4,10 @@
 
 ## 已核对的公开信息
 
+- Pixelfx 版本 `5294518` 提供 244 个像素特效。源码采用 MIT，NOTICE 列出来自 Sprite Fusion 和 Hollow Crown 的改编来源，并注明展示站字体 Patch Pixel 的独立条款。本次核对了 skill 文件，实际导出符文环图集并通过上游效果检查。[Pixelfx 源码](https://github.com/patch-gg/pixelfx/tree/5294518ce7c72e48b6100a744596e0acf57f2826) · [许可证](https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/LICENSE) · [NOTICE](https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/NOTICE.md)
+- Sprite Fusion 的特效库 FAQ 明示 25 个效果采用 MIT，可修改并用于商业游戏。Impact 下载包内为 TypeScript 源文件。项目可以复用这些效果并保留许可文本。[特效库与 FAQ](https://www.spritefusion.com/pixel-art-vfx) · [Impact 下载入口](https://www.spritefusion.com/pixel-art-vfx/impact)
+- [Ink Studio 主仓库](https://github.com/siliconjungle/shapeshift-labs-ink-studio)及其[程序化场景文档](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/main/docs/procedural.md)、[浏览器渲染文档](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/main/docs/browser-renderer.md)、[Gaussian glTF 文档](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/main/docs/gaussian-gltf.md)和[压缩场景文档](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/main/docs/compressed-scenery.md)用于研究程序化环境、稳定对象 ID、浏览器高斯泼溅和资源压缩。它们是技术参考，不代表斗罗项目自动取得其中第三方素材的再分发权。
+
 - 维基百科中文条目将《斗罗大陆》列为唐家三少于 2008—2009 年在起点中文网发表的网络小说，并列出系列作品与改编。该页面可访问，但属于二手资料。来源：[维基百科《斗罗大陆》](https://zh.wikipedia.org/wiki/%E6%96%97%E7%BD%97%E5%A4%A7%E9%99%86)。
 - 条目列出的起点中文网首作书目链接为 [起点中文网作品页](https://book.qidian.com/info/1115277/)。本次自动请求触发站点反爬响应，未能读取作品页正文，因此这里不把未经该页面确认的细分设定当作已核实事实。
 - 项目发起人于 2026-11-29 提供了完整等级表、十级魂环突破机制和常见/特殊魂环配色。它们是本项目当前采用的设计基线，记录于 [等级成长与魂环视觉设计](progression-and-soul-rings.md)，不等同于已经逐条从原著或动画正典核验。
