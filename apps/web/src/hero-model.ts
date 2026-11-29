@@ -2,6 +2,7 @@ import { BufferGeometry, DoubleSide, Mesh, ShaderMaterial } from "three";
 import { heroine, localSkin } from "./hero";
 import { HeroMotion, boneCount } from "./hero-motion";
 import { heroSurface, type HeroSurface } from "./hero-surface";
+import type { EnvironmentUniforms } from "./environment";
 
 export const skinning = `attribute vec3 binding;
 uniform mat4 joints[${boneCount}];
@@ -13,11 +14,12 @@ mat4 skin(){
   return joints[int(binding.x)]*(1.-weight)+joints[int(binding.y)]*weight;
 }`;
 export const lighting = `varying float light;
+uniform vec3 uSunDirection;uniform float uDaylight;
 float skinLight(mat4 bone,vec3 localNormal){
   vec3 n=normalize(mat3(modelMatrix)*mat3(bone)*localNormal);
-  return .92+.15*max(0.,dot(n,vec3(-.45,.74,.50)));
+  return .72+.25*uDaylight+.13*max(0.,dot(n,normalize(uSunDirection)))*uDaylight;
 }`;
-export const skinColor = `uniform sampler2D atlas; uniform float flash;
+export const skinColor = `uniform sampler2D atlas; uniform float flash;uniform float uNight;
 uniform float expression; uniform bool fullHeads; uniform vec4 faceBounds; uniform vec2 faceShift;
 varying vec2 coord; varying float light;
 vec4 pigment(){
@@ -26,12 +28,14 @@ vec4 pigment(){
     vec4 decal=texture2D(atlas,coord+faceShift);
     p=fullHeads?decal:vec4(mix(p.rgb,decal.rgb,decal.a),max(p.a,decal.a));
   }
-  return vec4(mix(p.rgb*light,vec3(1.,.86,.72),flash),p.a);
+  vec3 lit=p.rgb*light*mix(vec3(1.),vec3(.68,.78,1.08),uNight*.7);
+  return vec4(mix(lit,vec3(1.,.86,.72),flash),p.a);
 }`;
 export class HeroFigures {
   private blank = new BufferGeometry();
   private defaultSkin?: HeroSurface;
   private custom?: HeroSurface;
+  constructor(private readonly environment: EnvironmentUniforms) {}
   create() {
     const motion = new HeroMotion();
     const mesh = new Mesh(
@@ -39,6 +43,7 @@ export class HeroFigures {
       new ShaderMaterial({
         side: DoubleSide,
         uniforms: {
+          ...this.environment,
           joints: { value: motion.matrices },
           atlas: { value: null },
           flash: { value: 0 },

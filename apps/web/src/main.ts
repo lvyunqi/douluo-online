@@ -1,5 +1,6 @@
 import "./style.css";
 import { Scene, Samples, nearby, field } from "./state";
+import { WorldClock } from "./world-clock";
 import { Renderer } from "./renderer";
 import { HDRenderer } from "./hd-renderer";
 import {
@@ -28,6 +29,8 @@ const context = world.getContext("webgl2", {
   powerPreference: "high-performance",
 });
 const renderer = context ? new HDRenderer(world, context) : new Renderer(world);
+const clock = new WorldClock();
+const dev = new URLSearchParams(location.search).has("dev");
 const hd = renderer instanceof HDRenderer ? renderer : null;
 enableLandscape();
 const compass = el<HTMLButtonElement>("compass");
@@ -48,8 +51,8 @@ world.addEventListener("pointermove", (e) => {
   const prior = pointers.get(e.pointerId);
   if (!prior || !hd) return;
   if (pointers.size === 1) {
-    const [dx] = gameDelta(e.clientX - prior.x, e.clientY - prior.y);
-    hd.orbit(-dx * 0.007);
+    const [dx, dy] = gameDelta(e.clientX - prior.x, e.clientY - prior.y);
+    hd.orbit(-dx * 0.007, -dy * 0.003);
   } else {
     for (const [id, other] of pointers) {
       if (id === e.pointerId) continue;
@@ -236,6 +239,7 @@ async function start(mode: Mode) {
     link?.stop();
     link = fresh;
     scene = next;
+    clock.reset(performance.now());
     goalKey = -1;
     controls.clear();
     updateHud();
@@ -277,6 +281,9 @@ const report = () => ({
   firstReadyMs: Math.round(firstReady),
   cachedChunks: renderer.cachedChunks,
   renderer: hd?.backend ?? "Canvas 2D",
+  environment: clock.snapshot(),
+  fireflies: hd?.fireflyCount ?? 0,
+  environmentPointBytes: hd?.gaussianBytes ?? 0,
   splats: hd?.splatCount ?? 0,
   heading: hd?.yaw ?? 0,
   bodyYaw: hd?.motion(scene.own).yaw ?? 0,
@@ -294,6 +301,31 @@ const report = () => ({
 });
 function inspect() {
   open("观测台");
+  if (dev) {
+    const time = clock.snapshot();
+    line(
+      "世界时间 " +
+        Math.floor(time.hour) +
+        " 时 · " +
+        (time.preview ? "本机预览" : "自然昼夜"),
+    );
+    for (const [label, hour] of [
+      ["晨曦", 6],
+      ["正午", 12],
+      ["黄昏", 18],
+      ["星夜", 0],
+      ["恢复世界时间", null],
+    ] as const)
+      action(
+        label,
+        () => {
+          clock.setHour(hour);
+          clock.sample(performance.now(), scene.prediction?.tick, scene.last);
+          inspect();
+        },
+        true,
+      );
+  }
   panel.append(renderer.sheet());
   line(
     "主角像素原画 · 正面、回眸、出招与背面。下排为守林人、雾鹿和场景素材的二维版本。",
@@ -360,7 +392,7 @@ function inspect() {
     );
   if (hd)
     line(
-      "手机左半屏按下移动，右半屏拖动环视、双指开合缩放。桌面拖动环视、滚轮缩放。点「北」找回朝向。",
+      "手机左半屏按下移动，右半屏左右拖动环视、上下拖动调仰角、双指开合缩放。桌面拖动环视、滚轮缩放。点「北」找回朝向。",
     );
   const r = report();
   if (hd)
@@ -389,9 +421,13 @@ function inspect() {
   action("返回林地", () => dialog.close());
 }
 el("tools").onclick = inspect;
-if (new URLSearchParams(location.search).has("dev"))
+if (dev)
   Object.defineProperty(window, "soulDemo", {
-    value: Object.freeze({ snapshot: report, inspect }),
+    value: Object.freeze({
+      snapshot: report,
+      inspect,
+      setHour: (hour: number | null) => clock.setHour(hour),
+    }),
   });
 const resize = () => {
   controls.clear();
@@ -439,7 +475,8 @@ function frame(now: number) {
     }
     const since = performance.now();
     scene.sampleLocal(now, acc / step, Math.min(0.15, delta / 1000));
-    renderer.draw(scene, now, Math.min(0.15, delta / 1000));
+    clock.sample(now, scene.prediction?.tick, scene.last);
+    renderer.draw(scene, now, Math.min(0.15, delta / 1000), clock);
     const heading = Math.round(((hd?.yaw ?? 0) * 180) / Math.PI);
     if (heading !== lastHeading) {
       needle.style.transform = "rotate(" + heading + "deg)";

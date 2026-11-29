@@ -1,3 +1,4 @@
+import type { WorldClock } from "./world-clock";
 import { Atlas, groundChunk } from "./art";
 import { Scene, field, Actor } from "./state";
 import { paintHero, poseAt, heroSheet, localSkin, heroine } from "./hero";
@@ -115,7 +116,7 @@ export class Renderer {
     }
     if (!own) this.label(x, y - 24, "魂师 " + (p.id + 1), "#dddfba");
   }
-  draw(s: Scene, t: number, dt: number) {
+  draw(s: Scene, t: number, dt: number, clock: WorldClock) {
     const map = s.map,
       def = field.maps[map],
       switched = map !== this.map;
@@ -244,7 +245,14 @@ export class Renderer {
       if (obj.key === "gate")
         this.label(obj.x, obj.y - 39, map ? "林驿" : "入林", "#e2d497");
     }
-    for (let k = 0; k < 12; k++) {
+    const night = 1 - clock.daylight;
+    if (night > 0.005) {
+      g.globalAlpha = night * 0.46;
+      g.fillStyle = "#182740";
+      g.fillRect(left, top, w, h);
+      g.globalAlpha = night;
+    }
+    for (let k = 0; map && night > 0.005 && k < 12; k++) {
       const x = left + ((k * 53 + Math.sin(t * 0.0007 + k) * 6 + w) % w),
         y = top + ((k * 41 + Math.cos(t * 0.0006 + k) * 4 + h) % h);
       if (Math.sin(t * 0.002 + k * 1.7) > 0.53) {
@@ -252,6 +260,7 @@ export class Renderer {
         g.fillRect(x | 0, y | 0, 1, 1);
       }
     }
+    g.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
   sheet() {

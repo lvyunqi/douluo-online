@@ -11,9 +11,7 @@ import {
   PlaneGeometry,
   RingGeometry,
   Scene as Stage,
-  ShaderMaterial,
   Sphere,
-  SphereGeometry,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
@@ -29,7 +27,10 @@ import {
   stream,
   trail,
 } from "./forest-art";
-import { Gaussians } from "./gaussian";
+import { GaussianBatch } from "./gaussian";
+import { WorldEnvironment } from "./environment";
+import type { WorldClock } from "./world-clock";
+import { canopyShadows } from "./environment-shadows";
 import { leafBrushes } from "./leaf-brushes";
 import { PlantWind } from "./plant-wind";
 import { StrandFigure, strandAsset } from "./strand-splats";
@@ -78,13 +79,14 @@ export class HDRenderer {
   private gl: WebGLRenderer;
   private scene = new Stage();
   private camera = new PerspectiveCamera(41, 1, 1, 1150);
-  private matte = brushMaterial();
+  private environment = new WorldEnvironment();
+  private matte = brushMaterial(undefined, this.environment.uniforms);
   private wind = new PlantWind();
-  private plantMaterial = brushMaterial(this.wind);
+  private plantMaterial = brushMaterial(this.wind, this.environment.uniforms);
   private world = new Group();
   private map = -1;
   private session?: State;
-  private heroArt = new HeroFigures();
+  private heroArt = new HeroFigures(this.environment.uniforms);
   private pointHero = new HeroSplats();
   private usePoints = false;
   get pointCount() {
@@ -162,14 +164,18 @@ export class HDRenderer {
     new SpriteMaterial({ color: "#504c4a", depthTest: false }),
   );
   private labels = [label("守 林 人"), label("入 林"), label("林 驿")];
-  private splats: Gaussians | null = null;
+  private mist?: GaussianBatch;
+  private lamps?: GaussianBatch;
+  private fireflies?: GaussianBatch;
+  private lastAtmosphere = -Infinity;
   private leaves: ReturnType<typeof leafBrushes> | null = null;
-  private sky: Mesh;
   private groundTexture: CanvasTexture | null = null;
   private aim = new Vector3();
   private temp = new Vector3();
   private cameraYaw = 0;
   private targetYaw = 0;
+  private pitch = 0.31;
+  private targetPitch = this.pitch;
   private zoom = 1;
   private cap = 1;
   private slow = 0;
@@ -195,7 +201,19 @@ export class HDRenderer {
     return this.map >= 0 ? 1 : 0;
   }
   get splatCount() {
-    return this.splats?.points.length ?? 0;
+    return (
+      (this.mist?.count ?? 0) + (this.lamps?.count ?? 0) + this.fireflyCount
+    );
+  }
+  get fireflyCount() {
+    return this.fireflies?.mesh.visible ? this.fireflies.count : 0;
+  }
+  get gaussianBytes() {
+    return (
+      (this.mist?.instanceBytes ?? 0) +
+      (this.lamps?.instanceBytes ?? 0) +
+      (this.fireflies?.instanceBytes ?? 0)
+    );
   }
   get size() {
     return [this.canvas.width, this.canvas.height];
@@ -234,20 +252,7 @@ export class HDRenderer {
     );
     this.hp.renderOrder = 5;
     this.bar.renderOrder = 4;
-    const sky = new Mesh(
-      new SphereGeometry(930, 48, 20),
-      new ShaderMaterial({
-        side: DoubleSide,
-        depthWrite: false,
-        vertexShader: `varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader: `varying vec3 dir;void main(){vec3 n=normalize(dir);vec3 col=mix(vec3(.84,.81,.69),vec3(.35,.58,.63),smoothstep(-.05,.64,n.y));float glow=max(0.,dot(n,normalize(vec3(-.58,.35,-.68))));col+=vec3(.19,.12,.04)*pow(glow,28.);gl_FragColor=vec4(col,1.);
-      #include <colorspace_fragment>
-      }`,
-      }),
-    );
-    this.sky = sky;
-    sky.renderOrder = -5;
-    this.scene.add(sky);
+    this.scene.add(this.environment.sky);
     this.resize();
   }
   resize() {
@@ -268,10 +273,12 @@ export class HDRenderer {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
-  orbit(delta: number) {
+  orbit(delta: number, tilt = 0) {
     this.targetYaw += delta;
+    this.targetPitch = Math.max(0.06, Math.min(0.62, this.targetPitch + tilt));
   }
   north() {
+    this.targetPitch = 0.31;
     this.targetYaw += Math.atan2(
       -Math.sin(this.targetYaw),
       Math.cos(this.targetYaw),
@@ -292,10 +299,9 @@ export class HDRenderer {
     this.world.clear();
     this.groundTexture?.dispose();
     this.leaves?.texture.dispose();
-    if (this.splats) {
-      this.scene.remove(this.splats.mesh);
-      this.splats.dispose();
-    }
+    this.mist?.dispose();
+    this.lamps?.dispose();
+    this.fireflies?.dispose();
     this.map = index;
     const art = scenery(index),
       def = field.maps[index];
@@ -303,21 +309,32 @@ export class HDRenderer {
     for (const model of art.models) this.world.add(model.mesh(this.matte));
     if (art.grasses) this.world.add(art.grasses.mesh(this.plantMaterial));
     this.wind.uniform.value.set(0, 0);
-    this.leaves = leafBrushes(art.leaves, art.grasses ? this.wind : undefined);
+    this.leaves = leafBrushes(
+      art.leaves,
+      art.grasses ? this.wind : undefined,
+      this.environment.uniforms,
+    );
     this.world.add(this.leaves.mesh);
-    this.groundTexture = meadow(index, art.shadows);
+    this.groundTexture = meadow(index);
     const terrain = new Mesh(
-      new PlaneGeometry(896, 576),
-      new MeshBasicMaterial({ map: this.groundTexture }),
+      new PlaneGeometry(896, 576, 64, 40),
+      this.environment.terrainMaterial(this.groundTexture),
     );
     terrain.rotation.x = -Math.PI / 2;
     terrain.position.set(320, -0.02, 192);
     this.world.add(terrain);
-    this.splats = new Gaussians(art.splats);
-    this.scene.add(this.splats.mesh);
-    this.matte.uniforms.mist.value = index
-      ? [0.56, 0.72, 0.73]
-      : [0.72, 0.79, 0.71];
+    this.world.add(canopyShadows(art.shadows, this.environment.uniforms));
+    this.environment.setMap(index, art.lamps);
+    this.mist = new GaussianBatch(art.mist, {
+      blend: "alpha",
+      behindFocus: true,
+    });
+    this.lamps = new GaussianBatch(art.lamps, { blend: "add", animated: true });
+    this.fireflies = art.fireflies.length
+      ? new GaussianBatch(art.fireflies, { blend: "add", animated: true })
+      : undefined;
+    this.scene.add(this.mist.mesh, this.lamps.mesh);
+    if (this.fireflies) this.scene.add(this.fireflies.mesh);
     this.guide.visible = !!def.guide;
     this.labels[0].visible = !!def.guide;
     this.contacts[SLOT_COUNT].visible = !!def.guide;
@@ -337,7 +354,7 @@ export class HDRenderer {
       sign.position.set(def.gate[0], 31.3, def.gate[1]);
     }
   }
-  draw(s: State, now: number, dt: number) {
+  draw(s: State, now: number, dt: number, clock: WorldClock) {
     // Resizing clears the WebGL buffer. Always paint the replacement in this same frame.
     if (this.sizePending) this.applySize();
     const changed = this.map !== s.map;
@@ -360,9 +377,11 @@ export class HDRenderer {
       s.count === this.lastVisible &&
       s.own === this.lastOwn &&
       Math.abs(this.targetYaw - this.cameraYaw) < 0.00008 &&
+      Math.abs(this.targetPitch - this.pitch) < 0.00008 &&
       Math.abs(this.aim.x - localX) + Math.abs(this.aim.z - localZ) < 0.015;
     if (
       settled &&
+      now - this.lastAtmosphere < 100 &&
       s.actors.every((a) => {
         const body = this.players[a.id];
         return (
@@ -384,21 +403,25 @@ export class HDRenderer {
       })
     )
       return;
+    this.lastAtmosphere = now;
+    this.environment.update(clock);
+    this.environment.selectLamps(localX, localZ);
     this.spriteReady = ready;
     this.lastSkin = skinRevision;
     this.invalidate = false;
     this.lastVisible = s.count;
     this.lastOwn = s.own;
-    this.cameraYaw += (this.targetYaw - this.cameraYaw) * -Math.expm1(-dt * 14);
+    const orbitBlend = -Math.expm1(-dt * 14);
+    this.cameraYaw += (this.targetYaw - this.cameraYaw) * orbitBlend;
+    this.pitch += (this.targetPitch - this.pitch) * orbitBlend;
     this.temp.set(localX, 6.3, localZ);
     this.matte.uniforms.focus.value = this.temp;
     this.plantMaterial.uniforms.focus.value = this.temp;
-    this.plantMaterial.uniforms.mist.value = this.matte.uniforms.mist.value;
     this.leaves!.mesh.material.uniforms.focus.value = this.temp;
     if (reset) this.aim.copy(this.temp);
     else this.aim.lerp(this.temp, -Math.expm1(-dt * 10));
     const distance = 149 / this.zoom,
-      pitch = 0.31;
+      pitch = this.pitch;
     this.camera.position.set(
       this.aim.x + Math.sin(this.yaw) * distance * Math.cos(pitch),
       this.aim.y + Math.sin(pitch) * distance,
@@ -406,8 +429,24 @@ export class HDRenderer {
     );
     this.camera.lookAt(this.aim);
     this.camera.updateMatrixWorld();
-    this.sky.position.copy(this.camera.position);
-    this.splats!.update(this.camera, distance);
+    this.environment.sky.position.copy(this.camera.position);
+    const night = 1 - clock.daylight;
+    this.mist!.mesh.material.uniforms.tint.value.copy(
+      this.environment.groundTint,
+    );
+    this.mist!.update(this.camera, distance, clock.seconds);
+    this.lamps!.update(this.camera, distance, clock.seconds, 0.3 + night * 2.2);
+    this.fireflies?.update(this.camera, distance, clock.seconds, night);
+    const sun = this.environment.uniforms.uSunDirection.value;
+    const shadowX = -sun.x * (2.7 * clock.daylight);
+    const shadowZ = -sun.z * (2.7 * clock.daylight);
+    this.shadow.material.opacity = 0.18 + 0.18 * clock.daylight;
+    if (def.guide)
+      this.contacts[SLOT_COUNT].position.set(
+        def.guide[0] + shadowX,
+        0.12,
+        def.guide[1] + shadowZ,
+      );
     for (const a of s.actors) {
       const body = this.players[a.id],
         arc = this.arcs[a.id],
@@ -439,7 +478,7 @@ export class HDRenderer {
       const deck =
         Math.abs(x - stream(z)) < 20 && Math.abs(z - trail(x)) < 6 ? 1.9 : 0;
       body.position.set(x, deck, z);
-      shadow.position.set(x + 1, deck + 0.08, z - 0.5);
+      shadow.position.set(x + shadowX, deck + 0.08, z + shadowZ);
       if (Math.abs(dx) + Math.abs(dz) > 0.14)
         this.bearings[a.id] = Math.atan2(dx, dz);
       if (reset || !body.motion.active) this.bearings[a.id] = 0;
@@ -484,7 +523,11 @@ export class HDRenderer {
     if (target) {
       const [x, z] = target;
       this.beast.position.set(x, Math.sin(now * 0.003) * 0.15, z);
-      this.contacts[SLOT_COUNT + 1].position.set(x + 1, 0.09, z);
+      this.contacts[SLOT_COUNT + 1].position.set(
+        x + shadowX,
+        0.09,
+        z + shadowZ,
+      );
       this.contacts[SLOT_COUNT + 1].scale.set(5, 3.6, 1);
       this.beast.rotation.y = Math.atan2(localX - x, localZ - z);
       if (this.beast.visible)
@@ -514,7 +557,10 @@ export class HDRenderer {
   }
   private animateDeer(dt: number, reset: boolean, charging: boolean) {
     if (!this.deerStrands) {
-      this.deerStrands = new StrandFigure(strandAsset(mistDeerStrands));
+      this.deerStrands = new StrandFigure(
+        strandAsset(mistDeerStrands),
+        this.environment.uniforms,
+      );
       this.beast.add(this.deerStrands.mesh);
     }
     const strands = this.deerStrands,

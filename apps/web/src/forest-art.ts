@@ -9,6 +9,8 @@ import { PaintMesh, random, type Point } from "./painted-mesh";
 import { field } from "./state";
 import type { Brush } from "./leaf-brushes";
 import { windShader, type PlantWind } from "./plant-wind";
+import { lampLight, type EnvironmentUniforms } from "./environment";
+import type { GaussianSplat } from "./gaussian";
 
 const WOOD = "#815140",
   EAVE = "#354354",
@@ -17,44 +19,44 @@ const WOOD = "#815140",
   GOLD = "#d2a36b";
 export const trail = (x: number) => 201 + Math.sin(x / 66) * 12;
 export const stream = (z: number) => 443 + Math.sin(z / 62) * 34;
-export type Splat = {
-  kind: "mist" | "glow";
-  p: Point;
-  s: Point;
-  c: string;
-  a: number;
-};
-export const brushMaterial = (wind?: PlantWind) =>
+type Splat = GaussianSplat;
+export const brushMaterial = (
+  wind: PlantWind | undefined,
+  environment: EnvironmentUniforms,
+) =>
   new ShaderMaterial({
     side: DoubleSide,
     vertexColors: true,
     uniforms: {
+      ...environment,
       ...(wind && { breeze: wind.uniform }),
-      mist: { value: [0.65, 0.77, 0.76] },
       focus: { value: [0, 0, 0] },
     },
     vertexShader:
+      lampLight +
       (wind ? windShader : "") +
       `
-    varying vec3 pos, norm, tint; varying float depth;
-    void main(){vec4 wp=modelMatrix*vec4(position,1.); pos=wp.xyz;
+    varying vec3 pos, norm, tint; varying float depth, lamp;
+    void main(){vec4 wp=modelMatrix*vec4(position,1.); pos=wp.xyz; lamp=lamplight(pos);
       ${wind ? "float flex=windAt(wp.xz)*.036*position.y*position.y;wp.xz+=vec2(flex,.4*flex);" : ""}
       norm=normalize(mat3(modelMatrix)*normal); tint=color;vec4 view=viewMatrix*wp;
       depth=-view.z; gl_Position=projectionMatrix*view;}`,
     fragmentShader: `
-    varying vec3 pos,norm,tint; varying float depth; uniform vec3 mist,focus;
+    varying vec3 pos,norm,tint; varying float depth,lamp;
+    uniform vec3 uSunDirection,uMoonDirection,uAmbientColor,uKeyColor,uFogColor,focus;
+    uniform float uDaylight;
     float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
     void main(){
       vec3 ray=normalize(cameraPosition-focus);vec3 away=pos-focus;
       float ahead=dot(away,ray),radius=length(away-ahead*ray);
       float cut=smoothstep(12.,27.,ahead)*(1.-smoothstep(9.,25.,radius));
       if(cut>.001&&hash(floor(gl_FragCoord.xy*.5))<cut*.90)discard;
-      vec3 n=normalize(norm);float sun=max(0.,dot(n,normalize(vec3(-.58,.82,.33))));
+      vec3 n=normalize(norm);float sun=max(0.,dot(n,mix(uMoonDirection,uSunDirection,uDaylight)));
       vec2 grain=floor(vec2(pos.x*.55+pos.z*.18+pos.y*.32,pos.z*.75+pos.y*.81));
       float brush=(floor(hash(grain)*4.)-1.5)*.055*(1.-smoothstep(140.,390.,depth));
       float band=floor(sun*5.+.5)/5.;
-      vec3 col=tint*(vec3(.44,.53,.64)+vec3(.83,.64,.42)*band+brush);
-      col=mix(col,mist,smoothstep(220.,790.,depth)*.76);
+      vec3 col=tint*(uAmbientColor+uKeyColor*band+brush+lamp*vec3(.81,.39,.12));
+      col=mix(col,uFogColor,smoothstep(220.,790.,depth)*.76);
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
     }`,
@@ -149,7 +151,7 @@ function lantern(
   g.box(x, y - size * 1.14, z, size * 1.24, 0.66, size * 1.24, GOLD);
   g.beam([x, y - size, z], [x, y - size * 2.05, z], 0.32, 0.2, "#bc6848");
   lights.push({
-    kind: "glow",
+    motion: { phase: z, frequency: 0.53, amplitude: 0, pulse: 0.09 },
     p: [x, y, z],
     s: [size * 1.8, size * 1.65, size * 1.8],
     c: "#ffd397",
@@ -458,6 +460,8 @@ export function scenery(map: number) {
   const grove = new Map<string, PaintMesh>();
   const leaves: Brush[] = [];
   const shadows: { x: number; z: number; r: number; h: number }[] = [];
+  const mist: Splat[] = [];
+  const fireflies: Splat[] = [];
   const def = field.maps[map];
   const tree = (
     x: number,
@@ -516,7 +520,7 @@ export function scenery(map: number) {
           "#ffac59",
         );
       s.push({
-        kind: "glow",
+        motion: { phase: x, frequency: 1.35, amplitude: 0, pulse: 0.24 },
         p: [x, 4, z],
         s: [4, 4, 4],
         c: "#ffb46a",
@@ -647,28 +651,57 @@ export function scenery(map: number) {
   for (let i = 0; i < 32; i++) {
     const a = i * 2.4,
       dist = 185 + r() * 210;
-    s.push({
-      kind: "mist",
+    mist.push({
+      rotation: [0, Math.sin(a * 0.5), 0, Math.cos(a * 0.5)],
       p: [320 + Math.cos(a) * dist, 10 + r() * 19, 192 + Math.sin(a) * dist],
       s: [28 + r() * 26, 3 + r() * 4, 12 + r() * 19],
       c: map ? "#b9d8de" : "#ffedcc",
       a: 0.12 + r() * 0.1,
     });
   }
+  if (map !== 0) {
+    const colors = ["#d7ff9f", "#a6f7c6", "#c5f0ff"];
+    // Concentrate a few groups at the clearing edges and along the stream so
+    // players see them while walking. Keep the combat lane open at eye level.
+    const habitats = [
+      [277, 179],
+      [315, 225],
+      [353, 175],
+      [391, 229],
+      [424, 155],
+      [462, 235],
+    ];
+    for (let placed = 0; placed < 48; placed++) {
+      const habitat = habitats[placed % habitats.length];
+      const x = habitat[0] + (r() - 0.5) * 24;
+      const z = habitat[1] + (r() - 0.5) * 13;
+      fireflies.push({
+        p: [x, 3.5 + r() * 12, z],
+        s: [0.45 + r() * 0.28, 0.45 + r() * 0.28, 0.45 + r() * 0.28],
+        c: colors[placed % colors.length],
+        a: 0.98,
+        motion: {
+          phase: r() * Math.PI * 2,
+          frequency: 0.12 + r() * 0.55,
+          amplitude: 0.45 + r() * 2.2,
+          pulse: 0.92,
+        },
+      });
+    }
+  }
   return {
     models: [g, ...grove.values()],
     grasses: map ? grasses : null,
-    splats: s,
+    lamps: s,
+    mist,
+    fireflies,
     shadows,
     leaves,
   };
 }
 
-export function meadow(
-  map: number,
-  shadows: { x: number; z: number; r: number; h: number }[],
-) {
-  // A single reusable painted ground atlas, 1.05 MiB RGBA, with baked directional shadows.
+export function meadow(map: number) {
+  // The painted ground is generated once per map. Canopy shadows follow the sky separately.
   const canvas = document.createElement("canvas");
   canvas.width = 896;
   canvas.height = 576;
@@ -758,30 +791,7 @@ export function meadow(
       0.6 + r() * 0.6,
     );
   }
-  for (const { x, z, r: rad, h } of shadows) {
-    g.save();
-    g.translate(x + h * 0.4, z - h * 0.19);
-    g.rotate(-0.38);
-    g.scale(rad * 2.3, rad * 0.93);
-    const shade = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-    shade.addColorStop(0, "#33495492");
-    shade.addColorStop(0.67, "#39565876");
-    shade.addColorStop(1, "#42625805");
-    g.fillStyle = shade;
-    g.fillRect(-1, -1, 2, 2);
-    g.restore();
-  }
   for (const [kind, x, z] of field.maps[map].props) {
-    if (kind === "lodge") {
-      g.fillStyle = "#364b4f60";
-      g.beginPath();
-      g.moveTo(x - 33, z + 17);
-      g.lineTo(x + 35, z + 17);
-      g.lineTo(x + 54, z + 7);
-      g.lineTo(x + 55, z - 28);
-      g.lineTo(x - 8, z - 28);
-      g.fill();
-    }
     if (kind === "oak")
       for (let i = 0; i < 130; i++) {
         const a = r() * 6.28,

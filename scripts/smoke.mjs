@@ -43,6 +43,18 @@ try {
     second = await enter();
     await p.waitForFunction(() => window.soulDemo.snapshot().visible === 2);
   }
+  if (second) {
+    const a = (await read()).environment;
+    const b = await second.evaluate(
+      () => window.soulDemo.snapshot().environment,
+    );
+    assert.equal(b.source, "server");
+    const gap = Math.abs(a.hour - b.hour);
+    assert.ok(
+      Math.min(gap, 24 - gap) < 0.08,
+      "late joiner sees a different sky",
+    );
+  }
   await p.bringToFront();
   const visual = await read();
   await p.waitForFunction(() => window.soulDemo.snapshot().heroReady);
@@ -115,7 +127,17 @@ try {
   await approach(434);
   await p.getByRole("button", { name: /进入雾鹿林地/ }).click();
   await p.waitForFunction(() => window.soulDemo.snapshot().map === "雾鹿林地");
-  if (mode === "training") await checkMist(p, 8);
+  if (mode === "training") {
+    await p.evaluate(() => window.soulDemo.setHour(0));
+    await p.waitForFunction(() => window.soulDemo.snapshot().fireflies === 48);
+    assert.equal((await read()).environment.night, 1);
+    await checkMist(p, 8);
+    await p.evaluate(() => window.soulDemo.setHour(12));
+    await p.waitForFunction(() => window.soulDemo.snapshot().fireflies === 0);
+    assert.equal((await read()).environment.daylight, 1);
+    await checkMist(p, 8);
+    await p.evaluate(() => window.soulDemo.setHour(null));
+  }
   if (second) {
     await second.waitForFunction(
       () => window.soulDemo.snapshot().visible === 1,

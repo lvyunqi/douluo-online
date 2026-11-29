@@ -12,7 +12,12 @@ export async function checkMist(page, turns) {
       const heading = window.soulDemo.snapshot().heading;
       if (
         Math.abs(heading - target) > 0.025 ||
-        gl.getAttribLocation(gl.getParameter(gl.CURRENT_PROGRAM), "sigma") < 0
+        gl.getAttribLocation(gl.getParameter(gl.CURRENT_PROGRAM), "sigma") <
+          0 ||
+        gl.getAttribLocation(
+          gl.getParameter(gl.CURRENT_PROGRAM),
+          "oscillation",
+        ) >= 0
       ) {
         return draw.apply(gl, args);
       }

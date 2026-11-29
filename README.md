@@ -11,6 +11,7 @@
 | 世界玩法 | [随机觉醒与掉落](docs/randomness-and-awakening.md) · [死亡、交易与经济](docs/death-trade-and-economy.md) · [固定 NPC、任务与对话](docs/npcs-quests-dialogue.md) |
 | 操作与性能 | [战斗 HUD 和横竖屏触控](docs/ui-design.md) · [手机渲染与首载预算](docs/mobile-rendering-budgets.md) |
 | 生物与植被动作 | [发梢、角穗、鹿尾与林地风场的模块化实现](docs/secondary-motion.md) |
+| 环境与光照 | [昼夜时钟、灯光与自有高斯渲染模块](docs/world-environment.md) |
 | 场景与特效 | [程序化场景与高斯泼溅](docs/procedural-scene-and-gaussian-rendering.md) · [角色骨骼、皮肤与高斯试绘](docs/hero-rig-and-skins.md) · [Pixelfx 像素特效与素材室](docs/pixel-vfx-pipeline.md) |
 
 ## 当前状态

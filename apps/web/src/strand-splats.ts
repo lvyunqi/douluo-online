@@ -1,17 +1,12 @@
-import {
-  Color,
-  InstancedBufferAttribute,
-  Mesh,
-  ShaderMaterial,
-  Sphere,
-  Vector3,
-} from "three";
+import { Color, InstancedBufferAttribute, Mesh, Sphere, Vector3 } from "three";
+import type { EnvironmentUniforms } from "./environment";
 import {
   StrandMotion,
   prepareChain,
   type ChainShape,
 } from "./secondary-motion";
-import { gaussianKernel, instancedQuad } from "./splat-geometry";
+import { gaussianMaterial } from "./gaussian";
+import { instancedQuad, orientedFootprint } from "./splat-geometry";
 
 export interface StrandPart extends ChainShape {
   radius: number;
@@ -87,7 +82,10 @@ export function strandAsset(parts: readonly StrandPart[]) {
 export class StrandFigure {
   readonly mesh;
   private readonly chains: StrandMotion[];
-  constructor(private readonly asset: ReturnType<typeof strandAsset>) {
+  constructor(
+    private readonly asset: ReturnType<typeof strandAsset>,
+    environment: EnvironmentUniforms,
+  ) {
     const nodes = new Float32Array(asset.nodeCount * 3);
     let offset = 0;
     this.chains = asset.shapes.map((shape) => {
@@ -97,27 +95,22 @@ export class StrandFigure {
     });
     this.mesh = new Mesh(
       asset.geometry,
-      new ShaderMaterial({
-        transparent: true,
-        depthWrite: true,
-        uniforms: { nodes: { value: nodes } },
-        vertexShader: `attribute vec4 sampleInfo;attribute vec3 pigment;
+      gaussianMaterial("surface", {
+        uniforms: { nodes: { value: nodes }, uDaylight: environment.uDaylight },
+        vertexShader:
+          orientedFootprint +
+          `attribute vec4 sampleInfo;attribute vec3 pigment;
         uniform vec3 nodes[${asset.nodeCount}];varying vec3 ink;varying vec2 radius;
         void main(){
           int j=int(sampleInfo.x);
           vec4 p=modelViewMatrix*vec4(mix(nodes[j],nodes[j+1],sampleInfo.y),1.);
           vec2 axis=(mat3(modelViewMatrix)*(nodes[j+1]-nodes[j])).xy;
-          float span=length(axis);
-          axis=span>.0001?axis/span:vec2(0.,1.);
-          p.xy+=position.y*axis*(sampleInfo.z+sampleInfo.w*.8)
-                +position.x*vec2(axis.y,-axis.x)*sampleInfo.z;
+          p.xy+=footprint(position.xy,axis,vec2(sampleInfo.z,sampleInfo.z+sampleInfo.w*.8));
           radius=position.xy*2.;ink=pigment;gl_Position=projectionMatrix*p;
         }`,
-        fragmentShader:
-          gaussianKernel +
-          `varying vec3 ink;varying vec2 radius;
+        fragmentShader: `varying vec3 ink;varying vec2 radius;uniform float uDaylight;
         void main(){float a=gaussian(radius);if(a<.18)discard;
-          gl_FragColor=vec4(ink*(.82+.22*a),min(1.,a*1.85));
+          gl_FragColor=vec4(ink*(.82+.22*a)*mix(vec3(.32,.45,.65),vec3(1.),uDaylight),min(1.,a*1.85));
           #include <colorspace_fragment>
         }`,
       }),

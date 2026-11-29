@@ -3,12 +3,12 @@ import {
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
-  ShaderMaterial,
 } from "three";
 import { HeroFigures, skinColor, skinning, lighting } from "./hero-model";
 import { sampleSurface } from "./hero-surface";
 import { localSkin } from "./hero";
-import { gaussianKernel, instancedQuad } from "./splat-geometry";
+import { gaussianMaterial } from "./gaussian";
+import { instancedQuad, orientedFootprint } from "./splat-geometry";
 
 // A depth-tested anisotropic Gaussian per sampled surface texel. The orientation of its
 // long axis and its centre follow the same two weighted bone matrices as the mesh.
@@ -18,11 +18,8 @@ export class HeroSplats {
   private fullGeometry?: InstancedBufferGeometry;
   readonly mesh = new Mesh(
     new InstancedBufferGeometry(),
-    new ShaderMaterial({
-      transparent: true,
-      depthWrite: true,
+    gaussianMaterial("surface", {
       side: DoubleSide,
-      forceSinglePass: true,
       uniforms: {
         joints: { value: null },
         atlas: { value: null },
@@ -33,16 +30,15 @@ export class HeroSplats {
         "#define BYTE_WEIGHTS\n" +
         skinning +
         lighting +
+        orientedFootprint +
         `attribute vec3 centre; attribute vec3 surfaceNormal;attribute vec2 texel;attribute float size;
     varying vec2 coord;varying vec2 radius;
     void main(){mat4 bone=skin();light=skinLight(bone,surfaceNormal);mat4 m=modelViewMatrix*bone; vec4 p=m*vec4(centre,1.);
-      vec2 axis=normalize(mat3(m)[1].xy+vec2(0.,.0001));
       radius=position.xy*2.; coord=texel;
-      p.xy+=size*(axis*position.y+vec2(axis.y,-axis.x)*position.x*.86);
+      p.xy+=footprint(position.xy,mat3(m)[1].xy,size*vec2(.86,1.));
       gl_Position=projectionMatrix*p;}`,
       fragmentShader:
         skinColor +
-        gaussianKernel +
         `varying vec2 radius;
     void main(){vec4 p=pigment();float a=min(1.,1.75*gaussian(radius))*p.a;
       if(a<.2)discard;gl_FragColor=vec4(p.rgb,a);}`,

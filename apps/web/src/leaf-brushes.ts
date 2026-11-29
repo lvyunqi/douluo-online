@@ -5,10 +5,12 @@ import {
   ShaderMaterial,
   DoubleSide,
   NearestFilter,
+  SRGBColorSpace,
 } from "three";
 import { random, type Point } from "./painted-mesh";
 import { instancedQuad } from "./splat-geometry";
 import { windShader, type PlantWind } from "./plant-wind";
+import type { EnvironmentUniforms } from "./environment";
 
 export interface Brush {
   p: Point;
@@ -17,7 +19,11 @@ export interface Brush {
 }
 // Three hand-directed brush palettes share one tiny alpha-cut atlas. Cutout leaves
 // give the solid canopy a broken silhouette and participate in scene depth.
-export function leafBrushes(leaves: Brush[], wind?: PlantWind) {
+export function leafBrushes(
+  leaves: Brush[],
+  wind: PlantWind | undefined,
+  environment: EnvironmentUniforms,
+) {
   const canvas = document.createElement("canvas");
   canvas.width = 144;
   canvas.height = 36;
@@ -55,6 +61,7 @@ export function leafBrushes(leaves: Brush[], wind?: PlantWind) {
   const texture = new CanvasTexture(canvas),
     geo = instancedQuad();
   texture.magFilter = NearestFilter;
+  texture.colorSpace = SRGBColorSpace;
   const center = new InstancedBufferAttribute(
       new Float32Array(leaves.length * 3),
       3,
@@ -72,6 +79,7 @@ export function leafBrushes(leaves: Brush[], wind?: PlantWind) {
     uniforms: {
       atlas: { value: texture },
       focus: { value: [0, 0, 0] },
+      ...environment,
       ...(wind && { breeze: wind.uniform }),
     },
     vertexShader:
@@ -83,9 +91,13 @@ export function leafBrushes(leaves: Brush[], wind?: PlantWind) {
     float flex=${wind ? "windAt(center.xz)*info.x*(.11+.035*position.y)" : "0."};
     vec4 view=viewMatrix*vec4(center+vec3(flex,0.,.4*flex),1.);view.xy+=position.xy*vec2(info.x,info.x*.7)*scale;
     coord=vec2((info.y+.5+position.x*.48)/3.,.5+position.y*.48);depth=-view.z;gl_Position=projectionMatrix*view;}`,
-    fragmentShader: `uniform sampler2D atlas;varying vec2 coord;varying float depth;
+    fragmentShader: `uniform sampler2D atlas;uniform float uDaylight;uniform vec3 uFogColor;
+    varying vec2 coord;varying float depth;
     void main(){vec4 p=texture2D(atlas,coord);if(p.a<.48)discard;
-      p.rgb=mix(p.rgb,vec3(.8,.85,.79),smoothstep(230.,690.,depth)*.7);gl_FragColor=vec4(p.rgb,1.);}`,
+      p.rgb*=mix(vec3(.19,.31,.52),vec3(1.),uDaylight);
+      p.rgb=mix(p.rgb,uFogColor,smoothstep(230.,690.,depth)*.7);gl_FragColor=vec4(p.rgb,1.);
+      #include <colorspace_fragment>
+    }`,
   });
   const mesh = new Mesh(geo, material);
   mesh.frustumCulled = false;

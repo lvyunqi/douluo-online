@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { WorldClock, daySeconds } from "../apps/web/src/world-clock.ts";
+
+const clock = new WorldClock();
+clock.reset(1234);
+for (const hz of [30, 60, 144]) {
+  for (let step = 0; step <= hz * 2; step++)
+    clock.sample(1234 + (step * 1000) / hz);
+  assert.equal(clock.seconds, 2);
+}
+clock.sample(1234 + daySeconds * 1000);
+assert.equal(clock.hour, 9);
+clock.setHour(-6);
+clock.sample(1234);
+assert.equal(clock.hour, 18);
+assert.ok(clock.twilight > 0.999);
+clock.setHour(24);
+clock.sample(1234);
+assert.equal(clock.daylight, 0);
+assert.throws(() => clock.setHour(NaN));
+clock.setHour(null);
+
+// An idle client receives no snapshots. It must meet a later joiner at the same time.
+clock.sample(1000, 900, 1000);
+clock.sample(7000, 900, 1000);
+const joiner = new WorldClock();
+joiner.sample(410, 1080, 410);
+assert.equal(clock.hour, joiner.hour);
+clock.reset(200);
+clock.sample(200, 0xfffffffe, 200);
+clock.sample(333, 2, 333);
+assert.ok(Math.abs(clock.seconds - (2 ** 32 + 2) / 30) < 1e-7);
+const before = clock.seconds;
+clock.sample(600, 3, 600);
+assert.ok(clock.seconds > before, "delayed snapshots must not reverse time");
+clock.reset(0);
+clock.sample(0);
+assert.equal(clock.snapshot().source, "local");
+console.log(
+  "Clock cadence, wrap, sleep, day boundary, preview and late join passed.",
+);
