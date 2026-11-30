@@ -4,10 +4,14 @@ on:
   push:
     paths:
       - "demo/**"
+      - "crates/east-gate/**"
+      - "apps/web/**"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
       - "demo/**"
+      - "crates/east-gate/**"
+      - "apps/web/**"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
 
@@ -37,6 +41,7 @@ jobs:
 
       - name: Check formatting
         run: |
+          cargo fmt --manifest-path ../crates/east-gate/Cargo.toml
           cargo fmt --all
           git diff --output=/tmp/rustfmt.patch
           git diff --exit-code

@@ -10,6 +10,7 @@ ExecStart=/www/wwwroot/game/douluo-online/current/demo-server
 Environment=DEMO_WEB=/www/wwwroot/game/douluo-online/current/dist
 Environment=DEMO_WEB_BIND=127.0.0.1:6677
 Environment=DEMO_BIND=127.0.0.1:7788
+EnvironmentFile=-/etc/douluo-online/guest.env
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes

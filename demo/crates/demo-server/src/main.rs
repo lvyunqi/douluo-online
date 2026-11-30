@@ -235,7 +235,8 @@ async fn main() {
         .with_state(Hub {
             commands,
             slots: Arc::new(Semaphore::new(SLOTS)),
-        });
+        })
+        .merge(east_gate::router());
     let app = if let Ok(web_address) = std::env::var("DEMO_WEB_BIND") {
         let web = tokio::net::TcpListener::bind(&web_address)
             .await
