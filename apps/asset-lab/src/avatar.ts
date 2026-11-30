@@ -11,7 +11,7 @@ import type { ValleyAvatarRig } from "../../web/src/avatar/valley-rig";
 import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./contracts";
 import { type DouluoShared } from "./douluo-catalog";
 import { HeroPreview, heroActions, type HeroAction } from "./hero-preview";
-import { loadValleyClips, valleyBoneCount, valleyNames } from "./valley-assets";
+import { loadValleyClips, valleyBoneCount, valleyClipLabels } from "./valley-assets";
 
 const hairstyles = { pony: "束马尾", short: "短发" };
 const eyes = new Image();
@@ -49,7 +49,7 @@ const viewControls = [
 
 function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
   const controls = [...appearanceControls, ...(valley ? [
-    choice("clip", "原版动作", "Idle", Object.fromEntries(valleyNames.map(name => [name, name]))),
+    choice("clip", "原版动作", "Idle", valleyClipLabels),
     range("speed", "播放倍率", 1, 0.25, 2, 0.05),
     toggle("loop", "循环播放", true),
   ] : [choice("action", "动作", "idle", heroActions)]), ...viewControls];

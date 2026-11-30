@@ -7,11 +7,23 @@ import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./co
 import type { DouluoShared } from "./douluo-catalog";
 import valleyBody from "./assets/motion/painted-valley-body.glb?url";
 import robot from "./assets/motion/robot-expressive.glb?url";
-import { loadValleyClips, valleyNames } from "./valley-assets";
-const robotNames = [
-  "Dance", "Death", "Idle", "Jump", "No", "Punch", "Running", "Sitting", "Standing", "ThumbsUp",
-  "Walking", "WalkJump", "Wave", "Yes",
-];
+import { loadValleyClips, valleyClipLabels } from "./valley-assets";
+const robotClipLabels = {
+  Dance: "跳舞",
+  Death: "死亡倒地",
+  Idle: "待机",
+  Jump: "跳跃",
+  No: "摇头",
+  Punch: "出拳",
+  Running: "奔跑",
+  Sitting: "坐下",
+  Standing: "起身",
+  ThumbsUp: "竖拇指",
+  Walking: "行走",
+  WalkJump: "行进中跳跃",
+  Wave: "挥手",
+  Yes: "点头",
+};
 const valleyPalette = ["#593b2e", "#432b2b", "#44312b", "#a79d7f", "#c68a63", "#543726", "#50392c"];
 const fadeSeconds = 0.18;
 
@@ -21,7 +33,7 @@ type Reference = {
   description: string;
   body: string;
   sourceClips?: () => Promise<GLTF>;
-  names: readonly string[];
+  clipLabels: Record<string, string>;
 };
 
 function disposeScene(root: Object3D) {
@@ -38,7 +50,7 @@ function disposeScene(root: Object3D) {
 
 function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
   const controls = [
-    choice("clip", "原版动作", "Idle", Object.fromEntries(ref.names.map((name) => [name, name]))),
+    choice("clip", "原版动作", "Idle", ref.clipLabels),
     range("speed", "播放倍率", 1, 0.25, 2, 0.05),
     range("heading", "朝向", 12, -180, 180, 1),
     toggle("bones", "显示骨骼", false),
@@ -159,7 +171,7 @@ function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
               : clip;
             clips.set(clip.name, [clip, stationary]);
           }
-          if (ref.names.some((name) => !clips.has(name))) throw new Error("原版动作清单不完整");
+          if (Object.keys(ref.clipLabels).some((name) => !clips.has(name))) throw new Error("原版动作清单不完整");
           mixer = new AnimationMixer(body.scene);
           helper = new SkeletonHelper(body.scene);
           helper.frustumCulled = false;
@@ -200,10 +212,10 @@ function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
 }
 
 export const paintedValleyRig = referenceExhibit({
-  id: "painted-valley-rig", name: "Painted Valley · 原版骨骼", body: valleyBody, sourceClips: loadValleyClips, names: valleyNames,
+  id: "painted-valley-rig", name: "Painted Valley · 原版骨骼", body: valleyBody, sourceClips: loadValleyClips, clipLabels: valleyClipLabels,
   description: "65 个原版关节，33 段动作。",
 });
 export const raeaRobotRig = referenceExhibit({
-  id: "raea-robot-rig", name: "Raea · RobotExpressive", body: robot, names: robotNames,
+  id: "raea-robot-rig", name: "Raea · RobotExpressive", body: robot, clipLabels: robotClipLabels,
   description: "Raea 动画示例，43 个关节，14 段动作。",
 });

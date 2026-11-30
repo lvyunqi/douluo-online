@@ -56,7 +56,7 @@ npm run dev:lab -- --port 48179
 
 播放中切换角色动作时，走跑共享位移和相位，跳跃、挥击从当下姿态过渡。暂停后切动作或朝向会预览当前秒数的新姿势，`seek()` 可重复生成同一截帧。
 
-原版展品选中后才下载 GLB。可逐条切换动作、调整倍率、显示骨骼，支持暂停与按秒定位。Painted Valley 的「固定地面位置」可切换有无根节点平移，保留转身。资产授权与版本见[第三方素材说明](../../apps/asset-lab/src/assets/motion/README.md)。
+原版展品选中后才下载 GLB。可逐条切换动作、调整倍率、显示骨骼，支持暂停与按秒定位。动作菜单显示中文，`configure()` 的 `clip` 仍使用 GLB 原始 ID，例如「奔跑」对应 `Run`。Painted Valley 的「固定地面位置」可切换有无根节点平移，保留转身。资产授权与版本见[第三方素材说明](../../apps/asset-lab/src/assets/motion/README.md)。
 
 ```js
 const lab = window.assetLab

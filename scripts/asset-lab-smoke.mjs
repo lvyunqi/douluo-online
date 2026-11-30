@@ -114,13 +114,20 @@ try {
     assetLab.seek(0);
   });
   await shot(page, "asset-lab-avatar-base");
+  const clipChoices = (surface) => surface.getByLabel("原版动作").locator("option").evaluateAll(options =>
+    options.map(option => [option.value, option.textContent]));
+  let valleyChoices;
   for (const [id, bones, count, clip] of [
     ["painted-valley-rig", 65, 33, "Sprint"], ["raea-robot-rig", 43, 14, "Wave"],
   ]) {
     await page.locator(`[data-id="${id}"]`).click();
     await page.waitForFunction(id => assetLab.inspect(id).metrics.status === "就绪", id, { timeout: 25_000 });
-    const names = await page.getByLabel("原版动作").locator("option").evaluateAll(options => options.map(option => option.value));
-    assert.equal(names.length, count);
+    const choices = await clipChoices(page);
+    assert.equal(choices.length, count);
+    assert.ok(choices.every(([, label]) => /\p{Script=Han}/u.test(label)));
+    assert.equal(new Set(choices.map(([, label]) => label)).size, count);
+    if (id === "painted-valley-rig") valleyChoices = choices;
+    const names = choices.map(([name]) => name);
     const result = await page.evaluate(({ id, names }) => {
       const bad = [];
       for (const name of names) {
@@ -144,7 +151,8 @@ try {
   }
   await page.locator('[data-id="avatar-valley"]').click();
   await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.status === "就绪");
-  await page.getByLabel("原版动作").selectOption("Run");
+  assert.deepEqual(await clipChoices(page), valleyChoices);
+  assert.deepEqual(await page.getByLabel("原版动作").selectOption({ label: "奔跑" }), ["Run"]);
   await page.getByLabel("服装", { exact: true }).selectOption("forest");
   await page.getByLabel("显示关节").check();
   const imported = await page.evaluate(() => {
@@ -159,6 +167,7 @@ try {
   assert.equal(imported.bones, 65);
   assert.equal(imported.segments, 64);
   assert.equal(imported.clips, 33);
+  assert.equal(imported.clip, "Run");
   assert.equal(imported.appearance, "forest/pony");
   assert.equal(imported.moving, true);
   assert.equal(imported.repeatable, true);
@@ -247,7 +256,7 @@ try {
   await shot(phone, "asset-lab-avatar-phone");
   await phone.locator('[data-id="painted-valley-rig"]').tap();
   await phone.waitForFunction(() => assetLab.inspect("painted-valley-rig").metrics.status === "就绪");
-  await phone.getByLabel("原版动作").selectOption("Walk_Bwd");
+  await phone.getByLabel("原版动作").selectOption({ label: "后退" });
   assert.equal(await phone.evaluate(() => assetLab.inspect("painted-valley-rig").metrics.clip), "Walk_Bwd");
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
   assert.deepEqual(errors, []);
