@@ -153,6 +153,7 @@ jobs:
           path: artifacts/platformer/
 
       - uses: actions/upload-artifact@v4
+        if: success() || failure()
         with:
           name: engine-asset-lab
           path: artifacts/asset-lab/

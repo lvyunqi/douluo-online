@@ -26,7 +26,7 @@ try {
   for (const outfit of ["hanfu","ginkgo","academy"]) {
     for (const hz of outfit === "hanfu" ? [30,60,120,240] : [60]) {
       cloth.setOutfit(outfit,true);
-      let maxStretch = 1, penetration = 0, maxStep = 0, previous;
+      let maxStretch = 1, penetration = 0, maxStep = 0, previous, worst;
       const positions = cloth.texture.image.data;
       const step = 1/hz, duration = sequence.length*.6;
       for (let frame = 0; frame <= Math.round(duration*hz); frame++) {
@@ -36,7 +36,18 @@ try {
         rig.sample(clip,seconds,reset ? 0 : step,1,.65*Math.sin(seconds*1.3),true,reset,1.2);
         cloth.sample(seconds,1.2,reset ? 0 : step,reset,rig.yaw);
         const metrics = cloth.inspect();
-        maxStretch = Math.max(maxStretch,metrics.maxStretch);
+        if (metrics.maxStretch > maxStretch) {
+          maxStretch = metrics.maxStretch;
+          const solver = cloth.current.solver;
+          let stretch = 1;
+          for (const [i, edge] of solver.options.edges.entries()) {
+            if (edge.compliance > 1e-7) continue;
+            const a = Array.from(solver.rendered.slice(edge.a*3,edge.a*3+3));
+            const b = Array.from(solver.rendered.slice(edge.b*3,edge.b*3+3));
+            const ratio = Math.hypot(...a.map((value,j) => value-b[j]))/solver.lengths[i];
+            if (ratio > stretch) { stretch = ratio; worst = { clip, seconds, edge, a, b, rest: solver.lengths[i] }; }
+          }
+        }
         for (let at = 0; at < positions.length; at += 4) {
           const p = positions.subarray(at,at+3);
           assert.ok(p.every(Number.isFinite),`${outfit} ${clip} finite at ${hz} Hz`);
@@ -53,13 +64,15 @@ try {
         }
         previous = positions.slice();
       }
-      results.push({outfit,hz,maxStretch,penetration,maxStep});
-      assert.ok(penetration < .001,JSON.stringify(results.at(-1)));
-      assert.ok(maxStretch < 1.2,JSON.stringify(results.at(-1)));
-      // A free hem must continue moving when legs stop or the action changes.
-      assert.ok(maxStep < 3,JSON.stringify(results.at(-1)));
+      results.push({outfit,hz,maxStretch,penetration,maxStep,worst});
+      console.log(JSON.stringify(results.at(-1)));
     }
   }
   cloth.dispose(); rig.dispose();
   console.log("Connected cloth continuous playback",results);
+  for (const result of results) {
+    assert.ok(result.penetration < .001,JSON.stringify(result));
+    assert.ok(result.maxStretch < 1.2,JSON.stringify(result));
+    assert.ok(result.maxStep < 3,JSON.stringify(result));
+  }
 } finally { await loader.close(); }
