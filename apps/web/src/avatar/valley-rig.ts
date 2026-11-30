@@ -3,6 +3,7 @@ import { unit } from "../hero-motion";
 import { avatarBoneCount, avatarJoints } from "./motion";
 import { femaleAvatarBindPoint } from "./female-profile";
 import { smooth } from "../locomotion";
+import { AvatarHairSway } from "./hair-motion";
 
 const transition = 0.18;
 const wrap = (time: number, duration: number) => ((time % duration) + duration) % duration;
@@ -36,6 +37,7 @@ export class ValleyAvatarRig {
   private readonly q = new Quaternion();
   private readonly correction = new Matrix4();
   private readonly outgoingHip = new Vector3();
+  private readonly hairSway = new AvatarHairSway();
   private readonly hips: Joint;
   private readonly root: Joint;
   private readonly scale: number;
@@ -145,7 +147,7 @@ export class ValleyAvatarRig {
   get time() { return this.playing?.time ?? 0; }
   get duration() { return this.playing?.getClip().duration ?? 0; }
 
-  sample(clip: string, seconds: number, dt: number, speed: number, heading: number, loop: boolean, reset: boolean) {
+  sample(clip: string, seconds: number, dt: number, speed: number, heading: number, loop: boolean, reset: boolean, wind: number) {
     const previous = this.playing;
     const next = this.actions.get(clip);
     if (!next) throw new Error(`Painted Valley clip not found: ${clip}`);
@@ -202,6 +204,8 @@ export class ValleyAvatarRig {
       const joint = this.palette[i];
       skinMatrix.multiplyMatrices(correction, joint.node.matrixWorld).multiply(joint.inverseBind).toArray(this.matrices, i * 16);
     }
+    const activity = clip === "Run" || clip === "Sprint" ? 1 : locomotion.test(clip) ? 0.48 : 0;
+    this.hairSway.sample(this.matrices, seconds, wind, 2 * Math.PI * playing.time / next.duration, activity * fade);
   }
 
   get yaw() { return this.heading; }

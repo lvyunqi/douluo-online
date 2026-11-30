@@ -28,6 +28,7 @@ export type Ring = {
   bone: Binding;
   color: string;
 };
+type LoftFrame = (band: Ring, side: Vector3, depth: Vector3, tangent: Vector3, row: number) => void;
 
 /** Build indexed surfaces in modeling units. Color and binding use byte attributes. */
 export class AvatarMesh {
@@ -103,7 +104,7 @@ export class AvatarMesh {
     }
   }
 
-  loft(rings: readonly Ring[], columns = 12) {
+  loft(rings: readonly Ring[], columns = 12, sample?: LoftFrame) {
     const tangent = new Vector3(), side = new Vector3(), depth = new Vector3();
     const forward = new Vector3(0, 0, 1), up = new Vector3(0, 1, 0);
     for (let row = 0; row < rings.length; row++) {
@@ -112,6 +113,7 @@ export class AvatarMesh {
       side.crossVectors(tangent, Math.abs(tangent.z) > 0.92 ? up : forward).normalize();
       depth.crossVectors(side, tangent);
       const { at, radius, color, bone } = rings[row];
+      sample?.(rings[row], side, depth, tangent, row);
       const start = this.positions.length / 3;
       for (let column = 0; column < columns; column++) {
         const theta = Math.PI * 2 * column / columns;

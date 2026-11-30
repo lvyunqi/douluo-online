@@ -46,8 +46,7 @@ const faceControls = [
 ];
 const viewControls = [
   range("heading", "朝向", 12, -180, 180, 1),
-  range("wind", "布料风力", 0.65, 0, 2, 0.05),
-  toggle("gaussian", "局部高斯补笔", false),
+  range("wind", "风力", 0.65, 0, 2, 0.05),
   toggle("bones", "显示关节", false),
 ];
 
@@ -59,7 +58,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
     choice("clip", "原版动作", "Idle", valleyClipLabels),
     range("speed", "播放倍率", 1, 0.25, 2, 0.05),
     toggle("loop", "循环播放", true),
-  ] : [choice("action", "动作", "idle", heroActions)]), ...viewControls];
+  ] : [choice("action", "动作", "idle", heroActions)]), ...viewControls, toggle("gaussian", "局部高斯补笔", valley)];
   const bones = valley ? valleyBoneCount : avatarBoneCount;
   const segments = valley ? valleyBoneCount - 1 : avatarBoneSegmentCount;
   return {
@@ -116,10 +115,11 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
       lastSample = next;
       const { seconds, dt, reset, paused } = next;
       const heading = Number(settings.heading) * Math.PI / 180;
+      const wind = Number(settings.wind);
       if (imported) {
         const clip = String(settings.clip);
         const scrub = paused === true && (clip !== imported.clip || heading !== imported.yaw);
-        imported.sample(clip, seconds, dt, Number(settings.speed), heading, settings.loop === true, reset || scrub);
+        imported.sample(clip, seconds, dt, Number(settings.speed), heading, settings.loop === true, reset || scrub, wind);
         avatar.group.rotation.y = imported.yaw;
       } else if (pose && preview && motion) {
         preview.sample(next, "female", settings.action as HeroAction, heading);
@@ -127,7 +127,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         avatar.group.rotation.y = motion.yaw;
         avatar.group.position.y = preview.lift;
       }
-      if (imported || pose) cloth.sample(seconds, Number(settings.wind));
+      if (imported || pose) cloth.sample(seconds, wind);
       if (skeleton.visible) {
         (imported ?? pose)?.writeBoneSegments(bonePoints);
         attribute.needsUpdate = true;

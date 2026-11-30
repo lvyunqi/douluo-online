@@ -6,7 +6,8 @@ import { type Binding, type Point } from "./mesh";
 import { type AvatarCloth, clothVertex } from "./cloth";
 import { atlasFragment, type WardrobePaint } from "./wardrobe-atlas";
 
-export type Tip = { at: Point; bone: Binding; width: number; length: number; color: string; cloth?: Point };
+export type Tip = { at: Point; bone: Binding; width: number; length: number; color: string; cloth?: Point;
+  axis?: Point; paint?: readonly [number, number]; opacity?: number };
 export type AvatarPart = { geometry: BufferGeometry; covers?: readonly string[]; tips?: readonly Tip[]; drapes?: boolean };
 
 const toonVertex = `
@@ -130,28 +131,34 @@ export class AvatarSurface {
     this.face = new Mesh(face, material(true));
     this.accents = new Mesh(instancedQuad(), gaussianMaterial("surface", {
       depthWrite: false,
-      uniforms: { joints: { value: joints }, ...cloth.uniforms },
-      vertexShader: `#define BYTE_WEIGHTS\n` + skinning + clothVertex + orientedFootprint + `
+      uniforms: { joints: { value: joints }, ...cloth.uniforms, ...paint },
+      vertexShader: `#define BYTE_WEIGHTS\n` + skinning + clothVertex + orientedFootprint + atlasFragment + `
       attribute vec3 center;
       attribute vec3 pigment;
-      attribute vec2 size;
+      attribute vec3 size, splatAxis;
+      attribute vec2 paintUv;
       varying vec2 radius;
       varying vec3 color;
+      varying float opacity;
       void main(){
         mat4 bone=skin();
         mat4 m=modelViewMatrix*bone;
         vec3 posed=drape((bone*vec4(center,1.)).xyz,center);
         vec4 p=modelViewMatrix*vec4(posed,1.);
-        p.xy+=footprint(position.xy,mat3(m)[1].xy,size);
+        vec3 direction=normalize(mat3(m)*splatAxis);
+        float major=sqrt(dot(direction.xy,direction.xy)*size.y*size.y+direction.z*direction.z*size.x*size.x);
+        p.xy+=footprint(position.xy,direction.xy,vec2(size.x,major));
         radius=position.xy*2.;
-        color=pigment;
+        color=wardrobeColor(pigment,paintUv);
+        opacity=size.z;
         gl_Position=projectionMatrix*p;
       }`,
       fragmentShader: `varying vec2 radius;
       varying vec3 color;
+      varying float opacity;
       void main(){
-        float alpha=.29*gaussian(radius);
-        if(alpha<.055) discard;
+        float alpha=opacity*gaussian(radius);
+        if(alpha<.025) discard;
         gl_FragColor=vec4(color,alpha);
         #include <colorspace_fragment>
       }`,
@@ -165,14 +172,20 @@ export class AvatarSurface {
     this.shell.geometry = shell;
     const geometry = instancedQuad();
     const centers = new Float32Array(tips.length * 3);
-    const sizes = new Float32Array(tips.length * 2);
+    const sizes = new Float32Array(tips.length * 3);
+    const axes = new Int8Array(tips.length * 3);
+    const paintUvs = new Uint16Array(tips.length * 2);
     const bindings = new Uint8Array(tips.length * 3);
     const colors = new Uint8Array(tips.length * 3);
     const clothPins = new Uint8Array(tips.length * 3);
     const color = new Color();
     for (const [i, tip] of tips.entries()) {
       centers.set(tip.at.map((value) => value * this.units), i * 3);
-      sizes.set([tip.width * this.units, tip.length * this.units], i * 2);
+      sizes.set([tip.width * this.units, tip.length * this.units, tip.opacity ?? 0.29], i * 3);
+      const axis = tip.axis ?? [0, 1, 0];
+      const length = Math.hypot(...axis) || 1;
+      axes.set(axis.map(value => Math.round(value * 127 / length)), i * 3);
+      if (tip.paint) paintUvs.set(tip.paint.map(value => Math.round(value * 65535)), i * 2);
       const bone = tip.bone;
       if (tip.cloth) clothPins.set(tip.cloth.map(value => Math.round(value * 255)), i * 3);
       bindings.set(typeof bone === "number" ? [bone, bone, 0] : [bone[0], bone[1], Math.round(bone[2] * 255)], i * 3);
@@ -180,7 +193,9 @@ export class AvatarSurface {
       colors.set([Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255)], i * 3);
     }
     geometry.setAttribute("center", new InstancedBufferAttribute(centers, 3));
-    geometry.setAttribute("size", new InstancedBufferAttribute(sizes, 2));
+    geometry.setAttribute("size", new InstancedBufferAttribute(sizes, 3));
+    geometry.setAttribute("splatAxis", new InstancedBufferAttribute(axes, 3, true));
+    geometry.setAttribute("paintUv", new InstancedBufferAttribute(paintUvs, 2, true));
     geometry.setAttribute("binding", new InstancedBufferAttribute(bindings, 3));
     geometry.setAttribute("pigment", new InstancedBufferAttribute(colors, 3, true));
     geometry.setAttribute("clothPin", new InstancedBufferAttribute(clothPins, 3, true));

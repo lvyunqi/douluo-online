@@ -218,6 +218,29 @@ try {
   await page.evaluate(() => assetLab.configure("avatar-valley", { outfit: "academy", hair: "braid", clip: "Jump_Loop" }));
   await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.wardrobePaint === true);
   await shot(page, "asset-lab-avatar-academy");
+  for (const [hair, label] of [["bob", "云弧短发"], ["ribbon", "缎带双低马尾"]]) {
+    assert.deepEqual(await page.getByLabel("发型", { exact: true }).selectOption({ label }), [hair]);
+    await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.wardrobePaint === true);
+    const result = await page.evaluate(() => {
+      const id = "avatar-valley";
+      // The fitted training outfit has no skirt, isolating hair motion.
+      assetLab.configure(id, { outfit: "training", clip: "Idle", heading: 132, wind: 0, gaussian: false });
+      assetLab.seek(0.93);
+      const still = assetLab.capture();
+      assetLab.configure(id, { wind: 2 });
+      const windy = assetLab.capture();
+      assetLab.seek(0.93);
+      const repeatable = assetLab.capture() === windy;
+      assetLab.configure(id, { gaussian: true });
+      const { splats, opaqueDraws, cloth } = assetLab.inspect(id).metrics;
+      return { moving: windy !== still, repeatable, splats, opaqueDraws, cloth };
+    });
+    assert.ok(result.splats > 60 && result.splats < 150);
+    assert.equal(result.opaqueDraws, 2);
+    assert.equal(result.cloth, false);
+    assert.equal(result.moving, true);
+    assert.equal(result.repeatable, true);
+  }
   const frames = await page.evaluate(() => {
     assetLab.configure("sprite-hero", { profile: "male", direction: "4", action: "walk", flip: true });
     assetLab.configure("sprite-atlas", { sprite: "beast" });

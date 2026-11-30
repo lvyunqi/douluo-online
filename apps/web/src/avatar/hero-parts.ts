@@ -5,6 +5,8 @@ import { AvatarMesh, avatarHeadFit, fitPoint, type Binding, type Point, type Rin
 import { avatarJoints as joints } from "./motion";
 import { type AvatarPart, type Tip } from "./render";
 import { atlasTile, type AvatarAtlasId } from "./wardrobe-atlas";
+import { lowTailRoots } from "./hair-motion";
+import { hairSplat, loftHair } from "./hair-splats";
 
 const cx = -1;
 const shortsCuff = -9;
@@ -20,10 +22,11 @@ const pigment = {
 };
 export const outfitLabels = Object.fromEntries(Object.entries(wardrobe).map(([id, recipe]) => [id, recipe.name]));
 export type OutfitId = keyof typeof wardrobe;
-export const hairLabels = { pony: "束马尾", short: "短发", ginkgo: "栗色低发髻", braid: "墨棕半束长发", twin: "靛蓝双丸子" };
+export const hairLabels = { pony: "束马尾", short: "短发", ginkgo: "栗色低发髻", braid: "墨棕半束长发",
+  twin: "靛蓝双丸子", bob: "云弧短发", ribbon: "缎带双低马尾" };
 export type HairId = keyof typeof hairLabels;
 export const outfitAtlas: Partial<Record<OutfitId, AvatarAtlasId>> = { ginkgo: "ginkgo", hanfu: "hanfu", academy: "academy" };
-export const hairAtlas: Partial<Record<HairId, AvatarAtlasId>> = { ginkgo: "ginkgo", braid: "hanfu", twin: "academy" };
+export const hairAtlas: Partial<Record<HairId, AvatarAtlasId>> = { ginkgo: "ginkgo", braid: "hanfu", twin: "academy", bob: "academy", ribbon: "ginkgo" };
 
 function ring(at: Point, x: number, z: number, bone: Binding, color: string): Ring {
   return { at, radius: [x, z], bone, color };
@@ -299,52 +302,116 @@ export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
   return { geometry: mesh.finish(), covers: ["torso", "arms", "legs"], tips, drapes: true };
 }
 
+function hairBow(mesh: AvatarMesh, knot: Point, shade: string, shadow: string, bright: string, depth: number) {
+  const head = joints.head;
+  mesh.ellipsoid(knot, [0.96, 0.79, 0.61], bright, head, 10, 6);
+  for (const side of [-1, 1]) {
+    mesh.loft([
+      ring(knot, 0.37, 0.3, head, shadow),
+      ring(move(knot, side * 1.45, 0.44, depth * 0.3), 1.27, 0.52, head, bright),
+      ring(move(knot, side * 2.85, 0.68, depth * 0.12), 1.01, 0.36, head, shade),
+      ring(move(knot, side * 3.38, 0.37), 0.34, 0.16, head, shadow),
+    ], 10);
+    mesh.loft([
+      ring(knot, 0.48, 0.18, head, shade),
+      ring(move(knot, side * 1.15, -2.22, depth * 0.65), 0.89, 0.23, head, bright),
+      ring(move(knot, side * 1.68, side > 0 ? -4.65 : -3.75, depth), 0.70, 0.14, head, shade),
+    ], 8);
+  }
+}
+
 export function buildHair(style: HairId): AvatarPart {
   const mesh = new AvatarMesh(unit, false, avatarHeadFit);
   const { head, hair } = joints;
   const short = style === "short";
   const ginkgo = style === "ginkgo";
   const braid = style === "braid", twin = style === "twin";
+  const bob = style === "bob", ribbon = style === "ribbon";
   const atlas = hairAtlas[style];
-  if (atlas) mesh.paint = ([x, y, z]) => atlasTile(atlas, 0, 0, 0.5 + (x - cx) / 38 + z * 0.004, (y - (braid ? 78 : 95)) / (braid ? 46 : 32));
-  mesh.rings(9, 28, (row, theta) => {
+  const tone = atlas === "academy" ? "#374159" : ribbon ? "#503a32" : pigment.hair;
+  const light = atlas === "academy" ? "#505d78" : ribbon ? "#725245" : pigment.hairLight;
+  const dark = atlas === "academy" ? "#252c3e" : pigment.hairDark;
+  if (atlas) mesh.paint = ([x, y, z]) => atlasTile(atlas, 0, 0, 0.5 + (x - cx) / 38 + z * 0.004, (y - (braid || ribbon ? 78 : 95)) / (braid || ribbon ? 46 : 32));
+  const tips: Tip[] = [];
+  const lock = (bands: readonly Ring[], sides = 12) => loftHair(mesh, tips, bands, sides);
+  const capAt = (row: number, theta: number): Point => {
     const front = Math.max(0, Math.sin(theta));
-    const edge = (short || twin ? 2.06 : ginkgo ? 2.15 : 2.26) - 1.11 * front + 0.055 * Math.sin(theta * 7 + 0.4);
+    const edge = (short || twin ? 2.06 : bob ? 2.38 : ginkgo ? 2.15 : 2.26) - (bob ? 1.32 : 1.11) * front + 0.055 * Math.sin(theta * 7 + 0.4);
     const phi = 0.02 + (edge - 0.02) * (1 - row / 8);
     const width = 14.75 * Math.sin(phi);
     const y = 104.3 + 18.35 * Math.cos(phi);
     const z = -1.68 + 14.12 * Math.sin(phi) * Math.sin(theta);
-    return mesh.vertex([cx + width * Math.cos(theta), y, z], row < 3 ? pigment.hairDark : pigment.hair, head);
+    return [cx + width * Math.cos(theta), y, z];
+  };
+  mesh.rings(9, 28, (row, theta) => {
+    return mesh.vertex(capAt(row, theta), row < 3 && atlas !== "academy" ? pigment.hairDark : tone, head);
   });
-  const tips: Tip[] = [];
+  for (let sector = 0; sector < 12; sector++) {
+    const theta = Math.PI * (sector + 0.35) / 6;
+    for (const row of [1.5, 3.25, 5.0]) {
+      const [x, y, z] = capAt(row, theta);
+      const at: Point = [x + 0.18 * Math.cos(theta), y + 0.22, z + 0.18 * Math.sin(theta)];
+      const axis = capAt(row + 0.45, theta);
+      const from = capAt(row - 0.45, theta);
+      tips.push(hairSplat(at, [axis[0] - from[0], axis[1] - from[1], axis[2] - from[2]],
+        head, tone, 0.50, 1.60, 0.17, mesh.paint));
+    }
+  }
   for (const side of [-1, 1]) {
     const index = side < 0 ? 0 : 1;
     const [root] = hair[index];
     const tip = joints.extra.fringe[index];
-    for (let lock = 0; lock < 2; lock++) {
-      const x = cx + (side * (8.9 + lock * 3.0));
-      const end: Point = [x + side * (lock ? 1.95 : 0.65), (short || twin ? 101 : ginkgo ? 98.6 + side * 1.5 : braid ? 92.5 : 97) - lock * 2.10, 6.1 - lock * 2.85];
-      mesh.loft([
-        ring([cx + side * (2.8 + lock * 5.5), 117.9 - lock * 1.2, 6.8 - lock], 2.05, 1.25, head, pigment.hair),
-        ring([x - side * 2.15, 114.9 - lock * 0.9, 9.45 - lock], 3.35 - lock * 0.8, 2.07, head, lock ? pigment.hair : pigment.hairLight),
-        ring([x, 111.0 - lock * 1.2, 10.85 - lock * 3.05], 2.39, 1.35, head, pigment.hair),
-        ring([end[0] - side * 0.68, end[1] + 3.75, end[2] + 0.75], 1.27, 0.91, blend(head, root, 0.4), pigment.hair),
-        ring(end, 0.10, 0.12, blend(head, tip, 0.57), pigment.hairDark),
-      ], 12);
-      tips.push({ at: fitPoint(end, avatarHeadFit), bone: blend(head, tip, 0.57), width: 0.50, length: 1.50, color: pigment.hairDark });
+    for (let strand = 0; strand < 2; strand++) {
+      const x = cx + side * (8.9 + strand * 3.0);
+      const hem = short || twin ? 101 : ginkgo ? 98.6 + side * 1.5 : braid || bob ? 92.5 : 97;
+      const curl = bob ? -0.7 : strand ? 1.95 : 0.65;
+      const end: Point = [x + side * curl, hem - strand * 2.10, 6.1 - strand * 2.85];
+      lock([
+        ring([cx + side * (2.8 + strand * 5.5), 117.9 - strand * 1.2, 6.8 - strand], 2.05, 1.25, head, tone),
+        ring([x - side * 2.15, 114.9 - strand * 0.9, 9.45 - strand], 3.35 - strand * 0.8, 2.07, head, tone),
+        ring([x, 111.0 - strand * 1.2, 10.85 - strand * 3.05], 2.39, 1.35, head, tone),
+        ring([end[0] - side * 0.68, end[1] + 3.75, end[2] + 0.75], bob ? 1.94 : 1.27, 0.91, blend(head, root, 0.4), tone),
+        ring(end, 0.10, 0.12, blend(head, tip, 0.57), dark),
+      ]);
     }
   }
-  mesh.loft([
-    ring([cx + 1.35, 118.35, 5.95], 2.82, 1.72, head, pigment.hair),
-    ring([cx - 2.67, 116.2, 9.1], 2.38, 1.86, head, pigment.hairLight),
-    ring([cx - 5.18, 113.4, 11.15], 1.72, 1.15, head, pigment.hair),
-    ring([cx - 8.13, 109.4, 10.8], 0.48, 0.41, head, pigment.hairDark),
-    ring([cx - 8.89, 108.25, 10], 0.05, 0.09, head, pigment.hairDark),
+  lock([
+    ring([cx + 1.35, 118.35, 5.95], 2.82, 1.72, head, tone),
+    ring([cx - 2.67, 116.2, 9.1], 2.38, 1.86, head, light),
+    ring([cx - 5.18, 113.4, 11.15], 1.72, 1.15, head, tone),
+    ring([cx - 8.13, 109.4, 10.8], 0.48, 0.41, head, dark),
+    ring([cx - 8.89, 108.25, 10], 0.05, 0.09, head, dark),
   ], 14);
 
   const [tail, tip] = hair[2];
-  if (short) {
-    mesh.loft([
+  if (ribbon) {
+    for (const [index, side] of [-1, 1].entries()) {
+      const [anchor, tip] = hair[index];
+      lock([
+        ring(lowTailRoots[index], 1.82, 1.85, head, tone),
+        ring([cx + side * 10.5, 97.3, -11.7], 2.65, 2.45, blend(head, anchor, 0.32), tone),
+        ring([cx + side * 13.3, 92.3, -13.4], 3.55, 2.90, blend(head, anchor, 0.75), light),
+        ring([cx + side * 15.5, 87.3, -12.6], 3.02, 2.64, anchor, tone),
+        ring([cx + side * 13.7, 81.6, -10.4], 2.16, 1.86, blend(anchor, tip, 0.52), tone),
+        ring([cx + side * 12.9, 78.9, -8.3], 1.40, 1.08, tip, light),
+        ring([cx + side * 15.0, 78.0, -7.6], 0.64, 0.58, tip, tone),
+        ring([cx + side * 16.5, 79.0, -8.2], 0.12, 0.15, tip, dark),
+      ], 16);
+    }
+    mesh.paint = undefined;
+    for (const root of lowTailRoots) hairBow(mesh, move(root, 0, -0.8, -2.2), "#af6476", "#8a465c", "#cd8998", -1);
+  } else if (bob) {
+    for (const side of [-1, 1]) lock([
+      ring([cx + side * 9, 111, -7.2], 2.3, 1.9, head, tone),
+      ring([cx + side * 13.2, 103.2, -6.25], 2.9, 2.35, head, tone),
+      ring([cx + side * 13.6, 97.4, -4.4], 2.61, 2.05, head, light),
+      ring([cx + side * 12.3, 93.9, -2.9], 1.54, 1.42, head, tone),
+      ring([cx + side * 10.5, 94.3, -1.2], 0.28, 0.42, head, dark),
+    ], 14);
+    mesh.paint = undefined;
+    hairBow(mesh, [cx + 11.4, 109.4, 7.6], "#5f929a", "#486d79", "#91b8bc", 0.85);
+  } else if (short) {
+    lock([
       ring([cx + 3.4, 116, -3.0], 3.1, 1.8, head, pigment.hair),
       ring([cx + 3.8, 122, -3.6], 2.8, 1.67, head, pigment.hairLight),
       ring([cx + 0.55, 125, -2.8], 1.52, 0.93, head, pigment.hair),
@@ -362,7 +429,7 @@ export function buildHair(style: HairId): AvatarPart {
   } else {
     const hairRoots = braid ? joints.extra.tail : tip;
     const end: Point = [cx + 10.5, braid ? 72 : 81, braid ? -17.2 : -12.8];
-    mesh.loft([
+    lock([
       ring([cx + 4.25, 119.3, -11.75], 2.16, 1.46, head, pigment.hair),
       ring([cx + 6.85, 118.9, -15.18], 3.8, 3.03, head, pigment.hairLight),
       ring([cx + 8.02, 112, -16.8], 4.15, 3.05, head, pigment.hair),
