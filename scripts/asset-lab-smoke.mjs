@@ -99,6 +99,8 @@ try {
     const dressed = assetLab.configure(id, { outfit: "forest", hair: "short" });
     return { posed, replayed, dressed };
   });
+  // Wall-clock timings vary between deterministic pose replays.
+  posed.metrics.clothSimulation.solveMs = replayed.metrics.clothSimulation.solveMs;
   assert.deepEqual(posed, replayed);
   assert.equal(posed.metrics.assemblies, avatar.assemblies);
   assert.equal(posed.metrics.action, "run");

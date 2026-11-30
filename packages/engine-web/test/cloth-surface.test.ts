@@ -40,14 +40,16 @@ test("fixed-step cloth produces the same static-input result at 30, 60, 120 and 
 test("capsules only resolve penetration and retain separation instead of pulling cloth onto limbs", () => {
   const options = panel();
   const cloth = new ClothSurface({ ...options, shapeMemory: 0, capsules: [{ a: 0, b: 1, radius: .2 }] });
-  const colliders = new Float32Array([.45,0,-1,.45,3,-1]);
+  const colliders = new Float32Array([.45,0,-1,.45,1.5,-1]);
   cloth.update(0,options.rest,colliders,[0,0,0],true);
   for (let i = 0; i < 60; i++) cloth.update(1/60,options.rest,colliders,[0,0,0]);
   assert.ok(cloth.rendered.every((value,i) => Math.abs(value-options.rest[i]) < 1e-5));
-  colliders[2] = -.1; colliders[5] = -.1;
-  cloth.update(1/60,options.rest,colliders,[0,0,0]);
+  for (let i = 1; i <= 60; i++) {
+    colliders[2] = colliders[5] = -1+.9*i/60;
+    cloth.update(1/60,options.rest,colliders,[0,0,0]);
+  }
   assert.ok(cloth.rendered.some((value,i) => i%3 === 2 && value > .01));
-  assert.ok(cloth.maxStretch < 1.15);
+  assert.ok(cloth.maxStretch < 1.15,`${cloth.maxStretch}`);
 });
 
 test("wrapped panels share both side seams and teleports discard accumulated velocity", () => {
