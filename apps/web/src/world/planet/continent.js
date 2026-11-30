@@ -1,4 +1,5 @@
 import { fbm, smoothstep } from "../../reference/majo-world/core/util.js";
+import { massifHeight } from "./massifs.js";
 
 // Coastline control points traced in the supplied 637 × 358 map's pixel space.
 // The narrow northern continuation is a production extension of the clipped source.
@@ -82,7 +83,7 @@ export function continentalHeight(east, north) {
   const ridge = bell(east, north, 1400, 23_000, 13_500, 8100)
     + 0.65 * bell(east, north, -24_000, -3500, 11_500, 17_000)
     + 0.54 * bell(east, north, 26_000, 4800, 14_800, 9600);
-  const highland = 160 + ridge * (1000 + 530 * dunes) + dunes * 110;
+  const highland = 160 + ridge * (1000 + 530 * dunes) + dunes * 110 + massifHeight(east, north);
   const smoothCoast = smoothstep(-1.5, 10, edge + dunes * 1.8);
   return lerp(-210, highland, smoothCoast);
 }

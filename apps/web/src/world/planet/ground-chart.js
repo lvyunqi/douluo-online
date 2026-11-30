@@ -1,12 +1,12 @@
 import { fbm, lerp, noise2, smoothstep } from "../../reference/majo-world/core/util.js";
 import { continentalHeight } from "./continent.js";
-import { places, tileAddress, toSphere } from "./coordinates.js";
+import { CHART_NORTH_Z0, places, tileAddress, toSphere } from "./coordinates.js";
 import { harbor, harborGround } from "./harbor-layout.js";
 
 export const ORIGIN_X = 2224;
 export const ORIGIN_Z = 62;
 const GATE_EAST = 14100;
-const GATE_NORTH = 2250;
+const GATE_NORTH = CHART_NORTH_Z0 - ORIGIN_Z;
 export const AUTHORED_CORE = 2370;
 // Route indices are part of the guest protocol. Append new destinations.
 const routes = ["shrek", "forest", "tiandou", "lingdou", "xingluo", "mingdu", "meadow",

@@ -72,6 +72,10 @@ for (const { id, name, x, z, square } of settlements) {
   surveyNames[`world-${id}-square`] = `${name}广场`;
 }
 surveys["world-dongyang-harbor"] = [dock.x, dock.z, -1.13, 12.8, 0.29];
+const summitRoad = roads.find((road) => road.to === "haotian").points;
+const [passX, passZ] = summitRoad.at(-5);
+surveys["haotian-pass"] = [passX, passZ, 0.36, 12, 0.14];
+surveyNames["haotian-pass"] = "昊天山道";
 
 function cameraClearance(origin, direction, distance) {
   const skin = 0.16;

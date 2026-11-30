@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "../../../demo/node_modules/playwright-core/index.mjs";
-import { destinations } from "../src/world/planet/ground-chart.js";
+import { chartPosition, destinations } from "../src/world/planet/ground-chart.js";
 import { harbor } from "../src/world/planet/harbor-layout.js";
+import { snowLine } from "../src/world/planet/biome.js";
 
 const base = process.env.DOULUO_URL || "http://127.0.0.1:5179/";
 const output = resolve(import.meta.dirname, "../../../artifacts/map-qa");
@@ -192,6 +193,31 @@ try {
     assert.deepEqual(view.errors, []);
     assert.deepEqual(errors, []);
     console.log("dongyang harbor", JSON.stringify({ bed, along, across, water: view.water }));
+  }
+  if (process.env.DOULUO_VERIFY_MOUNTAINS) {
+    const ridge = await page.evaluate(([x, z]) => window.assetLab.sample(x, z), chartPosition(3330, 18080));
+    assert.ok(ridge.h > 1300 && ridge.h > snowLine(18080) + 300);
+    for (const id of ["haotian-pass", "world-haotian"]) {
+      const view = await page.evaluate((id) => {
+        const lab = window.assetLab;
+        lab.select(id);
+        return lab.step(1);
+      }, id);
+      assert.equal(view.district?.id, "haotian");
+      const [low, high] = id === "haotian-pass" ? [800, 830] : [765, 820];
+      assert.ok(view.position[1] > low && view.position[1] < high);
+      assert.equal(view.terrain.footingSize, 80);
+      if (id === "haotian-pass") {
+        const [x, , z] = view.position;
+        const road = await page.evaluate(([x, z]) => window.assetLab.sample(x, z).road, [x, z]);
+        assert.ok(road < 0.05);
+      }
+      assert.ok(view.terrain.drawn > 0);
+      assert.deepEqual(view.errors, []);
+      await page.screenshot({ path: `${output}/${id}${handheld ? "-phone" : ""}.jpg`, type: "jpeg", quality: 88, timeout: 45000 });
+      console.log(id, JSON.stringify({ position: view.position, terrain: view.terrain.drawn, ridge: ridge.h }));
+    }
+    assert.deepEqual(errors, []);
   }
   if (handheld) {
     const proof = await page.evaluate(() => {

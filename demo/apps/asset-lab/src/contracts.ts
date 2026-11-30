@@ -48,7 +48,7 @@ export interface Sample {
 }
 
 export interface Specimen {
-  select?(): void;
+  select?(): void | Promise<void>;
   apply?(values: Values, patch: Values): void;
   sample?(sample: Sample): void;
   inspect?(): Record<string, unknown>;

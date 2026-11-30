@@ -3,6 +3,8 @@ import { fbm, hash2, smoothstep } from "../../reference/majo-world/core/util.js"
 import { Batch } from "../../reference/majo-world/world/flora/batches.js";
 import { ATLAS_HALF } from "../../reference/majo-world/data/atlas.js";
 import { destinations } from "./ground-chart.js";
+import { CHART_NORTH_Z0 } from "./coordinates.js";
+import { alpineWeight, snowLine } from "./biome.js";
 
 const PITCH = 13;
 const forest = destinations.get("forest");
@@ -37,10 +39,14 @@ export function createWoodland(G) {
     if (Math.max(Math.abs(x), Math.abs(z)) > ATLAS_HALF + 14 && seed < density &&
         !inTown && G.world.roadDist(x, z) > 5) {
       const y = G.world.heightAt(x, z);
-      if (y > 4 && G.world.slopeAt(x, z) < 0.53) {
+      const north = CHART_NORTH_Z0 - z;
+      const alpine = alpineWeight(y, north);
+      const treeLine = snowLine(north) - 45 - 65 * seed;
+      if (y > 4 && y < treeLine && G.world.slopeAt(x, z) < 0.53) {
         const roll = hash2(i + 123, j - 58);
-        const species = roll > 0.85 ? 5 : y > 710 ? 3 : roll < 0.27 ? 0 : roll < 0.49 ? 1 : roll < 0.72 ? 2 : 4;
-        const size = species === 5 ? 1.3 + seed : 0.84 + 0.82 * roll + 0.62 * extra;
+        const species = roll > 0.85 ? 5 : roll < alpine * 0.84 ? 3 :
+          roll < 0.27 ? 0 : roll < 0.49 ? 1 : roll < 0.72 ? 2 : 4;
+        const size = species === 5 ? 1.3 + seed : (0.84 + 0.82 * roll + 0.62 * extra) * (1 - 0.32 * alpine);
         point = { x, z, y, size, seed, species, yaw: roll * Math.PI * 2 };
       }
     }

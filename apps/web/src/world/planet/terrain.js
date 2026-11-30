@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RADIUS, TILE_LEVEL, surfacePoint, toContinent } from "./coordinates.js";
 import { continentalHeight } from "./continent.js";
+import { snowLine } from "./biome.js";
 
 const N = 16;
 const ROW = N + 1;
@@ -46,9 +47,12 @@ function makeMesh(tile, material) {
     surfacePoint(direction, face, (x + i / N) / count, (y + j / N) / count);
     let metres = -210;
     let shade = 1;
+    let frost = 0;
     if (direction[0] >= 0.91) {
       const [east, north] = toContinent(...direction);
       metres = continentalHeight(east, north);
+      const line = snowLine(north);
+      frost = blend(metres, line - 40, line + 220);
       if (metres > -60) {
         const rise = continentalHeight(east - 220, north + 260) - continentalHeight(east + 220, north - 260);
         shade = T.MathUtils.clamp(1 - rise / 590, 0.57, 1.18);
@@ -58,7 +62,7 @@ function makeMesh(tile, material) {
       .lerp(meadow, blend(metres, 20, 210))
       .lerp(woodland, blend(metres, 200, 550))
       .lerp(stone, blend(metres, 550, 1050))
-      .lerp(snow, blend(metres, 1070, 1740))
+      .lerp(snow, frost)
       .multiplyScalar(shade);
     const p = (j * ROW + i) * 3;
     const radius = 1 + metres / RADIUS;

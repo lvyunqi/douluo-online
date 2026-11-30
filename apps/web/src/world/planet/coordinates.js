@@ -1,6 +1,7 @@
 export const CIRCUMFERENCE = 1_048_576;
 export const RADIUS = CIRCUMFERENCE / (2 * Math.PI);
 export const TILE_LEVEL = 9;
+export const CHART_NORTH_Z0 = 2312;
 export const FACES = [
   [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
   [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],

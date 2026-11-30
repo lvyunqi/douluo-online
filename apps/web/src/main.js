@@ -400,7 +400,7 @@ async function enter() {
   setPackageState("scene", "ready");
   if (lab) {
     localId = 10000000;
-    addTraveler(localId);
+    await addTraveler(localId).ready;
     select(params.get("asset") || "gate");
     window.assetLab = {
       list: () => Object.keys(map.surveys),

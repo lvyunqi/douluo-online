@@ -8,6 +8,7 @@ import { VEIL, POI, MOUNTAIN } from '../../data/world.js';
 import { DATA_HALF } from './textures.js';
 import { plotGLSL, ROW_SPACE, HILL_SPACE } from './paddyLayout.js';
 import { meadowPattern } from '../flora/meadowPattern.js';
+import { BIOME_GLSL } from '../../../../world/planet/biome.js';
 
 /** sRGB hex -> GLSL vec3 literal in linear space. */
 export function lin(hex, k = 1) {
@@ -56,7 +57,7 @@ vec3 trGroundTint(vec3 col, float h, float curv, float n0, float n1, float n2, f
 // beyond the dense blades, so the hand-over from blades to painted ground has no line and no change of hue.
 export const GRASS_TOP = 'vec3(1.07, 1.1, 0.98)';
 
-export const terrainGLSL = GROUND_TINT_GLSL + plotGLSL + /* glsl */`
+export const terrainGLSL = GROUND_TINT_GLSL + BIOME_GLSL + plotGLSL + /* glsl */`
 uniform vec4 trGust;   // wind direction xz, strength (0.15..1.6), grass time: the grass's travelling sheen
 uniform sampler2D trData;
 uniform sampler2D trExterior;
@@ -228,6 +229,9 @@ const float TR_O = 8.0 / ${(DATA_HALF * 2).toFixed(1)};
 float trCurv = (texture2D(trData, trUV + vec2(TR_O, 0.0)).r + texture2D(trData, trUV - vec2(TR_O, 0.0)).r
   + texture2D(trData, trUV + vec2(0.0, TR_O)).r + texture2D(trData, trUV - vec2(0.0, TR_O)).r) * 0.25 - trD.r;
 trCol = trGroundTint(trCol, trH, trCurv, n0, n1, n2, n3, vec3(wSun, wDusk, wNight), mm);
+float trSnowLine = worldSnowLine(trP.xz);
+float trAlpine = worldAlpine(trH, trSnowLine);
+trCol = worldAlpineTint(trCol, trAlpine, n2);
 // painted grass material: blade strokes, clover patches in the meadow, combed dry grass at dusk, leaf litter in the woods
 float woodFloor = smoothstep(.24,.86,trS.a) * smoothstep(2.4,5.,trRoad);
 float litter = max(woodFloor,smoothstep(0.56, 0.7, n2 + (n4 - 0.5) * 0.5) * wDusk);
@@ -378,6 +382,8 @@ trCol = mix(trCol, sandC, sand);
 // ---- snow line of the frost peak (rock needs it for ledge snow)
 float snowL = 104.0 + (n1 - 0.5) * 36.0 + (n3 - 0.5) * 5.0;
 float snowZ = smoothstep(snowL, snowL + 9.0, trH) * smoothstep(0.12, 0.3, mm);
+float worldSnow = trSnowLine + (n1 - 0.5) * 72.0 + (n3 - 0.5) * 14.0;
+snowZ = max(snowZ, smoothstep(worldSnow - 38.0, worldSnow + 35.0, trH));
 
 // ---- steep ground (> ~35°): slope-aware stratified rock. Everything is laid out in (along-the-contour, height)
 // coordinates, so nothing stretches on any face: horizontal strata with a regional dip, a lit up-facing ledge at the top

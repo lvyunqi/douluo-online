@@ -43,7 +43,7 @@ export const terrainSystem = {
     G.water = water;
 
     let lastCam = null;
-    const refineAround = (budget) => { lod.update(_cam.copy(G.camera.position), budget); U.trLodCam.value.copy(_cam); };
+    const refineAround = (budget) => { lod.update(_cam.copy(G.camera.position), budget, G.player.pos); U.trLodCam.value.copy(_cam); };
 
     const api = {
       mesh: lod.mesh, material, uniforms: U, lod, exterior, scorchLayer: scorch, dataTexture: data, noiseTexture: noise, detail,
@@ -68,7 +68,7 @@ export const terrainSystem = {
       /** Build every chunk the current camera needs right now (after a teleport or a cut). */
       settle() { refineAround(Infinity); },
       /** { drawn, built, builds, buildMs, triangles, pending } of the land mesh. */
-      stats() { return { ...lod.stats, exterior: exterior.bounds.toArray() }; },
+      stats() { return { ...lod.stats, footingSize: lod.footingSize, exterior: exterior.bounds.toArray() }; },
       /** Debug: show the baked detail layers as a 4×3 sheet in front of the camera (true / false). */
       previewDetail(on = true) {
         if (!detail) return false;

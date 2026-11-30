@@ -23,6 +23,7 @@ import { BELL } from '../../data/bellcrown.js';
 import { createSlipstream } from './slipstream.js';
 import { plantWake, plantWakeGLSL } from './wake-field.js';
 import { meadowPattern } from './meadowPattern.js';
+import { BIOME_GLSL } from '../../../../world/planet/biome.js';
 
 const lin = (hex, k = 1) => { const c = new THREE.Color().setHex(hex); return `vec3(${(c.r * k).toFixed(4)}, ${(c.g * k).toFixed(4)}, ${(c.b * k).toFixed(4)})`; };
 const MAXC = 24;      // grass-free discs: transient clears (≤ MAXT) + the persistent scars nearest the camera
@@ -85,7 +86,7 @@ uniform vec4 gFarm;
 uniform vec4 gHill;
 uniform vec4 gCraters[${MAXC}];
 `;
-const GROUND_F = GROUND_TINT_GLSL + plotGLSL + meadowPattern + /* glsl */`
+const GROUND_F = GROUND_TINT_GLSL + BIOME_GLSL + plotGLSL + meadowPattern + /* glsl */`
 float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float trHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec4 gTex(sampler2D t, vec2 p) { return textureLod(t, (p + ${ATLAS_HALF.toFixed(1)}) / ${(ATLAS_HALF*2).toFixed(1)}, 0.0); }
@@ -165,6 +166,11 @@ GG gGround(vec2 root, bool flower) {
   float mm = exp(-dot(md, md));
   float snowL = 104.0 + (n1 - 0.5) * 36.0;
   amt *= 1.0 - smoothstep(snowL - 14.0, snowL, h) * smoothstep(0.12, 0.3, mm);
+  float line = worldSnowLine(root);
+  float alpine = worldAlpine(h, line);
+  float worldSnow = line + (n1 - 0.5) * 72.0 + (n3 - 0.5) * 14.0;
+  amt *= 1.0 - smoothstep(worldSnow - 65.0, worldSnow + 15.0, h);
+  col = worldAlpineTint(col, alpine, n2);
   float pathW = 1.3 + 0.7 * inSet;
   float path = 1.0 - smoothstep(pathW - 0.1, pathW + 1.1, road + (n3 - 0.5) * 0.9);
   float worn = 1.0 - smoothstep(pathW + 0.6, pathW + 3.2, road + (n2 - 0.5) * 1.4);
@@ -219,7 +225,7 @@ GG gGround(vec2 root, bool flower) {
   if (cropK < .5) {
     float reach = mix(.48,1.23,tall) + .18*wet + .09*wDusk;
     float lane = mix(.20,1.0,edgeH) * (1.0 - .12 * inSet);
-    hgt = reach * lane * (1.0 - .30*wNight) * (1.0-.22*hillW);
+    hgt = reach * lane * (1.0 - .30*wNight) * (1.0-.22*hillW) * mix(1.0, 0.59, alpine);
     amt *= 1.0-smoothstep(.12,.40,farm);
   }
   vec2 cityEdge=abs(root-vec2(${(BELL.boxX ?? BELL.x).toFixed(2)},${(BELL.boxZ ?? BELL.z).toFixed(2)}))-vec2(${BELL.halfW.toFixed(2)},${BELL.halfD.toFixed(2)});

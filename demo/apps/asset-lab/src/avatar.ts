@@ -166,7 +166,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         requestPaint();
         if (!valley || imported || status === "加载中") return;
         status = "加载中";
-        void Promise.all([loadValleyClips(), import("../../web/src/avatar/valley-rig")]).then(([asset, { ValleyAvatarRig }]) => {
+        return Promise.all([loadValleyClips(), import("../../web/src/avatar/valley-rig")]).then(([asset, { ValleyAvatarRig }]) => {
           if (disposed) return;
           imported = new ValleyAvatarRig(asset.scene, asset.animations, matrices);
           if (imported.boneCount !== bones) throw new Error("Painted Valley 骨架关节数不匹配");

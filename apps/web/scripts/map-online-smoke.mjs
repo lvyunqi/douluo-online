@@ -65,20 +65,22 @@ try {
     assert.equal(player.district?.id, settlements.find(({ id }) => id === atlasId)?.id);
     assert.equal(await page.locator("#planet-link").getAttribute("href"), `./planet.html?place=${atlasId}`);
   }
-  const bearing = start[0] <= 0 ? 255 : start[0] === 130 ? 300 : 285;
-  const angle = bearing * Math.PI / 180;
-  const move = process.env.DOULUO_EXTENDED_MAP
-    ? Uint8Array.of(2, Math.round(Math.cos(angle) * 127), Math.round(Math.sin(angle) * 127))
-    : Uint8Array.of(2, 127, 0);
-  const advance = setInterval(() => peer.send(move), 120);
-  try {
-    const expanded = Boolean(process.env.DOULUO_EXTENDED_MAP);
-    await page.waitForFunction(({ id, x, expanded }) => window.eastGate.snapshot().players.some(
-      (p) => p.id === id && (expanded ? p.z < -22.5 : p.x > x),
-    ), { id: peerId, x: start[0] / 100 + 0.3, expanded }, { timeout: 45_000 });
-  } finally {
-    clearInterval(advance);
-    peer.send(Uint8Array.of(2, 0, 0));
+  if (travel !== "dongyang-harbor") {
+    const bearing = start[0] <= 0 ? 255 : start[0] === 130 ? 300 : 285;
+    const angle = bearing * Math.PI / 180;
+    const move = process.env.DOULUO_EXTENDED_MAP
+      ? Uint8Array.of(2, Math.round(Math.cos(angle) * 127), Math.round(Math.sin(angle) * 127))
+      : Uint8Array.of(2, 127, 0);
+    const advance = setInterval(() => peer.send(move), 120);
+    try {
+      const expanded = Boolean(process.env.DOULUO_EXTENDED_MAP);
+      await page.waitForFunction(({ id, x, expanded }) => window.eastGate.snapshot().players.some(
+        (p) => p.id === id && (expanded ? p.z < -22.5 : p.x > x),
+      ), { id: peerId, x: start[0] / 100 + 0.3, expanded }, { timeout: 45_000 });
+    } finally {
+      clearInterval(advance);
+      peer.send(Uint8Array.of(2, 0, 0));
+    }
   }
   if (travel === "xingluo") {
     const towardHouse = setInterval(() => peer.send(Uint8Array.of(2, 127, 0)), 120);
@@ -103,6 +105,7 @@ try {
       ), { id: peerId, limit }, { timeout: 20_000 });
       await page.waitForTimeout(900);
       const stop = peerFrames.get(peerId);
+      assert.equal(stop[0], start[0]);
       assert.ok(stop[1] >= limit + 65 && stop[1] < limit + 100, `Pier rail crossing: ${stop}`);
     } finally {
       clearInterval(towardSea);

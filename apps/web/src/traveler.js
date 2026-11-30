@@ -46,7 +46,7 @@ export function traveler(id, { labelLayer } = {}) {
     0,
   );
   specimen.apply(settings);
-  specimen.select();
+  const ready = specimen.select();
   const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true };
 
   const pose = (dt, speed) => {
@@ -76,6 +76,7 @@ export function traveler(id, { labelLayer } = {}) {
   return {
     body,
     name,
+    ready,
     phase: sample.seconds,
     amount: 0,
     velocityX: 0,

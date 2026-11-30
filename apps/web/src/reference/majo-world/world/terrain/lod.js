@@ -71,6 +71,8 @@ export class TerrainLOD {
     this.rootCellZ = Infinity;
     this.frame = 0; this.tag = 0;
     this.cam = new THREE.Vector3();
+    this.feet = null;
+    this.footingSize = null;
     this.drawn = [];
     this.want = [];
     this.stats = { drawn: 0, built: 0, builds: 0, buildMs: 0, triangles: 0, pending: 0 };
@@ -175,6 +177,29 @@ export class TerrainLOD {
     return n.children;
   }
 
+  _containsFeet(n) {
+    const p = this.feet;
+    return p && p.x >= n.x0 && p.x < n.x0 + n.size && p.z >= n.z0 && p.z < n.z0 + n.size;
+  }
+
+  _refineFooting() {
+    let n = this.nearRoots.find((root) => this._containsFeet(root));
+    if (!n) return;
+    if (!n.built && !this._build(n)) return;
+    n.used = this.frame;
+    while (n.level < LEAF) {
+      const children = this._children(n);
+      let next;
+      // Keep all siblings so the parent can be replaced without opening a gap.
+      for (const child of children) {
+        if (!child.built && !this._build(child)) return;
+        child.used = this.frame;
+        if (this._containsFeet(child)) next = child;
+      }
+      n = next;
+    }
+  }
+
   _select(n) {
     n.used = this.frame;
     const d = this._boxDist(n);
@@ -184,26 +209,29 @@ export class TerrainLOD {
       return;
     }
     if (d > 4000) return;
-    const wantSplit = n.level < LEAF && d < this.K * n.size * (n.split ? 1.1 : 1);
+    const footing = this._containsFeet(n);
+    const wantSplit = n.level < LEAF && (footing || d < this.K * n.size * (n.split ? 1.1 : 1));
     n.split = wantSplit;
     if (wantSplit) {
       const ch = this._children(n);
       let ready = true;
-      for (const c of ch) if (!c.built) { ready = false; this.want.push(c); c._d = d; }
+      for (const c of ch) if (!c.built) { ready = false; this.want.push(c); c._d = this._boxDist(c); }
       if (ready) { for (const c of ch) this._select(c); return; }
     }
     if (n.dirty) this._build(n);   // the ground changed: rebuild before showing it again (same frame)
     n.drawTag = this.tag;
     this.drawn.push(n);
+    if (footing) this.footingSize = n.size;
   }
 
   /**
    * Choose and show the chunks for a camera at `camPos`. budgetMs limits how long new chunks may be built this frame
    * (Infinity = refine completely, e.g. after a teleport).
    */
-  update(camPos, budgetMs = 3) {
+  update(camPos, budgetMs = 3, feet = null) {
     this.frame++;
     this.cam.copy(camPos);
+    this.feet = feet;
     const cellX = Math.floor((camPos.x + ROOT / 2) / (ROOT / 2));
     const cellZ = Math.floor((camPos.z + ROOT / 2) / (ROOT / 2));
     if (cellX !== this.rootCellX || cellZ !== this.rootCellZ) {
@@ -226,6 +254,8 @@ export class TerrainLOD {
       }
     }
     const t0 = performance.now();
+    this._refineFooting();
+    this.footingSize = null;
     for (let pass = 0; pass < 14; pass++) {
       this.tag++;
       this.drawn.length = 0; this.want.length = 0;
@@ -235,8 +265,8 @@ export class TerrainLOD {
         if (dx * dx + dz * dz < 4000 ** 2) this._select(root);
       }
       if (!this.want.length || performance.now() - t0 > budgetMs) break;
-      // coarse levels first, then nearest
-      this.want.sort((a, b) => a.level - b.level || a._d - b._d);
+      // Nearby holes in refinement take priority over invisible distant work.
+      this.want.sort((a, b) => a._d - b._d || a.level - b.level);
       let built = 0;
       for (const n of this.want) {
         if (built > 0 && performance.now() - t0 > budgetMs) break;
