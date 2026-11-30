@@ -2,15 +2,22 @@ import { CircleGeometry, Group, Mesh, MeshBasicMaterial } from "three";
 import { ResourceScope } from "@worldforge/web";
 import {
   valleyAvatar,
-  prepareAvatar,
+  prepareAvatar as prepareFace,
 } from "../../../demo/apps/asset-lab/src/avatar";
 import { defaults } from "../../../demo/apps/asset-lab/src/contracts";
+import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 
-export { prepareAvatar };
+export function prepareAvatar() {
+  return Promise.all([prepareFace(), loadValleyClips(), import("../../../demo/apps/web/src/avatar/valley-rig")]);
+}
 
 // The gallery owns the mesh factory and the decoded wardrobe atlases. Sharing
 // this long-lived scope makes each network player reuse the same fitted clothing.
 const assetScope = new ResourceScope();
+const shadowShape = assetScope.own(new CircleGeometry(0.48, 20)).rotateX(-Math.PI / 2);
+const shadowInk = assetScope.own(new MeshBasicMaterial({
+  color: 0x40584f, opacity: 0.28, transparent: true, depthWrite: false,
+}));
 
 const looks = [
   ["hanfu", "apricot"],
@@ -19,7 +26,7 @@ const looks = [
   ["ginkgo", "braid"],
 ];
 
-export function traveler(id, { shadowShape, shadowInk, labelLayer } = {}) {
+export function traveler(id, { labelLayer } = {}) {
   const scope = new ResourceScope();
   const body = new Group();
   const fittedAvatar = new Group();
@@ -55,16 +62,6 @@ export function traveler(id, { shadowShape, shadowInk, labelLayer } = {}) {
   };
   pose(0, 0);
 
-  if (!shadowShape) {
-    shadowShape = new CircleGeometry(0.48, 20);
-    shadowShape.rotateX(-Math.PI / 2);
-    shadowInk = new MeshBasicMaterial({
-      color: 0x40584f,
-      opacity: 0.28,
-      transparent: true,
-      depthWrite: false,
-    });
-  }
   const shadow = new Mesh(shadowShape, shadowInk);
   shadow.position.y = 0.01;
   body.add(shadow);

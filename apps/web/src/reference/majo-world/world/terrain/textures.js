@@ -47,8 +47,15 @@ export function createDataTexture(arr0 = null) {
  * Boot path (perf pass, docs/api/perf.md "Boot and loading"): the same texture, from the bake cache when this build
  * baked it before (~200 ms of height / road / river sampling), else computed in time slices and stored.
  */
-export async function createDataTextureAsync() {
+export async function createDataTextureAsync(prefetch) {
   const N = DATA_N;
+  if (prefetch?.buffer.byteLength === N * N * 8) {
+    G.terrainFieldSource = prefetch.source;
+    G.terrainField = null;
+    return createDataTexture(new Uint16Array(prefetch.buffer));
+  }
+  G.terrainField = null;
+  G.terrainFieldSource = 'sliced';
   if (typeof __JOURNEY_FIELD__ !== 'undefined' && __JOURNEY_FIELD__) {
     try {
       // stall-safe (players reported boots stuck for good): a connection that stops sending is dropped after 18 s and the

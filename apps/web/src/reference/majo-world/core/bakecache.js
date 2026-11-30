@@ -7,8 +7,8 @@
 import { G } from './game.js';
 
 // replaced by build.mjs with a hash of the bundle (a string literal survives minification)
-const BUILD = '__MV_BUILD_HASH__';
-const DB = 'majo-survey', STORE = 'b';
+const BUILD = typeof __DOULUO_FIELD_REVISION__ === 'string' ? __DOULUO_FIELD_REVISION__ : '__MV_BUILD_HASH__';
+const DB = 'douluo-terrain', STORE = 'b';
 let dbP = null;
 
 function off() { return G.params?.nocache === '1' || typeof indexedDB === 'undefined' || BUILD.startsWith('__MV_'); }

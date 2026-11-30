@@ -57,4 +57,38 @@ try {
   const wall = await page.evaluate(() => window.assetLab.probeMove(2224, 62, 0, -9));
   assert.ok(wall.to[2] > 55.5, `Spawn road should meet a wall away from the doorway, got ${wall.to}`);
   assert.deepEqual(errors, []);
+  const crater = await page.evaluate(() => {
+    const lab = window.assetLab;
+    lab.select("meadow");
+    lab.resetTime();
+    const x = 1910, z = -187, id = 402;
+    const from = lab.sample(x, z).h;
+    const seed = lab.crater({ id, x, z, at: 0, ttl: 4 });
+    const broken = lab.sample(x, z).h;
+    const active = lab.craterState().active;
+    lab.step(240);
+    const restored = lab.sample(x, z).h;
+    const expired = lab.craterState().active;
+    lab.resetTime();
+    const replaySeed = lab.crater({ id, x, z, at: 0, ttl: 4 });
+    const replay = lab.sample(x, z).h;
+    return { from, seed, broken, active, restored, expired, replaySeed, replay };
+  });
+  assert.ok(crater.broken < crater.from - 1);
+  assert.equal(crater.restored, crater.from);
+  assert.equal(crater.replay, crater.broken);
+  assert.equal(crater.replaySeed, crater.seed);
+  assert.equal(crater.active.length, 1);
+  assert.equal(crater.expired.length, 0);
+  console.log("crater", JSON.stringify(crater));
+  const cold = await page.evaluate(() => window.eastGate.snapshot().terrainFieldSource);
+  assert.ok(["worker", "cache"].includes(cold), `Unexpected terrain source: ${cold}`);
+  console.log("field", cold);
+  if (process.env.DOULUO_VERIFY_CACHE) {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.eastGate?.snapshot().ready, undefined, { timeout: 180_000 });
+    const warm = await page.evaluate(() => window.eastGate.snapshot());
+    assert.equal(warm.terrainFieldSource, "cache");
+    console.log("field", warm.terrainFieldSource, Math.round(warm.readyAt));
+  }
 } finally { await browser.close(); }

@@ -365,7 +365,7 @@ async function enter() {
   });
   map = await import("./world/majo-region.js");
   [region] = await Promise.all([
-    map.createMajoRegion({ scene, camera, renderer, mobile: touchDevice, progress: (label) => {
+    map.createMajoRegion({ scene, camera, renderer, mobile: touchDevice, lab, progress: (label) => {
       if (packageStates.scene === "loading") loadMessage.textContent = label;
     } }),
     avatar,
@@ -381,6 +381,13 @@ async function enter() {
       snapshot,
       sample: (x, z) => region.inspect(x, z),
       navigationWalls: () => region.navigationWalls(),
+      crater: (event) => region.craters.add(event),
+      craterState: () => region.craters.snapshot(),
+      deformation: (x, z) => region.deformation(x, z),
+      resetTime: () => {
+        elapsed = 0;
+        region.craters.reset();
+      },
       probeMove: (x, z, dx, dz) => {
         const point = new T.Vector3();
         map.mapPosition(point, z - map.ORIGIN_Z, map.ORIGIN_X - x);
@@ -392,8 +399,9 @@ async function enter() {
       },
       setPlaying: (value) => { playing = Boolean(value); },
       step: (frames = 1) => {
-        elapsed += Math.min(600, Math.max(0, frames | 0)) / 60;
-        draw(0, performance.now());
+        const dt = Math.min(600, Math.max(0, frames | 0)) / 60;
+        elapsed += dt;
+        draw(dt, performance.now());
         return snapshot();
       },
       capture: () => { draw(0, performance.now()); return canvas.toDataURL(); },

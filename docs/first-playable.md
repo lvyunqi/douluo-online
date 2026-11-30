@@ -46,3 +46,11 @@
 这些数值是验收目标。每次试玩附提交号、内容版本、设备、画质、固定路线及实测结果。手机由项目维护者在域名上操作，开发端用相同种子和输入回放定位问题。[手机性能预算](mobile-rendering-budgets.md)
 
 Rust 格式检查、构建、测试与可执行基准全部在 GitHub Actions 完成。正式版新增自己的路径触发，浏览器完整试玩回归在本地运行。本机取同一提交的 CI 成品，发布到业务机 `/www/wwwroot/game/douluo-online`。网页从 `https://douluo.mryunqi.com/` 根路径进入，使用 `127.0.0.1:6677`，联机服务经 `dapi.mryunqi.com` 接入 `127.0.0.1:7788`。
+
+## 地图展台
+
+首张场景复用《魔女之旅》的村庄、森林、草场、湖岸、城街和渲染模块，修订固定于 `ac4066ca8b966129f6d16bb1227847d45d320c76`。游戏沿用斗罗角色模型与游客系统。服务端用 16 米桶查询建筑碰撞，落点沿用原有厘米数据，旧存档若落入新建筑会移到附近空地。网页的资源许可表位于 `/licenses/majo-assets.json`。 [上游源代码](https://github.com/shoal-rat/majo-no-tabitabi/tree/ac4066ca8b966129f6d16bb1227847d45d320c76)
+
+打开 `/?view=assets`，用 `assetLab.list()` 列出取景点。 `select(id)` 切换取景点，`probeMove(x, z, dx, dz)` 用角色胶囊沿指定路线检查墙体，`sample(x, z)` 查看高程与地表类型。 `snapshot().terrainFieldSource` 区分 Worker、IndexedDB 和主线程回退。Worker 按地表采样函数生成地形数据，同时加载模型与纹理。高程及道路通道的缓存按源码版本隔离。
+
+在展台调用 `assetLab.setPlaying(false)` 和 `assetLab.resetTime()` 后，用 `assetLab.crater({ id: 402, x: 1910, z: -187, at: 0, ttl: 4 })` 生成凹坑。坐标压到厘米，与事件 ID 一起生成种子。 `step(240)` 推进四秒并恢复地形。相同事件序列会产生相同高度，建筑保护仍生效。此接口用于单客户端验证，正式联机入口没有事件分发。

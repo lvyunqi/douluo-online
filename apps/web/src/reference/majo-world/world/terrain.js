@@ -20,7 +20,7 @@ export const terrainSystem = {
   pausable: true,
 
   async init(G) {
-    const data = await createDataTextureAsync(); // perf pass: bake cache + time slices (docs/api/perf.md)
+    const data = await createDataTextureAsync(await G.terrainField);
     const noise = createNoiseTexture();
     const scorch = new ScorchLayer();
     // upload once up front, so later partial row updates land on an initialised texture

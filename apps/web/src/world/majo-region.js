@@ -8,6 +8,8 @@ import { floraSystem } from "../reference/majo-world/world/flora.js";
 import { landformsSystem } from "../reference/majo-world/world/landforms.js";
 import { structuresSystem } from "../reference/majo-world/world/structures.js";
 import { changeTrialLake } from "../reference/majo-world/world/trial-lake.js";
+import { prepareTerrainField } from "./terrain-bake.js";
+import { createCraterEvents } from "./crater-events.js";
 import manifest from "../reference/majo-world/manifest.json";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
@@ -105,11 +107,12 @@ async function loadMapAssets() {
 const desktop = { name: "med", shadowSize: 1536, density: 0.75, viewDist: 1600 };
 const handheld = { name: "low", mobile: true, shadowSize: 1024, density: 0.35, viewDist: 850, bloom: false };
 
-export async function createMajoRegion({ scene, camera, renderer, mobile, progress }) {
+export async function createMajoRegion({ scene, camera, renderer, mobile, progress, lab }) {
   changeTrialLake(true);
   Object.assign(G, {
     scene, camera, renderer, world, mode: "play",
     quality: mobile ? handheld : desktop,
+    terrainField: prepareTerrainField(),
     params: {}, settings: {}, state: { flags: {}, playTime: 0 },
     player: { pos: new T.Vector3(), vel: new T.Vector3(), speed: 0 },
   });
@@ -132,12 +135,14 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     await system.init(G);
   }
   terrainSystem.start();
+  const craters = lab ? createCraterEvents(world) : undefined;
   return {
     resize(width, height) { G.events.emit("resize", { w: width, h: height }); },
     draw(dt, seconds, feet) {
       G.time.t = G.state.playTime = seconds;
       G.time.dt = G.time.rdt = dt;
       G.time.frame++;
+      craters?.advance(seconds);
       G.player.pos.copy(feet);
       G.env.focus.copy(feet);
       for (const [system] of loads) system.update?.(dt, dt);
@@ -146,6 +151,8 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
+    craters,
+    deformation(x, z) { return world.deformOffsetAt(x, z); },
     cameraClearance,
     navigationWalls() {
       return world.colliders.filter((wall) => {
@@ -160,6 +167,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     },
     stats() {
       return {
+        terrainFieldSource: G.terrainFieldSource,
         terrain: G.terrain.stats(),
         flora: G.flora.stats?.(),
         water: G.water.stats?.(),
