@@ -10,7 +10,6 @@ const SHIFT = 64;
 const N = 144;
 const SIZE = N * STEP;
 const toHalf = DataUtils.toHalfFloat;
-const farRiver = toHalf(120);
 
 export function createLocalGroundField() {
   let pixels = new Uint16Array(N * N * 4);
@@ -59,8 +58,7 @@ export function createLocalGroundField() {
           const at = row + i * 4;
           scratch[at] = toHalf(heightAt(px, pz) - datum);
           scratch[at + 1] = toHalf(roadDist(px, pz, 30));
-          scratch[at + 2] = Math.max(Math.abs(px), Math.abs(pz)) < 2700
-            ? toHalf(riverDist(px, pz, 120)) : farRiver;
+          scratch[at + 2] = toHalf(riverDist(px, pz, 120));
         }
       }
       const prev = pixels;

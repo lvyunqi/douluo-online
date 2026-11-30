@@ -174,13 +174,18 @@ vec4 trD = texture2D(trData, trUV);
 vec4 trS = texture2D(trScorch, trUV);
 if (any(lessThan(trUV, vec2(0.0))) || any(greaterThan(trUV, vec2(1.0)))) {
   float lane = (trP.x > 2280.0 && trP.x < 3560.0) ? abs(trP.z - 62.0) : 30.0;
+  float river = 120.0;
   if (trExteriorBounds.z > 0.0) {
     vec2 extUV = (trP.xz - trExteriorBounds.xy) * trExteriorBounds.z;
     vec2 edge = 0.5 - abs(extUV - 0.5);
     float coverage = smoothstep(0.0, 0.085, min(edge.x, edge.y));
-    if (coverage > 0.0) lane = min(lane, mix(30.0, texture2D(trExterior, extUV).g, coverage));
+    if (coverage > 0.0) {
+      vec2 routes = texture2D(trExterior, extUV).gb;
+      lane = min(lane, mix(30.0, routes.x, coverage));
+      river = mix(river, routes.y, coverage);
+    }
   }
-  trD = vec4(trH, lane, 120.0, 0.0);
+  trD = vec4(trH, lane, river, 0.0);
   trS = vec4(0.0);
 }
 float trRoad = trD.g, trRiver = trD.b;

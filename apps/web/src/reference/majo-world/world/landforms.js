@@ -31,8 +31,8 @@ export const landformsSystem = {
       api.root = root; api.setpieces = SP; api.enabled = true;
     } catch (e) { G.reportError('landforms:setpieces', e); }
   },
-  update(dt) {
-    LU.uTime.value += dt || 0;
+  update() {
+    LU.uTime.value = GG.time.t;
     if (!SP) return;
     if ((this._f = (this._f || 0) + 1) % 12) return;
     const cam = GG.camera?.position;

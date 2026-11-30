@@ -16,7 +16,7 @@ function fallMaterial() {
   // aFall: x = across (0..1), y = along (0 lip .. 1 bottom), z = length (m), w = seed
   return new THREE.ShaderMaterial({
     name: 'landforms_fall',
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: LU.uTime }]),
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: LU.uTime },
     vertexShader: /* glsl */`
       attribute vec4 aFall; attribute vec3 color;
       varying vec4 vF; varying vec3 vC;
@@ -59,7 +59,7 @@ function puffMaterial() {
   // billboard puffs: position = centre, aCorner = (-1..1, -1..1), aPuff = (size, alpha, seed, spin)
   return new THREE.ShaderMaterial({
     name: 'landforms_puff',
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: LU.uTime }]),
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: LU.uTime },
     vertexShader: /* glsl */`
       attribute vec2 aCorner; attribute vec4 aPuff; attribute vec3 color;
       uniform float uTime;
@@ -104,7 +104,7 @@ function foamMaterial() {
   // flat rings on the water: aFoam = (across 0..1 (0 = at the rock), seed)
   return new THREE.ShaderMaterial({
     name: 'landforms_foam',
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: LU.uTime }]),
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: LU.uTime },
     vertexShader: /* glsl */`
       attribute vec2 aFoam; attribute vec3 color; varying vec2 vF; varying vec3 vC; varying vec2 vW;
       #include <fog_pars_vertex>

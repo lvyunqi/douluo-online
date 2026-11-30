@@ -37,7 +37,7 @@ export function createWoodland(G) {
     const density = 0.07 + 0.48 * smoothstep(-0.27, 0.48, fbm(x / 160, z / 160, 3)) + 0.44 * extra;
     const inTown = towns.some((place) => Math.abs(x - place.x) < 72 && Math.abs(z - place.z) < 72);
     if (Math.max(Math.abs(x), Math.abs(z)) > ATLAS_HALF + 14 && seed < density &&
-        !inTown && G.world.roadDist(x, z) > 5) {
+        !inTown && G.world.roadDist(x, z) > 5 && G.world.riverDist(x, z, 12) > 8) {
       const y = G.world.heightAt(x, z);
       const north = CHART_NORTH_Z0 - z;
       const alpine = alpineWeight(y, north);

@@ -69,10 +69,10 @@ const _m = new THREE.Matrix4(), _t = new THREE.Matrix4(), _q = new THREE.Quatern
 const GRANITE = { base: [0.47, 0.45, 0.42], alt: [0.4, 0.39, 0.4], moss: [0.3, 0.45, 0.17], mossK: 0.55, lichen: [0.62, 0.6, 0.42] };
 const LIME = { base: [0.6, 0.56, 0.47], alt: [0.52, 0.5, 0.44], moss: [0.32, 0.46, 0.18], mossK: 0.35 };
 
-function poolMaterial() {
+export function poolMaterial() {
   return new THREE.ShaderMaterial({
     name: 'setpiece_pool', transparent: true, depthWrite: false, fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: LU.uTime }]),
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: LU.uTime },
     vertexShader: /* glsl */`
       varying vec3 vW; varying vec3 vV;
       #include <fog_pars_vertex>
@@ -370,7 +370,7 @@ function poolDisc(pool, mat) {
   return m;
 }
 /** falling sheet: from (x,z,y0) down to y1, bowing out along (ux,uz), w wide; aFall attributes as landforms' fall material */
-function fallRibbon(x, z, y0, y1, ux, uz, w, seed) {
+export function fallRibbon(x, z, y0, y1, ux, uz, w, seed) {
   const rows = 18, cols = 4, L = y0 - y1;
   const P = [], A = [], C = [], idx = [];
   const px = -uz, pz = ux;

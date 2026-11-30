@@ -5,6 +5,7 @@ import { chromium } from "../../../demo/node_modules/playwright-core/index.mjs";
 import { chartPosition, destinations } from "../src/world/planet/ground-chart.js";
 import { harbor } from "../src/world/planet/harbor-layout.js";
 import { snowLine } from "../src/world/planet/biome.js";
+import { haotianCascade } from "../src/world/planet/cascade-layout.js";
 
 const base = process.env.DOULUO_URL || "http://127.0.0.1:5179/";
 const output = resolve(import.meta.dirname, "../../../artifacts/map-qa");
@@ -218,6 +219,29 @@ try {
       console.log(id, JSON.stringify({ position: view.position, terrain: view.terrain.drawn, ridge: ridge.h }));
     }
     assert.deepEqual(errors, []);
+  }
+  if (process.env.DOULUO_VERIFY_CASCADE) {
+    const result = await page.evaluate(({ x, z, pool, creek }) => {
+      const lab = window.assetLab;
+      lab.select("haotian-falls");
+      lab.resetTime();
+      const start = lab.step(1);
+      const later = lab.step(60);
+      const [upstream, surface] = creek[2];
+      return { start, later, surface, creek: lab.sample(x + upstream, z), bed: lab.sample(x + pool.offset, z),
+        bank: lab.sample(x + pool.offset, z + pool.radius + 6) };
+    }, haotianCascade);
+    assert.equal(result.start.terrain.footingSize, 80);
+    assert.equal(result.start.cascade.meshes, 5);
+    assert.ok(result.start.cascade.triangles <= 228);
+    assert.ok(Math.abs(result.later.cascade.seconds - result.start.cascade.seconds - 1) < 1e-6);
+    assert.ok(result.creek.h < result.surface - 0.4);
+    assert.ok(result.bed.h < haotianCascade.pool.level - 1);
+    assert.ok(result.bank.h > haotianCascade.pool.level);
+    assert.deepEqual(result.start.errors, []);
+    assert.deepEqual(errors, []);
+    await page.screenshot({ path: `${output}/haotian-falls${handheld ? "-phone" : ""}.jpg`, type: "jpeg", quality: 88, timeout: 45000 });
+    console.log("haotian falls", JSON.stringify({ bed: result.bed.h, water: result.later.cascade }));
   }
   if (handheld) {
     const proof = await page.evaluate(() => {

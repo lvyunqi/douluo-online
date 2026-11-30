@@ -12,6 +12,7 @@ import { AUTHORED_CORE, causeway, extensionWeight, outerGround, ORIGIN_Z } from 
 import { districtRoad } from '../../../world/planet/district-layout.js';
 import { trunkRoadDistance, shapeRoadBed } from '../../../world/planet/roads.js';
 import { createPolylineField } from '../../../world/polyline-field.js';
+import { cascadeDistance, cascadeGround } from '../../../world/planet/cascade-layout.js';
 
 export const SEA_LEVEL = WORLD.seaLevel;
 
@@ -51,6 +52,7 @@ function routeHeight(x,z) {
 
 /** Distance to the nearest river centreline (metres). */
 export function riverDist(x, z, cap = Infinity) {
+  if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return cascadeDistance(x, z, cap);
   if (cap <= 120) return riverField(x, z, cap);
   let d = cap;
   for (const r of RIVERS) d = Math.min(d, distToPolyline(x, z, r.pts));
@@ -319,7 +321,7 @@ export function baseHeightAt(x, z) {
   }
   const weight = extensionWeight(x, z);
   const outer = shapeRoadBed(x, z, outerGround(x, z));
-  if (weight >= 1) return outer;
+  if (weight >= 1) return cascadeGround(x, z, outer);
   const h = poolBed(x, z, naturalHeightAt(x, z));
   const joined = lerp(h, outer, weight);
   return lerp(joined, Math.max(joined, 17 + (x - 2370) * 0.014), causeway(x, z));
