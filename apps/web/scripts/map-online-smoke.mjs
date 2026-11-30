@@ -22,6 +22,9 @@ const browser = await chromium.launch({
 });
 const peer = new WebSocket(endpoint);
 peer.binaryType = "arraybuffer";
+const keepPeerAlive = setInterval(() => {
+  if (peer.readyState === WebSocket.OPEN) peer.send(Uint8Array.of(3, 0, 0));
+}, 5000);
 let peerId, peerFrames;
 peer.addEventListener("open", () => {
   const key = crypto.getRandomValues(new Uint8Array(travel ? 34 : 33));
@@ -128,9 +131,12 @@ try {
     const returned = await page.evaluate(() => window.eastGate.snapshot());
     assert.equal(returned.id, player.id);
     assert.deepEqual(returned.geography, player.geography);
+    assert.deepEqual([returned.initialTerrainFocus[0], returned.initialTerrainFocus[2]], [destination.x, destination.z]);
+    assert.equal(returned.terrain.footingSize, 80);
   }
   console.log(JSON.stringify({ client: player.id, peer: peerId, mobile: true, grass: player.flora.grassTriangles }));
 } finally {
+  clearInterval(keepPeerAlive);
   peer.close();
   await browser.close();
 }

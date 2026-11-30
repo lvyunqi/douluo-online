@@ -41,7 +41,7 @@ export function placeAt(x, z) {
   if (Math.max(Math.abs(x), Math.abs(z)) < 3000) return gate;
   if (Math.abs(x - haotianCascade.x) < 66 && Math.abs(z - haotianCascade.z) < 55) return destinations.get("haotian-falls");
   for (const place of destinations.values()) {
-    if (place.route && Math.abs(x - place.x) < 480 && Math.abs(z - place.z) < 480) return place;
+    if (place.route && !place.atlasId && Math.abs(x - place.x) < 480 && Math.abs(z - place.z) < 480) return place;
   }
   return wilderness;
 }
@@ -81,6 +81,11 @@ surveys["haotian-pass"] = [passX, passZ, 0.36, 12, 0.14];
 surveyNames["haotian-pass"] = "昊天山道";
 surveys["haotian-falls"] = [cascadeArrival.x, cascadeArrival.z, cascadeArrival.yaw, cascadeArrival.distance, cascadeArrival.pitch];
 surveyNames["haotian-falls"] = "昊天飞瀑";
+
+export function arrivalView(x, z, id = placeAt(x, z).id) {
+  const view = surveys[id] ?? surveys[`world-${id}`] ?? surveys.gate;
+  return [x, z, view[2], view[3], view[4]];
+}
 
 function cameraClearance(origin, direction, distance) {
   const skin = 0.16;
@@ -163,7 +168,9 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     params: {}, settings: {}, state: { flags: {}, playTime: 0 },
     player: { pos: new T.Vector3(), vel: new T.Vector3(), speed: 0 },
   });
-  const [x, z, yaw, distance, pitch] = start;
+  progress("正在读取地貌与素材");
+  const [[x, z, yaw, distance, pitch], assets] = await Promise.all([start, loadMapAssets()]);
+  G.assets = assets;
   mapPosition(G.player.pos, z - ORIGIN_Z, ORIGIN_X - x);
   G.player.pos.y = Math.max(G.player.pos.y, harborFooting(x - dongyang.x, z - dongyang.z));
   const initialTerrainFocus = G.player.pos.toArray();
@@ -173,8 +180,6 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     z + Math.cos(yaw) * radius);
   camera.lookAt(x, G.player.pos.y + 1.25, z);
   world.onDeform((event) => G.events.emit("terrain:deformed", event));
-  progress("正在读取地貌与素材");
-  G.assets = await loadMapAssets();
   const loads = [
     [skySystem, "天空与云影"],
     [terrainSystem, "地形、水面与道路"],

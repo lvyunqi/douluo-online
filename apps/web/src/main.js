@@ -253,8 +253,8 @@ async function enter() {
       actor.dispose();
       actors.delete(key);
     }
-    if (id) {
-      if (arrival && actors.has(id)) {
+    if (actors.has(id)) {
+      if (arrival) {
         const cleanUrl = new URL(location.href);
         cleanUrl.searchParams.delete("region");
         history.replaceState(history.state, "", cleanUrl);
@@ -374,7 +374,7 @@ async function enter() {
   function snapshot() {
     const p = actors.get(localId)?.body.position;
     return {
-      ready: readyAt > 0, readyAt, online: !!transport?.ready, id: localId, fps, rtt: transport?.rtt,
+      ready: readyAt > 0, readyAt, online: !!(readyAt && transport?.ready), id: localId, fps, rtt: transport?.rtt,
       position: p?.toArray(), camera: camera.position.toArray(), survey: activeSurvey,
       geography: p && map.chartLocation(p.x, p.z),
       quality: quality.snapshot(),
@@ -389,15 +389,45 @@ async function enter() {
     throw error;
   });
   map = await import("./world/majo-region.js");
+  const initialSurvey = lab ? params.get("asset") || "gate" : "gate";
+  const view = Object.hasOwn(map.surveys, initialSurvey) ? map.surveys[initialSurvey] : map.surveys.gate;
+  let start = view, bufferedFrame, bufferedCrater;
   arrival = lab ? undefined : map.destinations.get(params.get("region"));
   if (arrival) {
     el("loading-title").textContent = arrival.name;
     document.title = `${arrival.name} · 斗罗大陆`;
   }
-  const initialSurvey = lab ? params.get("asset") || "gate"
-    : map.surveys[arrival?.id] ? arrival.id : `world-${arrival?.id}`;
-  const view = Object.hasOwn(map.surveys, initialSurvey) ? map.surveys[initialSurvey] : map.surveys.gate;
-  const start = arrival ? [arrival.x, arrival.z, ...view.slice(2)] : view;
+
+  function applyCrater(event, receivedAt) {
+    const now = performance.now() / 1000;
+    const ttl = event && event.ttl - (now - receivedAt);
+    region.craters.synchronize(ttl > 0 ? {
+      ...event, x: map.ORIGIN_X - event.z, z: map.ORIGIN_Z + event.x, ttl,
+    } : null, now);
+  }
+
+  if (!lab) {
+    // Load models and bake the terrain field during admission. Wait for the saved
+    // position before sampling neighbourhood geometry, including on a reload.
+    let resolveStart;
+    start = new Promise((resolve) => { resolveStart = resolve; });
+    transport = new Guests((players, id, reset) => {
+      if (region) {
+        setActors(players, id, reset);
+        return;
+      }
+      bufferedFrame = [players, id, true];
+      const self = players.find((player) => player.id === id);
+      if (self) {
+        resolveStart?.(map.arrivalView(map.ORIGIN_X - self.z, map.ORIGIN_Z + self.x, arrival?.id));
+        resolveStart = undefined;
+      }
+    }, onConnectionStatus, arrival?.route, (event) => {
+      const now = performance.now() / 1000;
+      if (region) applyCrater(event, now);
+      else bufferedCrater = [event, now];
+    });
+  }
   [region] = await Promise.all([
     map.createMajoRegion({ scene, camera, renderer, mobile: touchDevice, lab, start, progress: (label) => {
       if (packageStates.scene === "loading") loadMessage.textContent = label;
@@ -458,15 +488,12 @@ async function enter() {
     scheduleTypeface();
     showControls();
   } else {
-    const [x, z, yaw, distance, pitch] = start;
+    const [x, z, yaw, distance, pitch] = await start;
     Object.assign(controls, { yaw, distance, pitch });
     map.mapPosition(focus, z - map.ORIGIN_Z, map.ORIGIN_X - x).y += 1.25;
-    const onTerrain = (event) => {
-      region.craters.synchronize(event && {
-        ...event, x: map.ORIGIN_X - event.z, z: map.ORIGIN_Z + event.x,
-      }, performance.now() / 1000);
-    };
-    transport = new Guests(setActors, onConnectionStatus, arrival?.route, onTerrain);
+    if (bufferedFrame) setActors(...bufferedFrame);
+    if (bufferedCrater) applyCrater(...bufferedCrater);
+    bufferedFrame = bufferedCrater = undefined;
     if (surfaceTools) {
       const terrainTool = el("terrain-tool");
       terrainTool.onclick = () => transport.testTerrain();

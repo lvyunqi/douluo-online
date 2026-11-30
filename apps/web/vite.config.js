@@ -35,7 +35,7 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     proxy: {
-      "/alpha/play": { target: "wss://dapi.mryunqi.com", ws: true },
+      "/alpha/play": { target: "wss://dapi.mryunqi.com", ws: true, changeOrigin: true },
     },
   },
   resolve: {
