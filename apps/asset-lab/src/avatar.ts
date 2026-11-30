@@ -5,7 +5,7 @@ import { smooth } from "../../web/src/locomotion";
 import { HeroMotion, unit } from "../../web/src/hero-motion";
 import { AvatarCloth } from "../../web/src/avatar/cloth";
 import { buildFace, type FaceStyle } from "../../web/src/avatar/face";
-import { femaleAvatarBindPoint, fitFemaleAvatar } from "../../web/src/avatar/female-profile";
+import { femaleAvatarBindPoint, femaleHeadOffsetY, fitFemaleAvatar } from "../../web/src/avatar/female-profile";
 import { buildBody, buildHair, buildOutfit, hairAtlas, hairLabels, outfitAtlas, outfitLabels, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import { AvatarMotion, avatarBoneCount, avatarBoneSegmentCount, avatarJoints } from "../../web/src/avatar/motion";
 import { AvatarSurface, AvatarWardrobe, type AvatarPart } from "../../web/src/avatar/render";
@@ -25,15 +25,28 @@ function createAvatarAssets(scope: ResourceScope) {
   const ink = scope.own(new Texture(eyes));
   ink.colorSpace = SRGBColorSpace;
   ink.needsUpdate = true;
+  const faces = { classic: scope.own(buildFace()), cel: scope.own(buildFace("cel")) };
+  const femaleFaces = {
+    classic: scope.own(faces.classic.clone().translate(0, femaleHeadOffsetY * unit, 0)),
+    cel: scope.own(faces.cel.clone().translate(0, femaleHeadOffsetY * unit, 0)),
+  };
   return {
-    faces: { classic: scope.own(buildFace()), cel: scope.own(buildFace("cel")) }, ink, atlases: new AvatarAtlases(scope),
-    hairstyles: new Map<HairId, AvatarPart>(),
+    faces, femaleFaces, ink, atlases: new AvatarAtlases(scope),
+    hairstyles: { modular: new Map<HairId, AvatarPart>(), female: new Map<HairId, AvatarPart>() },
   };
 }
 
 const avatarAssets = new WeakMap<ResourceScope, ReturnType<typeof createAvatarAssets>>();
 const bindHipWidth = femaleAvatarBindPoint(avatarJoints.legs[1][0])[0] - femaleAvatarBindPoint(avatarJoints.legs[0][0])[0];
 const bindShoulderWidth = femaleAvatarBindPoint(avatarJoints.arms[1][0])[0] - femaleAvatarBindPoint(avatarJoints.arms[0][0])[0];
+function bindLength(a: number, b: number) {
+  const p = femaleAvatarBindPoint(a), q = femaleAvatarBindPoint(b);
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+const [thigh, knee, ankle] = avatarJoints.legs[0];
+const bindThighLength = bindLength(thigh, knee);
+const bindShinLength = bindLength(knee, ankle);
+const bindNeckLength = bindLength(avatarJoints.neck, avatarJoints.head);
 
 const faceControls = [
   choice("expression", "表情", "auto", { auto: "自然眨眼", neutral: "自然", smile: "微笑", blink: "闭眼", joy: "笑眼" }),
@@ -72,7 +85,9 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
   mount({ scene, scope, redraw }, x, z) {
     let assets = avatarAssets.get(scope);
     if (!assets) avatarAssets.set(scope, assets = createAvatarAssets(scope));
-    const { faces, ink, atlases, hairstyles: hairParts } = assets;
+    const { ink, atlases } = assets;
+    const faces = valley ? assets.femaleFaces : assets.faces;
+    const hairParts = valley ? assets.hairstyles.female : assets.hairstyles.modular;
     const fit = valley ? fitFemaleAvatar : undefined;
     const body = buildBody(fit);
     for (const { geometry } of Object.values(body)) scope.own(geometry);
@@ -173,6 +188,12 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
           let wig = hairParts.get(hair);
           if (!wig) {
             wig = buildHair(hair);
+            if (valley) {
+              wig.geometry.translate(0, femaleHeadOffsetY * unit, 0);
+              wig.tips = wig.tips?.map(tip => ({
+                ...tip, at: [tip.at[0], tip.at[1] + femaleHeadOffsetY, tip.at[2]] as const,
+              }));
+            }
             scope.own(wig.geometry);
             hairParts.set(hair, wig);
           }
@@ -199,6 +220,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         appearance, assemblies, bones, segments,
         ...(valley ? {
           status, bodyProfile: "female", bindHipWidth, bindShoulderWidth,
+          bindThighLength, bindShinLength, bindNeckLength, headOffsetY: femaleHeadOffsetY,
           clips: imported?.readyClips ?? 0, clip: imported?.clip ?? String(settings.clip),
           clipTime: imported?.time ?? 0, duration: imported?.duration ?? 0,
           groundOffset: imported?.floorCorrection ?? 0,

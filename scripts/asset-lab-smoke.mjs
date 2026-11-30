@@ -188,6 +188,10 @@ try {
   assert.ok(imported.bindHipWidth > 12 && imported.bindHipWidth < 13.5);
   assert.ok(imported.bindShoulderWidth > 20 && imported.bindShoulderWidth < 23);
   assert.ok(imported.bindHipWidth / imported.bindShoulderWidth < .65);
+  assert.ok(imported.bindThighLength / imported.bindShinLength > 1);
+  assert.ok(imported.bindThighLength / imported.bindShinLength < 1.1);
+  assert.ok(imported.bindNeckLength > 1.8 && imported.bindNeckLength < 2.3);
+  assert.equal(imported.headOffsetY, -1.2);
   assert.equal(imported.segments, 64);
   assert.equal(imported.clips, 33);
   assert.equal(imported.clip, "Run");

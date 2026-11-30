@@ -5,13 +5,15 @@ import { avatarJoints as joints } from "./motion";
 type JointFit = { from: Point; to: Point; width: number; depth: number };
 const fits = new Map<number, JointFit>();
 const chestBind: Point = [-1, 73, 0];
-// Shorten the lower body about the waist. Skin vertices and joint pivots share
-// this map. The head and all modular hair keep their original dimensions.
+// Skin, clothing, collision samples and joint pivots share the same height map.
+// Below the knee the extra thigh adjustment becomes a rigid translation.
 const waist = 52;
 const lowerBodyScale = 0.88;
-const slimLegHeight = (y: number) => y >= waist ? y : waist + (y - waist) * lowerBodyScale;
-export const femaleSoleY = slimLegHeight(0);
-const compactPoint = ([x,y,z]: Point): Point => [x,slimLegHeight(y),z];
+const thighScale = 0.90;
+const neckBase = 78;
+const neckTop = 86.6;
+export const femaleHeadOffsetY = -1.2;
+const headJoints = new Set<number>([joints.head, ...joints.hair.flat()]);
 
 function fitJoint(id: number, dx: number, dy: number, dz: number, width: number, depth: number) {
   const from = id === joints.chest ? chestBind : heroBindPoint(id);
@@ -36,8 +38,22 @@ for (let i = 0; i < 2; i++) {
   for (const id of [...joints.hem[i], joints.extra.hems[i]]) fits.set(id, fits.get(joints.pelvis)!);
 }
 
+const kneeHeight = fits.get(joints.legs[0][1])!.to[1];
+function fittedHeight(y: number) {
+  if (y >= waist) {
+    const neckWeight = Math.min(1, Math.max(0, (y - neckBase) / (neckTop - neckBase)));
+    return y + femaleHeadOffsetY * neckWeight;
+  }
+  const thighCompression = (waist - Math.max(y, kneeHeight)) * lowerBodyScale * (1 - thighScale);
+  return waist + (y - waist) * lowerBodyScale + thighCompression;
+}
+export const femaleSoleY = fittedHeight(0);
+const compactPoint = ([x, y, z]: Point): Point => [x, fittedHeight(y), z];
+
 export function femaleAvatarBindPoint(id: number): Point {
-  return compactPoint(fits.get(id)?.to ?? heroBindPoint(id));
+  const point = fits.get(id)?.to ?? heroBindPoint(id);
+  if (headJoints.has(id)) return [point[0], point[1] + femaleHeadOffsetY, point[2]];
+  return compactPoint(point);
 }
 
 function shape(at: Point, id: number): Point {

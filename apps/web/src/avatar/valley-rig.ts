@@ -1,7 +1,7 @@
 import { AnimationMixer, Matrix4, Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from "three";
 import { unit } from "../hero-motion";
 import { avatarBoneCount, avatarJoints } from "./motion";
-import { femaleAvatarBindPoint, femaleSoleY } from "./female-profile";
+import { femaleAvatarBindPoint, femaleHeadOffsetY, femaleSoleY } from "./female-profile";
 import { smooth } from "../locomotion";
 import { AvatarHairSway } from "./hair-motion";
 
@@ -48,7 +48,7 @@ export class ValleyAvatarRig {
   private readonly q = new Quaternion();
   private readonly correction = new Matrix4();
   private readonly outgoingHip = new Vector3();
-  private readonly hairSway = new AvatarHairSway();
+  private readonly hairSway = new AvatarHairSway(femaleHeadOffsetY);
   private readonly hips: Joint;
   private readonly root: Joint;
   private readonly scale: number;

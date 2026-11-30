@@ -26,11 +26,18 @@ export class AvatarHairSway {
   private readonly rotation = new Matrix4();
   private readonly point = new Vector3();
   private readonly euler = new Euler();
+  private readonly locks;
+
+  constructor(bindOffsetY = 0) {
+    this.locks = locks.map(lock => ({
+      ...lock, pivot: lock.pivot.clone().setY(lock.pivot.y + bindOffsetY * unit),
+    }));
+  }
 
   sample(matrices: Float32Array, seconds: number, wind: number, cycle: number, activity: number) {
     this.headSkin.fromArray(matrices, head * 16);
     const gust = wind * (0.55 + 0.45 * Math.sin(seconds * 0.73));
-    for (const { id, pivot, phase, gain } of locks) {
+    for (const { id, pivot, phase, gain } of this.locks) {
       const lag = cycle + phase;
       const drape = gain * (0.034 * gust * Math.sin(seconds * 2.1 + phase) + 0.12 * activity * Math.cos(lag * 2));
       const sway = gain * (0.056 * gust * Math.sin(seconds * 1.37 + phase) + 0.10 * activity * Math.sin(lag));
