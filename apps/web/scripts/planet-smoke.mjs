@@ -48,7 +48,7 @@ try {
     }, id);
     assert.equal(report.selected, id);
     assert.ok(report.tiles.visible > 0 && report.tiles.level <= 9);
-    if (process.env.DOULUO_VERIFY_ROADS) assert.equal(report.roads, 10);
+    if (process.env.DOULUO_VERIFY_ROADS) assert.equal(report.roads, 11);
     await page.screenshot({ path: `${out}/planet-${id}.jpg`, type: "jpeg", quality: 86 });
     console.log(id, report.tiles);
   }
@@ -59,6 +59,8 @@ try {
   if (process.env.DOULUO_VERIFY_TRAVEL) {
     await page.evaluate(() => window.planetLab.select("xingluo"));
     assert.match(await page.locator("#enter-region").getAttribute("href"), /\?region=xingluo$/);
+    await page.evaluate(() => window.planetLab.select("far-north"));
+    assert.match(await page.locator("#enter-region").getAttribute("href"), /\?region=far-north$/);
   }
   if (process.env.DOULUO_VERIFY_HARBOR) {
     await page.evaluate(() => window.planetLab.select("dongyang"));

@@ -3,10 +3,12 @@ import { CHART_NORTH_Z0 } from "./coordinates.js";
 
 const WARM = 8500, COLD = 24600;
 const WARM_SNOW_LINE = 1170, NORTH_SNOW_DROP = 310;
+const POLAR_EDGE = 25_800, POLAR_COAST = 34_100, POLAR_SNOW_DROP = 575;
 const LOWER = 260, UPPER = 100;
 
 export function snowLine(north) {
-  return WARM_SNOW_LINE - NORTH_SNOW_DROP * smoothstep(WARM, COLD, north);
+  return WARM_SNOW_LINE - NORTH_SNOW_DROP * smoothstep(WARM, COLD, north)
+    - POLAR_SNOW_DROP * smoothstep(POLAR_EDGE, POLAR_COAST, north);
 }
 
 export function alpineWeight(height, north) {
@@ -16,8 +18,10 @@ export function alpineWeight(height, north) {
 
 export const BIOME_GLSL = /* glsl */`
 float worldSnowLine(vec2 p) {
+  float north = ${CHART_NORTH_Z0.toFixed(1)} - p.y;
   return ${WARM_SNOW_LINE.toFixed(1)} - ${NORTH_SNOW_DROP.toFixed(1)} *
-    smoothstep(${WARM.toFixed(1)}, ${COLD.toFixed(1)}, ${CHART_NORTH_Z0.toFixed(1)} - p.y);
+    smoothstep(${WARM.toFixed(1)}, ${COLD.toFixed(1)}, north) - ${POLAR_SNOW_DROP.toFixed(1)} *
+    smoothstep(${POLAR_EDGE.toFixed(1)}, ${POLAR_COAST.toFixed(1)}, north);
 }
 float worldAlpine(float height, float line) {
   return smoothstep(line - ${LOWER.toFixed(1)}, line - ${UPPER.toFixed(1)}, height);

@@ -28,9 +28,17 @@ const ranges = [
   { east: 3330, north: 18080, length: 1500, width: 590, bearing: 1.08, rise: 482, relief: 141, seed: 53 },
 ].map(createMassif);
 
+const northernRidges = [
+  { east: 6200, north: 34_040, length: 1430, width: 510, bearing: 0.34, rise: 460, relief: 115, seed: 71 },
+  { east: 4550, north: 33_880, length: 1200, width: 620, bearing: -0.69, rise: 540, relief: 141, seed: 87 },
+  { east: 7500, north: 34_190, length: 960, width: 390, bearing: 0.74, rise: 290, relief: 113, seed: 99 },
+].map(createMassif);
+
 export function massifHeight(east, north) {
-  if (east < 1900 || east > 5900 || north < 15600 || north > 19700) return 0;
+  const nearby = north >= 32_500 && north < 35_500 && east > 3100 && east < 8500 ? northernRidges :
+    east >= 1900 && east <= 5900 && north >= 15_600 && north <= 19_700 ? ranges : null;
+  if (!nearby) return 0;
   let height = 0;
-  for (const sample of ranges) height += sample(east, north);
+  for (const sample of nearby) height += sample(east, north);
   return height;
 }

@@ -252,6 +252,27 @@ try {
     await page.screenshot({ path: `${output}/haotian-falls${handheld ? "-phone" : ""}.jpg`, type: "jpeg", quality: 88, timeout: 45000 });
     console.log("haotian falls", JSON.stringify({ bed: result.bed.h, water: result.later.cascade }));
   }
+  if (process.env.DOULUO_VERIFY_NORTH) {
+    const north = destinations.get("far-north");
+    const ridgePoint = chartPosition(6200, 34040);
+    const result = await page.evaluate(({ north, ridgePoint }) => {
+      const lab = window.assetLab;
+      lab.select("world-far-north");
+      const view = lab.step(1);
+      return { view, road: lab.sample(north.x, north.z), ridge: lab.sample(...ridgePoint) };
+    }, { north, ridgePoint });
+    assert.ok(result.road.road < 0.05 && result.road.h > snowLine(north.north));
+    assert.ok(result.ridge.h > 750 && result.ridge.h > result.road.h + 300);
+    assert.equal(result.view.district?.buildings, 2);
+    assert.ok(result.view.woodland.trees > 5);
+    assert.ok(result.view.woodland.rocks > 5);
+    assert.deepEqual([result.view.geography.east, result.view.geography.north], [north.east, north.north]);
+    assert.equal(result.view.terrain.footingSize, 80);
+    assert.deepEqual(result.view.errors, []);
+    assert.deepEqual(errors, []);
+    await page.screenshot({ path: `${output}/world-far-north${handheld ? "-phone" : ""}.jpg`, type: "jpeg", quality: 88, timeout: 45_000 });
+    console.log("far north", JSON.stringify({ road: result.road.h, ridge: result.ridge.h }));
+  }
   if (handheld) {
     const proof = await page.evaluate(() => {
       const lab = window.assetLab;

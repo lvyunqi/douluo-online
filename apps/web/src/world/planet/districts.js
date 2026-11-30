@@ -69,7 +69,7 @@ export function createDistricts(G) {
       if (visible) groups.get(visible.id).visible = false;
       visible = area;
       const paving = G.terrain.uniforms.trTown.value;
-      if (area) paving.set(area.x, area.z, area.square, 1);
+      if (area && area.paving !== false) paving.set(area.x, area.z, area.square, 1);
       else paving.w = 0;
       if (!area) return;
       const group = groups.get(area.id) ?? build(area);

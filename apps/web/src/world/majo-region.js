@@ -71,10 +71,13 @@ for (const { route, id, name, x, z } of destinations.values()) {
   surveyNames[`world-${id}`] = name;
 }
 for (const { id, name, x, z, square } of settlements) {
+  if (square === undefined) continue;
   surveys[`world-${id}-square`] = [x + square, z - 1.5, 1.53, 8.5, 0.42];
   surveyNames[`world-${id}-square`] = `${name}广场`;
 }
 surveys["world-dongyang-harbor"] = [dock.x, dock.z, -1.13, 12.8, 0.29];
+const north = destinations.get("far-north");
+surveys["world-far-north"] = [north.x, north.z, 0.1, 10.7, 0.18];
 const summitRoad = roads.find((road) => road.to === "haotian").points;
 const [passX, passZ] = summitRoad.at(-5);
 surveys["haotian-pass"] = [passX, passZ, 0.36, 12, 0.14];

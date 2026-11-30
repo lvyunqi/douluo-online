@@ -56,6 +56,11 @@ const plans = [
       { type: "stall", x: 156, z: harbor.z + 7, w: 3.3, d: 2.1, yaw: Math.PI, height: 2.9, base: harbor.quay.top },
       lamp(152, harbor.z - 4), lamp(162, harbor.z + 4), ...harborRails],
   },
+  {
+    id: "far-north", roof: 0x70899b, plaster: 0xe1ceb8, hall: 0x684b44, paving: false,
+    houses: [house(-12, -19, 7, 6, 0, 1), house(-22, -26, 5, 5, 0, 4)],
+    props: [lamp(-8, -10), wall(-14, -30, 15, 0)],
+  },
 ];
 
 export const landmarks = plans.map((plan) => ({ ...destinations.get(plan.id), ...plan }));

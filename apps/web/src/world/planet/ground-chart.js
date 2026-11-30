@@ -11,7 +11,7 @@ const GATE_NORTH = CHART_NORTH_Z0 - ORIGIN_Z;
 export const AUTHORED_CORE = 2370;
 // Route indices are part of the guest protocol. Append new destinations.
 const routes = ["shrek", "forest", "tiandou", "lingdou", "xingluo", "mingdu", "meadow",
-  "dragon", "haotian", "white-tiger", "oak", "dongyang", "dongyang-harbor", "haotian-falls"];
+  "dragon", "haotian", "white-tiger", "oak", "dongyang", "dongyang-harbor", "haotian-falls", "far-north"];
 
 export function chartPosition(east, north) {
   return [ORIGIN_X + east - GATE_EAST, ORIGIN_Z + GATE_NORTH - north];

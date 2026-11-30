@@ -1,6 +1,6 @@
 # 斗罗大陆地图运行
 
-[斗罗星舆图](https://douluo.mryunqi.com/planet.html)可从全部 11 个地标入场。四座都城已有首批街区，也可探访龙城山门、昊天堡前庭、白虎公爵府、奥克城北境仓场和东阳港。东阳城地标向西南移约 280 m，落在原舆图点旁的陆岸。到达新地点后，角色和原游客 ID 继续使用同一份 PostgreSQL 存档。
+[斗罗星舆图](https://douluo.mryunqi.com/planet.html)可从 12 个地标入场。四座都城已有首批街区，也可探访龙城山门、昊天堡前庭、白虎公爵府、奥克城北境仓场、东阳港和极北之地南缘。东阳城地标向西南移约 280 m，落在原舆图点旁的陆岸。到达新地点后，角色和原游客 ID 继续使用同一份 PostgreSQL 存档。
 
 舆图使用等角立方球地址，行走场景使用大陆的米制投影。史莱克东门位于东 14,100 m、北 2,250 m，网络坐标以东门为原点，用有符号厘米传输。已有游客坐标可直接读入。舆图海岸线和地面共享大陆高程函数，东驿道接入原地图，并由 Hermite 曲线接平地形。
 
@@ -8,7 +8,7 @@
 
 联机鉴权与素材加载并行。通过舆图直达或刷新续玩，首批地形始终围绕服务端确认的位置细化。展台仍按取景点直接加载。浏览器首次进入时用 Worker 烘焙原地图的高度和道路距离纹理，并存入 IndexedDB。生产构建对纹理字节计算 SHA-256，纹理内容相同的发布共用缓存。首访仍在浏览器计算，发布包只携带采样算法和结果摘要。
 
-十条陆路合计 168.1 km，从史莱克东驿道接往星斗大森林，再分向各城镇。打包前在 128 m 高程网格上用 A* 选线，绕开水域和陡坡。道路折角只有通过坡度和底土检查才切圆，沿线每隔最多 16 m 校核一次地表。成品存整数米坐标和分米高程，约 30 KB。地形按 192 m 分桶查询附近路段，用平滑权重接起路基和肩坡。地表和风草共用随相机移动的道路距离纹理，留出同一条驿道，城镇广场沿用石铺材质。旧地图的河道与小径也按线段影响半径分桶，以加快首载地形场的生成。
+十一条陆路合计 183.0 km，从史莱克东驿道接往星斗大森林，再分向各城镇和极北之地。打包前在 128 m 高程网格上用 A* 选线，绕开水域和陡坡。道路折角只有通过坡度和底土检查才切圆，沿线每隔最多 16 m 校核一次地表。成品存整数米坐标和分米高程，约 33 KB。地形按 192 m 分桶查询附近路段，用平滑权重接起路基和肩坡。地表和风草共用随相机移动的道路距离纹理，留出同一条驿道，城镇广场沿用石铺材质。旧地图的河道与小径也按线段影响半径分桶，以加快首载地形场的生成。
 
 各地共用《魔女之旅》参考项目的建筑和市集工厂。四座都城保留各自的屋瓦和摊棚配色，路侧住宅向后让出广场，石灯、花槽、摊棚和喷泉沿广场布置。建筑和街具先量脚下高程再补地基，按 28 m 合批。手机最多保留最近两个街区的合批网格。浏览器和 Rust 从同一份街区布置生成墙体和街具的落脚碰撞。修改布置后执行 `node apps/web/scripts/bake-districts.mjs`，流水线检查结果。服务端只接受目录中的到达点。
 
@@ -20,6 +20,8 @@
 
 昊天飞瀑位于堡南约 270 m 的驿道旁。溪流的六个高程点同时生成水面和沟床，水幕跨过约 15 m 的落差进入潭面。溪床距离沿用地表及风草的采样场，潭水、飞瀑与水雾复用参考项目的材质，共用世界时间。飞瀑在 430 m 内加载，手机档将水雾减至九片。流水作为场景效果，潭床沿用普通地形碰撞。舆图选择昊天堡后可联机进入飞瀑潭岸，游客沿用原 ID。
 
+极北之地的首个落脚点位于北向 32.6 km，为游戏选位。龙城连往雪原的驿道长 14.92 km。南缘约海拔 360 m，设有木屋与石墙，往北三条支脊形成约 830 m 的主峰。雪线随纬度降低，舆图、岩面、积雪和植被上限共用同一条曲线。坡脚沿用参考项目的雪松和雪岩，按地块种子布置。
+
 ## 展台及验收
 
 - [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo) · [星罗广场](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo-square)
@@ -30,6 +32,7 @@
 - 设 `DOULUO_VERIFY_HARBOR=1` 检查东阳港道坡度、甲板落脚、栏杆与[码头展台](https://douluo.mryunqi.com/?view=assets&asset=world-dongyang-harbor)。设 `DOULUO_VERIFY_TRAVEL=dongyang-harbor` 运行联机回归，也可[直接进入东阳港](https://douluo.mryunqi.com/?region=dongyang-harbor)。
 - 设 `DOULUO_VERIFY_MOUNTAINS=1` 检查峰脊高程和城堡地基，通过[昊天山道展台](https://douluo.mryunqi.com/?view=assets&asset=haotian-pass)巡看。
 - 设 `DOULUO_VERIFY_CASCADE=1` 检查沟床、潭岸和水幕时钟。设 `DOULUO_VERIFY_TRAVEL=haotian-falls` 运行联机回归。[飞瀑展台](https://douluo.mryunqi.com/?view=assets&asset=haotian-falls) · [联机前往](https://douluo.mryunqi.com/?region=haotian-falls)
+- 设 `DOULUO_VERIFY_NORTH=1` 检查极北雪线、驿道路基和峰脊。 [极北之地展台](https://douluo.mryunqi.com/?view=assets&asset=world-far-north) · [联机前往](https://douluo.mryunqi.com/?region=far-north)
 
 [猎魂草场联机地形测试](https://douluo.mryunqi.com/?region=meadow&tools=terrain)可在出生点附近触发一次凹坑。服务端检验触发距离，只发 15 字节的事件 ID、厘米坐标和剩余时间。浏览器按位置和 ID 算种子，重建凹坑并在 8 秒后恢复。迟到的游客收到同一事件和剩余时间。运行 `terrain-online-smoke.mjs` 检查传播、迟到重放和恢复。
 

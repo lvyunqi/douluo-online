@@ -5,7 +5,7 @@ const links = [
   ["shrek", "forest"], ["forest", "xingluo"], ["xingluo", "white-tiger"],
   ["forest", "lingdou"], ["lingdou", "dragon"], ["dragon", "tiandou"],
   ["tiandou", "haotian"], ["tiandou", "dongyang"], ["dongyang", "oak"],
-  ["oak", "mingdu"],
+  ["oak", "mingdu"], ["dragon", "far-north"],
 ];
 const STEP = 128;
 const MIN_X = -57_344, MIN_Z = -30_720;

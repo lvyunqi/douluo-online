@@ -38,6 +38,7 @@ export const settlements = [...districts, ...landmarks];
 
 export function districtRoad(x, z) {
   for (const area of settlements) {
+    if (area.paving === false) continue;
     const dx = x - area.x, across = Math.abs(z - area.z);
     const approach = area.id === "dongyang" ? harborRoad(dx, z - area.z) : Infinity;
     if (approach < 30 && dx >= 68) return approach;
