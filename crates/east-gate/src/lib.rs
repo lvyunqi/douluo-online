@@ -2,13 +2,20 @@ mod store;
 
 use axum::{
     body::Bytes,
-    extract::{ws::{Message, WebSocket}, State, WebSocketUpgrade},
+    extract::{
+        ws::{Message, WebSocket},
+        State, WebSocketUpgrade,
+    },
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::get,
     Router,
 };
-use std::{collections::BTreeMap, sync::{Arc, Mutex}, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::sync::{watch, Semaphore};
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
@@ -24,7 +31,10 @@ struct Player {
 
 impl Player {
     fn advance(&mut self) -> bool {
-        if self.last_input.is_none_or(|t| t.elapsed() > Duration::from_millis(450)) {
+        if self
+            .last_input
+            .is_none_or(|t| t.elapsed() > Duration::from_millis(450))
+        {
             self.axes = [0, 0];
         }
         let [x, z] = self.axes.map(f64::from);
@@ -89,30 +99,47 @@ pub fn router() -> Router {
             }
         }
     });
-    Router::new().route("/alpha/play", get(upgrade)).with_state(Realm {
-        room, db: Arc::default(), frames, slots: Arc::new(Semaphore::new(LIMIT)), admission: Arc::default(),
-    })
+    Router::new()
+        .route("/alpha/play", get(upgrade))
+        .with_state(Realm {
+            room,
+            db: Arc::default(),
+            frames,
+            slots: Arc::new(Semaphore::new(LIMIT)),
+            admission: Arc::default(),
+        })
 }
 
 async fn upgrade(State(realm): State<Realm>, ws: WebSocketUpgrade) -> Response {
     let Ok(slot) = realm.slots.clone().try_acquire_owned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    ws.max_message_size(64).max_frame_size(64).on_upgrade(move |socket| async move {
-        play(socket, realm).await;
-        drop(slot);
-    })
+    ws.max_message_size(64)
+        .max_frame_size(64)
+        .on_upgrade(move |socket| async move {
+            play(socket, realm).await;
+            drop(slot);
+        })
 }
 
 async fn send(socket: &mut WebSocket, bytes: Bytes) -> bool {
-    matches!(timeout(Duration::from_secs(3), socket.send(Message::Binary(bytes))).await, Ok(Ok(())))
+    matches!(
+        timeout(Duration::from_secs(3), socket.send(Message::Binary(bytes))).await,
+        Ok(Ok(()))
+    )
 }
 
 async fn play(mut socket: WebSocket, mut realm: Realm) {
-    let Ok(Some(Ok(Message::Binary(key)))) = timeout(Duration::from_secs(6), socket.recv()).await else { return };
-    if key.len() != 33 || key[0] != 1 { return }
+    let Ok(Some(Ok(Message::Binary(key)))) = timeout(Duration::from_secs(6), socket.recv()).await
+    else {
+        return;
+    };
+    if key.len() != 33 || key[0] != 1 {
+        return;
+    }
     let admission = realm.admission.lock().await;
-    let Ok(Ok((id,x,z))) = timeout(Duration::from_secs(5), realm.db.identify(&key[1..])).await else {
+    let Ok(Ok((id, x, z))) = timeout(Duration::from_secs(5), realm.db.identify(&key[1..])).await
+    else {
         drop(admission);
         let _ = send(&mut socket, Bytes::from_static(&[4, 1])).await;
         return;
@@ -120,11 +147,17 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let first = {
         let mut room = realm.room.lock().unwrap();
         if let std::collections::btree_map::Entry::Vacant(slot) = room.players.entry(id) {
-            slot.insert(Player { x,z,..Player::default() });
+            slot.insert(Player {
+                x,
+                z,
+                ..Player::default()
+            });
             room.dirty = true;
             realm.frames.borrow_and_update();
             Some(room.snapshot())
-        } else { None }
+        } else {
+            None
+        }
     };
     drop(admission);
     let Some(first) = first else {
@@ -133,7 +166,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     };
     let mut hello = vec![1];
     hello.extend(id.to_le_bytes());
-    let mut saved = (x,z);
+    let mut saved = (x, z);
     if send(&mut socket, hello.into()).await && send(&mut socket, first).await {
         let mut flush = interval(Duration::from_secs(10));
         let mut window = Instant::now();
@@ -174,7 +207,16 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         room.dirty = true;
         room.players.remove(&id).unwrap()
     };
-    if (player.x,player.z) != saved && !matches!(timeout(Duration::from_secs(3),realm.db.save(id,(player.x,player.z))).await, Ok(Ok(()))) {
+    if (player.x, player.z) != saved
+        && !matches!(
+            timeout(
+                Duration::from_secs(3),
+                realm.db.save(id, (player.x, player.z))
+            )
+            .await,
+            Ok(Ok(()))
+        )
+    {
         eprintln!("east-gate: guest position save unavailable");
     }
 }

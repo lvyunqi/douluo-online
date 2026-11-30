@@ -35,12 +35,14 @@ impl Store {
         for _ in 0..10 {
             let id: i32 = random_range(10_000_000..100_000_000);
             let spawn = (id % 7 - 3) * 130;
-            let row = db.query_one(
-                "INSERT INTO east_gate_guest (id, credential, x) VALUES ($1,$2,$3)
+            let row = db
+                .query_one(
+                    "INSERT INTO east_gate_guest (id, credential, x) VALUES ($1,$2,$3)
                  ON CONFLICT (credential) DO UPDATE SET credential=EXCLUDED.credential
                  RETURNING id,x,z",
-                &[&id, &digest, &spawn],
-            ).await;
+                    &[&id, &digest, &spawn],
+                )
+                .await;
             match row {
                 Ok(row) => return Ok((row.get(0), row.get(1), row.get(2))),
                 Err(e) if e.code() == Some(&SqlState::UNIQUE_VIOLATION) => continue,
@@ -51,10 +53,14 @@ impl Store {
     }
 
     pub async fn save(&self, id: i32, position: (i32, i32)) -> Result<(), String> {
-        self.connection().await?.execute(
-            "UPDATE east_gate_guest SET x=$2,z=$3 WHERE id=$1",
-            &[&id, &position.0, &position.1],
-        ).await.map_err(|_| "position save")?;
+        self.connection()
+            .await?
+            .execute(
+                "UPDATE east_gate_guest SET x=$2,z=$3 WHERE id=$1",
+                &[&id, &position.0, &position.1],
+            )
+            .await
+            .map_err(|_| "position save")?;
         Ok(())
     }
 }
