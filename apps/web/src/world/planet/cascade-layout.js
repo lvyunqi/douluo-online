@@ -8,6 +8,14 @@ export const haotianCascade = {
   pool: { offset: 7, level: 826.6, radius: 8.3 },
 };
 
+export const cascadeArrival = {
+  x: haotianCascade.x + 16,
+  z: haotianCascade.z + 12,
+  yaw: 0.94,
+  distance: 14.8,
+  pitch: 0.1,
+};
+
 const { x: lipX, z: lipZ, creek, pool } = haotianCascade;
 const [crest, lip, halfWidth] = creek.at(-1);
 export const poolXScale = 1.12;

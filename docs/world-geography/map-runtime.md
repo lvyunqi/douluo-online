@@ -18,7 +18,7 @@
 
 昊天堡建在约 791 m 的山脊平台，西北山脉的取样峰值超过 1,400 m。从天斗上山的驿道随高程重新选线。山脊由有界旋转椭圆叠加，局部坐标里两层脊状噪声形成沟谷。椭圆包络在边缘的值与一阶导数归零，低 LOD 与近地地表采样同一高程。北部雪线随纬度过渡，舆图着色、近地岩面、草和松林共用海拔规则。
 
-昊天飞瀑位于堡南约 270 m 的驿道旁。溪流的六个高程点同时生成水面和沟床，水幕跨过约 15 m 的落差进入潭面。溪床距离沿用地表及风草的采样场，潭水、飞瀑与水雾复用参考项目的材质，共用世界时间。飞瀑在 430 m 内加载，手机档将水雾减至九片。流水作为场景效果，潭床沿用普通地形碰撞。舆图选择昊天堡后可直达飞瀑展台。
+昊天飞瀑位于堡南约 270 m 的驿道旁。溪流的六个高程点同时生成水面和沟床，水幕跨过约 15 m 的落差进入潭面。溪床距离沿用地表及风草的采样场，潭水、飞瀑与水雾复用参考项目的材质，共用世界时间。飞瀑在 430 m 内加载，手机档将水雾减至九片。流水作为场景效果，潭床沿用普通地形碰撞。舆图选择昊天堡后可联机进入飞瀑潭岸，游客沿用原 ID。
 
 ## 展台及验收
 
@@ -29,7 +29,7 @@
 - 设 `DOULUO_VERIFY_ROADS=1` 检查舆图路线及[史莱克至星斗驿道展台](https://douluo.mryunqi.com/?view=assets&asset=east-trunk-road)。
 - 设 `DOULUO_VERIFY_HARBOR=1` 检查东阳港道坡度、甲板落脚、栏杆与[码头展台](https://douluo.mryunqi.com/?view=assets&asset=world-dongyang-harbor)。设 `DOULUO_VERIFY_TRAVEL=dongyang-harbor` 运行联机回归，也可[直接进入东阳港](https://douluo.mryunqi.com/?region=dongyang-harbor)。
 - 设 `DOULUO_VERIFY_MOUNTAINS=1` 检查峰脊高程和城堡地基，通过[昊天山道展台](https://douluo.mryunqi.com/?view=assets&asset=haotian-pass)巡看。
-- 设 `DOULUO_VERIFY_CASCADE=1` 检查沟床、潭岸和水幕时钟，可直接打开[昊天飞瀑展台](https://douluo.mryunqi.com/?view=assets&asset=haotian-falls)。
+- 设 `DOULUO_VERIFY_CASCADE=1` 检查沟床、潭岸和水幕时钟。设 `DOULUO_VERIFY_TRAVEL=haotian-falls` 运行联机回归。[飞瀑展台](https://douluo.mryunqi.com/?view=assets&asset=haotian-falls) · [联机前往](https://douluo.mryunqi.com/?region=haotian-falls)
 
 [猎魂草场联机地形测试](https://douluo.mryunqi.com/?region=meadow&tools=terrain)可在出生点附近触发一次凹坑。服务端检验触发距离，只发 15 字节的事件 ID、厘米坐标和剩余时间。浏览器按位置和 ID 算种子，重建凹坑并在 8 秒后恢复。迟到的游客收到同一事件和剩余时间。运行 `terrain-online-smoke.mjs` 检查传播、迟到重放和恢复。
 

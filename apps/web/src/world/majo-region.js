@@ -16,7 +16,7 @@ import { createDistricts } from "./planet/districts.js";
 import { settlements } from "./planet/district-layout.js";
 import { harborFooting } from "./planet/harbor-layout.js";
 import { roads } from "./planet/roads.js";
-import { haotianCascade } from "./planet/cascade-layout.js";
+import { cascadeArrival, haotianCascade } from "./planet/cascade-layout.js";
 import { createCascadeLayer } from "./planet/cascade.js";
 import manifest from "../reference/majo-world/manifest.json";
 
@@ -35,12 +35,11 @@ export function mapPosition(out, x, z, feet = -Infinity) {
 
 const gate = { id: "shrek", name: "史莱克东门", detail: "学院东门 · 猎魂路" };
 const wilderness = { name: "斗罗大陆", detail: "野外" };
-const falls = { id: "haotian", name: "昊天飞瀑", detail: "昊天堡南麓" };
 export function placeAt(x, z) {
   if (Math.abs(x - 1910) < 70 && Math.abs(z + 187) < 62) return destinations.get("meadow");
   if (Math.abs(x - dock.x - 16) < 37 && Math.abs(z - dock.z) < 30) return dock;
   if (Math.max(Math.abs(x), Math.abs(z)) < 3000) return gate;
-  if (Math.abs(x - haotianCascade.x) < 66 && Math.abs(z - haotianCascade.z) < 55) return falls;
+  if (Math.abs(x - haotianCascade.x) < 66 && Math.abs(z - haotianCascade.z) < 55) return destinations.get("haotian-falls");
   for (const place of destinations.values()) {
     if (place.route && Math.abs(x - place.x) < 480 && Math.abs(z - place.z) < 480) return place;
   }
@@ -66,7 +65,7 @@ const [[roadX, roadZ], [nextX, nextZ]] = roads[0].points.slice(5, 7);
 surveys["east-trunk-road"] = [roadX, roadZ, Math.atan2(roadX - nextX, roadZ - nextZ), 10, 0.26];
 surveyNames["east-trunk-road"] = "史莱克至星斗驿道";
 for (const { route, id, name, x, z } of destinations.values()) {
-  if (route === 0 || id === "meadow") continue;
+  if (route === 0 || id === "meadow" || id === "haotian-falls") continue;
   const wood = id === "forest";
   surveys[`world-${id}`] = [x, z, wood ? 0.22 : 1.53, wood ? 9 : 7.4, 0.25];
   surveyNames[`world-${id}`] = name;
@@ -80,7 +79,7 @@ const summitRoad = roads.find((road) => road.to === "haotian").points;
 const [passX, passZ] = summitRoad.at(-5);
 surveys["haotian-pass"] = [passX, passZ, 0.36, 12, 0.14];
 surveyNames["haotian-pass"] = "昊天山道";
-surveys["haotian-falls"] = [haotianCascade.x + 16, haotianCascade.z + 12, 0.94, 14.8, 0.10];
+surveys["haotian-falls"] = [cascadeArrival.x, cascadeArrival.z, cascadeArrival.yaw, cascadeArrival.distance, cascadeArrival.pitch];
 surveyNames["haotian-falls"] = "昊天飞瀑";
 
 function cameraClearance(origin, direction, distance) {

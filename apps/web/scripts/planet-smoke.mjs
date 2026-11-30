@@ -69,10 +69,10 @@ try {
   }
   if (process.env.DOULUO_VERIFY_CASCADE) {
     await page.evaluate(() => window.planetLab.select("haotian"));
-    assert.equal(await page.locator("#inspect-falls").getAttribute("href"), "./?view=assets&asset=haotian-falls");
-    assert.ok(await page.locator("#inspect-falls").isVisible());
+    assert.equal(await page.locator("#enter-falls").getAttribute("href"), "./?region=haotian-falls");
+    assert.ok(await page.locator("#enter-falls").isVisible());
     await page.evaluate(() => window.planetLab.select("continent"));
-    assert.ok(await page.locator("#inspect-falls").isHidden());
+    assert.ok(await page.locator("#enter-falls").isHidden());
   }
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

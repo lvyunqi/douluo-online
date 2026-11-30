@@ -2,6 +2,7 @@ import { fbm, lerp, noise2, smoothstep } from "../../reference/majo-world/core/u
 import { continentalHeight } from "./continent.js";
 import { CHART_NORTH_Z0, places, tileAddress, toSphere } from "./coordinates.js";
 import { harbor, harborGround } from "./harbor-layout.js";
+import { cascadeArrival } from "./cascade-layout.js";
 
 export const ORIGIN_X = 2224;
 export const ORIGIN_Z = 62;
@@ -10,7 +11,7 @@ const GATE_NORTH = CHART_NORTH_Z0 - ORIGIN_Z;
 export const AUTHORED_CORE = 2370;
 // Route indices are part of the guest protocol. Append new destinations.
 const routes = ["shrek", "forest", "tiandou", "lingdou", "xingluo", "mingdu", "meadow",
-  "dragon", "haotian", "white-tiger", "oak", "dongyang", "dongyang-harbor"];
+  "dragon", "haotian", "white-tiger", "oak", "dongyang", "dongyang-harbor", "haotian-falls"];
 
 export function chartPosition(east, north) {
   return [ORIGIN_X + east - GATE_EAST, ORIGIN_Z + GATE_NORTH - north];
@@ -27,6 +28,10 @@ export const destinations = new Map(
     if (id === "meadow") {
       const x = 1910, z = -175;
       return [id, { id, name: "猎魂草场", detail: "地形实验场", x, z, route, ...chartLocation(x, z) }];
+    }
+    if (id === "haotian-falls") {
+      const { x, z } = cascadeArrival;
+      return [id, { id, atlasId: "haotian", name: "昊天飞瀑", detail: "昊天堡南麓", x, z, route, ...chartLocation(x, z) }];
     }
     const dock = id === "dongyang-harbor";
     const place = places.find((entry) => entry.id === (dock ? "dongyang" : id));

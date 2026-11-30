@@ -390,8 +390,12 @@ async function enter() {
   });
   map = await import("./world/majo-region.js");
   arrival = lab ? undefined : map.destinations.get(params.get("region"));
+  if (arrival) {
+    el("loading-title").textContent = arrival.name;
+    document.title = `${arrival.name} · 斗罗大陆`;
+  }
   const initialSurvey = lab ? params.get("asset") || "gate"
-    : arrival?.id === "meadow" ? "meadow" : `world-${arrival?.id}`;
+    : map.surveys[arrival?.id] ? arrival.id : `world-${arrival?.id}`;
   const view = Object.hasOwn(map.surveys, initialSurvey) ? map.surveys[initialSurvey] : map.surveys.gate;
   const start = arrival ? [arrival.x, arrival.z, ...view.slice(2)] : view;
   [region] = await Promise.all([

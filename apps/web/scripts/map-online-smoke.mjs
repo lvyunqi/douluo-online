@@ -112,6 +112,12 @@ try {
       peer.send(Uint8Array.of(2, 0, 0));
     }
   }
+  if (travel === "haotian-falls") {
+    assert.equal(player.cascade.meshes, 5);
+    assert.equal(player.terrain.footingSize, 80);
+    assert.deepEqual([player.initialTerrainFocus[0], player.initialTerrainFocus[2]], [destination.x, destination.z]);
+    assert.equal(await page.locator("#map-hud .hud-tracker .tt").textContent(), "昊天飞瀑");
+  }
   await page.waitForFunction(() => window.eastGate.snapshot().rtt > 0, undefined, { timeout: 45_000 });
   await page.screenshot({ path: `${output}/${travel ? `live-${travel}-phone` : "live-phone"}.jpg`, type: "jpeg", quality: 88, timeout: 45000 });
   assert.deepEqual(errors, []);
