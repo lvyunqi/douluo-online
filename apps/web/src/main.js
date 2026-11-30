@@ -4,6 +4,7 @@ import { traveler, prepareAvatar } from "./traveler.js";
 import { Guests } from "./guests.js";
 import { Controls } from "./controls.js";
 import { createMapHud } from "./world/map-hud.js";
+import { createRenderQuality } from "./world/render-quality.js";
 
 const el = (id) => document.getElementById(id);
 const canvas = el("world"),
@@ -198,6 +199,8 @@ async function enter() {
   let width = 1, height = 1, elapsed = 0, fps = 0, frameCount = 0, meter = 0;
   let previous = performance.now(), readyAt = 0, activeSurvey = "gate", playing = true;
   let cameraDistance = 0;
+  const quality = createRenderQuality(touchDevice, (detail, scale) => region.setRenderQuality(detail, scale));
+  document.addEventListener("visibilitychange", quality.resetSamples);
 
   function resize() {
     width = canvas.clientWidth;
@@ -353,6 +356,7 @@ async function enter() {
     return {
       ready: readyAt > 0, readyAt, online: !!transport?.ready, id: localId, fps, rtt: transport?.rtt,
       position: p?.toArray(), camera: camera.position.toArray(), survey: activeSurvey,
+      quality: quality.snapshot(),
       players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z })),
       ...(region?.stats() ?? {}),
     };
@@ -370,6 +374,7 @@ async function enter() {
     } }),
     avatar,
   ]);
+  resize();
   setPackageState("scene", "ready");
   if (lab) {
     localId = 10000000;
@@ -387,6 +392,11 @@ async function enter() {
       resetTime: () => {
         elapsed = 0;
         region.craters.reset();
+      },
+      setQuality: (level) => quality.force(level),
+      profileQuality: (intervals) => {
+        for (const ms of intervals) quality.update(ms / 1000);
+        return quality.snapshot();
       },
       probeMove: (x, z, dx, dz) => {
         const point = new T.Vector3();
@@ -421,9 +431,11 @@ async function enter() {
 
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.1, Math.max(0, (now - previous) / 1000));
+    const realDt = Math.max(0, (now - previous) / 1000);
+    const dt = Math.min(0.1, realDt);
     previous = now;
     if (!playing) return;
+    if (!lab && gameStarted && !document.hidden) quality.update(realDt);
     elapsed += dt;
     tick(dt, now);
     draw(dt, now);

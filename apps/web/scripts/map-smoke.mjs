@@ -11,7 +11,10 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--disk-cache-size=1", "--disable-gpu-shader-disk-cache"],
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 1120, height: 630 } });
+  const handheld = Boolean(process.env.DOULUO_VERIFY_QUALITY);
+  const page = await browser.newPage(handheld
+    ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
+    : { viewport: { width: 1120, height: 630 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (line) => { if (line.type() === "error") errors.push(line.text()); });
@@ -84,6 +87,35 @@ try {
   const cold = await page.evaluate(() => window.eastGate.snapshot().terrainFieldSource);
   assert.ok(["worker", "cache"].includes(cold), `Unexpected terrain source: ${cold}`);
   console.log("field", cold);
+  if (handheld) {
+    const proof = await page.evaluate(() => {
+      const lab = window.assetLab;
+      lab.select("lake");
+      lab.setQuality(null);
+      const original = lab.step(1);
+      const hitch = lab.profileQuality([900]);
+      const shed = lab.profileQuality(Array(64).fill(33));
+      const lighter = lab.step(1);
+      lab.profileQuality(Array(300).fill(33));
+      const reduced = lab.step(1);
+      lab.profileQuality(Array(3200).fill(1000 / 60));
+      const restored = lab.step(1);
+      return { original, hitch, shed, lighter, reduced, restored };
+    });
+    assert.equal(proof.hitch.level, 0);
+    assert.equal(proof.shed.detail, 1);
+    assert.equal(proof.shed.scale, 1);
+    assert.equal(proof.lighter.water.reflection, false);
+    assert.ok(proof.lighter.flora.grassTriangles < proof.original.flora.grassTriangles);
+    assert.ok(proof.reduced.renderSize[0] < proof.original.renderSize[0]);
+    assert.equal(proof.restored.quality.level, 0);
+    assert.deepEqual(proof.restored.renderSize, proof.original.renderSize);
+    assert.deepEqual(proof.restored.errors, []);
+    console.log("quality", JSON.stringify({
+      grass: [proof.original.flora.grassTriangles, proof.lighter.flora.grassTriangles],
+      pixels: [proof.original.renderSize, proof.reduced.renderSize, proof.restored.renderSize],
+    }));
+  }
   if (process.env.DOULUO_VERIFY_CACHE) {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.eastGate?.snapshot().ready, undefined, { timeout: 180_000 });

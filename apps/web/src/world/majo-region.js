@@ -136,8 +136,22 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   }
   terrainSystem.start();
   const craters = lab ? createCraterEvents(world) : undefined;
+  let detail = 0, scale = 1;
   return {
-    resize(width, height) { G.events.emit("resize", { w: width, h: height }); },
+    resize(width, height) {
+      G.events.emit("resize", { w: width, h: height });
+      if (scale < 1) G.post.setRenderScale(renderer.getPixelRatio() * scale);
+    },
+    setRenderQuality(nextDetail, nextScale) {
+      if (nextDetail !== detail) {
+        G.events.emit("perf:lite", { level: nextDetail });
+        detail = nextDetail;
+      }
+      if (nextScale !== scale) {
+        G.post.setRenderScale(nextScale === 1 ? null : renderer.getPixelRatio() * nextScale);
+        scale = nextScale;
+      }
+    },
     draw(dt, seconds, feet) {
       G.time.t = G.state.playTime = seconds;
       G.time.dt = G.time.rdt = dt;
@@ -171,6 +185,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         terrain: G.terrain.stats(),
         flora: G.flora.stats?.(),
         water: G.water.stats?.(),
+        renderSize: G.post.renderSize.toArray(),
         structures: Object.keys(G.structures.places),
         colliders: world.colliders.length,
         errors: G.errors.map(({ where, message }) => ({ where, message })),
