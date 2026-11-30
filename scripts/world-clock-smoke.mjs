@@ -2,12 +2,20 @@ import assert from "node:assert/strict";
 import { WorldClock, daySeconds } from "../apps/web/src/world-clock.ts";
 
 const clock = new WorldClock();
-clock.reset(1234);
 for (const hz of [30, 60, 144]) {
-  for (let step = 0; step <= hz * 2; step++)
-    clock.sample(1234 + (step * 1000) / hz);
-  assert.equal(clock.seconds, 2);
+  clock.reset(1234);
+  clock.setTime({ hour: 23.98, rate: 1 });
+  const angle = (2 * Math.PI) / (daySeconds * hz);
+  const expectedChord = 2 * Math.sin(angle / 2);
+  for (let frame = 1; frame <= hz * 2; frame++) {
+    const { x, y, z } = clock.sun;
+    clock.sample(1234 + (frame * 1000) / hz);
+    const chord = Math.hypot(clock.sun.x - x, clock.sun.y - y, clock.sun.z - z);
+    assert.ok(Math.abs(chord - expectedChord) < 1e-12, "uniform sun orbit");
+  }
+  assert.ok(clock.hour < 1, "orbit crosses midnight at every refresh rate");
 }
+clock.reset(1234);
 clock.sample(1234 + daySeconds * 1000);
 assert.equal(clock.hour, 9);
 clock.setHour(-6);
@@ -28,11 +36,42 @@ joiner.sample(410, 1080, 410);
 assert.equal(clock.hour, joiner.hour);
 clock.reset(200);
 clock.sample(200, 0xfffffffe, 200);
-clock.sample(333, 2, 333);
+clock.sample(200 + (4 * 1000) / 30, 2);
 assert.ok(Math.abs(clock.seconds - (2 ** 32 + 2) / 30) < 1e-7);
 const before = clock.seconds;
 clock.sample(600, 3, 600);
 assert.ok(clock.seconds > before, "delayed snapshots must not reverse time");
+
+// Snapshots can alternate between quick and slow arrivals. Keep advancing at
+// each presentation, without changing the speed abruptly at a packet boundary.
+clock.reset(0);
+clock.sample(0, 0);
+const arrivals = [0, 80, 0, 70, 10, 50, 0, 20].map(
+  (delay, index) => 100 * (index + 1) + delay,
+);
+let packet = 0;
+let previousSpeed = 1;
+for (let frame = 1; frame <= 180; frame++) {
+  const now = (frame * 1000) / 60;
+  const previous = clock.seconds;
+  if (packet < arrivals.length && now >= arrivals[packet]) {
+    clock.sample(now, (packet + 1) * 3, arrivals[packet]);
+    packet++;
+  } else {
+    clock.sample(now);
+  }
+  const speed = (clock.seconds - previous) * 60;
+  assert.ok(speed >= 0.95 - 1e-9 && speed <= 1.05 + 1e-9);
+  assert.ok(Math.abs(speed - previousSpeed) < 0.004, "gradual network slewing");
+  previousSpeed = speed;
+}
+assert.equal(packet, arrivals.length);
+clock.sample(10000);
+assert.ok(
+  Math.abs(clock.seconds - 9.98) < 1e-5,
+  "converge and extrapolate during silence",
+);
+
 clock.reset(0);
 clock.sample(0);
 assert.equal(clock.snapshot().source, "local");

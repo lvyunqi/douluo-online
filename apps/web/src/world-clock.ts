@@ -3,6 +3,8 @@
 export const daySeconds = 900;
 const startHour = 9;
 const tau = Math.PI * 2;
+const syncTimeMs = 750;
+const maxSyncRate = 0.05;
 export function daylightAt(altitude: number) {
   const t = Math.max(0, Math.min(1, (altitude + 0.14) / 0.34));
   return t * t * (3 - 2 * t);
@@ -35,13 +37,15 @@ export class WorldClock {
   private previewSeconds = 0;
   private calendarSeconds = 0;
   private originMs = 0;
+  private filteredOriginMs = 0;
   private targetOriginMs = 0;
   private priorMs = 0;
   private lastTick?: number;
   private ticks = 0;
 
   reset(now: number) {
-    this.originMs = this.targetOriginMs = this.priorMs = now;
+    this.originMs = this.filteredOriginMs = this.targetOriginMs = this.priorMs =
+      now;
     this.lastTick = undefined;
     this.ticks = 0;
     this.previewMs = null;
@@ -82,16 +86,23 @@ export class WorldClock {
       this.ticks +=
         this.lastTick === undefined ? tick : (tick - this.lastTick) >>> 0;
       this.targetOriginMs = receivedAt - this.ticks * (1000 / 30);
-      if (this.lastTick === undefined) this.originMs = this.targetOriginMs;
+      if (this.lastTick === undefined)
+        this.originMs = this.filteredOriginMs = this.targetOriginMs;
       this.lastTick = tick;
     }
-    // Slew at most 10% in either direction, so delayed snapshots cannot
-    // reverse particle motion or flash a sunset on network jitter.
-    const limit = Math.max(0, now - this.priorMs) * 0.1;
-    this.originMs += Math.min(
-      limit,
-      Math.max(-limit, this.targetOriginMs - this.originMs),
-    );
+    const dt = Math.max(0, now - this.priorMs);
+    const target = this.targetOriginMs;
+    if (this.originMs !== target || this.filteredOriginMs !== target) {
+      // Exact step of two cascaded exponential filters. A change in packet
+      // arrival time changes the correction gradually, including across slow frames.
+      const step = dt / syncTimeMs;
+      const decay = Math.exp(-step);
+      const error = this.filteredOriginMs - target;
+      const next = target + ((this.originMs - target) + error * step) * decay;
+      const limit = dt * maxSyncRate;
+      this.originMs += Math.min(limit, Math.max(-limit, next - this.originMs));
+      this.filteredOriginMs = target + error * decay;
+    }
     this.priorMs = now;
     this.seconds = Math.max(0, (now - this.originMs) / 1000);
     this.updateCalendar(now);

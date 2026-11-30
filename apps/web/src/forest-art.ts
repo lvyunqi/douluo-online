@@ -62,9 +62,7 @@ export const brushMaterial = (
       vec3 n=normalize(norm);float sun=max(0.,dot(n,uKeyDirection))*uDirectVisibility;
       vec2 grain=floor(vec2(pos.x*.55+pos.z*.18+pos.y*.32,pos.z*.75+pos.y*.81));
       float brush=(floor(hash(grain)*4.)-1.5)*.055*(1.-smoothstep(140.,390.,depth));
-      float bands=sun*5.+.5;
-      float band=(floor(bands)+smoothstep(.82,1.,fract(bands)))/5.;
-      vec3 col=tint*((uAmbientColor+uKeyColor*band+brush)*shadeTint(forestShade(pos,1.7))+lamp*vec3(.81,.39,.12));
+      vec3 col=tint*((uAmbientColor+uKeyColor*sun+brush)*shadeTint(forestShade(pos,1.7))+lamp*vec3(.81,.39,.12));
       col=mix(col,uFogColor,smoothstep(220.,790.,depth)*.76);
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>

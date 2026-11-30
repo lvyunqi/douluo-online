@@ -477,12 +477,14 @@ export class HDRenderer {
     const activeFire =
       fx.flames > 0 && (this.nearFlame || now - this.previewAt < 850);
     const idleInterval =
-      activeFire || (night > 0.04 && fx.fireflies > 0)
-        ? 0
-        : fx.flow > 0 || this.wind.uniform.value.y > 0.01
-          ? 32
-          : 100;
+      fx.flow > 0 || this.wind.uniform.value.y > 0.01 ? 32 : 100;
+    // The main pass presents the current sun and reprojected shadows together.
+    // Coalesce idle draws only when the inspector has paused the orbit.
     const settled =
+      clock.rate === 0 &&
+      !activeFire &&
+      (night <= 0.04 || fx.fireflies === 0) &&
+      now - this.lastAtmosphere < idleInterval &&
       s.map === 0 &&
       !reset &&
       !this.invalidate &&
@@ -495,7 +497,6 @@ export class HDRenderer {
       Math.abs(this.aim.x - localX) + Math.abs(this.aim.z - localZ) < 0.015;
     if (
       settled &&
-      now - this.lastAtmosphere < idleInterval &&
       s.actors.every((a) => {
         const body = this.players[a.id];
         return (

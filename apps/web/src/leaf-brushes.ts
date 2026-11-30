@@ -379,7 +379,7 @@ export class CrownLibrary {
           float face=dot(n,uKeyDirection)*uDirectVisibility;
           float shade=forestShade(wp,1.45);
           float value=face*.55+local.y*.26+(brush*.44+tipInk*.21)*uLeafPigment-shade*.21;
-          float aa=clamp(fwidth(value),.018,.085);
+          float aa=clamp(fwidth(value),.085,.15);
           vec3 deep=mix(palette[0]*vec3(.54,.69,.83),palette[0]*vec3(1.06,1.1,1.08),
             smoothstep(-.72-aa,-.72+aa,value));
           vec3 base=mix(deep,palette[1],smoothstep(-.30-aa,-.30+aa,value));

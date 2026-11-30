@@ -89,6 +89,26 @@ try {
   if (process.env.DEMO_SCREENSHOT)
     await p.screenshot({ path: process.env.DEMO_SCREENSHOT });
   if (mode === "training") {
+    const frozen = await p.evaluate(async () => {
+      const { effects } = soulDemo.snapshot();
+      const suppressed = ["wind", "flow", "flames"];
+      for (const name of suppressed) soulDemo.setEffect(name, 0);
+      soulDemo.setTime({ hour: 9, rate: 1 });
+      const nextFrame = () => new Promise(requestAnimationFrame);
+      await nextFrame();
+      let previous = soulDemo.snapshot().forestLighting.direction[0];
+      let frozen = 0;
+      for (let frame = 0; frame < 8; frame++) {
+        await nextFrame();
+        const current = soulDemo.snapshot().forestLighting.direction[0];
+        if (current === previous) frozen++;
+        previous = current;
+      }
+      for (const name of suppressed) soulDemo.setEffect(name, effects[name]);
+      soulDemo.setTime(null);
+      return frozen;
+    });
+    assert.equal(frozen, 0, "idle renderer skipped advancing sunlight");
     for (const [hour, sign] of [
       [9, 1],
       [15, -1],
