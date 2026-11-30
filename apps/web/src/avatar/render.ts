@@ -39,16 +39,21 @@ varying float sun;
   varying vec2 vInkUv;
 #endif
 void main(){
-  float key=smoothstep(-.18,.055,sun);
-  vec3 shade=mix(vec3(.62,.64,.73),vec3(1.06,1.015,.95),key);
-  shade+=.085*smoothstep(.58,.92,sun);
   vec3 albedo=color;
   #ifdef AVATAR_FACE
+    // The broader warm channel softens the cheek and jaw terminator.
+    vec3 light=smoothstep(vec3(-.44,-.32,-.23),vec3(.24,.25,.27),vec3(sun));
+    vec3 shade=mix(vec3(.77,.68,.69),vec3(1.07,1.015,.96),light);
     if(vInkUv.x>=0.){
       vec4 ink=texture2D(faceInk,vInkUv);
       if(ink.a<.53) discard;
       albedo=ink.rgb;
+      shade=mix(shade,vec3(.96),.62);
     }
+  #else
+    float key=smoothstep(-.18,.055,sun);
+    vec3 shade=mix(vec3(.62,.64,.73),vec3(1.06,1.015,.95),key);
+    shade+=.085*smoothstep(.58,.92,sun);
   #endif
   gl_FragColor=vec4(albedo*shade,1.);
   #include <colorspace_fragment>
