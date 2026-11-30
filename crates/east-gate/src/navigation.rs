@@ -2,9 +2,19 @@ use std::collections::HashMap;
 
 const CELL: i32 = 1600;
 const RADIUS: f64 = 32.0;
-// Upstream FIELD_LIMIT = 2450 m. Converted through the web map's east gate origin.
-const X: (i32, i32) = (-251_168, 238_768);
-const Z: (i32, i32) = (-22_568, 467_368);
+// Continental chart in centimetres relative to the east gate.
+const X: (i32, i32) = (-3_675_000, 4_025_000);
+const Z: (i32, i32) = (-3_690_000, 6_510_000);
+const ARRIVALS: &[u8] = include_bytes!("../map/arrivals.bin");
+
+pub(crate) fn arrival(route: u8) -> Option<(i32, i32)> {
+    let offset = usize::from(route) * 8;
+    let row = ARRIVALS.get(offset..offset + 8)?;
+    Some((
+        i32::from_le_bytes(row[..4].try_into().unwrap()),
+        i32::from_le_bytes(row[4..].try_into().unwrap()),
+    ))
+}
 
 #[derive(Clone, Copy)]
 struct Wall {
@@ -33,12 +43,21 @@ pub(crate) struct Navigation(HashMap<(i32, i32), Vec<Wall>>);
 
 impl Navigation {
     pub(crate) fn load() -> Self {
-        let bytes = include_bytes!("../map/majo-walls.bin");
-        assert_eq!(&bytes[..4], b"DLW1");
-        let count = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-        assert_eq!(bytes.len(), 8 + 16 * count);
-        let mut grid: HashMap<_, Vec<_>> = HashMap::new();
-        for row in bytes[8..].chunks_exact(16) {
+        let mut grid = HashMap::new();
+        for bytes in [
+            include_bytes!("../map/majo-walls.bin").as_slice(),
+            include_bytes!("../map/district-walls.bin").as_slice(),
+        ] {
+            assert_eq!(&bytes[..4], b"DLW1");
+            let count = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+            assert_eq!(bytes.len(), 8 + 16 * count);
+            Self::index_walls(&mut grid, &bytes[8..]);
+        }
+        Self(grid)
+    }
+
+    fn index_walls(grid: &mut HashMap<(i32, i32), Vec<Wall>>, bytes: &[u8]) {
+        for row in bytes.chunks_exact(16) {
             let x = i32::from_le_bytes(row[..4].try_into().unwrap());
             let z = i32::from_le_bytes(row[4..8].try_into().unwrap());
             let half_x = f64::from(u16::from_le_bytes(row[8..10].try_into().unwrap()));
@@ -66,7 +85,6 @@ impl Navigation {
                 }
             }
         }
-        Self(grid)
     }
 
     fn free(&self, x: i32, z: i32) -> bool {
@@ -120,7 +138,7 @@ impl Navigation {
 
 #[cfg(test)]
 mod tests {
-    use super::Navigation;
+    use super::{arrival, Navigation};
 
     #[test]
     fn legacy_spawn_is_playable_and_a_wall_blocks_the_village_route() {
@@ -139,7 +157,20 @@ mod tests {
         assert_eq!(nav.recover(-52_200, 438_400), (-52_200, 438_400));
         let pos = nav.recover(i32::MAX, i32::MIN);
         assert!(nav.free(pos.0, pos.1));
-        assert!((-251_168..=238_768).contains(&pos.0));
-        assert!((-22_568..=467_368).contains(&pos.1));
+        assert_eq!(pos, (4_025_000, -3_690_000));
+    }
+
+    #[test]
+    fn map_arrivals_are_bounded_and_have_free_spawn_points() {
+        let nav = Navigation::load();
+        assert_eq!(arrival(1), Some((125_000, -990_000)));
+        assert_eq!(arrival(u8::MAX), None);
+        for route in 0..6 {
+            let point = arrival(route).unwrap();
+            assert_eq!(nav.recover(point.0, point.1), point);
+        }
+        let (x, z) = arrival(4).unwrap();
+        let blocked = nav.advance(x + 800, z, 400, 0);
+        assert_eq!(blocked, (x + 800, z));
     }
 }

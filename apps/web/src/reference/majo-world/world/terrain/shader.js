@@ -8,6 +8,7 @@ import { VEIL, POI, MOUNTAIN } from '../../data/world.js';
 import { DATA_HALF } from './textures.js';
 import { plotGLSL, ROW_SPACE, HILL_SPACE } from './paddyLayout.js';
 import { meadowPattern } from '../flora/meadowPattern.js';
+import { districts } from '../../../../world/planet/district-layout.js';
 
 /** sRGB hex -> GLSL vec3 literal in linear space. */
 export function lin(hex, k = 1) {
@@ -59,6 +60,7 @@ export const GRASS_TOP = 'vec3(1.07, 1.1, 0.98)';
 export const terrainGLSL = GROUND_TINT_GLSL + plotGLSL + /* glsl */`
 uniform vec4 trGust;   // wind direction xz, strength (0.15..1.6), grass time: the grass's travelling sheen
 uniform sampler2D trData;
+uniform vec2 trDistricts[4];
 uniform sampler2D trScorch;
 uniform sampler2D trNoise;
 uniform float trTime;
@@ -170,6 +172,10 @@ vec4 trD = texture2D(trData, trUV);
 vec4 trS = texture2D(trScorch, trUV);
 if (any(lessThan(trUV, vec2(0.0))) || any(greaterThan(trUV, vec2(1.0)))) {
   float lane = (trP.x > 2280.0 && trP.x < 3560.0) ? abs(trP.z - 62.0) : 30.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 d = abs(trP.xz - trDistricts[i]);
+    if (d.x < 60.0 && d.y < 12.0) lane = min(lane, d.y / 2.8 + smoothstep(54.0, 60.0, d.x) * 8.0);
+  }
   trD = vec4(trH, lane, 120.0, 0.0);
   trS = vec4(0.0);
 }
@@ -711,6 +717,7 @@ export function createTerrainMaterial({ data, noise, scorch, detail, quality = '
   const settle = SETTLE.map(([id, w]) => new THREE.Vector4(POI[id].x, POI[id].z, POI[id].id === 'palace' ? 54 : POI[id].r, w));
   const uniforms = {
     trData: { value: data }, trScorch: { value: scorch }, trNoise: { value: noise }, trTime: { value: 0 },
+    trDistricts: { value: districts.map(({ x, z }) => new THREE.Vector2(x, z)) },
     trVeil: { value: new THREE.Vector4(VEIL.x, VEIL.z, VEIL.inner, VEIL.outer) },
     trMount: { value: new THREE.Vector4(MOUNTAIN.x, MOUNTAIN.z, MOUNTAIN.rx, MOUNTAIN.rz) },
     trSettle: { value: settle },

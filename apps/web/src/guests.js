@@ -27,9 +27,10 @@ export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
-  constructor(onFrame, onStatus) {
+  constructor(onFrame, onStatus, arrival) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
+    this.arrival = arrival;
     this.backoff = 500;
     addEventListener("pagehide", () => {
       this.suspended = true;
@@ -64,9 +65,10 @@ export class Guests {
     const deadline = setTimeout(() => socket.close(), 9000);
     let reason = "连接中断，正在重连";
     socket.onopen = () => {
-      const data = new Uint8Array(33);
+      const data = new Uint8Array(this.arrival === undefined ? 33 : 34);
       data[0] = 1;
       data.set(guestKey(), 1);
+      if (this.arrival !== undefined) data[33] = this.arrival;
       socket.send(data);
     };
     socket.onmessage = ({ data }) => {
@@ -84,6 +86,7 @@ export class Guests {
             z: view.getInt32(at + 8, true) / 100,
           });
         this.onFrame(players, this.id, !this.ready);
+        this.arrival = undefined;
         if (!this.ready) this.onStatus("");
         this.ready = true;
         this.backoff = 500;

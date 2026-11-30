@@ -147,12 +147,20 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     else {
         return;
     };
-    if key.len() != 33 || key[0] != 1 {
+    if !matches!(key.len(), 33 | 34) || key[0] != 1 {
         return;
     }
+    let destination = if let Some(&route) = key.get(33) {
+        let Some(point) = navigation::arrival(route) else {
+            return;
+        };
+        Some(point)
+    } else {
+        None
+    };
     let admission = realm.admission.lock().await;
-    let Ok(Ok((id, x, z))) = timeout(Duration::from_secs(5), realm.db.identify(&key[1..])).await
-    else {
+    let identity = timeout(Duration::from_secs(5), realm.db.identify(&key[1..33])).await;
+    let Ok(Ok((id, x, z))) = identity else {
         drop(admission);
         let _ = send(&mut socket, Bytes::from_static(&[4, 1])).await;
         return;
@@ -160,7 +168,8 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let first = {
         let mut room = realm.room.lock().unwrap();
         if let std::collections::btree_map::Entry::Vacant(slot) = room.players.entry(id) {
-            let (x, z) = realm.navigation.recover(x, z);
+            let (target_x, target_z) = destination.unwrap_or((x, z));
+            let (x, z) = realm.navigation.recover(target_x, target_z);
             slot.insert(Player {
                 x,
                 z,

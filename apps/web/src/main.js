@@ -14,7 +14,8 @@ function message(text) {
   status.textContent = text;
   status.hidden = !text;
 }
-const lab = new URLSearchParams(location.search).get("view") === "assets";
+const params = new URLSearchParams(location.search);
+const lab = params.get("view") === "assets";
 const touchDevice =
   matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
 const loading = el("loading");
@@ -199,6 +200,7 @@ async function enter() {
   let width = 1, height = 1, elapsed = 0, fps = 0, frameCount = 0, meter = 0;
   let previous = performance.now(), readyAt = 0, activeSurvey = "gate", playing = true;
   let cameraDistance = 0;
+  let lastPlace, arrival;
   const quality = createRenderQuality(touchDevice, (detail, scale) => region.setRenderQuality(detail, scale));
   document.addEventListener("visibilitychange", quality.resetSamples);
 
@@ -249,7 +251,15 @@ async function enter() {
       actor.dispose();
       actors.delete(key);
     }
-    if (id) setPackageState("network", "ready");
+    if (id) {
+      if (arrival && actors.has(id)) {
+        const cleanUrl = new URL(location.href);
+        cleanUrl.searchParams.delete("region");
+        history.replaceState(history.state, "", cleanUrl);
+        arrival = undefined;
+      }
+      setPackageState("network", "ready");
+    }
   }
 
   function select(id) {
@@ -273,6 +283,14 @@ async function enter() {
       const feet = own.body.position;
       aim.copy(feet).y += 1.25;
       focus.lerp(aim, 1 - Math.exp(-dt * 18));
+      if (!lab) {
+        const place = map.placeAt(feet.x, feet.z);
+        if (place !== lastPlace) {
+          lastPlace = place;
+          mapHud.place(place.name, place.detail);
+          el("planet-link").href = place.id ? `./planet.html?place=${place.id}` : "./planet.html";
+        }
+      }
     }
     const radius = Math.cos(controls.pitch);
     boom.set(radius * Math.sin(controls.yaw), Math.sin(controls.pitch), radius * Math.cos(controls.yaw));
@@ -369,6 +387,7 @@ async function enter() {
     throw error;
   });
   map = await import("./world/majo-region.js");
+  arrival = lab ? undefined : map.destinations.get(params.get("region"));
   [region] = await Promise.all([
     map.createMajoRegion({ scene, camera, renderer, mobile: touchDevice, lab, progress: (label) => {
       if (packageStates.scene === "loading") loadMessage.textContent = label;
@@ -380,7 +399,7 @@ async function enter() {
   if (lab) {
     localId = 10000000;
     addTraveler(localId);
-    select(new URLSearchParams(location.search).get("asset") || "gate");
+    select(params.get("asset") || "gate");
     window.assetLab = {
       list: () => Object.keys(map.surveys),
       select,
@@ -422,10 +441,10 @@ async function enter() {
     scheduleTypeface();
     showControls();
   } else {
-    const [, , yaw, distance, pitch] = map.surveys.gate;
+    const [, , yaw, distance, pitch] = map.surveys[`world-${arrival?.id}`] ?? map.surveys.gate;
     Object.assign(controls, { yaw, distance, pitch });
     map.mapPosition(focus, 0, 0).y += 1.25;
-    transport = new Guests(setActors, onConnectionStatus);
+    transport = new Guests(setActors, onConnectionStatus, arrival?.route);
   }
   readyAt = performance.now();
   previous = meter = readyAt;

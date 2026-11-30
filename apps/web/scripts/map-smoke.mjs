@@ -97,7 +97,7 @@ try {
     assert.ok(seam.crossing.to[0] > 2560);
     assert.ok(seam.crossing.to[1] > 0);
     assert.deepEqual([seam.gate.east, seam.gate.north], [14100, 2250]);
-    for (const id of ["causeway", "world-forest", "world-xingluo", "world-mingdu"]) {
+    for (const id of ["causeway", "world-forest", "world-tiandou", "world-lingdou", "world-xingluo", "world-mingdu"]) {
       const region = await page.evaluate((id) => {
         const lab = window.assetLab;
         lab.select(id);
@@ -108,6 +108,10 @@ try {
       assert.ok(region.terrain.drawn > 0);
       assert.ok(region.flora.grassTriangles > 0);
       if (id === "world-forest") assert.ok(region.woodland.trees > 30);
+      if (process.env.DOULUO_VERIFY_DISTRICTS && /^world-(?!forest)/.test(id)) {
+        assert.equal(region.district?.id, id.slice(6));
+        assert.ok(region.district.buildings > 8);
+      }
       assert.equal(region.geography.tile.level, 9);
       assert.deepEqual(region.errors, []);
       await page.screenshot({ path: `${output}/${id}.jpg`, type: "jpeg", quality: 85, timeout: 45000 });

@@ -1,0 +1,17 @@
+# 斗罗大陆地图运行
+
+[斗罗星舆图](https://douluo.mryunqi.com/planet.html)可选史莱克城、星斗大森林、天斗城、灵斗城、星罗城与明都。到达这些地点后，角色和原游客 ID 继续使用同一份 PostgreSQL 存档。四座都城目前可逛的是首批街区。
+
+舆图使用等角立方球地址，行走场景使用大陆的米制投影。史莱克东门位于东 14,100 m、北 2,250 m，网络坐标以东门为原点，用有符号厘米传输。已有游客坐标可直接读入。舆图海岸线和地面共享大陆高程函数，东驿道接入原地图，并由 Hermite 曲线接平地形。
+
+地面按 5,120 m 四叉树根块流送。父块保留到四个子块齐备，再一次替换。相邻块采样同一高度函数，沿边以裙边遮住不同 LOD 的网格误差。外部风草使用随相机移动的高度纹理，移动时重用重叠的行。树林由整数格索引播种，使用原画风的树型、材质、风动与阴影。
+
+四座都城共用建筑工厂。建筑先量脚下高程，自动补地基，街区再按 28 m 合批。浏览器和 Rust 从同一份街区布置得到墙体轮廓。修改布置后执行 `node apps/web/scripts/bake-districts.mjs`，流水线检查结果。服务端只接受目录中的到达点。
+
+## 展台及验收
+
+- [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo)
+- `assetLab.select(id)` 选择取景点，`assetLab.snapshot()` 返回当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
+- `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。
+
+星球另一侧目前可在舆图查看。实际行走范围覆盖四国大陆投影区。临时地形破坏由地图展台重放，真机帧率和整球旅行待验证。

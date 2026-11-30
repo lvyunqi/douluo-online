@@ -79,9 +79,8 @@ function select(id, animate = true) {
   el("city-area").textContent = marker?.detail ?? (id === "globe" ? "周长 1,048.576 千米" : "天魂、斗灵、星罗、日月");
   const entry = el("enter-region");
   const destination = destinations.get(id);
-  const forestReady = destination?.id === "forest";
-  entry.href = forestReady ? "./?view=assets&asset=world-forest" : "./";
-  entry.textContent = forestReady ? "勘察星斗大森林" : "进入史莱克";
+  entry.href = destination ? `./?region=${id}` : "./";
+  entry.textContent = destination ? `前往${destination.name}` : "继续旅程";
   viewTo.copy(marker?.unit ?? center);
   const distance = id === "globe" ? 3.35 : marker ? 1.062 :
     1 + Math.max(0.57, 0.38 * height / width);
@@ -160,7 +159,8 @@ el("continent").onclick = () => select("continent");
 addEventListener("resize", resize);
 installStyle(root);
 resize();
-select("continent", false);
+const initialPlace = new URLSearchParams(location.search).get("place");
+select(places.some(({ id }) => id === initialPlace) ? initialPlace : "continent", false);
 void import("../../ui-fonts.css");
 
 function snapshot() {

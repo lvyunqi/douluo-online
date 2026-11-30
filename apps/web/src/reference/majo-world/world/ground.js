@@ -9,6 +9,7 @@ import { clamp, lerp, smoothstep, noise2, fbm, ridged, distToPolyline } from '..
 import { WORLD, VEIL, POI, MOUNTAIN, MOAT, RIVERS, ROADS, FLATTEN, ANCHORS, SKY_ISLES, BRIDGES, ROUTE_RELIEF, STONE_LANTERNS, GREAT_LANTERNS } from '../data/world.js';
 import { veilAt, veilDist, moonDirAt, daylightAt, SUN_DIR } from './veil.js';
 import { AUTHORED_CORE, causeway, extensionWeight, outerGround, ORIGIN_Z } from '../../../world/planet/ground-chart.js';
+import { districtRoad } from '../../../world/planet/district-layout.js';
 
 export const SEA_LEVEL = WORLD.seaLevel;
 
@@ -54,7 +55,7 @@ export function riverDist(x, z) {
 export function roadDist(x, z) {
   let d = Infinity;
   if (x > 2280 && x < 3560) d = Math.abs(z - ORIGIN_Z);
-  if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return d;
+  if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return Math.min(d, districtRoad(x, z));
   for (const r of ROADS) d = Math.min(d, distToPolyline(x, z, r.pts));
   return d;
 }

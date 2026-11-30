@@ -4,6 +4,7 @@
 
 - [首批开发计划 · 史莱克东门猎魂路](docs/first-playable.md) · [正式版总体设计](docs/game-design.md) · [角色与魂骨成长](docs/character-growth-and-balance.md) · [NPC 与任务](docs/npcs-quests-dialogue.md)
 - [在线斗罗星舆图](https://douluo.mryunqi.com/planet.html) · [斗罗大陆地理图 · 城市与宗门](docs/world-geography/README.md) · [斗罗星尺寸、城市间距与首区范围](docs/world-geography/world-scale.md)
+- [地图实现、展台与回归](docs/world-geography/map-runtime.md)
 - [试玩源码与启动方法](demo/README.md) · [星斗林驿单人试玩](https://douluo.mryunqi.com/?mode=training) · [在线资产实验室](https://douluo.mryunqi.com/asset-lab/)
 - [WorldForge 引擎](https://github.com/lvyunqi/WorldForge) · [图像生成](docs/image-generation.md)
 

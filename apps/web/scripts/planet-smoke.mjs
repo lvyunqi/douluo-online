@@ -55,5 +55,9 @@ try {
   await page.waitForFunction(() => document.getElementById("planet").width === 844);
   await page.evaluate(() => { window.planetLab.select("continent"); window.planetLab.step(55); });
   await page.screenshot({ path: `${out}/planet-phone.jpg`, type: "jpeg", quality: 86 });
+  if (process.env.DOULUO_VERIFY_TRAVEL) {
+    await page.evaluate(() => window.planetLab.select("xingluo"));
+    assert.match(await page.locator("#enter-region").getAttribute("href"), /\?region=xingluo$/);
+  }
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

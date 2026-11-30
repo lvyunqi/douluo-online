@@ -12,16 +12,27 @@ import { prepareTerrainField } from "./terrain-bake.js";
 import { createCraterEvents } from "./crater-events.js";
 import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground-chart.js";
 import { createWoodland } from "./planet/woodland.js";
+import { createDistricts } from "./planet/districts.js";
 import manifest from "../reference/majo-world/manifest.json";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
 // authored map uses a different origin and points west along its main route.
-export { ORIGIN_X, ORIGIN_Z, chartLocation };
+export { ORIGIN_X, ORIGIN_Z, chartLocation, destinations };
 
 export function mapPosition(out, x, z, feet = -Infinity) {
   const px = ORIGIN_X - z;
   const pz = ORIGIN_Z + x;
   return out.set(px, world.groundAt(px, pz, feet), pz);
+}
+
+const gate = { id: "shrek", name: "史莱克东门", detail: "学院东门 · 猎魂路" };
+const wilderness = { name: "斗罗大陆", detail: "野外" };
+export function placeAt(x, z) {
+  if (Math.max(Math.abs(x), Math.abs(z)) < 3000) return gate;
+  for (const place of destinations.values()) {
+    if (place.route && Math.abs(x - place.x) < 480 && Math.abs(z - place.z) < 480) return place;
+  }
+  return wilderness;
 }
 
 const surveys = {
@@ -144,6 +155,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   }
   terrainSystem.start();
   const woodland = createWoodland(G);
+  const districts = createDistricts(G);
   const craters = lab ? createCraterEvents(world) : undefined;
   let detail = 0, scale = 1;
   return {
@@ -172,6 +184,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       camera.updateMatrixWorld();
       for (const [system] of loads) system.lateUpdate?.(dt, dt);
       woodland.update(camera);
+      districts.update(camera);
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
@@ -180,7 +193,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     cameraClearance,
     navigationWalls() {
       return world.colliders.filter((wall) => {
-        if (wall.dead || wall.tag === "flora") return false;
+        if (wall.dead || wall.tag === "flora" || wall.tag === "district") return false;
         const ground = world.heightAt(wall.x, wall.z);
         return wall.y1 > ground + 0.65 && wall.y0 < ground + 1.74;
       }).map(({ x, z, box, hw, hd, rot, r }) => ({
@@ -196,6 +209,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         flora: G.flora.stats?.(),
         water: G.water.stats?.(),
         woodland: woodland.stats(),
+        district: districts.stats(),
         renderSize: G.post.renderSize.toArray(),
         structures: Object.keys(G.structures.places),
         colliders: world.colliders.length,
