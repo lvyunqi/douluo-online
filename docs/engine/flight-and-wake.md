@@ -35,6 +35,8 @@ console.log(result.pose, result.metrics);
 
 ## Web SDK 和 Three.js 适配
 
+重置飞行时由 Rust 在改变模拟状态前验证站位。允许相切，穿地、出界或重叠抛出 `RangeError`。超过 16 个建筑盒时，首次空间查询生成静态 BVH，后续扫掠与站位共用索引，增加障碍后重新构建。保持加速可以开始进近，释放后重新按下可取消进近。起飞沿用停靠时的风能。
+
 | 模块 | 算法与调用 |
 |---|---|
 | `ChaseCamera` | 最短角指数阻尼，速度驱动跟随距离与 FOV。宿主提供遮挡查询，镜头快速避挡并平滑恢复。 |
@@ -43,7 +45,8 @@ console.log(result.pose, result.metrics);
 | `InteractionTexture` | 把路径或尾流投影批量光栅化到局部窗口。双缓冲历史按整 texel 滚动，四通道分别保存两轴弯折、扰动与泡沫。材质用同一 GLSL 读取。 |
 | `QuantizedHeightfield`、`TerrainLod`、`TerrainSurface` | u16 高度、四叉树 min/max、视锥裁剪和 2:1 邻块平衡。共用一个实例批次和整数纹理，网格间插值和边沿对齐在顶点着色器执行。 |
 | `vegetationLod` | 稳定 rank、密度按距离的 −1.5 次幂减少，实例尺寸按 0.75 次幂补偿。展台材质在 GPU 使用同一关系。 |
-| `packQuantizedMesh`、`viewQuantizedMesh`、`quantizedGeometry` | 每顶点 20 字节，另按数量选择 u16 或 u32 索引。位置使用中心与半径尺度还原，TypedArray 视图直接挂到几何属性。分级索引的累计计数可传给 `setDrawRange`。 |
+| `packQuantizedMesh`、`viewQuantizedMesh`、`quantizedGeometry` | 每顶点 20 字节，另按数量选择 u16 或 u32 索引。位置使用中心与半径尺度还原。非等比块在 Three.js 适配层一次性补偿法线，每顶点额外 12 字节浮点属性，可读取已有打包数据。分级索引的累计计数可传给 `setDrawRange`。 |
+| `SurfaceStock` | 有界字节网格记录初始库存、剩余数量与归一化显示值。飞行实验按实际生成的开花草株播种。粒子取走花瓣后，草材质从同一份 48 × 48 的单通道纹理读取余量。浅水发射水滴，重置试验恢复库存。 |
 | `CloudAtlas` | 在限定条带数内逐帧光线步进，以多次抖动累积云层。重烘焙期间保留已完成的天空，展台负责跨图混合。 |
 | `gerstnerGLSL`、`LayeredRenderer` | 可组合水波函数。可选分层合成通过世界深度重投影模糊，再绘制清晰角色与粒子。 |
 | `AdaptiveResolution` | 画质档位与目标帧预算独立于模拟时钟。降档、升档使用不同阈值和驻留时间。 |
@@ -51,6 +54,8 @@ console.log(result.pose, result.metrics);
 纯算法从 `@game-engine/web` 导入，Three.js 实现从 `@game-engine/web/three` 导入。场景用 `ResourceScope` 持有缓冲、材质、渲染目标和监听器，退出飞行实验时统一释放。交互纹理使用三个 RGBA8 颜色附件，桌面 256² 为 768 KiB，触屏模式 128² 为 192 KiB，皆为附件理论大小。实验场地形以 129² 的 u16 高度存储，原始数据为 33,282 字节。
 
 ## 验证与构建产物
+
+审查回归比较零模糊强度下的颜色、暂停截图的像素与镜头、贴墙环视的位置、非法重置后的进近状态及起飞前后的风能。[复现条件](petalwake-review.md)
 
 GitHub Actions 生成 `engine-flight-wasm` 和已包含 WASM 的 `engine-asset-lab`。用开发服务器验证时，将 `engine-flight-wasm` 中的 `engine_flight_web.wasm` 放到 `apps/asset-lab/public/engine-flight.wasm`。默认资产展台和地图实验可独立于这个文件运行。
 

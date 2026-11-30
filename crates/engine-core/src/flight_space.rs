@@ -1,9 +1,94 @@
 use crate::flight::{mix_point, Contact, FlightSpace, Point};
+use std::sync::OnceLock;
 
 #[derive(Clone, Copy)]
 pub struct FlightBox {
     pub min: Point,
     pub max: Point,
+}
+
+impl FlightBox {
+    fn around(from: Point, to: Point, radius: f32) -> Self {
+        Self {
+            min: std::array::from_fn(|i| from[i].min(to[i]) - radius),
+            max: std::array::from_fn(|i| from[i].max(to[i]) + radius),
+        }
+    }
+
+    fn intersects(self, other: Self) -> bool {
+        (0..3).all(|i| self.min[i] <= other.max[i] && self.max[i] >= other.min[i])
+    }
+}
+
+// Preorder layout. A rejected node jumps to the first node outside its subtree.
+struct BoxNode {
+    bounds: FlightBox,
+    after: usize,
+    first: usize,
+    count: usize,
+}
+
+struct BoxIndex {
+    ids: Vec<usize>,
+    nodes: Vec<BoxNode>,
+}
+
+impl BoxIndex {
+    fn build(boxes: &[FlightBox]) -> Self {
+        let mut index = Self {
+            ids: (0..boxes.len()).collect(),
+            nodes: Vec::new(),
+        };
+        index.split(boxes, 0, boxes.len());
+        index
+    }
+
+    fn split(&mut self, boxes: &[FlightBox], first: usize, count: usize) {
+        let ids = &mut self.ids[first..first + count];
+        let mut bounds = boxes[ids[0]];
+        for &id in ids.iter().skip(1) {
+            for axis in 0..3 {
+                bounds.min[axis] = bounds.min[axis].min(boxes[id].min[axis]);
+                bounds.max[axis] = bounds.max[axis].max(boxes[id].max[axis]);
+            }
+        }
+        let node = self.nodes.len();
+        self.nodes.push(BoxNode {
+            bounds,
+            after: node + 1,
+            first,
+            count,
+        });
+        if count > 8 {
+            let mut axis = 0;
+            for i in 1..3 {
+                if bounds.max[i] - bounds.min[i] > bounds.max[axis] - bounds.min[axis] {
+                    axis = i;
+                }
+            }
+            let half = count / 2;
+            let center = |id: usize| boxes[id].min[axis] * 0.5 + boxes[id].max[axis] * 0.5;
+            ids.select_nth_unstable_by(half, |a, b| center(*a).total_cmp(&center(*b)));
+            self.nodes[node].count = 0;
+            self.split(boxes, first, half);
+            self.split(boxes, first + half, count - half);
+            self.nodes[node].after = self.nodes.len();
+        }
+    }
+
+    fn visit(&self, query: FlightBox, mut visit: impl FnMut(usize)) {
+        let mut next = 0;
+        while let Some(node) = self.nodes.get(next) {
+            if !node.bounds.intersects(query) {
+                next = node.after;
+                continue;
+            }
+            for &id in &self.ids[node.first..node.first + node.count] {
+                visit(id);
+            }
+            next += 1;
+        }
+    }
 }
 
 /// A finite square heightfield with bilinear samples and explicit 3D obstacles.
@@ -15,6 +100,7 @@ pub struct FlightHeightfield {
     base: f32,
     scale: f32,
     boxes: Vec<FlightBox>,
+    index: OnceLock<BoxIndex>,
     water: Option<f32>,
 }
 
@@ -45,6 +131,7 @@ impl FlightHeightfield {
             base,
             scale,
             boxes: Vec::new(),
+            index: OnceLock::new(),
             water,
         })
     }
@@ -60,6 +147,21 @@ impl FlightHeightfield {
             solid.min[i].is_finite() && solid.max[i].is_finite() && solid.min[i] < solid.max[i]
         }) {
             self.boxes.push(solid);
+            self.index.take();
+        }
+    }
+
+    fn visit_boxes(&self, query: FlightBox, mut visit: impl FnMut(usize)) {
+        if self.boxes.len() <= 16 {
+            (0..self.boxes.len()).for_each(visit);
+        } else {
+            self.index
+                .get_or_init(|| BoxIndex::build(&self.boxes))
+                .visit(query, |id| {
+                    if self.boxes[id].intersects(query) {
+                        visit(id);
+                    }
+                });
         }
     }
 
@@ -94,19 +196,25 @@ impl FlightHeightfield {
     pub fn can_occupy(&self, position: Point, radius: f32) -> bool {
         let [x, y, z] = position;
         let width = self.spacing * self.cells as f32;
-        position.into_iter().all(f32::is_finite)
-            && radius.is_finite()
-            && radius >= 0.0
-            && x >= self.origin[0] + radius
-            && x <= self.origin[0] + width - radius
-            && z >= self.origin[1] + radius
-            && z <= self.origin[1] + width - radius
-            && y >= self.floor(x, z) + radius
-            && !self.boxes.iter().any(|solid| {
-                (0..3).all(|i| {
-                    position[i] > solid.min[i] - radius && position[i] < solid.max[i] + radius
-                })
-            })
+        if !position.into_iter().all(f32::is_finite)
+            || !radius.is_finite()
+            || radius < 0.0
+            || x < self.origin[0] + radius
+            || x > self.origin[0] + width - radius
+            || z < self.origin[1] + radius
+            || z > self.origin[1] + width - radius
+            || y < self.floor(x, z) + radius
+        {
+            return false;
+        }
+        let mut blocked = false;
+        self.visit_boxes(FlightBox::around(position, position, radius), |id| {
+            let solid = self.boxes[id];
+            blocked |= (0..3).all(|i| {
+                position[i] > solid.min[i] - radius && position[i] < solid.max[i] + radius
+            });
+        });
+        !blocked
     }
 
     fn normal(&self, x: f32, z: f32) -> Point {
@@ -289,10 +397,20 @@ impl FlightSpace for FlightHeightfield {
                 });
             }
         }
-        for solid in &self.boxes {
-            if let Some(contact) = hit_box(*solid, from, to, radius) {
-                record(contact);
+        // Preserve insertion-order ties when two walls are hit on the same tick.
+        let mut nearest: Option<(Contact, usize)> = None;
+        self.visit_boxes(FlightBox::around(from, to, radius), |id| {
+            let Some(contact) = hit_box(self.boxes[id], from, to, radius) else {
+                return;
+            };
+            if nearest.is_none_or(|(old, index)| {
+                contact.time < old.time || (contact.time == old.time && id < index)
+            }) {
+                nearest = Some((contact, id));
             }
+        });
+        if let Some((contact, _)) = nearest {
+            record(contact);
         }
         self.sweep_ground(from, to, radius, hit.map_or(1.0, |contact| contact.time))
             .or(hit)
@@ -302,6 +420,33 @@ impl FlightSpace for FlightHeightfield {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn obstacle_index_preserves_contacts_and_rebuilds_after_insert() {
+        for count in [7, 100, 1000] {
+            let mut field = FlightHeightfield::new(64, [0.0, 0.0], 1.0, 0.0, 0.0, None).unwrap();
+            for id in 0..count {
+                let x = (id % 30) as f32 * 2.0;
+                let z = (id / 30) as f32 * 2.0;
+                field.add_box(FlightBox {
+                    min: [x, 1.0, z],
+                    max: [x + 1.0, 3.0, z + 1.0],
+                });
+            }
+            let from = [1.4, 2.0, 0.5];
+            let to = [5.0, 2.0, 0.5];
+            let mut candidates = 0;
+            field.visit_boxes(FlightBox::around(from, to, 0.2), |_| candidates += 1);
+            assert!(candidates <= 7);
+            let original = field.sweep(from, to, 0.2).unwrap();
+            assert!((original.time - 0.4 / 3.6).abs() < 1e-5);
+            field.add_box(FlightBox {
+                min: [1.72, 1.0, 0.25],
+                max: [1.95, 3.0, 0.75],
+            });
+            assert!(field.sweep(from, to, 0.2).unwrap().time < original.time);
+        }
+    }
 
     #[test]
     fn resting_body_may_touch_but_not_overlap_world_surfaces() {

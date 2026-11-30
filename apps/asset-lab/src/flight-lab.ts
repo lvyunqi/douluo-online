@@ -6,7 +6,8 @@ import {
   FlightRuntime, radialStick, ResourceCache, ResourceScope, smoothstep, WakeTrail, type FlightInput,
 } from "@game-engine/web";
 import { LayeredRenderer } from "@game-engine/web/three";
-import { boxes, cameraFit, createFlightWorld, createGlider, field, FlightPetals, floor, pad, start } from "./flight-world";
+import { WorldClock } from "../../web/src/world-clock";
+import { boxes, cameraFit, createFlightWorld, createGlider, field, FlightSurfaceParticles, floor, pad, start } from "./flight-world";
 
 const moduleCache = new ResourceCache(async (url: string) => {
   const response = await fetch(url);
@@ -54,6 +55,9 @@ export class FlightLab {
   private readonly renderer: WebGLRenderer;
   private readonly small = matchMedia("(pointer: coarse)").matches;
   private readonly resolution = new AdaptiveResolution();
+  private readonly skyClock = new WorldClock();
+  private readonly lighting: { sun: DirectionalLight; ambient: AmbientLight }[] = [];
+  private orbitChanged = false;
   private layers?: LayeredRenderer;
   private readonly world = new Scene();
   private readonly sharp = new Scene();
@@ -65,7 +69,7 @@ export class FlightLab {
   private readonly backdrop = new Group();
   private readonly subject = new Group();
   private readonly landscape: ReturnType<typeof createFlightWorld>;
-  private readonly petals: FlightPetals;
+  private readonly particles: FlightSurfaceParticles;
   private readonly wake = new WakeTrail(160, 4.8, 5.4);
   private readonly glider: Group;
   private readonly throttle = { turn: 0, pitch: 0, boost: false, brake: false };
@@ -116,15 +120,17 @@ export class FlightLab {
     this.renderer.info.autoReset = false;
     this.landscape = createFlightWorld(scope, this.world, this.small, 816);
     this.glider = createGlider(scope, this.sharp);
-    this.petals = new FlightPetals(scope, this.small ? 160 : 300);
-    this.sharp.add(this.petals.points);
+    this.particles = new FlightSurfaceParticles(scope, this.landscape.stock, this.small ? 160 : 300);
+    this.sharp.add(this.particles.points);
     while (this.world.children.length) this.backdrop.add(this.world.children[0]);
     while (this.sharp.children.length) this.subject.add(this.sharp.children[0]);
     for (const scene of [this.scene, this.world, this.sharp]) {
       const sun = new DirectionalLight(0xffe4b9, 2.2);
-      sun.position.set(-40, 65, -28);
-      scene.add(new AmbientLight(0xd8e4e6, 1.25), sun);
+      const ambient = new AmbientLight(0xd8e4e6, 1.25);
+      this.lighting.push({ sun, ambient });
+      scene.add(ambient, sun);
     }
+    this.setSun(this.options.hour);
     this.readout.className = "flight-readout";
     this.joystick.className = "flight-stick";
     this.joystick.hidden = true;
@@ -203,6 +209,7 @@ export class FlightLab {
         this.chase.tilt = Math.max(-.55, Math.min(.5, this.chase.tilt + (event.clientY - this.drag.y) * .006));
         this.drag.x = event.clientX;
         this.drag.y = event.clientY;
+        this.orbitChanged = true;
         this.dirty = true;
       }
     }, options);
@@ -231,6 +238,7 @@ export class FlightLab {
     this.drag.id = -1;
     this.releaseStick();
     this.clock.reset();
+    this.resolution.reset();
   }
 
   private readInput(): FlightInput {
@@ -283,12 +291,12 @@ export class FlightLab {
     if (patch.hour !== undefined && (!Number.isFinite(patch.hour) || patch.hour < 0 || patch.hour > 24))
       throw new RangeError("Hour must be within 0–24");
     if (patch.targetHz !== undefined) this.resolution.setTargetHz(patch.targetHz);
-    if (patch.hour !== undefined && patch.hour !== options.hour) this.atmosphere = -1;
+    if (patch.hour !== undefined && patch.hour !== options.hour) this.setSun(patch.hour);
     if (patch.effects !== undefined && patch.effects !== options.effects) {
-      this.landscape.interaction.reset(); this.wake.reset(); this.petals.reset();
+      this.landscape.interaction.reset(); this.wake.reset(); this.particles.reset();
       this.historyTime = 0;
       this.trailX = this.pose.x; this.trailZ = this.pose.z;
-      this.petals.points.visible = patch.effects;
+      this.particles.points.visible = patch.effects;
     }
     if (patch.blur === false && this.layers) {
       this.layers.dispose();
@@ -307,14 +315,25 @@ export class FlightLab {
     this.dirty = true;
   }
 
+  private setSun(hour: number) {
+    this.skyClock.setTime({ hour, rate: 0 });
+    const { sun: direction, daylight } = this.skyClock;
+    this.landscape.skyDome.material.uniforms.uSun.value.set(direction.x, direction.y, direction.z);
+    this.landscape.terrain.setLight(.16 + .84 * daylight, direction);
+    for (const { sun, ambient } of this.lighting) {
+      sun.position.set(direction.x, direction.y, direction.z);
+      sun.intensity = 2.2 * daylight;
+      ambient.intensity = .32 + .93 * daylight;
+    }
+    this.atmosphere = -1;
+  }
+
   reset(x = start[0] as number, y = start[1] as number, z = start[2] as number, yaw = start[3] as number) {
-    if (![x, y, z, yaw].every(Number.isFinite) || Math.abs(x) >= 94 || Math.abs(z) >= 94
-      || y <= floor(x, z) + .49 || y > 160
-      || boxes.some((b) => x > b[0] - .48 && x < b[3] + .48 && y > b[1] - .48 && y < b[4] + .48 && z > b[2] - .48 && z < b[5] + .48))
-      throw new RangeError("Flight start intersects landscape or is outside the scene");
+    if (y > 160) throw new RangeError("Flight start exceeds the lab ceiling");
     this.simulation.reset(x, y, z, yaw, this.pose);
     Object.assign(this.before, this.pose);
-    this.clock.reset(); this.wake.reset(); this.landscape.interaction.reset(); this.petals.reset();
+    this.clock.reset(); this.wake.reset(); this.landscape.interaction.reset(); this.particles.reset();
+    this.landscape.stock.reset();
     this.landingSpring.reset();
     this.trailX = x; this.trailZ = z;
     this.ticks = this.lostSteps = this.historyTime = this.orbitBlend = 0;
@@ -337,8 +356,9 @@ export class FlightLab {
     this.landingSpring.step(dt);
     if (this.options.effects) {
       this.wake.update(dt, f, floor, .43, .16);
-      this.petals.step(dt, f.x, f.y, f.z, f.speed, this.wake);
+      this.particles.step(dt, f.x, f.y, f.z, f.speed, this.wake);
       this.historyTime += dt;
+      if (this.historyTime + 1e-8 >= (this.small ? 3 : 2) * dt) this.updateField();
     }
     if (f.mode !== this.before.mode)
       this.status = this.before.mode === "approach" && f.mode === "flight" ? "进近已中止" : "";
@@ -350,8 +370,7 @@ export class FlightLab {
     const control = input ?? this.readInput();
     for (let i = 0; i < ticks; i++) {
       this.step(control);
-      // Scripted fast-forward keeps the same local history update cadence.
-      if (this.historyTime + 1e-8 >= 2 * dt) this.updateField();
+      this.cameraFrame(dt, 1);
     }
     this.draw(0, false, true);
     return this.snapshot();
@@ -420,6 +439,7 @@ export class FlightLab {
       orbit.lookAt(focus);
       const blend = smoothstep(0, 1, this.orbitBlend);
       cam.position.lerp(orbit.position, blend);
+      cam.position.lerpVectors(focus, cam.position, cameraFit(focus, cam.position));
       cam.quaternion.slerp(orbit.quaternion, blend);
       cam.fov = c.fov + (46 - c.fov) * blend;
     } else cam.fov = c.fov;
@@ -428,7 +448,7 @@ export class FlightLab {
 
   draw(wall: number, playing: boolean, force = false) {
     if (this.renderer.getContext().isContextLost() || !this.size(false)) return false;
-    if (!force && !playing && !this.dirty && !this.landscape.clouds.busy && this.cloudBlend >= 1) return false;
+    if (!force && !playing && !this.dirty && this.atmosphere >= 0 && !this.landscape.clouds.busy && this.cloudBlend >= 1) return false;
     this.renderer.info.reset();
     const changed = playing && this.options.autoScale && this.resolution.observe(wall * 1000);
     if (changed) this.size(true);
@@ -438,7 +458,7 @@ export class FlightLab {
       const input = this.readInput();
       for (let i = 0; i < this.frame.steps; i++) this.step(input);
     }
-    const seconds = this.ticks * dt, daylight = .16 + .84 * Math.max(0, Math.sin((this.options.hour - 6) * Math.PI / 12));
+    const seconds = this.ticks * dt, daylight = .16 + .84 * this.skyClock.daylight;
     const { clouds, skyDome, terrain, plants, flow } = this.landscape;
     const uSky = skyDome.material.uniforms;
     if (this.cloudBlend >= 1 && (this.atmosphere < 0 || (seconds - this.atmosphere >= 28 && !clouds.busy))) {
@@ -459,32 +479,41 @@ export class FlightLab {
     uSky.uDrift.value = seconds * .0018;
     plants.material.uniforms.uTime.value = flow.material.uniforms.uTime.value = seconds;
     plants.material.uniforms.uDay.value = flow.material.uniforms.uDay.value = daylight;
-    terrain.setLight(daylight);
-    if (this.historyTime + 1e-8 >= (this.small ? 3 : 2) * dt) this.updateField();
-    const delta = Math.min(.08, Math.max(wall, force ? dt : 0));
+    if (!playing && this.orbitChanged) this.chase.reset();
+    this.orbitChanged = false;
+    const delta = playing ? Math.min(.08, wall) : 0;
     this.cameraFrame(delta, playing ? this.frame.alpha : 1);
     skyDome.position.copy(this.camera.position);
+    if (this.landscape.stock.consumeDirty()) this.landscape.stockMap.needsUpdate = true;
     terrain.update(this.camera);
-    if (this.options.blur) {
-      this.world.add(this.backdrop); this.sharp.add(this.subject);
-      if (!this.layers) {
-        this.layers = new LayeredRenderer();
-        this.layers.setSize(this.canvas.width, this.canvas.height);
-      }
-      this.layers.render(this.renderer, this.world, this.sharp, this.camera, this.options.motion ? .45 : 0);
-    } else {
-      this.scene.add(this.backdrop, this.subject);
-      this.renderer.setRenderTarget(null);
-      this.renderer.clear();
-      this.renderer.render(this.scene, this.camera);
-    }
+    this.renderScene(false);
     if (force || this.ticks % 8 === 0) this.showStatus();
     this.dirty = false;
     return true;
   }
 
+  private renderScene(redraw: boolean) {
+    if (this.options.blur) {
+      if (this.backdrop.parent !== this.world) {
+        this.world.add(this.backdrop);
+        this.sharp.add(this.subject);
+      }
+      if (!this.layers) {
+        this.layers = new LayeredRenderer();
+        this.layers.setSize(this.canvas.width, this.canvas.height);
+      }
+      this.layers.render(this.renderer, this.world, this.sharp, this.camera, this.options.motion ? .45 : 0, redraw);
+    } else {
+      if (this.backdrop.parent !== this.scene) this.scene.add(this.backdrop, this.subject);
+      this.renderer.setRenderTarget(null);
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   capture() {
-    this.draw(0, false, true);
+    this.renderer.info.reset();
+    this.renderScene(true);
     return this.canvas.toDataURL("image/png");
   }
 

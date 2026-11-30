@@ -1,12 +1,13 @@
 import {
   AlwaysDepth, BufferAttribute, BufferGeometry, DepthTexture, Matrix4, Mesh, OrthographicCamera,
-  Scene, ShaderMaterial, UnsignedIntType, WebGLRenderTarget,
+  Scene, ShaderMaterial, SRGBColorSpace, UnsignedIntType, WebGLRenderTarget,
   type Camera, type WebGLRenderer,
 } from "three";
 
 /** Optional camera reprojection with a depth-tested sharp layer. */
 export class LayeredRenderer {
   private readonly world = new WebGLRenderTarget(1, 1, {
+    colorSpace: SRGBColorSpace,
     depthTexture: new DepthTexture(1, 1, UnsignedIntType),
   });
   private readonly camera = new OrthographicCamera();
@@ -24,7 +25,7 @@ export class LayeredRenderer {
       depthWrite: true, depthTest: true, depthFunc: AlwaysDepth,
       uniforms: {
         colorMap: { value: this.world.texture }, depthMap: { value: this.world.depthTexture },
-        inverseCamera: { value: new Matrix4() }, previousCamera: { value: this.previous }, gain: { value: 0 },
+        inverseCamera: { value: new Matrix4() }, previousCamera: { value: new Matrix4() }, gain: { value: 0 },
       },
       vertexShader: `
         varying vec2 vUv;
@@ -54,6 +55,8 @@ export class LayeredRenderer {
             }
           }
           gl_FragColor=vec4(color,1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
           gl_FragDepth=depth;
         }`,
     });
@@ -72,11 +75,14 @@ export class LayeredRenderer {
   }
 
   /** World and sharp must share the camera and WebGL depth convention. */
-  render(renderer: WebGLRenderer, world: Scene, sharp: Scene, camera: Camera, strength: number) {
-    camera.updateMatrixWorld();
-    this.combined.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.material.uniforms.inverseCamera.value.copy(this.combined).invert();
-    this.material.uniforms.gain.value = this.valid ? Math.max(0, Math.min(1, strength)) : 0;
+  render(renderer: WebGLRenderer, world: Scene, sharp: Scene, camera: Camera, strength: number, redraw = false) {
+    if (!redraw || !this.valid) {
+      camera.updateMatrixWorld();
+      this.combined.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this.material.uniforms.inverseCamera.value.copy(this.combined).invert();
+      this.material.uniforms.previousCamera.value.copy(this.previous);
+      this.material.uniforms.gain.value = this.valid ? Math.max(0, Math.min(1, strength)) : 0;
+    }
     const target = renderer.getRenderTarget(), auto = renderer.autoClear;
     try {
       renderer.autoClear = false;

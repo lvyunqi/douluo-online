@@ -132,6 +132,9 @@ pub extern "C" fn flight_land(x: f32, y: f32, z: f32, yaw: f32) -> bool {
         };
         s.approach = Some(LandingApproach::new(path));
         s.mode = 1;
+        // Input devices may report the landing action and throttle in the same tick.
+        // Consume the current press; releasing arms the next cancellation.
+        s.boost_held = true;
         true
     })
 }

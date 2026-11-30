@@ -1,6 +1,37 @@
 import { smoothstep } from "./math.ts";
 
 export interface CameraPoint { x: number; y: number; z: number }
+type CameraBox = readonly [number, number, number, number, number, number];
+const axes = ["x", "y", "z"] as const;
+
+/** First contact along the camera arm. Padding and the stop margin are in metres. */
+export function cameraBoxFraction(focus: CameraPoint, eye: CameraPoint, boxes: readonly CameraBox[],
+  padding = .28, margin = .02) {
+  const length = Math.hypot(eye.x - focus.x, eye.y - focus.y, eye.z - focus.z);
+  if (length === 0) return 1;
+  let safe = 1;
+  for (const box of boxes) {
+    let enter = -Infinity, exit = Infinity;
+    let nearest = Infinity, movingOut = false;
+    for (let i = 0; i < 3; i++) {
+      const axis = axes[i], origin = focus[axis], delta = eye[axis] - origin;
+      const low = box[i] - padding - origin, high = box[i + 3] + padding - origin;
+      if (-low < nearest) { nearest = -low; movingOut = delta < 0; }
+      if (high < nearest) { nearest = high; movingOut = delta > 0; }
+      if (delta === 0) {
+        if (low >= 0 || high <= 0) { exit = -Infinity; break; }
+      } else {
+        const a = low / delta, b = high / delta;
+        enter = Math.max(enter, Math.min(a, b));
+        exit = Math.min(exit, Math.max(a, b));
+      }
+    }
+    if (exit <= Math.max(0, enter) || enter >= safe) continue;
+    if (enter < 0 && movingOut) continue;
+    safe = Math.max(0, enter - margin / length);
+  }
+  return safe;
+}
 export interface CameraSubject extends CameraPoint {
   yaw: number;
   pitch: number;
@@ -89,7 +120,7 @@ export class ChaseCamera {
     pose.position.x = pose.focus.x + (pose.position.x - pose.focus.x) * this.cut;
     pose.position.y = pose.focus.y + (pose.position.y - pose.focus.y) * this.cut;
     pose.position.z = pose.focus.z + (pose.position.z - pose.focus.z) * this.cut;
-    const lead = (0.8 + speed * 2) * this.cut;
+    const lead = Math.max(.05, (0.8 + speed * 2) * this.cut);
     pose.focus.x += sy * cp * lead;
     pose.focus.y += sp * lead;
     pose.focus.z -= cy * cp * lead;

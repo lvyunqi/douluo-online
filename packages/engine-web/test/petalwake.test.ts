@@ -1,9 +1,72 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  AdaptiveResolution, ChaseCamera, DampedSpring, packQuantizedMesh, QuantizedHeightfield,
-  TerrainLod, viewQuantizedMesh, WakeTrail,
+  AdaptiveResolution, cameraBoxFraction, ChaseCamera, DampedSpring, packQuantizedMesh, QuantizedHeightfield,
+  SurfaceStock, TerrainLod, viewQuantizedMesh, WakeTrail,
 } from "@game-engine/web";
+import { quantizedGeometry } from "@game-engine/web/three";
+import { Matrix3, Matrix4, Quaternion, Vector3 } from "three";
+
+test("camera stops before the first padded wall, including a near hit on a long arm", () => {
+  const box = [[-41.2, 2, -42.15, -32.8, 9.8, -35.85]] as const;
+  const focus = { x: -32.3, y: 4.9, z: -39 };
+  for (const arm of [4, 9.2, 25]) {
+    const end = { x: focus.x - arm, y: focus.y, z: focus.z };
+    const cut = cameraBoxFraction(focus, end, box);
+    assert.ok(Math.abs(focus.x - cut * arm - (-32.5)) < 1e-8);
+  }
+  const shell = { ...focus, x: -32.65 };
+  assert.equal(cameraBoxFraction(shell, focus, box), 1);
+  assert.equal(cameraBoxFraction(shell, { ...shell, x: -42 }, box), 0);
+  assert.equal(cameraBoxFraction(focus, { ...focus, x: -25 }, box), 1);
+});
+
+test("nonuniform packed chunks retain source normals through the instance transform", () => {
+  const normal = new Vector3(1, 1, 0).normalize();
+  const packed = packQuantizedMesh({
+    position: [0,0,0, 1,-1,0, 0,0,2, 10,1,0], normal: Array(4).fill(normal.toArray()).flat(),
+    uv: new Float32Array(8), lodIndices: [[0,1,2]],
+  });
+  const loaded = viewQuantizedMesh(packed.buffer, {
+    vertices: 4, lodCounts: packed.lodCounts, center: packed.center, extent: packed.extent,
+  });
+  const geometry = quantizedGeometry(loaded);
+  const rotation = new Quaternion().setFromAxisAngle(new Vector3(0,1,0), 1.1);
+  const instance = new Matrix4().compose(new Vector3(), rotation, new Vector3(.6, 3, 2));
+  const decode = new Matrix4().makeScale(loaded.extent[0]/32767, loaded.extent[1]/32767, loaded.extent[2]/32767);
+  const n = new Vector3().fromBufferAttribute(geometry.getAttribute("normal"), 0);
+  const expected = normal.clone().applyNormalMatrix(new Matrix3().getNormalMatrix(instance));
+  n.applyNormalMatrix(new Matrix3().getNormalMatrix(instance.multiply(decode)));
+  assert.ok(n.distanceTo(expected) < 1e-6);
+  geometry.dispose();
+});
+
+test("sustained foreground stalls reduce resolution and a resumed session starts a fresh window", () => {
+  const q = new AdaptiveResolution();
+  q.observe(50_000);
+  assert.equal(q.scale, 1);
+  for (let i = 0; i < 40; i++) q.observe(300);
+  assert.equal(q.scale, .5);
+  q.reset();
+  q.observe(0);
+  for (let i = 0; i < 1500; i++) q.observe(1000/60);
+  assert.equal(q.scale, 1);
+});
+
+test("surface emission consumes only the local seeded supply and resets for replay", () => {
+  const s = new SurfaceStock(4, 2, -4, -4);
+  s.seed(-3, -3, 2);
+  assert.ok(s.consumeDirty());
+  assert.equal(s.take(4,-3), false);
+  assert.equal(s.take(-1,-3), false);
+  assert.equal(s.consumeDirty(), false);
+  assert.equal(s.take(-3,-3), true);
+  assert.equal(s.remaining[0], 128);
+  assert.equal(s.take(-3,-3), true);
+  assert.equal(s.take(-3,-3), false);
+  s.reset();
+  assert.equal(s.remaining[0], 255);
+});
 
 test("chase camera contracts immediately and releases independently of refresh rate", () => {
   const subject = { x: 0, y: 4, z: 0, yaw: Math.PI - .02, pitch: 0, roll: .4, speed: 19 };

@@ -1,9 +1,9 @@
 import {
   AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage,
-  Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshLambertMaterial, PlaneGeometry,
-  Points, Scene, ShaderMaterial, SphereGeometry,
+  DataTexture, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshLambertMaterial, PlaneGeometry,
+  Points, RedFormat, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4,
 } from "three";
-import { createVisualRandom, packQuantizedMesh, QuantizedHeightfield, ResourceScope, TerrainLod, WakeTrail } from "@game-engine/web";
+import { cameraBoxFraction, createVisualRandom, packQuantizedMesh, QuantizedHeightfield, ResourceScope, SurfaceStock, TerrainLod, WakeTrail } from "@game-engine/web";
 import { CloudAtlas, gerstnerGLSL, InteractionTexture, interactionGLSL, quantizedGeometry, TerrainSurface } from "@game-engine/web/three";
 
 const origin = [-96, -96] as const;
@@ -48,7 +48,7 @@ function sky(scope: ResourceScope, world: Scene, atlas: CloudAtlas) {
     uniforms: {
       uCloud: { value: atlas.texture }, uOldCloud: { value: atlas.texture },
       uCloudReady: { value: 0 }, uCloudMix: { value: 1 }, uHasOld: { value: 0 },
-      uDay: { value: 1 }, uDrift: { value: 0 },
+      uDay: { value: 1 }, uDrift: { value: 0 }, uSun: { value: new Vector3() },
     },
     vertexShader: `
       varying vec3 vRay;
@@ -57,6 +57,7 @@ function sky(scope: ResourceScope, world: Scene, atlas: CloudAtlas) {
     fragmentShader: `
       varying vec3 vRay;
       uniform float uCloudReady,uCloudMix,uHasOld,uDay,uDrift;
+      uniform vec3 uSun;
       uniform sampler2D uCloud,uOldCloud;
       void main(){
         const float pi=3.14159265359;
@@ -65,8 +66,7 @@ function sky(scope: ResourceScope, world: Scene, atlas: CloudAtlas) {
         vec3 horizon=mix(vec3(.19,.22,.37),vec3(.98,.87,.72),uDay);
         vec3 zenith=mix(vec3(.07,.09,.20),vec3(.33,.62,.80),uDay);
         vec3 color=mix(horizon,zenith,pow(elev,.40));
-        vec3 sun=normalize(vec3(-.65,.33,-.54));
-        float disk=max(0.,dot(r,sun));
+        float disk=max(0.,dot(r,uSun));
         color+=vec3(1.,.80,.45)*uDay*(.18*pow(disk,21.)+.36*smoothstep(.9991,.9998,disk));
         if(uCloudReady>.5 && r.y>0.){
           vec2 uv=vec2(fract(atan(r.z,r.x)/(2.*pi)+uDrift),asin(elev)/(pi*.5));
@@ -74,7 +74,7 @@ function sky(scope: ResourceScope, world: Scene, atlas: CloudAtlas) {
           vec4 cloud=mix(old,texture2D(uCloud,uv),uCloudMix);
           color=color*(1.-cloud.a)+cloud.rgb;
         }
-        gl_FragColor=vec4(color,1.);
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(color,1.)));
       }`,
   }));
   const dome = new Mesh(scope.own(new SphereGeometry(230, 24, 12)), material);
@@ -84,10 +84,10 @@ function sky(scope: ResourceScope, world: Scene, atlas: CloudAtlas) {
   return dome;
 }
 
-function grass(scope: ResourceScope, interaction: InteractionTexture, seed: number) {
+function grass(scope: ResourceScope, interaction: InteractionTexture, stock: SurfaceStock, stockMap: DataTexture, seed: number) {
   const rng = createVisualRandom(seed);
   const count = 4200;
-  const attributes = new Float32Array(4 * count), tints = new Float32Array(count);
+  const attributes = new Float32Array(4 * count), variation = new Uint8Array(count * 3);
   let accepted = 0;
   for (let i = 0; i < count; i++) {
     const x = (rng() - .5) * 178, z = (rng() - .5) * 178;
@@ -95,23 +95,29 @@ function grass(scope: ResourceScope, interaction: InteractionTexture, seed: numb
     if (y < .03 || y > 12 || (Math.abs(x - padX) < 6 && Math.abs(z - padZ) < 6)) continue;
     if (buildings.some(({ bounds: b }) => x > b[0] && x < b[3] && z > b[2] && z < b[5])) continue;
     attributes.set([x, y, z, rng()], accepted * 4);
-    tints[accepted++] = rng();
+    // Tint, azimuth and gust phase are independent of the stable LOD rank.
+    for (let j = 0; j < 3; j++) variation[accepted * 3 + j] = Math.floor(rng() * 256);
+    if (variation[accepted * 3] >= Math.ceil(.77 * 255)) stock.seed(x, z, 8);
+    accepted++;
   }
   const geometry = scope.own(new InstancedBufferGeometry());
   geometry.setAttribute("position", new BufferAttribute(new Float32Array([
     -.18,0,0,.20,0,0,.035,.77,0, -.20,0,.02,.10,0,-.12,-.24,.56,.11, .08,0,.12,.24,0,-.15,.37,.49,.16,
   ]), 3));
   geometry.setAttribute("aRoot", new InstancedBufferAttribute(attributes.subarray(0, accepted * 4), 4));
-  geometry.setAttribute("aTint", new InstancedBufferAttribute(tints.subarray(0, accepted), 1));
+  geometry.setAttribute("aVariation", new InstancedBufferAttribute(variation.subarray(0, accepted * 3), 3, true));
   geometry.instanceCount = accepted;
   const material = scope.own(new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { ...interaction.uniforms, uTime: { value: 0 }, uDay: { value: 1 }, uReference: { value: 22 } },
+    uniforms: { ...interaction.uniforms, uTime: { value: 0 }, uDay: { value: 1 }, uReference: { value: 22 },
+      uStock: { value: stockMap }, uStockRegion: { value: new Vector4(stock.x0, stock.z0, 1/(stock.cellWidth * stock.size), 0) } },
     vertexShader: `
       ${interactionGLSL}
       attribute vec4 aRoot;
-      attribute float aTint;
+      attribute vec3 aVariation;
       uniform float uTime,uReference;
+      uniform sampler2D uStock;
+      uniform vec4 uStockRegion;
       varying vec3 vColor;
       void main(){
         float d=distance(aRoot.xyz,cameraPosition);
@@ -121,13 +127,15 @@ function grass(scope: ResourceScope, interaction: InteractionTexture, seed: numb
         float fade=smoothstep(0.,keep*.32+.000001,keep-aRoot.w);
         if(fade<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
         vec4 wake=readInteraction(aRoot.xz);
-        float angle=aRoot.w*6.2831853, c=cos(angle),s=sin(angle);
+        float aTint=aVariation.x;
+        float angle=aVariation.y*6.2831853, c=cos(angle),s=sin(angle);
         vec3 blade=position;
         blade.xz=mat2(c,-s,s,c)*blade.xz;
         float tip=blade.y*blade.y;
-        float breeze=sin(uTime*2.4+aRoot.x*.17+aRoot.z*.13)*.25;
+        float breeze=sin(uTime*2.4+aRoot.x*.17+aRoot.z*.13+aVariation.z*.9)*.25;
         blade.xz+=tip*(wake.rg*1.9+vec2(breeze,.12));
         float flowers=step(.77,aTint)*smoothstep(.32,.72,blade.y);
+        if(flowers>0.) flowers*=texture2D(uStock,(aRoot.xz-uStockRegion.xy)*uStockRegion.z).r;
         vColor=mix(vec3(.22,.34,.12),vec3(.56,.64,.26),blade.y+aTint*.24);
         vColor=mix(vColor,mix(vec3(1.,.67,.31),vec3(.98,.72,.77),step(.885,aTint)),flowers);
         gl_Position=projectionMatrix*viewMatrix*vec4(aRoot.xyz+blade*.74*size*fade,1.);
@@ -135,7 +143,7 @@ function grass(scope: ResourceScope, interaction: InteractionTexture, seed: numb
     fragmentShader: `
       varying vec3 vColor;
       uniform float uDay;
-      void main(){gl_FragColor=vec4(vColor*(.56+.44*uDay),1.);}
+      void main(){gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(vColor*(.56+.44*uDay),1.)));}
     `,
   }));
   const reeds = new Mesh(geometry, material);
@@ -197,7 +205,7 @@ function water(scope: ResourceScope, interaction: InteractionTexture) {
         float foam=min(1.,disturbance.a*.9+disturbance.b*.31*(.5+.5*ripples));
         foam=max(foam,(1.-smoothstep(.07,.44,vDepth))*(.46+.30*pattern));
         color=mix(color,vec3(.89,.94,.78),foam*.78);
-        gl_FragColor=vec4(color*(.48+.52*uDay),1.);
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(color*(.48+.52*uDay),1.)));
       }`,
   }));
   return new Mesh(geometry, material);
@@ -258,7 +266,7 @@ function town(scope: ResourceScope, scene: Scene) {
         float band = 1.-smoothstep(.035,.06,abs(r-.71));
         float sign = 1.-smoothstep(.05,.075,min(abs(vP.x),abs(vP.y)));
         float shape = max(band,sign*(1.-step(.38,r)));
-        gl_FragColor=vec4(mix(vec3(.30,.24,.16),vec3(1.,.77,.40),shape),1.);
+        gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(mix(vec3(.30,.24,.16),vec3(1.,.77,.40),shape),1.)));
       }`,
   })));
   mark.rotation.x = -Math.PI / 2;
@@ -267,22 +275,28 @@ function town(scope: ResourceScope, scene: Scene) {
   return packed.buffer.byteLength;
 }
 
-export class FlightPetals {
+export class FlightSurfaceParticles {
   readonly points: Points;
   private readonly positions: Float32Array;
   private readonly velocities: Float32Array;
   private readonly attribute: BufferAttribute;
   private readonly visible: BufferAttribute;
   private readonly age: Float32Array;
+  private readonly water: Uint8Array;
   private random = createVisualRandom(9830);
   private readonly wind = { x: 0, y: 0, z: 0 };
   private head = 0;
   private carry = 0;
+  private readonly stock: SurfaceStock;
+  private readonly count: number;
 
-  constructor(scope: ResourceScope, private readonly count = 400) {
+  constructor(scope: ResourceScope, stock: SurfaceStock, count = 400) {
+    this.stock = stock;
+    this.count = count;
     this.positions = new Float32Array(count * 3);
     this.velocities = new Float32Array(count * 3);
     this.age = new Float32Array(count);
+    this.water = new Uint8Array(count);
     this.attribute = new BufferAttribute(this.positions, 3).setUsage(DynamicDrawUsage);
     this.visible = new BufferAttribute(new Float32Array(count), 1).setUsage(DynamicDrawUsage);
     const geometry = scope.own(new BufferGeometry().setAttribute("position", this.attribute).setAttribute("aLife", this.visible));
@@ -294,7 +308,7 @@ export class FlightPetals {
         void main(){
           vLife=aLife;
           vec4 p=modelViewMatrix*vec4(position,1.);
-          gl_Position=aLife>0.?projectionMatrix*p:vec4(2.,2.,2.,1.);
+          gl_Position=aLife!=0.?projectionMatrix*p:vec4(2.,2.,2.,1.);
           gl_PointSize=clamp(52./max(1.,-p.z),1.5,8.);
         }`,
       fragmentShader: `
@@ -302,7 +316,8 @@ export class FlightPetals {
         void main(){
           vec2 p=gl_PointCoord-.5;
           float petal=1.-smoothstep(.06,.25,p.x*p.x+2.*p.y*p.y);
-          gl_FragColor=vec4(1.,.64+.24*vLife,.41+.21*vLife,petal*min(1.,vLife*3.)*.8);
+          vec3 color=vLife<0.?vec3(.63,.86,.98):vec3(1.,.64+.24*vLife,.41+.21*vLife);
+          gl_FragColor=vec4(color,petal*min(1.,abs(vLife)*3.)*.8);
         }`,
     }));
     this.points = new Points(geometry, material);
@@ -319,22 +334,27 @@ export class FlightPetals {
     if (speed > 3 && y - ground < 5) this.carry += (17 + 2.5 * speed) * dt;
     while (this.carry >= 1) {
       this.carry--;
+      const a = x + (this.random() - .5) * 4, b = z + (this.random() - .5) * 4;
+      const land = field.sample(a, b);
+      const isWater = land < waterHeight;
+      if (!isWater && !this.stock.take(a, b)) continue;
       const i = this.head, j = i * 3;
       this.head = (i + 1) % this.count;
-      const a = x + (this.random() - .5) * 4, b = z + (this.random() - .5) * 4;
-      this.positions.set([a, floor(a, b) + .17, b], j);
+      this.water[i] = Number(isWater);
+      this.positions.set([a, Math.max(waterHeight, land) + .17, b], j);
       this.velocities.set([(this.random() - .5) * .8, 1.1 + this.random() * 1.7, (this.random() - .5) * .8], j);
-      this.age[i] = 1.7 + this.random();
+      this.age[i] = isWater ? .45 + this.random() * .4 : 1.7 + this.random();
     }
     const scale = -Math.expm1(-dt * 3.5);
     for (let i = 0; i < this.count; i++) {
       if (this.age[i] <= 0) continue;
       this.age[i] -= dt;
-      (this.visible.array as Float32Array)[i] = Math.max(0, this.age[i]) * .4;
+      (this.visible.array as Float32Array)[i] = Math.max(0, this.age[i]) * (this.water[i] ? -1 : .4);
       const j = i * 3, p = this.positions, v = this.velocities, w = this.wind;
       wake.sample(p[j], p[j + 1], p[j + 2], w);
       v[j] += (w.x + .45 - v[j]) * scale;
       v[j + 1] += (w.y - v[j + 1] - .32) * scale;
+      if (this.water[i]) v[j + 1] -= 7 * dt;
       v[j + 2] += (w.z - v[j + 2]) * scale;
       p[j] += v[j] * dt;
       p[j + 1] += v[j + 1] * dt;
@@ -353,10 +373,12 @@ export function createFlightWorld(scope: ResourceScope, scene: Scene, small: boo
   const clouds = scope.own(new CloudAtlas(small ? 192 : 384, small ? 96 : 192));
   const skyDome = sky(scope, scene, clouds);
   const terrain = scope.own(new TerrainSurface(new TerrainLod(field, 8, small ? 1.12 : 1.7)));
-  const plants = grass(scope, interaction, seed);
+  const stock = new SurfaceStock(48, extent / 48, ...origin);
+  const stockMap = scope.own(new DataTexture(stock.remaining, stock.size, stock.size, RedFormat));
+  const plants = grass(scope, interaction, stock, stockMap, seed);
   const flow = water(scope, interaction);
   scene.add(terrain.group, plants, flow);
-  return { interaction, clouds, skyDome, terrain, plants, flow, packedBytes: town(scope, scene) };
+  return { interaction, clouds, skyDome, terrain, plants, flow, stock, stockMap, packedBytes: town(scope, scene) };
 }
 
 export function createGlider(scope: ResourceScope, sharp: Scene) {
@@ -380,7 +402,6 @@ export function createGlider(scope: ResourceScope, sharp: Scene) {
 }
 
 // Camera sweep against world AABBs. It shares the solid layout with the fixed sim.
-const axis = (v: {x:number; y:number; z:number}, i: number) => i === 0 ? v.x : i === 1 ? v.y : v.z;
 type Point = { x: number; y: number; z: number };
 export function cameraFit(focus: Readonly<Point>, camera: Point) {
   let lift = 0;
@@ -390,21 +411,7 @@ export function cameraFit(focus: Readonly<Point>, camera: Point) {
     lift = Math.max(lift, (floor(x, z) + .5 - y) / t);
   }
   camera.y += Math.min(3.5, lift);
-  let safe = 1;
-  for (const box of boxes) {
-    let lo = 0, hi = safe;
-    for (let i = 0; i < 3 && hi > lo; i++) {
-      const p = axis(focus, i), d = axis(camera, i) - p;
-      const a = box[i] - .28 - p, b = box[i + 3] + .28 - p;
-      if (Math.abs(d) < 1e-6) {
-        if (a > 0 || b < 0) hi = -1;
-      } else {
-        lo = Math.max(lo, Math.min(a / d, b / d));
-        hi = Math.min(hi, Math.max(a / d, b / d));
-      }
-    }
-    if (hi > lo && lo > 0.025) safe = Math.min(safe, Math.max(.06, lo - .035));
-  }
+  const safe = cameraBoxFraction(focus, camera, boxes);
   for (let i = 2; i <= 12; i++) {
     const t = i / 12;
     if (t >= safe) break;

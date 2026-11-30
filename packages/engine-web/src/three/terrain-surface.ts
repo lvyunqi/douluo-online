@@ -1,7 +1,7 @@
 import {
   Box3, BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, Frustum, GLSL3, Group,
   InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NearestFilter,
-  RedIntegerFormat, ShaderMaterial, UnsignedShortType, Vector2, Vector4,
+  RedIntegerFormat, ShaderMaterial, UnsignedShortType, Vector2, Vector3, Vector4,
   type Camera,
 } from "three";
 import { TerrainLod, type TerrainTile } from "../terrain-lod.ts";
@@ -61,6 +61,7 @@ export class TerrainSurface {
         uTerrain: { value: new Vector4(field.base, field.scale, field.spacing, field.cells) },
         uOrigin: { value: new Vector2(...field.origin) },
         uLight: { value: 1 },
+        uSun: { value: new Vector3(-.55, .72, -.4).normalize() },
       },
       vertexShader: `
         uniform highp usampler2D uHeights;
@@ -100,6 +101,7 @@ export class TerrainSurface {
       fragmentShader: `
         in vec3 vWorld, vNormal;
         uniform float uLight;
+        uniform vec3 uSun;
         out vec4 outColor;
         void main() {
           float mottling = sin(vWorld.x*.31+sin(vWorld.z*.23))*sin(vWorld.z*.41+vWorld.x*.08);
@@ -108,8 +110,8 @@ export class TerrainSurface {
           vec3 normal = normalize(vNormal);
           vec3 color = mix(rock,green,smoothstep(.55,.88,normal.y));
           color = mix(vec3(.38,.42,.30), color, smoothstep(-.04,1.4,vWorld.y));
-          float sun = max(0.,dot(normal,normalize(vec3(-.55,.72,-.4))));
-          outColor = vec4(color * (.43 + .47*uLight + .22*sun*uLight),1.);
+          float sun = max(0.,dot(normal,uSun));
+          outColor = linearToOutputTexel(sRGBTransferEOTF(vec4(color * (.43 + .47*uLight + .22*sun*uLight),1.)));
         }`,
     });
     const mesh = new Mesh(this.geometry, this.material);
@@ -117,7 +119,10 @@ export class TerrainSurface {
     this.group.add(mesh);
   }
 
-  setLight(light: number) { this.material.uniforms.uLight.value = light; }
+  setLight(light: number, sun?: { x: number; y: number; z: number }) {
+    this.material.uniforms.uLight.value = light;
+    if (sun) this.material.uniforms.uSun.value.set(sun.x, sun.y, sun.z).normalize();
+  }
 
   update(camera: Camera) {
     const { spacing, origin } = this.lod.field;

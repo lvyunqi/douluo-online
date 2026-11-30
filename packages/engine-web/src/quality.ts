@@ -35,7 +35,9 @@ export class AdaptiveResolution {
   }
 
   observe(frameMs: number): boolean {
-    if (!Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 250) return false;
+    if (!Number.isFinite(frameMs) || frameMs <= 0) return false;
+    // Bound a single observation while retaining sustained foreground overload.
+    frameMs = Math.min(frameMs, 250);
     if (this.holdMs > 0) {
       this.holdMs -= frameMs;
       return false;

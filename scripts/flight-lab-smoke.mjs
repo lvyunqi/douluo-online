@@ -1,6 +1,36 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
+import { Scene } from "three";
+import { ResourceScope, WakeTrail } from "@game-engine/web";
+import { createFlightWorld, FlightSurfaceParticles, floor } from "../apps/asset-lab/src/flight-world.ts";
+
+// Check the actual instance attributes surviving a 4x-distance LOD cutoff.
+const scope = new ResourceScope();
+try {
+  const landscape = createFlightWorld(scope, new Scene(), true, 816);
+  const { aRoot, aVariation } = landscape.plants.geometry.attributes;
+  const sectors = new Uint32Array(8);
+  for (let i = 0; i < aRoot.count; i++) {
+    if (aRoot.getW(i) < 1 / 8)
+      sectors[Math.min(7, Math.floor(aVariation.getY(i) * 8))]++;
+  }
+  assert.ok(sectors.every((n) => n >= 12), JSON.stringify([...sectors]));
+  const pool = new FlightSurfaceParticles(scope, landscape.stock, 64);
+  const emptyWake = new WakeTrail();
+  for (let i = 0; i < 6; i++) pool.step(1/60, 12, 1, 0, 18, emptyWake);
+  const life = pool.points.geometry.getAttribute("aLife").array;
+  assert.ok(life.some((v) => v < 0) && life.every((v) => v <= 0));
+  const i = landscape.stock.remaining.findIndex((v) => v > 0);
+  const stock = landscape.stock;
+  const x = stock.x0 + (i % stock.size + .5) * stock.cellWidth;
+  const z = stock.z0 + (Math.floor(i / stock.size) + .5) * stock.cellWidth;
+  pool.reset();
+  for (let t = 0; t < 18; t++) pool.step(1/60, x, floor(x,z)+1, z, 18, emptyWake);
+  assert.ok(life.some((v) => v > 0) && stock.remaining[i] < 255);
+} finally {
+  scope.dispose();
+}
 
 const base = process.env.ASSET_LAB_URL ?? "http://127.0.0.1:48179/";
 const output = process.env.ASSET_LAB_SHOTS;
@@ -53,6 +83,82 @@ try {
   assert.equal(checks.accepted, true);
   assert.equal(checks.launch.pose.mode, "flight");
   assert.ok(checks.launch.pose.y > checks.landing.pose.y);
+  const audit = await page.evaluate(async () => {
+    assetLab.setPlaying(false);
+    assetLab.setFlight({ effects: false, blur: false, motion: false, autoScale: false });
+    assetLab.resetFlight(-25, 8, 36, 0);
+    const boosted = assetLab.flightStep(8, { boost: true });
+    const entered = assetLab.flightAction();
+    const held = assetLab.flightStep(1, { boost: true }).pose;
+    const rejected = [[200, 6, 0], [0, 0, 0], [-37, 4, -39]].every(([x,y,z]) => {
+      try { assetLab.resetFlight(x,y,z,0); return false; }
+      catch (error) { return error instanceof RangeError; }
+    });
+    const after = assetLab.flightStep(1, {}).pose;
+    const canceled = assetLab.flightStep(1, { boost: true }).pose;
+    assetLab.resetFlight(-25, 8, 36, 0);
+    assetLab.flightStep(8, { boost: true });
+    assetLab.flightAction();
+    const landed = assetLab.flightStep(780, {}).pose;
+    assetLab.flightAction();
+    const launched = assetLab.flightStep(1, { boost: true }).pose;
+
+    assetLab.resetFlight();
+    const pose = assetLab.flightStep(70, { turn: 1 });
+    const a = assetLab.capture(), b = assetLab.capture();
+    const afterCapture = assetLab.snapshot().flight;
+    assetLab.resetFlight(-35, 6, -18, 0);
+    const direct = assetLab.capture();
+    assetLab.setFlight({ blur: true });
+    const composite = assetLab.capture();
+    const decode = async (png) => {
+      const img = new Image();
+      img.src = png;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width; canvas.height = img.height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const [first, second] = await Promise.all([decode(direct), decode(composite)]);
+    let changed = 0, totalError = 0;
+    for (let i = 0; i < first.length; i += 4) {
+      const error = Math.max(...[0,1,2].map((channel) => Math.abs(first[i+channel] - second[i+channel])));
+      if (error > 3) changed++;
+      totalError += error;
+    }
+    return { entered, held: held.mode, rejected, after: after.mode, canceled: canceled.mode, landed: landed.mode,
+      energy: [boosted.pose.energy, landed.energy, launched.energy],
+      sameCamera: JSON.stringify(pose.camera) === JSON.stringify(afterCapture.camera),
+      sameImage: a === b, changedFraction: 4 * changed / first.length, meanError: 4 * totalError / first.length };
+  });
+  assert.ok(audit.entered && audit.rejected && audit.held === "approach" && audit.after === "approach");
+  assert.equal(audit.canceled, "flight");
+  assert.equal(audit.landed, "parked");
+  assert.equal(audit.energy[0], audit.energy[1]);
+  assert.ok(audit.energy[2] <= audit.energy[1] && audit.energy[2] > audit.energy[1] - .01);
+  assert.ok(audit.sameCamera && audit.sameImage);
+  assert.ok(audit.changedFraction < .002 && audit.meanError < 1.1, JSON.stringify(audit));
+
+  // Reproduce the fast fly-by beside the east wall using actual pointer input.
+  await page.evaluate(() => {
+    assetLab.setFlight({ assist: false, motion: true, blur: false });
+    assetLab.resetFlight(-32.3, 4.6, 20, 0);
+    let s = assetLab.flightStep(120, {boost:true});
+    while (s.pose.z > -38.7 && s.ticks < 220) s = assetLab.flightStep(1, {boost:true});
+  });
+  const rect = await page.locator("#flight canvas").boundingBox();
+  const px = rect.x + rect.width * .75, py = rect.y + rect.height / 2;
+  await page.mouse.move(px, py);
+  await page.mouse.down();
+  await page.mouse.move(px - 262, py, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(() => {
+    const p = assetLab.snapshot().flight.camera.position;
+    return p[0] < -32.46 && p[0] > -32.53 && Math.abs(p[2] + 38.76) < .2;
+  }, null, { timeout: 6000 });
+  console.log("Flight review:", JSON.stringify(audit));
   if (output) {
     await mkdir(output, { recursive: true });
     await page.screenshot({ path: `${output}/flight-desktop.png` });
