@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ClothSurface, clothGridEdges } from "../src/cloth-surface.ts";
+import { ClothSurface, clothGridEdges, clothGridTethers } from "../src/cloth-surface.ts";
 
 function panel() {
   const rest = new Float32Array(4*5*3), pinned = new Uint8Array(4*5);
@@ -35,6 +35,30 @@ test("fixed-step cloth produces the same static-input result at 30, 60, 120 and 
   }
   for (const result of results.slice(1))
     assert.ok(result.every((value,i) => Math.abs(value-results[0][i]) < 1e-5));
+});
+
+test("folded cloth preserves its crease while shear and geodesic tethers resist extension", () => {
+  const options = panel();
+  options.edges.unshift(...clothGridTethers(4,5,options.rest));
+  const cloth = new ClothSurface({ ...options, shapeMemory: 0 });
+  const folded = options.rest.slice();
+  for (let row = 2; row < 5; row++) {
+    for (let column = 0; column < 4; column++) {
+      const at = (row*4+column)*3;
+      folded[at+1] = 1.7;
+      folded[at+2] = (row-1)*.3;
+    }
+  }
+  cloth.update(0,folded,new Float32Array(),[0,0,0],true);
+  for (let i = 0; i < 30; i++) cloth.update(1/60,folded,new Float32Array(),[0,0,0]);
+  assert.ok(cloth.rendered.every((value,i) => Math.abs(value-folded[i]) < 1e-5),
+    "Compressed bending chords must allow a crease instead of unfolding the fabric");
+  assert.ok(cloth.maxStretch < 1.0001);
+  const tethers = clothGridTethers(4,5,folded);
+  const acrossFold = tethers.find(edge => edge.a === 0 && edge.b === 8);
+  assert.ok(acrossFold && Math.abs(acrossFold.restLength!-.6) < 1e-6,
+    "Tethers must follow the sewn path through a fold");
+  assert.throws(() => clothGridTethers(2,5,new Float32Array(30)),RangeError);
 });
 
 test("capsules only resolve penetration and retain separation instead of pulling cloth onto limbs", () => {

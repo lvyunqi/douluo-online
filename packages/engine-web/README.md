@@ -14,28 +14,30 @@
 
 ### 连续布面模拟
 
-`ClothSurface` 接收绑定空间 `rest` 的打包 xyz、`pinned` 固定点标记、`edges` 的端点与柔度，以及身体胶囊描述。`clothGridEdges(columns, rows, wrap)` 生成结构、剪切与弯曲距离约束，周期网格将两端侧缝连接到同一组粒子。
+`ClothSurface` 接收绑定空间 `rest` 的打包 xyz、`pinned` 固定点标记、`edges` 的端点与柔度，以及身体胶囊描述。`clothGridEdges(columns, rows, wrap)` 生成结构、剪切与弯曲距离约束。结构边维持距离，剪切与弯曲边设置 `maxLengthOnly`，压缩时允许布料折叠。`contact` 标记需要中点接触检测的布边。周期网格可连接两端侧缝，独立裁片则分别生成网格并映射索引。
 
 ```ts
-import { ClothSurface, clothGridEdges, createClothSurfaceShader } from "@game-engine/web";
+import { ClothSurface, clothGridEdges, clothGridTethers, createClothSurfaceShader } from "@game-engine/web";
 
 const cloth = new ClothSurface({
   rest: garmentPositions,
   pinned: waistPins,
-  edges: clothGridEdges(32, 13, true),
+  edges: [...clothGridTethers(16, 9, garmentPositions), ...clothGridEdges(16, 9)],
   capsules: bodyCapsules,
   clearance: 0.14,
   damping: 3.5,
   shapeMemory: 9,
-  iterations: 8,
+  iterations: 24,
 });
 const positions = cloth.update(frameSeconds, targetPositions, bodyPoints, [0, -75, 0], seeked);
-const shader = createClothSurfaceShader(32, 13);
+const shader = createClothSurfaceShader(16, 9, 16);
 ```
 
-所有动态输入采用相同惯性坐标系。位置、胶囊半径与间隙使用宿主长度单位，时间为秒，加速度为长度单位每平方秒。目标位置定义腰部附着与弱形状记忆，其余粒子依赖速度、重力和布边约束运动。内部以 120 Hz 固定步长执行 XPBD，每帧最多八步，复用数组。`update` 返回复用的插值位置缓冲，`maxStretch` 提供结构边最大长度比。普通动作切换保留动量，跳转、换装与传送传入 `reset=true`。
+所有动态输入采用相同惯性坐标系。位置、胶囊半径与间隙使用宿主长度单位，时间为秒，加速度为长度单位每平方秒。目标位置定义腰部附着与弱形状记忆，其余粒子依赖速度、重力和布边约束运动。`clothGridTethers` 按缝合路径预计算分层拉索的最大长度，加快裙摆响应，并允许弯折。内部以 120 Hz 固定步长执行 XPBD，每帧最多八步，复用数组。`update` 返回复用的渲染缓冲，外推不足一个物理步后再执行整片约束及当前身体接触校正。`maxStretch` 提供结构边最大长度比，`constraintCount` 提供约束数。普通动作切换保留动量，跳转、换装与传送传入 `reset=true`。
 
-渲染宿主将结果变换回模型空间，写入 `columns × rows` 的 RGBA 浮点位置纹理 `clothSurface`。`clothPin` 为归一化的行比例、环向比例与表里层标记，外层为 1，内层为 0.5，普通顶点为 0。`drape()` 读取位置，`clothNormal()` 从邻点恢复法线。裙身表里层复用一张纹理。当前接触支持身体胶囊，自碰撞和场景接触需要宿主扩展。
+接触检测覆盖顶点与被标记边的中点，使用胶囊最近点和粒子逆质量分配修正。`maxContactCorrection` 可限制每轮单点修正量。`resetDirections` 可提供逐点单位逃逸方向，宿主在任意动作定位前更新，使前后裁片沿一致方向离开身体。腰带固定点应位于碰撞体外，版型和碰撞体尺寸需要共同校准。
+
+渲染宿主将结果变换回模型空间，写入 `columns × rows` 的 RGBA 浮点位置纹理 `clothSurface`。`clothPin` 为归一化的行比例、列比例与表里层标记，外层为 1，内层为 0.5，普通顶点为 0。`drape()` 读取位置，`clothNormal()` 从邻点恢复法线。工厂的第三参数为每片宽度，传入后邻点法线采样限制在裁片边界内，省略时使用环向采样。裙身表里层复用一张纹理。当前接触支持身体胶囊，自碰撞、地面与场景接触需要宿主扩展。
 
 ### 解析接触场
 

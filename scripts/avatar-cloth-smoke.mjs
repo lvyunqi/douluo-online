@@ -80,7 +80,6 @@ try {
   await page.waitForFunction(()=>window.assetLab?.inspect("avatar-valley").metrics.status==="就绪",null,{timeout:45000});
   await page.evaluate(()=>assetLab.setPlaying(false));
   const results=await page.evaluate(()=>{
-    const capsules=[[0,1,.88],[3,4,.88],[1,2,.72],[4,5,.72]];
     const distance=(p,a,b)=>{
       const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2];
       const t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y+(p[2]-a[2])*z)/(x*x+y*y+z*z)));
@@ -102,10 +101,11 @@ try {
             assetLab.seek(seconds);
             window.qaCapture=true; assetLab.capture();
             const {posed,pins,indices,legs}=window.qaCloth;
+            const capsules=assetLab.inspect("avatar-valley").metrics.clothSimulation.capsules;
             result.frames++;
             const check=(p,triangle)=>{
               if(!p.every(Number.isFinite)) throw Error("Non-finite cloth vertex");
-              for(const [a,b,radius] of capsules) {
+              for(const {a,b,radius} of capsules) {
                 const penetration=Math.max(0,radius-distance(p,legs[a],legs[b]));
                 const key=triangle ? "trianglePenetration" : "vertexPenetration";
                 if(penetration>garment[key]) {

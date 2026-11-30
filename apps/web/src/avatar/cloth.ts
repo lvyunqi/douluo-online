@@ -1,14 +1,19 @@
 import { DataTexture, FloatType, Matrix4, NearestFilter, RGBAFormat, Vector3 } from "three";
-import { ClothSurface, clothGridEdges, createClothSurfaceShader } from "@game-engine/web";
+import { ClothSurface, clothGridEdges, clothGridTethers, createClothSurfaceShader } from "@game-engine/web";
 import { heroBindPoint, heroJoints, unit } from "../hero-motion";
 import type { Point, SkinFit } from "./mesh";
 import type { OutfitId } from "./hero-parts";
-import { skirtLength, skirtPoint, skirtRows, skirtSectors } from "./skirt-band";
+import { skirtAngle, skirtLength, skirtPoint, skirtRows, skirtSectors, skirtPanelColumns } from "./skirt-band";
 import { clothCapsules, clothClearance } from "./cloth-collision";
 
 type BindPoint = (joint: number) => Point;
 const legJoints = heroJoints.legs.flat();
-const edges = clothGridEdges(skirtSectors,skirtRows,true);
+const edges = [0,skirtPanelColumns].flatMap(offset =>
+  clothGridEdges(skirtPanelColumns,skirtRows).map(edge => ({
+    ...edge,
+    a: Math.floor(edge.a/skirtPanelColumns)*skirtSectors+edge.a%skirtPanelColumns+offset,
+    b: Math.floor(edge.b/skirtPanelColumns)*skirtSectors+edge.b%skirtPanelColumns+offset,
+  })));
 
 /** Adapts a garment pattern and animated body to the shared engine solver.
  * Simulation uses an inertial frame. Only the waist follows the pelvis. */
@@ -20,6 +25,7 @@ export class AvatarCloth {
   private readonly inverseRoot = new Matrix4();
   private readonly point = new Vector3();
   private readonly targets = new Float32Array(skirtSectors*skirtRows*3);
+  private readonly resetDirections = new Float32Array(skirtSectors*skirtRows*3);
   private readonly colliders = new Float32Array(legJoints.length*3);
   private readonly texels = new Float32Array(skirtSectors*skirtRows*4);
   private readonly acceleration: [number,number,number] = [0,-75,0];
@@ -47,13 +53,15 @@ export class AvatarCloth {
       for (let row = 0; row < skirtRows; row++) {
         for (let col = 0; col < skirtSectors; col++) {
           const id = row*skirtSectors+col;
-          const at = skirtPoint(col*2*Math.PI/skirtSectors,row/(skirtRows-1),skirtLength(outfit));
+          const at = skirtPoint(skirtAngle(col),row/(skirtRows-1),skirtLength(outfit));
           this.point.set(...(this.fit?.(at,heroJoints.pelvis) ?? at)).multiplyScalar(unit).toArray(rest,id*3);
           pinned[id] = row === 0 ? 1 : 0;
         }
       }
-      garment = { rest, solver: new ClothSurface({ rest, pinned, edges, capsules: clothCapsules,
-        clearance: clothClearance+.085, damping: 3.5, shapeMemory: 9, iterations: 8 }) };
+      garment = { rest, solver: new ClothSurface({ rest, pinned,
+        edges: [...clothGridTethers(skirtSectors,skirtRows,rest),...edges], capsules: clothCapsules,
+        resetDirections: this.resetDirections, maxContactCorrection: .12,
+        clearance: clothClearance+.04, damping: 3.5, shapeMemory: 9, iterations: 24 }) };
       this.garments.set(outfit,garment);
     }
     if (this.current !== garment) this.replaced = true;
@@ -69,6 +77,17 @@ export class AvatarCloth {
     const { rest, solver } = this.current;
     for (let k = 0; k < rest.length; k += 3)
       this.point.fromArray(rest,k).applyMatrix4(this.frame).toArray(this.targets,k);
+    if (reset || this.replaced) {
+      this.point.fromArray(this.targets,8*3);
+      const x = this.point.x-this.targets[24*3], y = this.point.y-this.targets[24*3+1], z = this.point.z-this.targets[24*3+2];
+      this.point.set(x,y,z).normalize();
+      for (let i = 0; i < skirtSectors*skirtRows; i++) {
+        const sign = i%skirtSectors < skirtPanelColumns ? 1 : -1;
+        this.resetDirections[i*3] = this.point.x*sign;
+        this.resetDirections[i*3+1] = this.point.y*sign;
+        this.resetDirections[i*3+2] = this.point.z*sign;
+      }
+    }
     for (let i = 0; i < legJoints.length; i++) {
       this.frame.fromArray(this.joints,legJoints[i]*16);
       this.legs[i].copy(this.bind[i]).applyMatrix4(this.frame).applyMatrix4(this.root).toArray(this.colliders,i*3);
@@ -77,7 +96,7 @@ export class AvatarCloth {
     // capsule to the hip pivot falsely puts the pinned waistband inside it.
     for (const side of [0,3]) {
       this.point.subVectors(this.legs[side+1],this.legs[side]);
-      this.legs[side].addScaledVector(this.point,.9/this.point.length()).toArray(this.colliders,side*3);
+      this.legs[side].addScaledVector(this.point,1.65/this.point.length()).toArray(this.colliders,side*3);
     }
     this.acceleration[0] = wind*(2.8+1.1*Math.sin(seconds*1.4));
     this.acceleration[2] = wind*(1.8+.7*Math.sin(seconds*.93));
@@ -93,14 +112,15 @@ export class AvatarCloth {
     return {
       solver: this.active ? "engine-xpbd-surface" : "skinning",
       particles: this.active ? skirtSectors*skirtRows : 0,
-      constraints: this.active ? edges.length : 0,
+      constraints: this.current?.solver.constraintCount ?? 0,
       maxStretch: this.current?.solver.maxStretch ?? 1,
       solveMs: this.solveMs,
       colliders: this.legs.map(point => point.clone().applyMatrix4(this.inverseRoot).toArray()),
+      capsules: clothCapsules,
     };
   }
 
   dispose() { this.texture.dispose(); this.garments.clear(); }
 }
 
-export const clothVertex = createClothSurfaceShader(skirtSectors,skirtRows);
+export const clothVertex = createClothSurfaceShader(skirtSectors,skirtRows,skirtPanelColumns);

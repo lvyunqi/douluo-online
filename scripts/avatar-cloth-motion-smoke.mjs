@@ -4,7 +4,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createServer } from "vite";
 
 // Source-based verification runs in CI. Continuous playback exercises inertia,
-// shared seams and release from moving legs, which static seeks cannot cover.
+// coherent panels and release from moving legs, which static seeks cannot cover.
 const loader = await createServer({
   configFile: false,
   server: { middlewareMode: true, hmr: false, watch: null },
@@ -26,7 +26,7 @@ try {
   for (const outfit of ["hanfu","ginkgo","academy"]) {
     for (const hz of outfit === "hanfu" ? [30,60,120,240] : [60]) {
       cloth.setOutfit(outfit,true);
-      let maxStretch = 1, penetration = 0, maxStep = 0, previous, worst;
+      let maxStretch = 1, penetration = 0, maxStep = 0, previous;
       const positions = cloth.texture.image.data;
       const step = 1/hz, duration = sequence.length*.6;
       for (let frame = 0; frame <= Math.round(duration*hz); frame++) {
@@ -36,18 +36,7 @@ try {
         rig.sample(clip,seconds,reset ? 0 : step,1,.65*Math.sin(seconds*1.3),true,reset,1.2);
         cloth.sample(seconds,1.2,reset ? 0 : step,reset,rig.yaw);
         const metrics = cloth.inspect();
-        if (metrics.maxStretch > maxStretch) {
-          maxStretch = metrics.maxStretch;
-          const solver = cloth.current.solver;
-          let stretch = 1;
-          for (const [i, edge] of solver.options.edges.entries()) {
-            if (edge.compliance > 1e-7) continue;
-            const a = Array.from(solver.rendered.slice(edge.a*3,edge.a*3+3));
-            const b = Array.from(solver.rendered.slice(edge.b*3,edge.b*3+3));
-            const ratio = Math.hypot(...a.map((value,j) => value-b[j]))/solver.lengths[i];
-            if (ratio > stretch) { stretch = ratio; worst = { clip, seconds, edge, a, b, rest: solver.lengths[i] }; }
-          }
-        }
+        maxStretch = Math.max(maxStretch,metrics.maxStretch);
         for (let at = 0; at < positions.length; at += 4) {
           const p = positions.subarray(at,at+3);
           assert.ok(p.every(Number.isFinite),`${outfit} ${clip} finite at ${hz} Hz`);
@@ -64,7 +53,7 @@ try {
         }
         previous = positions.slice();
       }
-      results.push({outfit,hz,maxStretch,penetration,maxStep,worst});
+      results.push({outfit,hz,maxStretch,penetration,maxStep});
       console.log(JSON.stringify(results.at(-1)));
     }
   }

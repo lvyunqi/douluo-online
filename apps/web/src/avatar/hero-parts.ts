@@ -8,7 +8,7 @@ import { atlasTile, type AvatarAtlasId } from "./wardrobe-atlas";
 import { lowTailRoots } from "./hair-motion";
 import { hairSplat, loftHair } from "./hair-splats";
 import { buildApricotHair } from "./cel-hair";
-import { skirtPoint, skirtSectors, skirtRows, skirtLength } from "./skirt-band";
+import { skirtAngle, skirtPoint, skirtSectors, skirtRows, skirtLength, skirtPanelColumns } from "./skirt-band";
 import { torsoBinding, torsoPanel, torsoSections } from "./torso";
 
 const cx = -1;
@@ -228,7 +228,7 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
     for (let row = 0; row < skirtRows; row++) {
       const v = row/(skirtRows-1);
       for (let col = 0; col < skirtSectors; col++) {
-        const phase = col/skirtSectors, theta = 2*Math.PI*phase;
+        const phase = col/skirtSectors, theta = skirtAngle(col);
         const u = .5+.5*Math.cos(theta);
         const shade = inside ? back : row === skirtRows-1 ? trim : front;
         vertices.push(mesh.vertex(skirtPoint(theta,v,length),shade,joints.pelvis,{
@@ -239,7 +239,8 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
     }
     for (let row = 1; row < skirtRows; row++) {
       for (let col = 0; col < skirtSectors; col++) {
-        const next = (col+1)%skirtSectors;
+        if ((col+1)%skirtPanelColumns === 0) continue;
+        const next = col+1;
         const a = vertices[(row-1)*skirtSectors+col], b = vertices[(row-1)*skirtSectors+next];
         const c = vertices[row*skirtSectors+col], d = vertices[row*skirtSectors+next];
         if (inside) {
