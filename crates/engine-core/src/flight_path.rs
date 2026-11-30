@@ -1,4 +1,3 @@
-
 use std::f32::consts::TAU;
 
 use crate::flight::{angle, mix_point, Flight, FlightSpace, Point};
@@ -194,11 +193,13 @@ pub fn plan_landing(
                 // Raise earlier/later samples so steep terrain can be crossed without a snap.
                 for i in (0..count).rev() {
                     let rise = (nodes[i + 1].distance - nodes[i].distance) * 0.68;
-                    nodes[i].position[1] = nodes[i].position[1].max(nodes[i + 1].position[1] - rise);
+                    nodes[i].position[1] =
+                        nodes[i].position[1].max(nodes[i + 1].position[1] - rise);
                 }
                 for i in 1..=count {
                     let fall = (nodes[i].distance - nodes[i - 1].distance) * 0.68;
-                    nodes[i].position[1] = nodes[i].position[1].max(nodes[i - 1].position[1] - fall);
+                    nodes[i].position[1] =
+                        nodes[i].position[1].max(nodes[i - 1].position[1] - fall);
                 }
                 nodes[0].position = flight.position;
                 nodes[count].position = pad.position;
@@ -251,11 +252,14 @@ impl LandingApproach {
         space: &impl FlightSpace,
     ) -> ApproachStatus {
         let left = self.remaining();
-        let v = flight.speed + ((1.7 + left * 0.7).min(12.0) - flight.speed)
-            * -(-2.4 * dt).exp_m1();
+        let v =
+            flight.speed + ((1.7 + left * 0.7).min(12.0) - flight.speed) * -(-2.4 * dt).exp_m1();
         let distance = (self.distance + v * dt).min(self.path.length());
         let next = self.path.sample(distance);
-        if space.sweep(flight.position, next.position, radius).is_some() {
+        if space
+            .sweep(flight.position, next.position, radius)
+            .is_some()
+        {
             return ApproachStatus::Blocked;
         }
         let [x, y, z] = flight.position;

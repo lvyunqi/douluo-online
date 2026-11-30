@@ -1,4 +1,3 @@
-
 use std::cell::RefCell;
 
 use engine_core::flight::{Flight, FlightInput, FlightTuning};
@@ -32,7 +31,9 @@ impl Session {
             f.pull_up,
             f.impact,
             f32::from(self.mode),
-            self.approach.as_ref().map_or(0.0, LandingApproach::remaining),
+            self.approach
+                .as_ref()
+                .map_or(0.0, LandingApproach::remaining),
         ];
         self.pose.as_ptr()
     }
@@ -52,9 +53,14 @@ pub extern "C" fn flight_world(
     scale: f32,
     water: f32,
 ) -> bool {
-    let Some(world) =
-        FlightHeightfield::new(cells, [x, z], step, base, scale, water.is_finite().then_some(water))
-    else {
+    let Some(world) = FlightHeightfield::new(
+        cells,
+        [x, z],
+        step,
+        base,
+        scale,
+        water.is_finite().then_some(water),
+    ) else {
         return false;
     };
     SESSION.replace(Some(Session {

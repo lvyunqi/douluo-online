@@ -1,4 +1,3 @@
-
 use std::f32::consts::PI;
 
 pub type Point = [f32; 3];
@@ -210,9 +209,8 @@ impl Flight {
             let n = hit.normal;
             let into = direction[0] * n[0] + direction[1] * n[1] + direction[2] * n[2];
             let slide: Point = std::array::from_fn(|i| direction[i] - n[i] * into.min(0.0));
-            let end = std::array::from_fn(|i| {
-                contact[i] + slide[i] * self.speed * dt * (1.0 - hit.time)
-            });
+            let end =
+                std::array::from_fn(|i| contact[i] + slide[i] * self.speed * dt * (1.0 - hit.time));
             let time = space
                 .sweep(contact, end, tuning.radius)
                 .map_or(1.0, |next| (next.time - 0.0002).max(0.0));

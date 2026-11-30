@@ -1,4 +1,3 @@
-
 use crate::flight::{mix_point, Contact, FlightSpace, Point};
 
 #[derive(Clone, Copy)]
@@ -228,7 +227,8 @@ fn hit_box(solid: FlightBox, from: Point, to: Point, radius: f32) -> Option<Cont
 
 impl FlightSpace for FlightHeightfield {
     fn floor(&self, x: f32, z: f32) -> f32 {
-        self.height(x, z).max(self.water.unwrap_or(f32::NEG_INFINITY))
+        self.height(x, z)
+            .max(self.water.unwrap_or(f32::NEG_INFINITY))
     }
 
     fn sweep(&self, from: Point, to: Point, radius: f32) -> Option<Contact> {
@@ -293,7 +293,9 @@ mod tests {
         let hit = field.sweep([1.0, 2.0, 3.0], [7.0, 2.0, 3.0], 0.25).unwrap();
         assert!((hit.time - 1.75 / 6.0).abs() < 1e-5);
         assert_eq!(hit.normal, [-1.0, 0.0, 0.0]);
-        assert!(field.sweep([2.75, 2.0, 3.0], [1.0, 2.0, 3.0], 0.25).is_none());
+        assert!(field
+            .sweep([2.75, 2.0, 3.0], [1.0, 2.0, 3.0], 0.25)
+            .is_none());
     }
 
     #[test]
