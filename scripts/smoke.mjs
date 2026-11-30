@@ -244,6 +244,13 @@ async function play(mode, screenshot) {
       () => window.soulDemo.snapshot().visible === 1,
     );
     assert.equal((await read()).visible, 1);
+    await second.close();
+    // Keep software rendering from starving input during the server-timed fight.
+    // The training run checks the same lighting passes at full settings.
+    await p.evaluate(() => {
+      soulDemo.setEffect("sunShafts", 0);
+      soulDemo.setEffect("treeShadows", 0);
+    });
   }
   await approach(350);
   await p.waitForFunction(() => {
@@ -256,6 +263,12 @@ async function play(mode, screenshot) {
       () => window.soulDemo.snapshot().phase === 2,
       null,
       { timeout: 15000 },
+    );
+  } catch (error) {
+    const { x, y, hp, beastHP, phase, down, pending, fps } = await read();
+    throw new Error(
+      `${mode} trial did not defeat the beast: ${JSON.stringify({ x, y, hp, beastHP, phase, down, pending, fps })}`,
+      { cause: error },
     );
   } finally {
     await p.keyboard.up("Space");
