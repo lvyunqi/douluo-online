@@ -557,6 +557,7 @@ export class Renderer {
     }
     g.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0);
+    return true;
   }
   sheet() {
     return heroSheet(this.atlas);

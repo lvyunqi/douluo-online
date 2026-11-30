@@ -34,11 +34,17 @@
           tabindex="-1"
           aria-label="星斗森林，使用方向键或触控摇杆移动"
         ></canvas>
-        <section class="location">
-          <div class="location-meta"><i></i><span id="rule">安全区</span></div>
-          <h1 id="place">星斗林驿</h1>
-          <p id="objective">与守林人交谈 · 接取入林试炼</p>
-        </section>
+        <div class="field-status">
+          <div class="performance">
+            <span><b id="fps">—</b> FPS</span>
+            <span id="network" hidden>延迟 <b id="rtt">—</b> ms</span>
+          </div>
+          <section class="location">
+            <div class="location-meta"><i></i><span id="rule">安全区</span></div>
+            <h1 id="place">星斗林驿</h1>
+            <p id="objective">与守林人交谈 · 接取入林试炼</p>
+          </section>
+        </div>
         <div id="toast" role="status"></div>
         <div class="character">
           <canvas

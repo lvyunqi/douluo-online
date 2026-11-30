@@ -118,6 +118,9 @@ world.addEventListener(
   { passive: false },
 );
 const samples = new Samples(),
+  fps = el("fps"),
+  network = el("network"),
+  latency = el("rtt"),
   dialog = el<HTMLDialogElement>("dialog"),
   panel = el("panel"),
   attack = el<HTMLButtonElement>("attack"),
@@ -129,6 +132,17 @@ let scene = new Scene(),
   goalKey = -1,
   contextKey = "",
   firstReady = 0;
+
+function updatePerformance() {
+  const rate = samples.fps?.toString() ?? "—";
+  if (fps.textContent !== rate) fps.textContent = rate;
+  network.hidden = link?.mode !== "online";
+  if (!network.hidden) {
+    const delay = link?.rttMs?.toString() ?? "—";
+    if (latency.textContent !== delay) latency.textContent = delay;
+  }
+}
+
 const portrait = el<HTMLCanvasElement>("portrait").getContext("2d")!;
 let portraitPose = -1;
 let portraitSkin = -1;
@@ -261,6 +275,7 @@ async function start(mode: Mode) {
     fresh = await connect(mode, next, () => {
       if (link !== fresh) return;
       link = null;
+      updatePerformance();
       controls.clear();
       attack.disabled = true;
       el<HTMLButtonElement>("jump").disabled = true;
@@ -269,6 +284,7 @@ async function start(mode: Mode) {
     });
     link?.stop();
     link = fresh;
+    updatePerformance();
     scene = next;
     clock.reset(performance.now());
     goalKey = -1;
@@ -294,6 +310,7 @@ function choose(
 el("mode").onclick = () => choose();
 const report = () => ({
   mode: link?.mode ?? "disconnected",
+  rttMs: link?.rttMs ?? null,
   map: field.maps[scene.map].name,
   localId: scene.own,
   visible: scene.count,
@@ -568,6 +585,8 @@ document.addEventListener("visibilitychange", () => {
   controls.clear();
   pointers.clear();
   prev = acc = 0;
+  samples.resetRate();
+  updatePerformance();
 });
 function sendInput(buttons: number) {
   const angle = hd?.yaw ?? 0,
@@ -607,7 +626,7 @@ function frame(now: number) {
       refreshControls();
       lastControlRefresh = now;
     }
-    renderer.draw(scene, now, Math.min(0.15, delta / 1000), clock);
+    const rendered = renderer.draw(scene, now, Math.min(0.15, delta / 1000), clock);
     const heading = Math.round(((hd?.yaw ?? 0) * 180) / Math.PI);
     if (heading !== lastHeading) {
       needle.style.transform = "rotate(" + heading + "deg)";
@@ -628,7 +647,8 @@ function frame(now: number) {
         if (!firstReady) firstReady = performance.now();
       }
     }
-    if (delta > 0) samples.push(delta, performance.now() - since);
+    if (delta > 0 && samples.push(delta, performance.now() - since, rendered))
+      updatePerformance();
   }
   requestAnimationFrame(frame);
 }

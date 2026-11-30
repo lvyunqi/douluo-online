@@ -50,4 +50,6 @@ npm run dev
 
 v2 快照使用 6 字节头与每角色 12 字节记录，末尾是本机已消费序号 u16、原生坐标余数 u8、权威 tick u32。数据和确认号都相同时跳过发送。客户端从确认位置重算尚未确认的输入，小偏差按指数衰减，大偏差、倒地和切图直接复位。其他角色按实际快照 tick 间隔插值。无查询串的 `/play` 继续接受 v1 四字节输入与旧快照。[传输适配](../apps/web/src/transport.ts)
 
+左上角每约 500 毫秒更新一次 FPS，按窗口内实际绘制的主画面帧计数。联机时另显示 WebSocket 往返延迟。客户端每两秒在现有连接上发送一个三字节探针，由消息类型 u8 和序号 u16 组成。连接任务直接回显探针，复用连接限流，无需等待地图 tick 或推动角色。没有新样本超过六秒时显示占位。开发快照可读取 `fps` 与 `rttMs`。
+
 这部分采用 Source 的本机移动预测、指令确认与重放思路。战斗命中仍按当前服务器 tick 判定。开发入口的 `displayX/Y` 表示本机画面坐标，`x/y` 是最近的权威坐标，`pending`、`ack`、`serverTick` 用于定位积压与校准。CI 用真实 WebSocket 暂扣下行快照，检查本机先起步、松手后收敛及独立转动镜头。[Valve Source SDK](https://github.com/ValveSoftware/source-sdk-2013/blob/3e957b70b167929f120360115d359d1ecb4c1699/src/game/client/prediction.cpp) · [延迟回包回归](../scripts/prediction-smoke.mjs)

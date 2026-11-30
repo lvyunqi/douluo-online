@@ -56,6 +56,10 @@ try {
     );
   }
   await p.bringToFront();
+  await p.waitForFunction(() => /^\d+$/.test(document.querySelector("#fps").textContent));
+  assert.equal(await p.locator("#network").isVisible(), mode === "online");
+  if (mode === "online")
+    await p.waitForFunction(() => /^\d+$/.test(document.querySelector("#rtt").textContent));
   const visual = await read();
   await p.waitForFunction(() => window.soulDemo.snapshot().heroReady);
   assert.match(visual.renderer, /WebGL2/);

@@ -6,6 +6,7 @@ import coreUrl from "./soul_field.wasm?url";
 export type Mode = "training" | "online";
 export interface Transport {
   mode: Mode;
+  readonly rttMs?: number | null;
   step(x: number, y: number, buttons: number): void;
   stop(): void;
   setTrial?(state: Partial<TrialState>): void;
@@ -100,6 +101,12 @@ export async function connect(
   const socket = new WebSocket(url);
   socket.binaryType = "arraybuffer";
   const packet = new Uint8Array(7);
+  const probe = new Uint8Array([3, 0, 0]);
+  const probeInterval = 2000;
+  let probeId = 0;
+  let probeAt = -Infinity;
+  let responseAt = -Infinity;
+  let rttMs: number | null = null;
   let ended = false;
   await new Promise<void>((resolve, reject) => {
     let initialized = false;
@@ -120,6 +127,19 @@ export async function connect(
     socket.onmessage = (e) => {
       try {
         const bytes = new Uint8Array(e.data);
+        const now = performance.now();
+        if (bytes.length === 3 && bytes[0] === 3) {
+          const roundTrip = now - probeAt;
+          if (
+            bytes[1] === probe[1] &&
+            bytes[2] === probe[2] &&
+            roundTrip < probeInterval
+          ) {
+            rttMs = Math.round(roundTrip);
+            responseAt = now;
+          }
+          return;
+        }
         if (bytes[0] !== 2 || bytes.length < 25) throw Error("缺少预测快照");
         const end = bytes.length - 7;
         const trailer = new DataView(e.data, end);
@@ -130,7 +150,7 @@ export async function connect(
         bytes[0] = 1;
         scene.accept(
           bytes.subarray(0, end),
-          performance.now(),
+          now,
           Math.max(75, Math.min(150, (spacing * 1000) / 30)),
         );
         const p = scene.player,
@@ -156,22 +176,29 @@ export async function connect(
   });
   return {
     mode,
+    get rttMs() {
+      return performance.now() - responseAt < 3 * probeInterval ? rttMs : null;
+    },
     step(x, y, b) {
       prediction.beginTick();
-      if (
-        socket.readyState !== WebSocket.OPEN ||
-        scene.player.down ||
-        !(x || y || b)
-      )
+      if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 4096)
         return;
-      if (prediction.full || socket.bufferedAmount > 4096) return;
+      const now = performance.now();
+      if (now - probeAt >= probeInterval) {
+        probeId++;
+        probe[1] = probeId & 255;
+        probe[2] = probeId >> 8;
+        probeAt = now;
+        socket.send(probe);
+      }
+      if (scene.player.down || !(x || y || b) || prediction.full) return;
       const seq = prediction.command(scene.map, x, y);
       if (
         b & 4 &&
-        performance.now() - scene.player.jumpAt >= jumpMs &&
+        now - scene.player.jumpAt >= jumpMs &&
         !scene.player.jumpBucket
       )
-        scene.player.jumpAt = performance.now();
+        scene.player.jumpAt = now;
       packet[0] = 2;
       packet[1] = seq & 255;
       packet[2] = seq >> 8;

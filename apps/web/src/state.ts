@@ -175,11 +175,26 @@ export class Samples {
   cursor = 0;
   n = 0;
   dropped = 0;
-  push(frame: number, draw: number) {
+  fps: number | null = null;
+  private renderedFrames = 0;
+  private elapsed = 0;
+
+  resetRate() {
+    this.fps = null;
+    this.renderedFrames = this.elapsed = 0;
+  }
+
+  push(frame: number, draw: number, rendered: boolean) {
     this.ms[this.cursor] = frame;
     this.draw[this.cursor] = draw;
     this.cursor = (this.cursor + 1) % 240;
     this.n = Math.min(240, this.n + 1);
+    this.elapsed += frame;
+    this.renderedFrames += Number(rendered);
+    if (this.elapsed < 500) return false;
+    this.fps = Math.round((this.renderedFrames * 1000) / this.elapsed);
+    this.renderedFrames = this.elapsed = 0;
+    return true;
   }
   report() {
     const p = (a: Float32Array) => {
@@ -189,6 +204,7 @@ export class Samples {
     };
     return {
       samples: this.n,
+      fps: this.fps,
       frameP95Ms: p(this.ms),
       drawP95Ms: p(this.draw),
       discardedSteps: this.dropped,

@@ -142,6 +142,13 @@ async fn run_field(mut inbox: mpsc::Receiver<Command>) {
     }
 }
 
+async fn send_packet(socket: &mut WebSocket, bytes: Snapshot) -> bool {
+    matches!(
+        tokio::time::timeout(Duration::from_secs(2), socket.send(Message::Binary(bytes))).await,
+        Ok(Ok(()))
+    )
+}
+
 async fn play(mut socket: WebSocket, hub: Hub, sequenced: bool) {
     let (reply, joined) = oneshot::channel();
     if hub
@@ -156,7 +163,7 @@ async fn play(mut socket: WebSocket, hub: Hub, sequenced: bool) {
         return;
     };
     let first = snaps.borrow_and_update().clone();
-    if socket.send(Message::Binary(first)).await.is_ok() {
+    if send_packet(&mut socket, first).await {
         let mut rate_start = Instant::now();
         let mut received = 0u16;
         let mut next_seq = 1u16;
@@ -166,6 +173,11 @@ async fn play(mut socket: WebSocket, hub: Hub, sequenced: bool) {
                     Some(Ok(Message::Binary(data)))=>{
                         if rate_start.elapsed()>=Duration::from_secs(1){rate_start=Instant::now();received=0;}
                         received+=1;
+                        if received>90 {break;}
+                        if sequenced && data.len()==3 && data[0]==3 {
+                            if !send_packet(&mut socket,data).await {break;}
+                            continue;
+                        }
                         let command = if sequenced {
                             if data.len()!=7 || data[0]!=2 || data[3]>1 {break;}
                             let seq=u16::from_le_bytes([data[1],data[2]]);
@@ -177,7 +189,7 @@ async fn play(mut socket: WebSocket, hub: Hub, sequenced: bool) {
                             let Some(input)=Input::decode(&data) else {break;};
                             Command::Move(id,input)
                         };
-                        if received>90 || hub.commands.try_send(command).is_err(){break;}
+                        if hub.commands.try_send(command).is_err(){break;}
                     }
                     Some(Ok(Message::Ping(_) | Message::Pong(_)))=>{},
                     _=>break,
@@ -185,7 +197,7 @@ async fn play(mut socket: WebSocket, hub: Hub, sequenced: bool) {
                 changed=snaps.changed()=>{
                     if changed.is_err(){break;}
                     let data=snaps.borrow_and_update().clone();
-                    if !matches!(tokio::time::timeout(Duration::from_secs(2),socket.send(Message::Binary(data))).await,Ok(Ok(()))){break;}
+                    if !send_packet(&mut socket,data).await {break;}
                 }
             }
         }

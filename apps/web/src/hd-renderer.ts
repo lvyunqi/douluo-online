@@ -520,7 +520,7 @@ export class HDRenderer {
         );
       })
     )
-      return;
+      return false;
     this.lastAtmosphere = now;
     this.environment.selectLamps(localX, localZ);
     this.environment.update(clock, fx);
@@ -766,6 +766,7 @@ export class HDRenderer {
       this.fast = 0;
       this.resize();
     }
+    return true;
   }
   private animateDeer(dt: number, reset: boolean, charging: boolean) {
     if (!this.deerStrands) {
