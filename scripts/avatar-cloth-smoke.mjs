@@ -4,7 +4,7 @@ import { chromium } from "playwright-core";
 
 // Run against a built CI artifact. Transform feedback measures the actual shader.
 const url=new URL(process.env.ASSET_LAB_URL ?? "http://127.0.0.1:48194/");
-url.search=new URLSearchParams({asset:"avatar-valley",outfit:"academy",view:"full"});
+url.search=new URLSearchParams({asset:"avatar-valley",outfit:"hanfu",view:"full"});
 const browser=await chromium.launch({channel:"chrome",args:["--enable-unsafe-swiftshader"]});
 const output=process.env.CLOTH_SHOTS;
 try {
@@ -88,7 +88,7 @@ try {
     };
     const result={frames:0,vertices:0,triangleSamples:0,vertexPenetration:0,trianglePenetration:0,worst:null};
     const clips=["Run","Sprint","Walk","Jump_Loop","Jump_Start","Walk_Bwd"];
-    for(const outfit of ["academy","hanfu","ginkgo"]) {
+    for(const outfit of ["hanfu","ginkgo","academy"]) {
       assetLab.configure("avatar-valley",{outfit,gaussian:false});
       for(const clip of clips) {
         assetLab.configure("avatar-valley",{clip});
@@ -133,7 +133,7 @@ try {
   console.log(JSON.stringify(results,null,2));
   if(output) {
     await writeFile(`${output}/collision.json`,JSON.stringify(results,null,2));
-    for(const outfit of ["academy","hanfu","ginkgo"]) {
+    for(const outfit of ["hanfu","ginkgo","academy"]) {
       await page.evaluate(outfit=>{
         assetLab.configure("avatar-valley",{outfit,clip:"Run",heading:68,wind:1.1,gaussian:true});
         assetLab.focus("avatar-valley","full");assetLab.seek(.16);

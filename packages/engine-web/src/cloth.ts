@@ -55,6 +55,24 @@ float capsuleExit(vec3 p, vec3 direction, vec3 a, vec3 b, float radius){
     if(axis>=0. && axis<=length2) result=max(result,t);
   }
   return result;
+}
+// Continue the front-facing support beyond the projected silhouette. This
+// avoids adjacent cloth vertices snapping to opposite sides of a bent limb.
+float capsuleClothPush(vec3 p, vec3 direction, vec3 a, vec3 b, float radius, float smoothing){
+  float exact=capsuleExit(p,direction,a,b,radius);
+  if(smoothing<=0.) return exact;
+  vec3 span=b-a;
+  float along=dot(span,direction);
+  vec3 transverse=span-direction*along;
+  vec3 origin=p-a;
+  origin-=direction*dot(origin,direction);
+  float length2=dot(transverse,transverse);
+  float t=clamp(dot(origin,transverse)/max(length2,1e-8),0.,1.);
+  float distance=length(origin-transverse*t);
+  float influence=1.-smoothstep(radius,radius+smoothing,distance);
+  float endpoint=max(dot(a-p,direction),dot(b-p,direction))+radius;
+  float tangent=dot(a+span*t-p,direction)+radius*sqrt(1.+along*along/max(length2,1e-8));
+  return max(exact,max(0.,min(endpoint,tangent))*influence);
 }`;
 
 export type ClothFieldOptions = {
@@ -146,13 +164,15 @@ export type ClothShaderOptions = {
   sectors: number;
   capsules: readonly ClothCapsule[];
   clearance: number;
+  /** Transverse release width for continuous open-panel contact. Same length units. */
+  contactSmoothing?: number;
   /** GLSL expression for the current cloth attachment's skinning matrix. */
   frameMatrix: string;
 };
 
 /** Two support rings plus a final capsule constraint, shared by mesh and splats.
  * clothPin encodes flexibility, circumferential phase/front side, closed/open. */
-export function createClothDeformationShader({sectors,capsules,clearance,frameMatrix}: ClothShaderOptions) {
+export function createClothDeformationShader({sectors,capsules,clearance,contactSmoothing=.5,frameMatrix}: ClothShaderOptions) {
   const points=Math.max(...capsules.flatMap(({a,b})=>[a,b]))+1;
   return `
 attribute vec3 clothPin;
@@ -161,9 +181,9 @@ uniform vec3 clothOrigin;
 uniform float clothTime, clothWind;
 uniform vec4 skirtField[${sectors}];
 ${capsuleCollisionGLSL}
-vec3 clearCloth(vec3 p, vec3 outward){
+vec3 clearCloth(vec3 p, vec3 outward, float smoothing){
   float push=0.;
-  ${capsules.map(({a,b,radius}) => `push=max(push,capsuleExit(p,outward,clothLegs[${a}],clothLegs[${b}],${radius+clearance}));`).join("\n  ")}
+  ${capsules.map(({a,b,radius}) => `push=max(push,capsuleClothPush(p,outward,clothLegs[${a}],clothLegs[${b}],${radius+clearance},smoothing));`).join("\n  ")}
   return p+outward*push;
 }
 vec3 drape(vec3 p, vec3 resting){
@@ -181,12 +201,12 @@ vec3 drape(vec3 p, vec3 resting){
     float theta=clothPin.y*6.2831853;
     float breeze=clothWind*flex*flex*(.095*sin(theta+1.75*clothTime)+.045*sin(3.*theta-2.2*clothTime));
     p+=radial*(delta.x+breeze)+up*(delta.y+.4*breeze);
-    return clearCloth(p,radial);
+    return clearCloth(p,radial,0.);
   }
   vec3 outward=front*(clothPin.y>.5 ? 1. : -1.);
   float wave=sin(clothTime*2.094395+resting.x*.83-flex*2.)
     +.36*sin(clothTime*4.123340-resting.x*1.2-flex*3.);
   p+=(front*wave+right*.26*sin(clothTime*2.585268+flex*3.))*clothWind*flex*flex*.48;
-  return clearCloth(p,outward);
+  return clearCloth(p,outward,${contactSmoothing.toFixed(6)});
 }`;
 }

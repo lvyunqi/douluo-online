@@ -252,7 +252,7 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
       };
       for (const reverse of [false, true]) {
         const vertices: number[] = [];
-        const rows = atlas === "hanfu" ? 9 : 6, cols = 8;
+        const rows = atlas === "hanfu" ? 13 : 9, cols = 12;
         for (let row = 0; row < rows; row++) {
           const v = row / (rows - 1);
           const bone = bind(v);

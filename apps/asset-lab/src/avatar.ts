@@ -64,7 +64,7 @@ const viewControls = [
 
 function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
   const controls = [
-    choice("outfit", "服装", valley ? "ginkgo" : "river", outfitLabels),
+    choice("outfit", "服装", valley ? "hanfu" : "river", outfitLabels),
     choice("hair", "发型", valley ? "apricot" : "pony", hairLabels),
     choice("face", "脸型", valley ? "cel" : "classic", { cel: "软圆杏眼", classic: "旅者原貌" }),
     ...faceControls, ...(valley ? [
