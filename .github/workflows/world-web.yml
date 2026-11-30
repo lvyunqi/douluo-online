@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "apps/web/**"
+      - "crates/east-gate/**"
       - "demo/apps/asset-lab/src/**"
       - ".github/workflows/world-web.yml"
   workflow_dispatch:

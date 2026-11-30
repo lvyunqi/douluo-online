@@ -83,7 +83,16 @@ impl Navigation {
         }
         // Old database rows can be inside one of the newly introduced structures.
         for radius in (50..=800).step_by(50) {
-            for (i, j) in [(0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
+            for (i, j) in [
+                (0, 1),
+                (0, -1),
+                (1, 0),
+                (-1, 0),
+                (1, 1),
+                (-1, -1),
+                (1, -1),
+                (-1, 1),
+            ] {
                 let tx = (x + i * radius).clamp(X.0, X.1);
                 let tz = (z + j * radius).clamp(Z.0, Z.1);
                 if self.free(tx, tz) {
