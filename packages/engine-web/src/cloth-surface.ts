@@ -90,6 +90,7 @@ export class ClothSurface {
   private readonly oldTargets: Float32Array;
   private readonly targets: Float32Array;
   private readonly oldColliders: Float32Array;
+  private readonly beforeColliders: Float32Array;
   private readonly colliders: Float32Array;
   private readonly lengths: Float32Array;
   private readonly multipliers: Float32Array;
@@ -144,12 +145,14 @@ export class ClothSurface {
       colliderCount = Math.max(colliderCount, a+1, b+1);
     }
     this.oldColliders = new Float32Array(colliderCount * 3);
+    this.beforeColliders = new Float32Array(colliderCount * 3);
     this.colliders = new Float32Array(colliderCount * 3);
   }
 
-  private constrain(p: Float32Array) {
+  private constrain(p: Float32Array, reverse = false) {
     const { pinned, edges } = this.options;
-    for (let i = 0; i < edges.length; i++) {
+    const direction = reverse ? -1 : 1;
+    for (let i = reverse ? edges.length-1 : 0; i >= 0 && i < edges.length; i += direction) {
       const { a, b, compliance, maxLengthOnly } = edges[i];
       const wa = pinned[a] ? 0 : 1, wb = pinned[b] ? 0 : 1;
       const weight = wa + wb;
@@ -170,13 +173,14 @@ export class ClothSurface {
     }
   }
 
-  private moveContact(p: Float32Array, at: number, nx: number, ny: number, nz: number, push: number, velocity: boolean) {
+  private moveContact(p: Float32Array, at: number, nx: number, ny: number, nz: number, push: number, velocity: boolean, bodyNormal: number) {
     p[at] += nx*push; p[at+1] += ny*push; p[at+2] += nz*push;
     if (!velocity) return;
     this.previous[at] += nx*push; this.previous[at+1] += ny*push; this.previous[at+2] += nz*push;
     const normal = (p[at]-this.previous[at])*nx + (p[at+1]-this.previous[at+1])*ny + (p[at+2]-this.previous[at+2])*nz;
-    if (normal < 0) {
-      this.previous[at] += normal*nx; this.previous[at+1] += normal*ny; this.previous[at+2] += normal*nz;
+    if (normal < bodyNormal) {
+      const impulse = normal-bodyNormal;
+      this.previous[at] += impulse*nx; this.previous[at+1] += impulse*ny; this.previous[at+2] += impulse*nz;
     }
   }
 
@@ -200,8 +204,15 @@ export class ClothSurface {
       if (distance < 1e-8) { nx = 0; ny = 0; nz = 1; }
       else { nx /= distance; ny /= distance; nz /= distance; }
       const correction = Math.min((support-distance)/weight,(this.options.maxContactCorrection ?? Infinity)/Math.max(wa,wb));
-      this.moveContact(positions,ai,nx,ny,nz,wa*correction,velocity);
-      if (wb > 0) this.moveContact(positions,bi,nx,ny,nz,wb*correction,velocity);
+      // Transfer only normal body motion. Tangential velocity remains free,
+      // while a striking knee gives the cloth momentum to lift away again.
+      const before = this.beforeColliders;
+      const bodyNormal = velocity ?
+        ((colliders[ca]-before[ca])*(1-along)+(colliders[cb]-before[cb])*along)*nx+
+        ((colliders[ca+1]-before[ca+1])*(1-along)+(colliders[cb+1]-before[cb+1])*along)*ny+
+        ((colliders[ca+2]-before[ca+2])*(1-along)+(colliders[cb+2]-before[cb+2])*along)*nz : 0;
+      this.moveContact(positions,ai,nx,ny,nz,wa*correction,velocity,bodyNormal);
+      if (wb > 0) this.moveContact(positions,bi,nx,ny,nz,wb*correction,velocity,bodyNormal);
     }
   }
 
@@ -244,11 +255,11 @@ export class ClothSurface {
       throw new RangeError("Invalid cloth frame");
     const p = this.positions, { pinned } = this.options;
     if (reset || !this.ready) {
-      p.set(targets); this.targets.set(targets); this.colliders.set(colliders);
+      p.set(targets); this.targets.set(targets); this.colliders.set(colliders); this.beforeColliders.set(colliders);
       this.untangle(p,colliders);
       this.multipliers.fill(0);
       for (let iteration = 0; iteration < this.iterations*16; iteration++) {
-        this.constrain(p); this.contact(p,colliders,false);
+        this.constrain(p,iteration%2 === 1); this.contact(p,colliders,false);
       }
       this.previous.set(p); this.beforeStep.set(p); this.rendered.set(p);
       this.clock.reset(); this.ready = true;
@@ -259,6 +270,7 @@ export class ClothSurface {
         // Sample body inputs at each fixed-step boundary within this display
         // frame. This also handles display frames with no physics step.
         const blend = Math.max(0,1-(frame.steps-step-1+frame.alpha)*h/Math.max(dt,h/1e6));
+        this.beforeColliders.set(this.colliders);
         for (let k = 0; k < targets.length; k++) this.targets[k] = this.oldTargets[k]+(targets[k]-this.oldTargets[k])*blend;
         for (let k = 0; k < colliders.length; k++) this.colliders[k] = this.oldColliders[k]+(colliders[k]-this.oldColliders[k])*blend;
         this.beforeStep.set(p);
@@ -273,7 +285,7 @@ export class ClothSurface {
         }
         this.multipliers.fill(0);
         for (let iteration = 0; iteration < this.iterations; iteration++) {
-          this.constrain(p); this.contact(p,this.colliders,true);
+          this.constrain(p,iteration%2 === 1); this.contact(p,this.colliders,true);
         }
         this.contact(p,this.colliders,true);
       }
@@ -290,7 +302,7 @@ export class ClothSurface {
       // Projecting individual vertices alone stretches the visible triangles.
       this.multipliers.fill(0);
       for (let pass = 0; pass < 12; pass++) {
-        this.constrain(this.rendered); this.contact(this.rendered,colliders,false);
+        this.constrain(this.rendered,pass%2 === 1); this.contact(this.rendered,colliders,false);
       }
     }
     this.oldTargets.set(targets); this.oldColliders.set(colliders);

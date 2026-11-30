@@ -88,3 +88,17 @@ test("wrapped panels share both side seams and teleports discard accumulated vel
   assert.throws(() => cloth.update(NaN,moved,new Float32Array(),[0,0,0]),RangeError);
   assert.throws(() => clothGridEdges(1,4),RangeError);
 });
+
+test("a moving collider transfers normal momentum and cloth releases after impact", () => {
+  const rest = new Float32Array([0,0,0]);
+  const cloth = new ClothSurface({ rest, pinned: new Uint8Array(1), edges: [],
+    capsules: [{ a: 0, b: 1, radius: .2 }], clearance: 0, damping: 0, shapeMemory: 0 });
+  const colliders = new Float32Array([-.5,0,-.3,.5,0,-.3]);
+  cloth.update(0,rest,colliders,[0,0,0],true);
+  colliders[2] = colliders[5] = -.1;
+  cloth.update(1/120,rest,colliders,[0,0,0]);
+  assert.ok(cloth.rendered[2] >= .0999);
+  colliders[2] = colliders[5] = -2;
+  cloth.update(1/120,rest,colliders,[0,0,0]);
+  assert.ok(cloth.rendered[2] >= .2999,"Impact must transfer body momentum without binding to the collider");
+});
