@@ -13,7 +13,7 @@ import { createCraterEvents } from "./crater-events.js";
 import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground-chart.js";
 import { createWoodland } from "./planet/woodland.js";
 import { createDistricts } from "./planet/districts.js";
-import { districts } from "./planet/district-layout.js";
+import { settlements } from "./planet/district-layout.js";
 import manifest from "../reference/majo-world/manifest.json";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
@@ -58,7 +58,7 @@ for (const { route, id, name, x, z } of destinations.values()) {
   surveys[`world-${id}`] = [x, z, wood ? 0.22 : 1.53, wood ? 9 : 7.4, 0.25];
   surveyNames[`world-${id}`] = name;
 }
-for (const { id, name, x, z, square } of districts) {
+for (const { id, name, x, z, square } of settlements) {
   surveys[`world-${id}-square`] = [x + square, z - 1.5, 1.53, 8.5, 0.42];
   surveyNames[`world-${id}-square`] = `${name}广场`;
 }

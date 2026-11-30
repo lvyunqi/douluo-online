@@ -2,10 +2,16 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "../../../demo/node_modules/playwright-core/index.mjs";
+import { destinations, ORIGIN_X, ORIGIN_Z } from "../src/world/planet/ground-chart.js";
+import { settlements } from "../src/world/planet/district-layout.js";
 
 const site = new URL(process.env.DOULUO_URL || "https://douluo.mryunqi.com/");
-const travel = Boolean(process.env.DOULUO_VERIFY_TRAVEL);
-if (travel) site.searchParams.set("region", "xingluo");
+const travel = process.env.DOULUO_VERIFY_TRAVEL === "1" ? "xingluo" : process.env.DOULUO_VERIFY_TRAVEL;
+const destination = travel && destinations.get(travel);
+if (travel) {
+  assert.ok(destination, `Unknown destination: ${travel}`);
+  site.searchParams.set("region", travel);
+}
 const endpoint = process.env.DOULUO_WSS || "wss://dapi.mryunqi.com/alpha/play";
 const output = resolve(import.meta.dirname, "../../../artifacts/map-qa");
 await mkdir(output, { recursive: true });
@@ -19,7 +25,7 @@ let peerId, peerFrames;
 peer.addEventListener("open", () => {
   const key = crypto.getRandomValues(new Uint8Array(travel ? 34 : 33));
   key[0] = 1;
-  if (travel) key[33] = 4;
+  if (destination) key[33] = destination.route;
   peer.send(key);
 }, { once: true });
 peer.addEventListener("message", ({ data }) => {
@@ -50,12 +56,12 @@ try {
   assert.notEqual(player.id, peerId);
   assert.ok(peerFrames.has(player.id));
   const start = peerFrames.get(peerId);
-  if (travel) {
-    assert.deepEqual(start, [1025000, -390000]);
-    assert.deepEqual([player.geography.east, player.geography.north], [18000, -8000]);
+  if (destination) {
+    assert.deepEqual(start, [(destination.z - ORIGIN_Z) * 100, (ORIGIN_X - destination.x) * 100]);
+    assert.deepEqual([player.geography.east, player.geography.north], [destination.east, destination.north]);
     assert.equal(new URL(page.url()).searchParams.has("region"), false);
-    assert.equal(player.district?.id, "xingluo");
-    assert.match(await page.locator("#planet-link").getAttribute("href"), /place=xingluo$/);
+    assert.equal(player.district?.id, settlements.find(({ id }) => id === travel)?.id);
+    assert.equal(await page.locator("#planet-link").getAttribute("href"), `./planet.html?place=${travel}`);
   }
   const bearing = start[0] <= 0 ? 255 : start[0] === 130 ? 300 : 285;
   const angle = bearing * Math.PI / 180;
@@ -72,7 +78,7 @@ try {
     clearInterval(advance);
     peer.send(Uint8Array.of(2, 0, 0));
   }
-  if (travel) {
+  if (travel === "xingluo") {
     const towardHouse = setInterval(() => peer.send(Uint8Array.of(2, 127, 0)), 120);
     try {
       await page.waitForFunction((id) => window.eastGate.snapshot().players.some(
@@ -86,7 +92,7 @@ try {
     }
   }
   await page.waitForFunction(() => window.eastGate.snapshot().rtt > 0, undefined, { timeout: 45_000 });
-  await page.screenshot({ path: `${output}/${travel ? "live-xingluo-phone" : "live-phone"}.jpg`, type: "jpeg", quality: 88, timeout: 45000 });
+  await page.screenshot({ path: `${output}/${travel ? `live-${travel}-phone` : "live-phone"}.jpg`, type: "jpeg", quality: 88, timeout: 45000 });
   assert.deepEqual(errors, []);
   assert.deepEqual(player.errors, []);
   if (travel) {

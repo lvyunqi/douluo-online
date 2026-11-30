@@ -57,5 +57,5 @@ export const places = [
   { id: "haotian", name: "昊天堡", detail: "昊天宗", east: 4500, north: 16_850 },
   { id: "white-tiger", name: "白虎公爵府", detail: "星罗城西北 2.5 千米", east: 16_232, north: -6232 },
   { id: "oak", name: "奥克城", detail: "日月帝国北境", east: -32_000, north: 9500 },
-  { id: "dongyang", name: "东阳城", detail: "奥克城以东", east: -24_000, north: 11_700 },
+  { id: "dongyang", name: "东阳城", detail: "奥克城以东 · 东阳港", east: -24_250, north: 11_575 },
 ];

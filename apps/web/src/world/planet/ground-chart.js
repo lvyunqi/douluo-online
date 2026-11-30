@@ -7,7 +7,9 @@ export const ORIGIN_Z = 62;
 const GATE_EAST = 14100;
 const GATE_NORTH = 2250;
 export const AUTHORED_CORE = 2370;
-const routes = ["shrek", "forest", "tiandou", "lingdou", "xingluo", "mingdu"];
+// Route indices are part of the guest protocol. Append new destinations.
+const routes = ["shrek", "forest", "tiandou", "lingdou", "xingluo", "mingdu", "meadow",
+  "dragon", "haotian", "white-tiger", "oak", "dongyang"];
 
 export function chartPosition(east, north) {
   return [ORIGIN_X + east - GATE_EAST, ORIGIN_Z + GATE_NORTH - north];
@@ -21,19 +23,17 @@ export function chartLocation(x, z) {
 
 export const destinations = new Map(
   routes.map((id, route) => {
-      const place = places.find((entry) => entry.id === id);
-      const gate = place.id === "shrek";
-      const east = gate ? GATE_EAST : place.east;
-      const north = gate ? GATE_NORTH : place.north;
-      const [x, z] = chartPosition(east, north);
-      return [place.id, {
-        ...place, east, north, x, z,
-        route,
-      }];
-    }),
+    if (id === "meadow") {
+      const x = 1910, z = -175;
+      return [id, { id, name: "猎魂草场", detail: "地形实验场", x, z, route, ...chartLocation(x, z) }];
+    }
+    const place = places.find((entry) => entry.id === id);
+    const east = route === 0 ? GATE_EAST : place.east;
+    const north = route === 0 ? GATE_NORTH : place.north;
+    const [x, z] = chartPosition(east, north);
+    return [id, { ...place, east, north, x, z, route }];
+  }),
 );
-const meadow = { id: "meadow", name: "猎魂草场", detail: "地形实验场", x: 1910, z: -175, route: routes.length };
-destinations.set(meadow.id, { ...meadow, ...chartLocation(meadow.x, meadow.z) });
 
 // Pull the outer terrain into the chart using the same coastline and relief as
 // the atlas. A short causeway continues east from the hand-authored map.

@@ -9,7 +9,7 @@ const revision = createHash("sha256");
 for (const path of readdirSync(mapDir, { recursive: true }).map(String).sort())
   if (path.endsWith(".js")) revision.update(path.replaceAll("\\", "/")).update(readFileSync(join(mapDir, path)));
 revision.update(readFileSync(new URL("./src/world/terrain-bake.worker.js", import.meta.url)));
-for (const file of ["ground-chart.js", "continent.js", "coordinates.js", "district-layout.js"])
+for (const file of ["ground-chart.js", "continent.js", "coordinates.js", "district-layout.js", "landmark-layout.js"])
   revision.update(readFileSync(new URL(`./src/world/planet/${file}`, import.meta.url)));
 
 export default defineConfig({

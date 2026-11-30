@@ -132,6 +132,22 @@ try {
     await page.screenshot({ path: `${output}/world-xingluo-square.jpg`, type: "jpeg", quality: 85, timeout: 45000 });
     assert.deepEqual(errors, []);
   }
+  if (process.env.DOULUO_VERIFY_LANDMARKS) {
+    for (const id of ["dragon", "haotian", "white-tiger", "oak", "dongyang", "dragon"]) {
+      const report = await page.evaluate((place) => {
+        window.assetLab.select(`world-${place}`);
+        return window.assetLab.step(1);
+      }, id);
+      assert.equal(report.district?.id, id);
+      assert.equal(report.district.buildings, 5);
+      assert.ok(report.district.cached <= report.district.cacheLimit);
+      assert.ok(report.position[1] > 0);
+      assert.deepEqual(report.errors, []);
+      await page.screenshot({ path: `${output}/world-${id}.jpg`, type: "jpeg", quality: 85, timeout: 45000 });
+      console.log(id, JSON.stringify({ position: report.position, district: report.district }));
+    }
+    assert.deepEqual(errors, []);
+  }
   if (handheld) {
     const proof = await page.evaluate(() => {
       const lab = window.assetLab;

@@ -1,11 +1,20 @@
 import { Group } from "three";
+import { box } from "../../reference/majo-world/core/geo.js";
 import { flat, toon } from "../../reference/majo-world/core/mats.js";
-import { Site, building, mat, townHouse } from "../../reference/majo-world/world/builders/kit.js";
+import { Site, building, kura, mat, townHouse } from "../../reference/majo-world/world/builders/kit.js";
 import { fountainModel, planterModel, stallModel, streetLamp } from "../../reference/majo-world/world/builders/city-market.js";
-import { districts, districtWalls } from "./district-layout.js";
+import { settlements, districtWalls } from "./district-layout.js";
+
+function wallModel(mesh, w, d, stone, coping) {
+  mesh.add(box(w, 3.3, d, stone, 0, 1.65, 0), box(w, 0.22, d + 0.22, coping, 0, 3.3, 0));
+  const cells = Math.ceil(w / 1.7);
+  for (let i = 0; i < cells; i++)
+    mesh.add(box(0.76, 0.53, d, stone, w * ((i + 0.5) / cells - 0.5), 3.64, 0));
+}
 
 export function createDistricts(G) {
   const groups = new Map();
+  const cacheLimit = G.quality.mobile ? 2 : 4;
   let visible;
   for (const { x, z, halfX, halfZ, yaw, height: top, eaves } of districtWalls()) {
     const height = G.world.heightAt(x, z);
@@ -24,7 +33,8 @@ export function createDistricts(G) {
           front: ["plaster", "lattice", "lattice", "plaster"], left: "plaster", right: "plaster",
           back: "plaster", plasterMat, postMat: toon(area.hall, { surface: "paint" }),
           roof: { style: "irimoya", h: 3.2, over: 1.15, mat: roofMat } })
-        : townHouse({ w, d, plasterMat, roofMat, roofStyle: variant === 1 ? "irimoya" : "gable" });
+        : variant === 4 ? kura({ w, d, roofMat })
+          : townHouse({ w, d, plasterMat, roofMat, roofStyle: variant === 1 ? "irimoya" : "gable" });
       site.building(asset, x, z, yaw, null, { solid: false, roofPads: false });
     }
     const stone = mat.plaster(area.plaster), iron = mat.paint(0x303647), bronze = mat.paint(0xb99453);
@@ -34,25 +44,38 @@ export function createDistricts(G) {
       if (type === "fountain") fountainModel(mesh, stone, stone, bronze, lite);
       else if (type === "stall") stallModel(mesh, stall, i + area.route, lite);
       else if (type === "lamp") streetLamp(mesh, iron, bronze, lite);
+      else if (type === "wall") wallModel(mesh, w, d, stone, iron);
       else planterModel(mesh, stone, i, lite);
       site.add(mesh, x, site.ground(x, z, w / 2, (d || w) / 2, yaw), z, yaw);
     }
     const group = site.bakeBlocks(28);
-    groups.set(area.id, group);
     return group;
   }
 
   return {
     update(camera) {
       const { x, z } = camera.position;
-      const area = districts.find((place) => Math.abs(x - place.x) < 440 && Math.abs(z - place.z) < 440);
+      const area = settlements.find((place) => Math.abs(x - place.x) < 440 && Math.abs(z - place.z) < 440);
       if (area === visible) return;
       if (visible) groups.get(visible.id).visible = false;
       visible = area;
-      if (area) (groups.get(area.id) ?? build(area)).visible = true;
+      if (!area) return;
+      const group = groups.get(area.id) ?? build(area);
+      groups.delete(area.id);
+      groups.set(area.id, group);
+      group.visible = true;
+      if (groups.size > cacheLimit) {
+        const [id, oldest] = groups.entries().next().value;
+        groups.delete(id);
+        oldest.removeFromParent();
+        oldest.traverse(({ geometry }) => {
+          if (geometry && !geometry.userData.shared) geometry.dispose();
+        });
+      }
     },
     stats() {
-      return visible ? { id: visible.id, buildings: visible.houses.length, props: visible.props.length } : null;
+      return visible ? { id: visible.id, buildings: visible.houses.length, props: visible.props.length,
+        cached: groups.size, cacheLimit } : null;
     },
   };
 }

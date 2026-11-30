@@ -1,4 +1,5 @@
 import { destinations } from "./ground-chart.js";
+import { landmarks } from "./landmark-layout.js";
 
 const sizes = [[7, 6], [8, 7.5], [6, 6.5], [13, 10]];
 const streets = [
@@ -21,7 +22,7 @@ export const districts = streets.map((style) => {
   }
   const [w, d] = sizes[3];
   houses.push({ x: -48, z: 0, yaw: Math.PI / 2, w, d, variant: 3 });
-  props.push({ type: "fountain", x: style.square, z: 6.5, yaw: 0, w: 7.76, d: 0, height: 2.7 });
+  props.push({ type: "fountain", x: style.square, z: 6.5, yaw: 0, w: 7.76, d: 0, height: 3.78 });
   for (let i = 0; i < style.stalls; i++)
     props.push({ type: "stall", x: style.square + (i - (style.stalls - 1) / 2) * 4.4,
       z: -8, yaw: 0, w: 3.3, d: 2.1, height: 2.9 });
@@ -32,9 +33,10 @@ export const districts = streets.map((style) => {
   }
   return { ...place, ...style, houses, props };
 });
+export const settlements = [...districts, ...landmarks];
 
 export function districtRoad(x, z) {
-  for (const area of districts) {
+  for (const area of settlements) {
     const dx = x - area.x, across = Math.abs(z - area.z);
     if (Math.abs(dx) >= 68 || across >= 32) continue;
     const street = Math.max(Math.abs(dx) - 51, across) / 2.8;
@@ -46,7 +48,7 @@ export function districtRoad(x, z) {
 }
 
 export function districtWalls() {
-  return districts.flatMap((area) => [...area.houses, ...area.props].map(({ x, z, w, d, yaw, variant, height }) => ({
+  return settlements.flatMap((area) => [...area.houses, ...area.props].map(({ x, z, w, d, yaw, variant, height }) => ({
     x: area.x + x, z: area.z + z, halfX: w / 2 + 0.15, halfZ: d ? d / 2 + 0.15 : 0, yaw,
     height: height ?? (variant === 3 ? 8.7 : 7.5),
     eaves: height === undefined ? (variant === 3 ? 1.2 : 0.75) : 0,

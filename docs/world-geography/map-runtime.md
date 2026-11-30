@@ -1,18 +1,19 @@
 # 斗罗大陆地图运行
 
-[斗罗星舆图](https://douluo.mryunqi.com/planet.html)可选史莱克城、星斗大森林、天斗城、灵斗城、星罗城与明都。到达这些地点后，角色和原游客 ID 继续使用同一份 PostgreSQL 存档。四座都城目前可逛的是首批街区。
+[斗罗星舆图](https://douluo.mryunqi.com/planet.html)可从全部 11 个地标入场。四座都城已有首批街区，也可探访龙城山门、昊天堡前庭、白虎公爵府、奥克城北境仓场和东阳港。东阳城地标向西南移约 280 m，落在原舆图点旁的陆岸。到达新地点后，角色和原游客 ID 继续使用同一份 PostgreSQL 存档。
 
 舆图使用等角立方球地址，行走场景使用大陆的米制投影。史莱克东门位于东 14,100 m、北 2,250 m，网络坐标以东门为原点，用有符号厘米传输。已有游客坐标可直接读入。舆图海岸线和地面共享大陆高程函数，东驿道接入原地图，并由 Hermite 曲线接平地形。
 
 地面按 5,120 m 四叉树根块流送。父块保留到四个子块齐备，再一次替换。相邻块采样同一高度函数，沿边以裙边遮住不同 LOD 的网格误差。外部风草使用随相机移动的高度纹理，移动时重用重叠的行。树林由整数格索引播种，使用原画风的树型、材质、风动与阴影。
 
-四座都城共用《魔女之旅》参考项目的建筑和市集工厂。各城保留自己的屋瓦和摊棚配色，路侧住宅向后让出广场，石灯、花槽、摊棚和喷泉沿广场布置。建筑和街具先量脚下高程再补地基，按 28 m 合批。浏览器和 Rust 从同一份街区布置生成墙体和街具的落脚碰撞。修改布置后执行 `node apps/web/scripts/bake-districts.mjs`，流水线检查结果。服务端只接受目录中的到达点。
+各地共用《魔女之旅》参考项目的建筑和市集工厂。四座都城保留各自的屋瓦和摊棚配色，路侧住宅向后让出广场，石灯、花槽、摊棚和喷泉沿广场布置。建筑和街具先量脚下高程再补地基，按 28 m 合批。手机最多保留最近两个街区的合批网格。浏览器和 Rust 从同一份街区布置生成墙体和街具的落脚碰撞。修改布置后执行 `node apps/web/scripts/bake-districts.mjs`，流水线检查结果。服务端只接受目录中的到达点。
 
 ## 展台及验收
 
 - [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo) · [星罗广场](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo-square)
 - `assetLab.select(id)` 选择取景点，`assetLab.snapshot()` 返回当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
 - `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。
+- 设 `DOULUO_VERIFY_LANDMARKS=1` 回归新地标、重复进入和街区缓存。可直接打开[白虎公爵府展台](https://douluo.mryunqi.com/?view=assets&asset=world-white-tiger)。
 
 [猎魂草场联机地形测试](https://douluo.mryunqi.com/?region=meadow&tools=terrain)可在出生点附近触发一次凹坑。服务端检验触发距离，只发 15 字节的事件 ID、厘米坐标和剩余时间。浏览器按位置和 ID 算种子，重建凹坑并在 8 秒后恢复。迟到的游客收到同一事件和剩余时间。运行 `terrain-online-smoke.mjs` 检查传播、迟到重放和恢复。
 
