@@ -14,7 +14,7 @@
 
 ### 连续布面模拟
 
-`ClothSurface` 接收绑定空间 `rest` 的打包 xyz、`pinned` 固定点标记、`edges` 的端点与柔度，以及身体胶囊描述。`clothGridEdges(columns, rows, wrap)` 生成结构、剪切与弯曲距离约束。结构边维持距离，剪切与弯曲边设置 `maxLengthOnly`，压缩时允许布料折叠。`contact` 标记需要中点接触检测的布边。周期网格可连接两端侧缝，独立裁片则分别生成网格并映射索引。
+`ClothSurface` 接收绑定空间 `rest` 的打包 xyz、`pinned` 固定点标记、`edges` 的端点与柔度，以及身体胶囊描述。`clothGridEdges(columns, rows, wrap)` 生成结构、剪切与弯曲边的伸长约束，均设置 `maxLengthOnly`。压缩的粗网格边代表网格分辨率以下的折叠，避免强制撑开布点而将裁片楔在腿部。结构边抵抗拉长，剪切与弯曲边保留柔度。`contact` 标记需要中点接触检测的布边。周期网格可连接两端侧缝，独立裁片则分别生成网格并映射索引。
 
 ```ts
 import { ClothSurface, clothGridEdges, clothGridTethers, createClothSurfaceShader } from "@game-engine/web";
@@ -27,8 +27,8 @@ const cloth = new ClothSurface({
   clearance: 0.14,
   damping: 3.5,
   shapeMemory: 9,
-  simulationHz: 240,
-  iterations: 12,
+  simulationHz: 120,
+  iterations: 8,
 });
 const positions = cloth.update(frameSeconds, targetPositions, bodyPoints, [0, -75, 0], seeked);
 const shader = createClothSurfaceShader(16, 9, 16);

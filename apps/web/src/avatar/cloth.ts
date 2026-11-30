@@ -64,7 +64,7 @@ export class AvatarCloth {
       garment = { rest, solver: new ClothSurface({ rest, pinned,
         edges, capsules: clothCapsules,
         resetDirections: this.resetDirections, maxContactCorrection: .12,
-        clearance: clothClearance+.04, damping: 3.5, shapeMemory: 9, simulationHz: 240, iterations: 12 }) };
+        clearance: clothClearance+.04, damping: 3.5, shapeMemory: 9, simulationHz: 120, iterations: 8 }) };
       this.garments.set(outfit,garment);
     }
     if (this.current !== garment) this.replaced = true;

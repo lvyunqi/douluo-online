@@ -33,8 +33,9 @@ export type ClothSurfaceOptions = {
   resetDirections?: Float32Array;
 };
 
-/** Build structural, shear and soft bending constraints once at garment load.
- * A wrapped grid shares side-seam particles between its front and back panels. */
+/** Build extension limits for structural, shear and soft bending edges.
+ * Compression represents folds below grid resolution. A wrapped grid shares
+ * side-seam particles between its front and back panels. */
 export function clothGridEdges(columns: number, rows: number, wrap = false): ClothEdge[] {
   if (!Number.isInteger(columns) || columns < 3 || !Number.isInteger(rows) || rows < 2)
     throw new RangeError("Cloth grids need at least three columns and two rows");
@@ -318,7 +319,7 @@ export class ClothSurface {
       // Prediction meets the current body with connected-sheet constraints.
       // Projecting individual vertices alone stretches the visible triangles.
       this.multipliers.fill(0);
-      for (let pass = 0; pass < 12; pass++) {
+      for (let pass = 0; pass < this.iterations; pass++) {
         this.constrain(this.rendered,pass%2 === 1); this.contact(this.rendered,colliders,false);
       }
     }

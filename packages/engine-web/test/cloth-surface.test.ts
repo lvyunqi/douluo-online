@@ -78,6 +78,19 @@ test("capsules only resolve penetration and retain separation instead of pulling
   assert.ok(cloth.maxStretch < 1.15,`${cloth.maxStretch}`);
 });
 
+test("compressed structural edges allow unresolved folds without pushing the sheet apart", () => {
+  const options = panel();
+  const cloth = new ClothSurface({ ...options, shapeMemory: 0 });
+  const compressed = options.rest.map((value, i) => i%3 === 1 ? 2+(value-2)*.5 : value);
+  cloth.update(0,compressed,new Float32Array(),[0,0,0],true);
+  for (let i = 0; i < 30; i++) cloth.update(1/60,compressed,new Float32Array(),[0,0,0]);
+  assert.ok(cloth.rendered.every((value,i) => Math.abs(value-compressed[i]) < 1e-5));
+  assert.ok(cloth.maxStretch < 1.0001);
+  // Extension-only structural edges must still contribute to the strain metric.
+  cloth.rendered[3] += 1;
+  assert.ok(cloth.maxStretch > 2);
+});
+
 test("wrapped panels share both side seams and teleports discard accumulated velocity", () => {
   const edges = clothGridEdges(8,5,true);
   assert.ok(edges.some(edge => edge.a === 7 && edge.b === 0));
