@@ -129,9 +129,9 @@ export class ClothContactField {
         const offset=this.displacement[k]-target, term=this.velocity[k]+omega*offset;
         let value=snap ? target : target+(offset+term*h)*decay;
         let speed=snap ? 0 : (this.velocity[k]-omega*term*h)*decay;
-        // Resolve contact immediately and retain the spring velocity on release.
+        // A projected contact starts at rest. Release then retains spring velocity.
         const contact=c%2 === 0 ? this.target[k] : 0;
-        if (value < contact) { value=contact; speed=Math.max(0,speed); }
+        if (value < contact) { value=contact; speed=0; }
         if (samples[Math.floor(k/2)].flex === 0) { value=0; speed=0; }
         this.displacement[k]=value;
         this.velocity[k]=speed;
