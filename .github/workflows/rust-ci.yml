@@ -13,6 +13,7 @@ on:
       - "**/Cargo.lock"
       - "content/**"
       - "apps/web/**"
+      - "apps/asset-lab/**"
       - "examples/platformer/**"
       - "packages/**"
       - "deploy/**"
@@ -31,6 +32,7 @@ on:
       - "**/Cargo.lock"
       - "content/**"
       - "apps/web/**"
+      - "apps/asset-lab/**"
       - "examples/platformer/**"
       - "packages/**"
       - "deploy/**"
@@ -128,6 +130,7 @@ jobs:
           npm run test:engine
           npm run build
           npm run build:example
+          npm run build:lab
           npm run pack:sdk
           node scripts/motion-smoke.mjs
           node scripts/root-smoke.mjs
@@ -145,6 +148,11 @@ jobs:
         with:
           name: engine-platformer-example
           path: artifacts/platformer/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-asset-lab
+          path: artifacts/asset-lab/
 
       - uses: actions/upload-artifact@v4
         with:

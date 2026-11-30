@@ -1,0 +1,183 @@
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, SRGBColorSpace, Texture } from "three";
+import type { ResourceScope } from "@game-engine/web";
+import eyeArt from "../../web/src/assets/avatar-eyes.png";
+import { smooth } from "../../web/src/locomotion";
+import { HeroMotion, unit } from "../../web/src/hero-motion";
+import { buildFace } from "../../web/src/avatar/face";
+import { buildBody, buildHair, buildOutfit, outfitLabels, type OutfitId } from "../../web/src/avatar/hero-parts";
+import { AvatarMotion, avatarBoneCount, avatarBoneSegmentCount } from "../../web/src/avatar/motion";
+import { AvatarSurface, AvatarWardrobe, type AvatarPart } from "../../web/src/avatar/render";
+import type { ValleyAvatarRig } from "../../web/src/avatar/valley-rig";
+import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./contracts";
+import { type DouluoShared } from "./douluo-catalog";
+import { HeroPreview, heroActions, type HeroAction } from "./hero-preview";
+import { loadValleyClips, valleyBoneCount, valleyNames } from "./valley-assets";
+
+const hairstyles = { pony: "束马尾", short: "短发" };
+const eyes = new Image();
+eyes.src = eyeArt;
+export const prepareAvatar = () => eyes.decode();
+
+function createAvatarAssets(scope: ResourceScope) {
+  const body = buildBody();
+  for (const { geometry } of Object.values(body)) scope.own(geometry);
+  const face = scope.own(buildFace());
+  const ink = scope.own(new Texture(eyes));
+  ink.colorSpace = SRGBColorSpace;
+  ink.needsUpdate = true;
+  return {
+    face, ink, wardrobe: scope.own(new AvatarWardrobe(body)),
+    outfits: new Map<OutfitId, AvatarPart>(),
+    hairstyles: new Map<keyof typeof hairstyles, AvatarPart>(),
+  };
+}
+
+const avatarAssets = new WeakMap<ResourceScope, ReturnType<typeof createAvatarAssets>>();
+
+const appearanceControls = [
+  choice("outfit", "服装", "river", outfitLabels),
+  choice("hair", "发型", "pony", hairstyles),
+  choice("expression", "表情", "auto", { auto: "自然眨眼", neutral: "自然", smile: "微笑", blink: "闭眼", joy: "笑眼" }),
+  range("jaw", "下颌宽度", 0, -1, 1, 0.05),
+  range("eyes", "眼距", 0, -1, 1, 0.05),
+];
+const viewControls = [
+  range("heading", "朝向", 12, -180, 180, 1),
+  toggle("gaussian", "局部高斯补笔", false),
+  toggle("bones", "显示关节", false),
+];
+
+function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
+  const controls = [...appearanceControls, ...(valley ? [
+    choice("clip", "原版动作", "Idle", Object.fromEntries(valleyNames.map(name => [name, name]))),
+    range("speed", "播放倍率", 1, 0.25, 2, 0.05),
+    toggle("loop", "循环播放", true),
+  ] : [choice("action", "动作", "idle", heroActions)]), ...viewControls];
+  const bones = valley ? valleyBoneCount : avatarBoneCount;
+  const segments = valley ? valleyBoneCount - 1 : avatarBoneSegmentCount;
+  return {
+  id: valley ? "avatar-valley" : "avatar-modular",
+  name: valley ? "斗罗素体 · Painted Valley 骨架" : "手绘卡通 · 模块化角色", category: "角色",
+  description: valley
+    ? "用 Painted Valley 的 65 关节和 33 段原版动作驱动斗罗素体。可换装、捏脸、暂停检查肩肘与髋膝。"
+    : "可旋转的 3D 素体。换衣、换发型，调整下颌和眼距。播放走跑跳，开启高斯补笔对比发梢和衣摆。",
+  tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
+  height: 20.4, width: 14.5, viewElevation: 19, controls, liveControls: true,
+  mount({ scene, scope, redraw }, x, z) {
+    let assets = avatarAssets.get(scope);
+    if (!assets) avatarAssets.set(scope, assets = createAvatarAssets(scope));
+    const { face, ink, wardrobe, outfits: outfitParts, hairstyles: hairParts } = assets;
+    const motion = valley ? undefined : new HeroMotion();
+    const preview = motion && new HeroPreview(motion);
+    const pose = motion && new AvatarMotion(motion);
+    const matrices = pose?.matrices ?? new Float32Array(avatarBoneCount * 16);
+    let imported: ValleyAvatarRig | undefined;
+    let status = "未加载", disposed = false;
+    let lastSample: Sample = { seconds: 0, dt: 0, reset: true };
+    const avatar = scope.own(new AvatarSurface(matrices, face, ink, unit));
+    const bonePoints = new Float32Array(segments * 6);
+    const attribute = new BufferAttribute(bonePoints, 3).setUsage(DynamicDrawUsage);
+    const skeleton = new LineSegments(
+      scope.own(new BufferGeometry()).setAttribute("position", attribute),
+      scope.own(new LineBasicMaterial({ color: "#e5fff0", depthTest: false, depthWrite: false })),
+    );
+    skeleton.frustumCulled = false;
+    skeleton.visible = false;
+    skeleton.renderOrder = 6;
+    avatar.group.add(skeleton);
+    avatar.group.position.set(x, 0, z);
+    avatar.group.visible = !valley;
+    scene.add(avatar.group);
+    let settings = defaults(controls);
+    let appearance = "";
+    let assemblies = 0;
+    scope.defer(() => { disposed = true; imported?.dispose(); });
+    function sample(next: Sample) {
+      lastSample = next;
+      const { seconds, dt, reset, paused } = next;
+      const heading = Number(settings.heading) * Math.PI / 180;
+      if (imported) {
+        const clip = String(settings.clip);
+        const scrub = paused === true && (clip !== imported.clip || heading !== imported.yaw);
+        imported.sample(clip, seconds, dt, Number(settings.speed), heading, settings.loop === true, reset || scrub);
+        avatar.group.rotation.y = imported.yaw;
+      } else if (pose && preview && motion) {
+        preview.sample(next, "female", settings.action as HeroAction, heading);
+        pose.update();
+        avatar.group.rotation.y = motion.yaw;
+        avatar.group.position.y = preview.lift;
+      }
+      if (skeleton.visible) {
+        (imported ?? pose)?.writeBoneSegments(bonePoints);
+        attribute.needsUpdate = true;
+      }
+      const expression = settings.expression;
+      const phase = seconds % 4.1;
+      const blink = expression === "auto" ? 1 - smooth(0.018, 0.1, Math.abs(phase - 2.74)) : expression === "blink" || expression === "joy" ? 1 : 0;
+      avatar.expression.set(blink, expression === "smile" || expression === "joy" ? 1 : 0);
+    }
+    return {
+      select() {
+        if (!valley || imported || status === "加载中") return;
+        status = "加载中";
+        void Promise.all([loadValleyClips(), import("../../web/src/avatar/valley-rig")]).then(([asset, { ValleyAvatarRig }]) => {
+          if (disposed) return;
+          imported = new ValleyAvatarRig(asset.scene, asset.animations, matrices);
+          if (imported.boneCount !== bones) throw new Error("Painted Valley 骨架关节数不匹配");
+          sample({ ...lastSample, dt: 0, reset: true });
+          avatar.group.visible = true;
+          status = "就绪";
+        }).catch((error: unknown) => {
+          if (disposed) return;
+          imported?.dispose();
+          imported = undefined;
+          status = error instanceof Error ? error.message : "骨骼加载失败";
+        }).finally(() => { if (!disposed) redraw(); });
+      },
+      apply(values) {
+        settings = values;
+        const outfit = values.outfit as OutfitId;
+        const hair = values.hair as keyof typeof hairstyles;
+        const key = `${outfit}/${hair}`;
+        if (key !== appearance) {
+          let garment = outfitParts.get(outfit);
+          if (!garment) {
+            garment = buildOutfit(outfit);
+            scope.own(garment.geometry);
+            outfitParts.set(outfit, garment);
+          }
+          let wig = hairParts.get(hair);
+          if (!wig) {
+            wig = buildHair(hair);
+            scope.own(wig.geometry);
+            hairParts.set(hair, wig);
+          }
+          avatar.setParts(wardrobe.assemble(key, garment, wig), [...(garment.tips ?? []), ...(wig.tips ?? [])]);
+          appearance = key;
+          assemblies++;
+        }
+        avatar.shape.set(Number(values.jaw), Number(values.eyes));
+        avatar.accents.visible = values.gaussian === true;
+        skeleton.visible = values.bones === true;
+      },
+      sample,
+      inspect: () => ({
+        appearance, assemblies, bones, segments,
+        ...(valley ? {
+          status, clips: imported?.readyClips ?? 0, clip: imported?.clip ?? String(settings.clip),
+          clipTime: imported?.time ?? 0, duration: imported?.duration ?? 0,
+          groundOffset: imported?.floorCorrection ?? 0,
+        } : { action: motion!.action, pose: motion!.phase, height: preview!.lift }),
+        blink: avatar.expression.x, smile: avatar.expression.y,
+        faceVertices: face.attributes.position.count,
+        triangles: ((avatar.shell.geometry.index?.count ?? 0) + (face.index?.count ?? 0)) / 3,
+        opaqueDraws: 2,
+        splats: avatar.accents.visible ? avatar.accents.geometry.instanceCount : 0,
+      }),
+    };
+  },
+  };
+}
+
+export const modularAvatar = avatarExhibit(false);
+export const valleyAvatar = avatarExhibit(true);

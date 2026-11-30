@@ -329,6 +329,12 @@ export class CrownLibrary {
     return shape;
   }
   private readonly pigment = leafPigment();
+  dispose() {
+    this.clear();
+    for (const { geo } of this.forms.values()) geo.dispose();
+    this.forms.clear();
+    this.pigment.dispose();
+  }
   clear() {
     for (const { near, far, caster, material } of this.batches) {
       for (const mesh of [near, far, caster]) {

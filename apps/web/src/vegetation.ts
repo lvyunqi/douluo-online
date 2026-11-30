@@ -4,11 +4,11 @@ import type { Crown } from "./leaf-brushes";
 import { TreeCamera } from "./tree-camera";
 import { rootedTrunk } from "./tree-roots";
 
-export function groveArt(map: number) {
+export function groveArt(map: number, sites = treeSites[map]) {
   const blocks = new Map<string, PaintMesh>(),
     cameraTrees = new TreeCamera(),
     crowns: Crown[] = [];
-  for (const [x, z, floor, id, growth] of treeSites[map]) {
+  for (const [x, z, floor, id, growth] of sites) {
     const key = Math.floor(x / 112) + "," + Math.floor(z / 112);
     let g = blocks.get(key);
     if (!g) {

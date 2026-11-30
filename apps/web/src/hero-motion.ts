@@ -1,4 +1,4 @@
-import { Matrix4, Object3D } from "three";
+import { Matrix4, Object3D, Quaternion } from "three";
 import { FOOT_Y, TILE_H, TILE_W } from "./hero-rig";
 import { handRig } from "./skin-layout";
 import { DampedSpring } from "./secondary-motion";
@@ -53,6 +53,23 @@ const sockets = {
 } as const;
 export type HeroSocket = keyof typeof sockets;
 export const boneCount = pivots.length;
+export const boneSegmentCount = boneCount - 1;
+export const jointPoseSize = 2 + boneCount * 4;
+type PoseOptions = { from?: Float32Array; weight?: number; initialGait?: number };
+export const heroJoints = {
+  pelvis: 0, chest: 1, head: 2, neck: 25,
+  legs: [[3, 4, 23], [5, 6, 24]],
+  arms: [[7, 8, 22], [9, 10, 11]],
+  hair: [[12, 13], [14, 15], [20, 21]],
+  hem: [[16, 17], [18, 19]],
+} as const;
+
+/** Local bind point in template units, +Y up and +Z forward. */
+export function heroBindPoint(index: number): [number, number, number] {
+  const [, x, y, z] = pivots[index];
+  return [x - TILE_W / 2, FOOT_Y - y, z];
+}
+
 const bind = pivots.map(([, x, y, z]) =>
   new Matrix4().makeTranslation(
     (x - TILE_W / 2) * unit,
@@ -78,6 +95,7 @@ export class HeroMotion {
   readonly matrices = new Float32Array(boneCount * 16);
   private joints = pivots.map(() => new Object3D());
   private scratch = new Matrix4();
+  private blendRotation?: Quaternion;
   private lateral = new DampedSpring();
   private tip = new DampedSpring();
   private drag = new DampedSpring();
@@ -86,6 +104,34 @@ export class HeroMotion {
   private feet = [new FootTarget(), new FootTarget()];
   private rootX = 0;
   private rootZ = 0;
+  writeLocalPose(out: Float32Array) {
+    out[0] = this.joints[0].position.y;
+    out[1] = this.joints[1].position.y;
+    for (let i = 0; i < boneCount; i++) {
+      this.joints[i].quaternion.toArray(out, 2 + i * 4);
+    }
+  }
+
+  private blendLocalPose(from: Float32Array, weight: number) {
+    const outgoing = this.blendRotation ??= new Quaternion();
+    for (let i = 0; i < 2; i++) {
+      const position = this.joints[i].position;
+      position.y += (from[i] - position.y) * weight;
+    }
+    for (let i = 0; i < boneCount; i++) {
+      this.joints[i].quaternion.slerp(outgoing.fromArray(from, 2 + i * 4).normalize(), weight);
+    }
+  }
+  writeBoneSegments(out: Float32Array) {
+    if (out.length < boneSegmentCount * 6) throw RangeError("Bone buffer is too small");
+    let offset = 0;
+    for (let i = 1; i < pivots.length; i++) {
+      const a = this.joints[pivots[i][0]].matrixWorld.elements;
+      const b = this.joints[i].matrixWorld.elements;
+      for (let j = 12; j < 15; j++) out[offset++] = a[j];
+      for (let j = 12; j < 15; j++) out[offset++] = b[j];
+    }
+  }
   contacts = 0;
   private idleSample = -1;
   profile: BodyProfile = "female";
@@ -140,6 +186,7 @@ export class HeroMotion {
     time: number,
     rootX: number,
     rootZ: number,
+    pose?: PoseOptions,
   ) {
     const distance = Math.hypot(rootX - this.rootX, rootZ - this.rootZ);
     reset ||=
@@ -149,6 +196,7 @@ export class HeroMotion {
     const turn = reset ? 0 : deltaAngle(heading - this.yaw);
     if (
       !reset &&
+      !pose?.from &&
       distance === 0 &&
       !this.unsettled &&
       speed === 0 &&
@@ -160,7 +208,8 @@ export class HeroMotion {
       return;
     if (reset) {
       this.yaw = heading;
-      this.gait = this.phase = 0;
+      this.gait = pose?.initialGait ?? 0;
+      this.phase = 0;
       for (const spring of [this.lateral, this.tip, this.drag, this.hem])
         spring.reset();
       this.contacts = 0;
@@ -333,6 +382,7 @@ export class HeroMotion {
     j[18].rotation.set(-drag * 0.25 - stride * 0.14, sway * 0.18, hem * 0.35);
     j[17].rotation.set(-drag * 0.3 + stride * 0.1, hem * 0.21, hem * 0.68);
     j[19].rotation.set(-drag * 0.3 - stride * 0.1, hem * 0.21, hem * 0.68);
+    if (pose?.from && pose.weight) this.blendLocalPose(pose.from, pose.weight);
     j[0].updateMatrixWorld(true);
     for (let i = 0; i < boneCount; i++)
       this.scratch

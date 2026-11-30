@@ -6,7 +6,7 @@
 
 | 主题 | 文档 |
 |---|---|
-| 通用引擎 | [引擎与 SDK 总览](docs/engine/README.md) · [模块分类与提取边界](docs/engine/module-catalog.md) · [算法、物理与资源压缩](docs/engine/algorithms-and-assets.md) · [SDK 与开发调试接口](docs/engine/sdk-and-debugging.md) · [引擎演进路线与验收](docs/engine/roadmap.md) · [Web SDK](packages/engine-web/README.md) · [高斯渲染插件](packages/render-gaussian/README.md) |
+| 通用引擎 | [引擎与 SDK 总览](docs/engine/README.md) · [资产实验室与测试 API](docs/engine/asset-lab.md) · [模块化角色、换装与捏脸](docs/engine/modular-avatars.md) · [模块分类与提取边界](docs/engine/module-catalog.md) · [算法、物理与资源压缩](docs/engine/algorithms-and-assets.md) · [SDK 与开发调试接口](docs/engine/sdk-and-debugging.md) · [引擎演进路线与验收](docs/engine/roadmap.md) · [Web SDK](packages/engine-web/README.md) · [高斯渲染插件](packages/render-gaussian/README.md) |
 | 独立样例与安装包 | [山灯 · 横版 Canvas 2D](examples/platformer/README.md)，运行 `npm run dev:example`。运行 `npm run pack:sdk` 生成可安装的 Web 与高斯 SDK |
 | 总体方案与资料 | [架构、地图、网络与路线](docs/game-design.md) · [公开资料与设定核对](docs/sources.md) |
 | 角色成长 | [数值与魂骨成长](docs/character-growth-and-balance.md) · [等级与魂环](docs/progression-and-soul-rings.md) · [武魂、魂技与魂骨](docs/martial-souls-skills-and-bones.md) |

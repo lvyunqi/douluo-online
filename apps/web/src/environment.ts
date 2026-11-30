@@ -160,6 +160,13 @@ export class WorldEnvironment {
     this.sky.renderOrder = 10;
   }
 
+  dispose() {
+    this.sky.geometry.dispose();
+    this.sky.material.dispose();
+    this.cloudUniforms.cloudMap.value.dispose();
+    this.shadows.dispose();
+  }
+
   terrainMaterial(texture: Texture) {
     return new ShaderMaterial({
       uniforms: {

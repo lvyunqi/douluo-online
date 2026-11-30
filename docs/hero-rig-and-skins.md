@@ -1,5 +1,7 @@
 # 主角的代码骨骼、换装与高斯试绘
 
+手绘角色使用独立素体、服装和脸部形变的提案见 [模块化角色、换装与捏脸](engine/modular-avatars.md)。
+
 ## 使用已有皮肤制作新外观
 
 在观测台点「下载皮肤模板」，用像素编辑器打开，保留画布尺寸和透明背景。墨樱是黑长直水手服女角色，潮蓝是女角色基础皮肤，枫衣和霜翎也是女角色皮肤，松岚是男角色基础皮肤。导入 PNG 沿用当前动作配置。联机会同步角色类型，其他玩家看到该类型的基础皮肤。松岚图片在选中或同图出现男角色时加载。[模板 PNG](../apps/web/public/skins/hero-template-v3.png) · [墨樱](../apps/web/src/assets/ink-sailor.png) · [潮蓝](../apps/web/src/assets/tide-swordswoman.png) · [枫衣](../apps/web/src/assets/maple-swordswoman.png) · [霜翎](../apps/web/src/assets/frost-swordswoman.png)

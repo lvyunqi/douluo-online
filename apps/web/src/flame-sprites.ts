@@ -44,4 +44,8 @@ export class FlameSprites {
       1 - (1 + Math.floor(frame / columns)) / rows,
     );
   }
+  dispose() {
+    this.texture.dispose();
+    this.material.dispose();
+  }
 }

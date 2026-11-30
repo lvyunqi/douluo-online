@@ -1,0 +1,6 @@
+{
+  "training": { "name": "贴身基础衣", "cut": "training", "coat": "#626e7f", "trim": "#a8a398", "pants": "#505969", "panel": "#505969", "sash": "#505969", "sashLight": "#626e7f" },
+  "river": { "name": "潮蓝行装", "cut": "short-coat", "coat": "#2d6281", "trim": "#f0d9a9", "pants": "#3b536d", "panel": "#e4c692", "sash": "#a04e33", "sashLight": "#d58049" },
+  "forest": { "name": "林驿长衣", "cut": "long-coat", "coat": "#477264", "trim": "#ddb270", "pants": "#61504d", "panel": "#66927a", "sash": "#784232", "sashLight": "#bd7851" },
+  "ember": { "name": "赤霞行装", "cut": "short-coat", "coat": "#9a4844", "trim": "#f4cf94", "pants": "#51526d", "panel": "#dca970", "sash": "#584153", "sashLight": "#92586b" }
+}

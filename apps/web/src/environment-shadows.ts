@@ -116,6 +116,11 @@ export class ForestShadow {
     return this.nearCaptures + this.farCaptures;
   }
 
+  dispose() {
+    for (const { target } of [this.near, this.outgoing, this.far]) target.dispose();
+    this.material.dispose();
+  }
+
   invalidate() {
     this.nearAt = this.farAt = -Infinity;
   }

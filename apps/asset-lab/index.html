@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#182320" />
+    <link rel="icon" href="data:," />
+    <title>资产实验室 · Douluo Engine</title>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 32 32" fill="none"><path d="m16 3 12 7v12l-12 7-12-7V10l12-7Z M4 10l12 7 12-7 M16 17v12 M10 6.5l12 7" /></svg>
+        <h1>资产实验室</h1>
+      </div>
+      <nav aria-label="实验室视图">
+        <button id="gallery-tab" type="button" aria-pressed="true">资产展台</button>
+        <button id="runtime-tab" type="button" aria-pressed="false">场景实验</button>
+      </nav>
+      <button id="copy" type="button" class="copy">复制诊断</button>
+    </header>
+    <main class="workbench">
+      <section id="stage" class="stage" aria-label="3D 资产视口">
+        <canvas id="view" aria-label="可旋转的资产展台"></canvas>
+        <div id="runtime" hidden></div>
+        <div id="labels" class="labels" aria-hidden="true"></div>
+        <div class="view-tools">
+          <button id="overview" type="button">全景</button>
+          <button id="focus" type="button">聚焦</button>
+          <button id="play" type="button" aria-pressed="true">暂停</button>
+          <label class="timeline"><span class="sr-only">回放秒数</span><input id="timeline" type="number" min="0" max="86400" step="0.1" value="0" /> s</label>
+        </div>
+        <p class="gesture" id="gesture">拖动旋转 · 滚轮或双指缩放 · 点材质球切换</p>
+        <output id="notice" class="notice" role="status">正在准备 WebGL2 资产</output>
+      </section>
+      <aside class="inspector" aria-label="资产检查器">
+        <section class="library" id="library">
+          <div class="section-head"><h2>资产目录</h2><output id="count"></output></div>
+          <label class="search"><span class="sr-only">搜索资产</span><input id="query" type="search" placeholder="搜索名称、ID 或技术" /></label>
+          <label class="sr-only" for="category">类别</label>
+          <select id="category"></select>
+          <div id="assets" class="asset-list"></div>
+        </section>
+        <section class="properties" id="properties">
+          <div class="section-head"><h2 id="selection">检查器</h2><output id="kind"></output></div>
+          <p id="summary"></p>
+          <div id="controls"></div>
+          <details id="details"><summary>运行指标</summary><dl id="metrics"></dl></details>
+        </section>
+        <footer class="diagnostics">
+          <span id="backend">WebGL2</span><output id="performance">—</output>
+        </footer>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -14,6 +14,10 @@
     "dev:example": "vite examples/platformer --host 127.0.0.1",
     "build:example": "tsc --noEmit -p examples/platformer/tsconfig.json && vite build examples/platformer --base ./ --outDir ../../artifacts/platformer --emptyOutDir",
     "preview:example": "vite preview examples/platformer --outDir ../../artifacts/platformer --host 127.0.0.1",
+    "dev:lab": "vite apps/asset-lab --host 127.0.0.1",
+    "build:lab": "tsc --noEmit -p apps/asset-lab/tsconfig.json && vite build apps/asset-lab --base ./ --outDir ../../artifacts/asset-lab --emptyOutDir",
+    "preview:lab": "vite preview apps/asset-lab --outDir ../../artifacts/asset-lab --host 127.0.0.1",
+    "test:lab": "node scripts/asset-lab-smoke.mjs",
     "pack:sdk": "node scripts/pack-engine-sdk.mjs",
     "test:engine": "npm run test --workspace @game-engine/web",
     "generate:image": "node --env-file=.env.local scripts/newapi-image.mjs"

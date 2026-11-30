@@ -167,7 +167,7 @@ function lantern(
     a: 0.21,
   });
 }
-function house(
+export function house(
   g: PaintMesh,
   x: number,
   z: number,
@@ -275,7 +275,7 @@ function house(
     g.box(x + dx, 16.4, z + 12.75, 1, 2.8, 0.22, "#e9b981");
   }
 }
-function torii(
+export function torii(
   g: PaintMesh,
   x: number,
   z: number,

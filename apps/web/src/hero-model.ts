@@ -5,8 +5,8 @@ import { HeroMotion, boneCount } from "./hero-motion";
 import { heroSurface, type HeroSurface } from "./hero-surface";
 import type { EnvironmentUniforms } from "./environment";
 
-export const skinning = `attribute vec3 binding;
-uniform mat4 joints[${boneCount}];
+export const skinningFor = (count: number) => `attribute vec3 binding;
+uniform mat4 joints[${count}];
 mat4 skin(){
   float weight=binding.z;
   #ifdef BYTE_WEIGHTS
@@ -14,6 +14,7 @@ mat4 skin(){
   #endif
   return joints[int(binding.x)]*(1.-weight)+joints[int(binding.y)]*weight;
 }`;
+export const skinning = skinningFor(boneCount);
 export const lighting =
   forestShadowGLSL +
   `varying float light;
@@ -100,5 +101,14 @@ export class HeroFigures {
     u.faceShift.value = asset.face.shifts[expression];
     u.expression.value = expression;
     u.flash.value = flash;
+  }
+
+  dispose() {
+    this.blank.dispose();
+    for (const skin of [this.defaultSkin, this.ranger, this.custom]) {
+      skin?.geometry.dispose();
+      skin?.atlas.dispose();
+    }
+    this.defaultSkin = this.ranger = this.custom = undefined;
   }
 }

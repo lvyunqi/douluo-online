@@ -197,8 +197,8 @@ export class HDRenderer {
       this.bursts.filter((s) => s?.visible).length
     );
   }
-  previewFlame() {
-    this.previewAt = performance.now();
+  previewFlame(now = performance.now()) {
+    this.previewAt = now;
     this.invalidate = true;
   }
   private lastAtmosphere = -Infinity;

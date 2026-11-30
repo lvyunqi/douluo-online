@@ -1,0 +1,310 @@
+import wardrobe from "../../../../content/avatar-wardrobe.json";
+import { heroBindPoint, unit } from "../hero-motion";
+import { faceSkin } from "./face";
+import { AvatarMesh, type Binding, type Point, type Ring } from "./mesh";
+import { avatarJoints as joints } from "./motion";
+import { type AvatarPart, type Tip } from "./render";
+
+const cx = -1;
+const shortsCuff = -9;
+const blend = (a: number, b: number, weight: number): Binding => [a, b, weight];
+const move = (p: Point, x = 0, y = 0, z = 0): Point => [p[0] + x, p[1] + y, p[2] + z];
+const between = (a: Point, b: Point, u: number): Point => [
+  a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u,
+];
+const pigment = {
+  skin: faceSkin, warm: "#e6a57a", sole: "#49312c", boots: "#82513b", leather: "#a7704e",
+  base: "#626e7f", seam: "#a8a398", shorts: "#505969", hair: "#5a3827", hairLight: "#7c5034",
+  hairDark: "#422c26", copper: "#bd6a42", gold: "#eac88b",
+};
+export const outfitLabels = Object.fromEntries(Object.entries(wardrobe).map(([id, recipe]) => [id, recipe.name]));
+export type OutfitId = keyof typeof wardrobe;
+
+function ring(at: Point, x: number, z: number, bone: Binding, color: string): Ring {
+  return { at, radius: [x, z], bone, color };
+}
+
+function neckAndHands() {
+  const mesh = new AvatarMesh(unit);
+  mesh.loft([
+    ring([cx, 75.5, 0], 5.0, 3.7, joints.chest, pigment.warm),
+    ring([cx, 79.5, 0], 3.55, 3.0, joints.neck, pigment.warm),
+    ring([cx, 88.1, 1.0], 3.30, 2.65, blend(joints.neck, joints.head, 0.6), pigment.skin),
+  ]);
+  for (const [side, [, elbow, hand]] of joints.arms.entries()) {
+    const p = heroBindPoint(hand);
+    mesh.loft([
+      ring(move(p, 0.35 * (1 - 2 * side), -6, 0.38), 0.65, 1.04, hand, pigment.warm),
+      ring(move(p, 0, -4.8, 0.35), 1.09, 1.68, hand, pigment.skin),
+      ring(move(p, 0, -1.45, 0.2), 1.49, 2.01, hand, pigment.skin),
+      ring(move(p, 0, 1.55), 1.26, 1.67, blend(elbow, hand, 0.7), pigment.skin),
+    ], 10);
+    mesh.ellipsoid(move(p, 0.68 * (1 - 2 * side), -1.78, 1.39), [0.73, 2.34, 0.85], pigment.skin, hand, 8, 5);
+  }
+  return { geometry: mesh.finish() };
+}
+
+function arms() {
+  const mesh = new AvatarMesh(unit);
+  for (const [side, [shoulder, elbow, hand]] of joints.arms.entries()) {
+    const s = heroBindPoint(shoulder), e = heroBindPoint(elbow), h = heroBindPoint(hand);
+    mesh.loft([
+      ring(move(h, 0, -0.48), 1.23, 1.53, blend(elbow, hand, 0.68), pigment.skin),
+      ring(between(h, e, 0.62), 1.64, 1.87, joints.extra.forearms[side], pigment.skin),
+      ring(e, 2.00, 2.18, blend(elbow, shoulder, 0.44), pigment.warm),
+      ring(between(e, s, 0.58), 2.22, 2.28, shoulder, pigment.skin),
+      ring(move(s, Math.sign(cx - s[0]) * 1.5, 1.0), 1.61, 1.81, blend(shoulder, joints.chest, 0.28), pigment.skin),
+    ]);
+  }
+  return { geometry: mesh.finish() };
+}
+
+function leg(mesh: AvatarMesh, clothed: boolean, fabric: string, cuff: string) {
+  for (const [thigh, shin, ankle] of joints.legs) {
+    const t = heroBindPoint(thigh), k = heroBindPoint(shin), a = heroBindPoint(ankle);
+    mesh.loft([
+      ring(move(a, 0, 2.2), 1.94, 2.16, blend(ankle, shin, 0.54), cuff),
+      ring(between(a, k, 0.46), clothed ? 3.18 : 2.66, clothed ? 3.36 : 2.69, shin, fabric),
+      ring(k, clothed ? 3.27 : 2.66, clothed ? 3.41 : 2.6, blend(shin, thigh, 0.52), fabric),
+      ring(between(k, t, 0.54), clothed ? 3.73 : 3.03, clothed ? 3.65 : 3.31, thigh, fabric),
+      clothed
+        ? ring(move(t, Math.sign(cx - t[0]) * 2.6, 5), 3.46, 3.6, blend(thigh, joints.pelvis, 0.64), fabric)
+        : ring(move(t, 0, shortsCuff + 1.25), 2.87, 3.05, thigh, fabric),
+    ]);
+  }
+}
+
+function legs() {
+  const mesh = new AvatarMesh(unit);
+  leg(mesh, false, pigment.skin, pigment.warm);
+  return { geometry: mesh.finish() };
+}
+
+function boot(mesh: AvatarMesh, tall: boolean, tint: string) {
+  for (const [side, [, shin, ankle]] of joints.legs.entries()) {
+    const a = heroBindPoint(ankle);
+    const toe = joints.extra.toes[side];
+    mesh.loft([
+      ring(move(a, 0, -5.97, 1.75), 2.51, 4.13, ankle, pigment.sole),
+      ring(move(a, 0, -5.08, 1.80), 2.73, 4.34, ankle, pigment.sole),
+      ring(move(a, 0, -3.46, 1.96), 2.60, 4.21, blend(ankle, toe, 0.28), tint),
+      ring(move(a, 0, -0.4, 0.66), 2.25, 3.03, ankle, tint),
+      ring(move(a, 0, tall ? 7.6 : 2.6, 0.05), tall ? 3.36 : 2.32, tall ? 3.44 : 2.36, tall ? shin : ankle, tint),
+      ring(move(a, 0, tall ? 8.33 : 3.1, 0.05), tall ? 3.34 : 2.29, tall ? 3.42 : 2.33, tall ? shin : ankle, tall ? pigment.leather : pigment.seam),
+    ], 14);
+  }
+}
+
+function top(mesh: AvatarMesh, shade: string, trim: string, jacket: boolean) {
+  const { pelvis, chest, neck } = joints;
+  mesh.loft([
+    ring([cx, 53.4, 0], 7.5, 4.18, pelvis, trim),
+    ring([cx, 56.7, 0], 7.45, 4.46, pelvis, shade),
+    ring([cx, 64.0, 0.08], 6.25, 4.06, blend(pelvis, chest, 0.48), shade),
+    ring([cx, 70.5, 0.18], 7.18, 4.72, chest, shade),
+    ring([cx, 76.6, 0.14], 11.36, 4.87, chest, shade),
+    ring([cx, 79.8, 0.03], 8.40, 3.95, chest, shade),
+    ring([cx, 81.5, 0], 3.78, 3.08, neck, trim),
+  ], 24);
+  if (!jacket) return;
+  const lapel = (edge: readonly Point[], side: number) => {
+    const inner = edge.map(([x, y, z]) => mesh.vertex([x, y, z], trim, chest));
+    const outer = edge.map(([x, y, z], i) =>
+      mesh.vertex([x + side * (i === edge.length - 1 ? 0.55 : 1.72), y, z - 0.1], "#d2b280", chest));
+    for (let i = 1; i < edge.length; i++) {
+      if (side > 0) {
+        mesh.triangle(inner[i - 1], inner[i], outer[i - 1]);
+        mesh.triangle(outer[i - 1], inner[i], outer[i]);
+      } else {
+        mesh.triangle(inner[i - 1], outer[i - 1], inner[i]);
+        mesh.triangle(outer[i - 1], outer[i], inner[i]);
+      }
+    }
+  };
+  lapel([[cx + 2.05, 81.12, 3.16], [cx + 1.1, 77.2, 4.97], [cx - 1.25, 72, 4.98], [cx - 4.0, 66.9, 4.45]], -1);
+  lapel([[cx - 3.37, 80.85, 3.4], [cx - 2.5, 77.2, 5.13], [cx - 0.2, 73.4, 5.18], [cx + 4.23, 66.9, 4.72], [cx + 2.25, 59.2, 4.43]], 1);
+}
+
+function sleeves(mesh: AvatarMesh, shade: string, trim: string, long: boolean) {
+  for (const [side, [shoulder, elbow, hand]] of joints.arms.entries()) {
+    const s = heroBindPoint(shoulder), e = heroBindPoint(elbow), h = heroBindPoint(hand);
+    const rings = long ? [
+      ring(move(h, 0, 2.1), 1.53, 1.77, blend(elbow, hand, 0.48), trim),
+      ring(between(h, e, 0.47), 2.33, 2.61, joints.extra.forearms[side], shade),
+      ring(e, 2.54, 2.66, blend(elbow, shoulder, 0.48), shade),
+    ] : [
+      ring(between(s, e, 0.51), 2.52, 2.69, shoulder, trim),
+      ring(between(s, e, 0.40), 2.74, 2.82, shoulder, shade),
+    ];
+    const inward = Math.sign(cx - s[0]);
+    rings.push(
+      ring(between(s, e, 0.23), 2.68, 2.83, shoulder, shade),
+      ring(move(s, inward * 1.45, 0.25), 2.55, 2.64, blend(shoulder, joints.chest, 0.38), shade),
+      ring(move(s, inward * 3.4, 1.15), 1.80, 2.18, blend(shoulder, joints.chest, 0.82), shade),
+    );
+    mesh.loft(rings);
+  }
+}
+
+function belt(mesh: AvatarMesh, shade: string, light: string) {
+  const bone = joints.pelvis;
+  mesh.loft([
+    ring([cx, 53.75, 0], 7.60, 4.64, bone, shade),
+    ring([cx, 55.0, 0], 7.65, 4.67, bone, shade),
+    ring([cx, 56.65, 0], 7.61, 4.63, bone, light),
+  ], 24);
+  mesh.ellipsoid([cx + 2.25, 54.57, 4.76], [2.06, 1.52, 0.87], light, bone, 12, 6);
+  const [root, tip] = joints.hem[1];
+  mesh.loft([
+    ring([cx + 2.5, 54.7, 5.5], 1.34, 0.26, bone, light),
+    ring([cx + 3.42, 51.1, 5.59], 1.52, 0.26, blend(bone, root, 0.5), light),
+    ring([cx + 4.1, 45.75, 5.78], 1.24, 0.27, root, shade),
+    ring([cx + 4.02, 40.92, 5.96], 0.99, 0.23, blend(root, tip, 0.67), light),
+  ], 8);
+}
+
+function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, long: boolean) {
+  const tips: Tip[] = [];
+  for (let side = 0; side < 2; side++) {
+    const sign = 1 - 2 * side;
+    const chain = 1 - side;
+    const [root, tip] = joints.hem[chain];
+    const edge = joints.extra.hems[chain];
+    const bind = (v: number) => v < 0.5 ? blend(joints.pelvis, root, v * 2) :
+      v < 0.8 ? blend(root, tip, (v - 0.5) / 0.3) : blend(tip, edge, (v - 0.8) * 5);
+    for (const face of [-1, 1]) {
+      const length = long ? 20.8 : 16.8;
+      const point = (u: number, v: number, offset: number): Point => [
+        cx + sign * ((0.38 + u * 6.5) * (1 + 0.47 * v) + v * 0.58),
+        54.4 - v * (length + u * 1.3 - 6 * Math.max(0, u - 0.70)),
+        face * (4.96 + v * 0.52 + Math.sin(u * Math.PI) * 0.44 - 1.72 * u * u + offset),
+      ];
+      for (const reverse of [false, true]) {
+        const vertices: number[] = [];
+        const rows = 5, cols = 6;
+        for (let row = 0; row < rows; row++) {
+          const v = row / (rows - 1);
+          const bone = bind(v);
+          for (let col = 0; col < cols; col++) {
+            const u = col / (cols - 1);
+            const shade = reverse ? back : col === cols - 1 ? trim : face > 0 ? front : back;
+            vertices.push(mesh.vertex(point(u, v, reverse ? -0.12 : 0), shade, bone));
+            if (row === 0 || col === 0) continue;
+            const d = vertices.length - 1, a = d - cols - 1;
+            const b = a + 1, c = d - 1;
+            if ((sign * face > 0) !== reverse) {
+              mesh.triangle(vertices[a], vertices[c], vertices[b]);
+              mesh.triangle(vertices[b], vertices[c], vertices[d]);
+            } else {
+              mesh.triangle(vertices[a], vertices[b], vertices[c]);
+              mesh.triangle(vertices[b], vertices[d], vertices[c]);
+            }
+          }
+        }
+      }
+      tips.push({ at: point(0.81, 1, 0.05), bone: bind(1), width: 0.65, length: 1.5, color: face > 0 ? front : back });
+    }
+  }
+  return tips;
+}
+
+export function buildOutfit(id: OutfitId): AvatarPart {
+  const mesh = new AvatarMesh(unit);
+  const { cut, pants, coat, trim, sash, sashLight, panel } = wardrobe[id];
+  mesh.loft([
+    ring([cx, 46.15, 0], 4, 2.61, joints.pelvis, pants),
+    ring([cx, 50.12, 0], 8.35, 4.0, joints.pelvis, pants),
+    ring([cx, 55.5, 0], 7.26, 4.25, joints.pelvis, pants),
+  ], 18);
+  if (cut === "training") {
+    sleeves(mesh, coat, trim, false);
+    for (const [thigh] of joints.legs) {
+      const t = heroBindPoint(thigh);
+      mesh.loft([
+        ring(move(t, 0, shortsCuff), 3.30, 3.49, thigh, trim),
+        ring(move(t, 0, shortsCuff + 0.9), 3.36, 3.48, thigh, pants),
+        ring(move(t, 0, -2.5), 3.55, 3.66, thigh, pants),
+        ring(move(t, Math.sign(cx - t[0]) * 2.6, 4.6), 3.62, 3.70, blend(thigh, joints.pelvis, 0.60), pants),
+      ]);
+    }
+    boot(mesh, false, coat);
+    return { geometry: mesh.finish() };
+  }
+
+  top(mesh, coat, trim, true);
+  sleeves(mesh, coat, trim, true);
+  leg(mesh, true, pants, pants);
+  const tips = skirt(mesh, panel, coat, trim, cut === "long-coat");
+  belt(mesh, sash, sashLight);
+  boot(mesh, true, pigment.boots);
+  return { geometry: mesh.finish(), covers: ["torso", "arms", "legs"], tips };
+}
+
+export function buildHair(style: "pony" | "short"): AvatarPart {
+  const mesh = new AvatarMesh(unit);
+  const { head, hair } = joints;
+  const short = style === "short";
+  mesh.rings(9, 28, (row, theta) => {
+    const front = Math.max(0, Math.sin(theta));
+    const edge = (short ? 1.95 : 2.22) - 1.12 * front + 0.09 * Math.sin(theta * 7 + 0.4);
+    const phi = 0.02 + (edge - 0.02) * (1 - row / 8);
+    const width = 14.75 * Math.sin(phi);
+    const y = 104.3 + 18.35 * Math.cos(phi);
+    const z = -1.68 + 14.12 * Math.sin(phi) * Math.sin(theta);
+    return mesh.vertex([cx + width * Math.cos(theta), y, z], row < 3 ? pigment.hairDark : pigment.hair, head);
+  });
+  const tips: Tip[] = [];
+  for (const side of [-1, 1]) {
+    const index = side < 0 ? 0 : 1;
+    const [root] = hair[index];
+    const tip = joints.extra.fringe[index];
+    for (let lock = 0; lock < 2; lock++) {
+      const x = cx + (side * (8.9 + lock * 3.0));
+      const end: Point = [x + side * (lock ? 2.75 : 0.55), (short ? 101.8 : 97.0) - lock * 1.6, 6.1 - lock * 3.25];
+      mesh.loft([
+        ring([cx + side * (2.8 + lock * 5.5), 117.9 - lock * 1.2, 6.8 - lock], 2.05, 1.25, head, pigment.hair),
+        ring([x - side * 2.15, 114.9 - lock * 0.9, 9.45 - lock], 3.35 - lock * 0.8, 2.07, head, lock ? pigment.hair : pigment.hairLight),
+        ring([x, 111.0 - lock * 1.2, 10.85 - lock * 3.05], 2.39, 1.35, head, pigment.hair),
+        ring([end[0] - side * 0.68, end[1] + 3.75, end[2] + 0.75], 1.27, 0.91, blend(head, root, 0.4), pigment.hair),
+        ring(end, 0.10, 0.12, blend(head, tip, 0.57), pigment.hairDark),
+      ], 12);
+      tips.push({ at: end, bone: blend(head, tip, 0.57), width: 0.57, length: 1.65, color: pigment.hairDark });
+    }
+  }
+  mesh.loft([
+    ring([cx + 1.35, 118.9, 5.95], 2.82, 1.72, head, pigment.hair),
+    ring([cx - 2.67, 116.2, 9.1], 2.38, 1.86, head, pigment.hairLight),
+    ring([cx - 5.18, 113.4, 11.15], 1.72, 1.15, head, pigment.hair),
+    ring([cx - 8.13, 109.4, 10.8], 0.48, 0.41, head, pigment.hairDark),
+    ring([cx - 8.89, 108.25, 10], 0.05, 0.09, head, pigment.hairDark),
+  ], 14);
+
+  const [tail, tip] = hair[2];
+  if (short) {
+    mesh.loft([
+      ring([cx + 3.4, 116, -3.0], 3.1, 1.8, head, pigment.hair),
+      ring([cx + 3.8, 122, -3.6], 2.8, 1.67, head, pigment.hairLight),
+      ring([cx + 0.55, 125, -2.8], 1.52, 0.93, head, pigment.hair),
+      ring([cx - 2.75, 124.55, -1.7], 0.11, 0.15, head, pigment.hair),
+    ], 12);
+  } else {
+    mesh.ellipsoid([cx + 4.8, 118.0, -11.0], [3.1, 3.6, 2.65], pigment.copper, head, 12, 8);
+    const end: Point = [cx + 10.5, 81.0, -12.8];
+    mesh.loft([
+      ring([cx + 4.25, 119.3, -11.75], 2.16, 1.46, head, pigment.hair),
+      ring([cx + 6.85, 118.9, -15.18], 3.8, 3.03, head, pigment.hairLight),
+      ring([cx + 8.02, 112, -16.8], 4.15, 3.05, head, pigment.hair),
+      ring([cx + 7.27, 102, -16.4], 3.55, 2.8, blend(head, tail, 0.55), pigment.hair),
+      ring([cx + 8.61, 91, -15.28], 2.37, 1.90, blend(tail, tip, 0.56), pigment.hair),
+      ring(end, 0.12, 0.08, joints.extra.tail, pigment.hairDark),
+    ], 16);
+    tips.push({ at: end, bone: joints.extra.tail, width: 1.03, length: 2.38, color: pigment.hairDark });
+  }
+  return { geometry: mesh.finish(), tips };
+}
+
+export function buildBody() {
+  const torso = new AvatarMesh(unit);
+  top(torso, pigment.base, pigment.seam, false);
+  return { torso: { geometry: torso.finish() }, visible: neckAndHands(), arms: arms(), legs: legs() };
+}

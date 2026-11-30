@@ -1,0 +1,226 @@
+import { AnimationMixer, Matrix4, Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from "three";
+import { heroBindPoint, unit } from "../hero-motion";
+import { avatarBoneCount, avatarJoints } from "./motion";
+import { smooth } from "../locomotion";
+
+const transition = 0.18;
+const wrap = (time: number, duration: number) => ((time % duration) + duration) % duration;
+const locomotion = /^(Walk(?:_|$)|Jog(?:_|$)|Run$|Sprint$)/;
+const restPoint = (id: number) => new Vector3(...heroBindPoint(id)).multiplyScalar(unit);
+const one = new Vector3(1, 1, 1);
+const skinMatrix = new Matrix4();
+
+function worldPoint(node: Object3D) {
+  return new Vector3().setFromMatrixPosition(node.matrixWorld);
+}
+
+interface Joint {
+  source: Object3D;
+  node: Object3D;
+  local: Vector3;
+  authored: Vector3;
+  orientation: Quaternion;
+  inverseBind: Matrix4;
+  outgoing: Quaternion;
+}
+
+/** Preserves the source hierarchy and local clip axes, fitted to Douluo's bind dimensions. */
+export class ValleyAvatarRig {
+  private readonly source: Object3D;
+  private readonly mixer: AnimationMixer;
+  private readonly joints = new Map<string, Joint>();
+  private readonly palette: Joint[] = [];
+  private readonly actions = new Map<string, AnimationClip>();
+  private readonly p = new Vector3();
+  private readonly q = new Quaternion();
+  private readonly correction = new Matrix4();
+  private readonly outgoingHip = new Vector3();
+  private readonly hips: Joint;
+  private readonly root: Joint;
+  private readonly scale: number;
+  private playing?: AnimationAction;
+  private fadeTime = transition;
+  private height = 0;
+  private outgoingHeight = 0;
+  private heading = 0;
+  private readonly leftSole: number;
+  private readonly rightSole: number;
+
+  constructor(scene: Object3D, clips: readonly AnimationClip[], readonly matrices = new Float32Array(avatarBoneCount * 16)) {
+    this.source = scene.clone(true);
+    this.mixer = new AnimationMixer(this.source);
+    for (const clip of clips) this.actions.set(clip.name, clip);
+    const rest = this.actions.get("TPose");
+    const root = this.source.getObjectByName("root");
+    if (!rest || !root) throw new Error("Painted Valley is missing its reference pose or rig root");
+    const tPose = this.mixer.clipAction(rest).play();
+    this.mixer.update(0);
+    this.source.updateMatrixWorld(true);
+    root.traverse(source => {
+      const node = new Object3D();
+      node.name = source.name;
+      this.joints.get(source.parent?.name ?? "")?.node.add(node);
+      this.joints.set(source.name, {
+        source, node, local: source.position.clone(), authored: worldPoint(source),
+        orientation: source.getWorldQuaternion(new Quaternion()), inverseBind: new Matrix4(), outgoing: new Quaternion(),
+      });
+    });
+    this.root = this.joint("root");
+    this.hips = this.joint("pelvis");
+    const sourceLeg = this.joint("thigh_l").authored.distanceTo(this.joint("foot_l").authored);
+    const { pelvis, chest, head, neck, arms, legs, hair, hem, extra } = avatarJoints;
+    this.leftSole = legs[0][2];
+    this.rightSole = legs[1][2];
+    this.scale = restPoint(legs[0][0]).distanceTo(restPoint(this.leftSole)) / sourceLeg;
+    for (const joint of this.joints.values()) joint.authored.multiplyScalar(this.scale);
+    const bind = (id: number, name: string, point = restPoint(id)) => {
+      const joint = this.joint(name);
+      joint.authored.copy(point);
+      this.palette[id] = joint;
+      return joint;
+    };
+    bind(pelvis, "pelvis");
+    bind(chest, "spine_03", new Vector3(-1, 73, 0).multiplyScalar(unit));
+    bind(neck, "neck_01");
+    bind(head, "Head");
+    for (const [i, name] of ["spine_01", "spine_02"].entries()) {
+      this.joint(name).authored.copy(this.hips.authored).lerp(this.joint("spine_03").authored, (i + 1) / 3);
+    }
+    // The original Douluo template labels sides as viewed from the front.
+    for (const [i, side] of ["r", "l"].entries()) {
+      const [shoulder, elbow, hand] = arms[i];
+      const upper = this.joint(`upperarm_${side}`);
+      const lower = this.joint(`lowerarm_${side}`);
+      const sourceArm = lower.authored.clone().sub(upper.authored).normalize();
+      const down = restPoint(elbow).sub(restPoint(shoulder)).normalize();
+      const lowerArm = new Quaternion().setFromUnitVectors(sourceArm, down);
+      bind(26 + i, `clavicle_${side}`);
+      bind(shoulder, upper.source.name).orientation.premultiply(lowerArm);
+      bind(elbow, lower.source.name).orientation.premultiply(lowerArm);
+      const palm = this.joint(`hand_${side}`);
+      const wrist = restPoint(hand);
+      const original = palm.authored.clone();
+      bind(hand, palm.source.name, wrist).orientation.premultiply(lowerArm);
+      palm.source.traverse(node => {
+        if (node === palm.source) return;
+        const finger = this.joint(node.name);
+        finger.authored.sub(original).multiplyScalar(0.56).applyQuaternion(lowerArm).add(wrist);
+        finger.orientation.premultiply(lowerArm);
+      });
+      this.palette[extra.forearms[i]] = lower;
+      const [thigh, shin, ankle] = legs[i];
+      bind(thigh, `thigh_${side}`);
+      bind(shin, `calf_${side}`);
+      bind(ankle, `foot_${side}`);
+      const toe = bind(extra.toes[i], `ball_${side}`, restPoint(ankle).add(new Vector3(0, -3.8 * unit, 3 * unit)));
+      this.joint(`ball_leaf_${side}`).authored.copy(toe.authored).z += 1.8 * unit;
+    }
+    for (const chain of hair) for (const id of chain) this.palette[id] = this.joint("Head");
+    for (const chain of hem) for (const id of chain) this.palette[id] = this.hips;
+    for (const id of [...extra.fringe, extra.tail]) this.palette[id] = this.joint("Head");
+    for (const id of extra.hems) this.palette[id] = this.hips;
+    for (let i = 0; i < avatarBoneCount; i++) {
+      if (!this.palette[i]) throw new Error(`Missing avatar skin matrix: ${i}`);
+    }
+    for (const joint of this.joints.values()) {
+      joint.inverseBind.compose(joint.authored, joint.orientation, one).invert();
+      const parent = this.joints.get(joint.source.parent?.name ?? "");
+      if (parent) joint.node.position.copy(joint.authored).sub(parent.authored)
+        .applyQuaternion(this.q.copy(parent.orientation).invert());
+      else joint.node.position.copy(joint.authored);
+    }
+    tPose.stop();
+  }
+
+  private joint(name: string) {
+    const joint = this.joints.get(name);
+    if (!joint) throw new Error(`Painted Valley joint not found: ${name}`);
+    return joint;
+  }
+
+  get readyClips() { return this.actions.size; }
+  get boneCount() { return this.joints.size; }
+  get clip() { return this.playing?.getClip().name ?? "Idle"; }
+  get time() { return this.playing?.time ?? 0; }
+  get duration() { return this.playing?.getClip().duration ?? 0; }
+
+  sample(clip: string, seconds: number, dt: number, speed: number, heading: number, loop: boolean, reset: boolean) {
+    const previous = this.playing;
+    const next = this.actions.get(clip);
+    if (!next) throw new Error(`Painted Valley clip not found: ${clip}`);
+    const changed = previous?.getClip() !== next || reset;
+    if (changed) {
+      this.fadeTime = previous && !reset ? 0 : transition;
+      if (this.fadeTime === 0) {
+        for (const { node, outgoing } of this.joints.values()) outgoing.copy(node.quaternion);
+        this.outgoingHip.copy(this.hips.node.position);
+        this.outgoingHeight = this.height;
+      }
+      const previousClip = previous?.getClip();
+      const phase = previous && previousClip ? previous.time / previousClip.duration : 0;
+      previous?.stop();
+      this.playing = this.mixer.clipAction(next).reset().play();
+      this.playing.time = reset || !previous
+        ? loop ? wrap(seconds * speed, next.duration) : Math.min(seconds * speed, next.duration)
+        : locomotion.test(clip) && locomotion.test(previousClip!.name) ? phase * next.duration : 0;
+    }
+    const playing = this.playing!;
+    const time = playing.time + dt * speed;
+    playing.time = loop ? wrap(time, next.duration) : Math.min(time, next.duration);
+    this.mixer.update(0);
+    this.fadeTime = Math.min(transition, this.fadeTime + dt);
+    const fade = smooth(0, transition, this.fadeTime);
+
+    for (const { source, node, outgoing } of this.joints.values()) {
+      node.quaternion.copy(source.quaternion);
+      if (fade < 1) node.quaternion.slerp(outgoing, 1 - fade);
+    }
+    // Root travel stays in place on the stand. The hips retain the clip's
+    // local displacement, including anticipation, aerial poses and landings.
+    this.hips.node.position.copy(this.hips.authored).sub(this.root.authored)
+      .applyQuaternion(this.q.copy(this.root.orientation).invert())
+      .addScaledVector(this.p.copy(this.hips.source.position).sub(this.hips.local), this.scale);
+    if (fade < 1) this.hips.node.position.lerp(this.outgoingHip, 1 - fade);
+    const angle = Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading));
+    this.heading = reset || !previous ? heading : this.heading + angle * -Math.expm1(-14 * dt);
+    this.root.node.position.set(0, this.root.source.position.y * this.scale, 0);
+    this.root.node.updateMatrixWorld(true);
+
+    let sole = Infinity;
+    for (const id of [this.leftSole, this.rightSole]) {
+      const foot = this.palette[id];
+      skinMatrix.multiplyMatrices(foot.node.matrixWorld, foot.inverseBind);
+      const [x, , z] = heroBindPoint(id);
+      sole = Math.min(sole, this.p.set(x * unit, 0, (z - 2) * unit).applyMatrix4(skinMatrix).y,
+        this.p.set(x * unit, 0, (z + 5.6) * unit).applyMatrix4(skinMatrix).y);
+    }
+    const floor = -Math.min(sole, 0.52);
+    this.height = floor + (this.outgoingHeight - floor) * (1 - fade);
+    const correction = this.correction.makeTranslation(0, this.height, 0);
+    for (let i = 0; i < this.palette.length; i++) {
+      const joint = this.palette[i];
+      skinMatrix.multiplyMatrices(correction, joint.node.matrixWorld).multiply(joint.inverseBind).toArray(this.matrices, i * 16);
+    }
+  }
+
+  get yaw() { return this.heading; }
+  get floorCorrection() { return this.height; }
+
+  writeBoneSegments(out: Float32Array) {
+    let at = 0;
+    for (const { node } of this.joints.values()) {
+      if (!node.parent) continue;
+      for (const matrix of [node.parent.matrixWorld, node.matrixWorld]) {
+        const m = matrix.elements;
+        out[at++] = m[12];
+        out[at++] = m[13] + this.height;
+        out[at++] = m[14];
+      }
+    }
+  }
+
+  dispose() {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.source);
+  }
+}

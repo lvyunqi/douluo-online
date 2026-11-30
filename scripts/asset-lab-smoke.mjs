@@ -1,0 +1,257 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright-core";
+
+const url = process.env.ASSET_LAB_URL ?? "http://127.0.0.1:48179/";
+const output = process.env.ASSET_LAB_SHOTS;
+const errors = [];
+const browser = await chromium.launch({
+  channel: "chrome", args: ["--enable-unsafe-swiftshader", "--disk-cache-size=1", "--disable-gpu-shader-disk-cache"],
+});
+
+async function ready(options, path = url) {
+  const page = await browser.newPage(options);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" || /GL_INVALID|WebGL: INVALID|Shader Error/.test(message.text()))
+      errors.push(message.text());
+  });
+  await page.goto(String(path));
+  await page.waitForFunction(() => window.assetLab, { timeout: 20_000 });
+  await page.evaluate(() => assetLab.setPlaying(false));
+  return page;
+}
+
+async function shot(page, name) {
+  if (output) await page.screenshot({ path: `${output}/${name}.png` });
+}
+
+try {
+  if (output) await mkdir(output, { recursive: true });
+  const page = await ready({ viewport: { width: 1440, height: 900 } });
+  const initial = await page.evaluate(() => ({
+    webgl2: document.querySelector("#view").getContext("webgl2") instanceof WebGL2RenderingContext,
+    catalog: assetLab.catalog(), state: assetLab.snapshot(),
+  }));
+  assert.equal(initial.webgl2, true);
+  assert.equal(initial.state.version, 1);
+  assert.equal(initial.state.view, "gallery");
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some((entry) => /\.glb$/.test(entry.name))), false);
+  assert.ok(initial.state.gallery.triangles > 100);
+  assert.equal(new Set(initial.catalog.map(({ id }) => id)).size, initial.catalog.length);
+  for (const id of ["avatar-modular", "hero-female", "hero-male", "hero-rig", "sprite-flame", "sprite-atlas", "tree-oak", "terrain-waterfall", "fx-gaussian", "physics-jump"])
+    assert.ok(initial.catalog.some((item) => item.id === id), id);
+  await shot(page, "asset-lab-gallery");
+  await page.getByRole("searchbox").fill("骨骼");
+  assert.equal(await page.locator("#assets button").count(), 4);
+  await page.locator("#category").selectOption("精灵");
+  assert.equal(await page.getByText("没有匹配的资产").count(), 1);
+  await page.getByRole("searchbox").fill("");
+  assert.equal(await page.locator("#assets button").count(), 3);
+  await page.locator("#category").selectOption("");
+  await page.locator('[data-id="hero-rig"]').click();
+  assert.equal(await page.locator("#selection").textContent(), "主角骨骼");
+  await page.getByLabel("动作", { exact: true }).selectOption("run");
+  await page.getByLabel("角色表面").selectOption("hybrid");
+  await page.getByLabel("挂点标记").selectOption("leftHand");
+  await page.locator("#timeline").fill("0.8");
+  await page.locator("#timeline").press("Tab");
+  const rig = await page.evaluate(() => assetLab.inspect("hero-rig"));
+  assert.equal(rig.values.bones, true);
+  assert.equal(rig.values.socket, "leftHand");
+  assert.equal(rig.metrics.action, "run");
+  assert.ok(rig.metrics.bones >= 26 && rig.metrics.splats > 0 && rig.metrics.triangles > 0);
+  const replay = await page.evaluate(() => {
+    assetLab.seek(4.2);
+    assetLab.seek(0.8);
+    return assetLab.inspect("hero-rig");
+  });
+  assert.deepEqual(replay, rig);
+  await shot(page, "asset-lab-rig");
+  await page.evaluate(() => {
+    assetLab.configure("hero-male", { action: "jump", surface: "splats" });
+    assetLab.seek(0.31);
+  });
+  assert.ok(await page.evaluate(() => {
+    const { metrics } = assetLab.inspect("hero-male");
+    return metrics.action === "jump" && metrics.height > 5 && metrics.splats > 100 && metrics.triangles === 0;
+  }));
+  await page.locator('[data-id="avatar-modular"]').click();
+  const avatar = await page.evaluate(() => assetLab.inspect("avatar-modular").metrics);
+  assert.equal(avatar.appearance, "river/pony");
+  assert.equal(avatar.bones, 37);
+  assert.equal(avatar.segments, 36);
+  assert.equal(avatar.opaqueDraws, 2);
+  assert.equal(avatar.splats, 0);
+  assert.ok(avatar.triangles > 0 && avatar.triangles < 7000);
+  await shot(page, "asset-lab-avatar");
+  const { posed, replayed, dressed } = await page.evaluate(() => {
+    const id = "avatar-modular";
+    assetLab.configure(id, { action: "run", jaw: -0.5, eyes: 0.35, expression: "joy", gaussian: true, bones: true });
+    assetLab.seek(0.8);
+    const posed = assetLab.inspect(id);
+    assetLab.seek(4.2);
+    assetLab.seek(0.8);
+    const replayed = assetLab.inspect(id);
+    const dressed = assetLab.configure(id, { outfit: "forest", hair: "short" });
+    return { posed, replayed, dressed };
+  });
+  assert.deepEqual(posed, replayed);
+  assert.equal(posed.metrics.assemblies, avatar.assemblies);
+  assert.equal(posed.metrics.action, "run");
+  assert.equal(posed.metrics.blink, 1);
+  assert.equal(posed.metrics.smile, 1);
+  assert.ok(posed.metrics.splats > 0);
+  assert.equal(dressed.metrics.appearance, "forest/short");
+  assert.equal(dressed.metrics.assemblies, avatar.assemblies + 1);
+  assert.equal(dressed.values.jaw, -0.5);
+  assert.equal(dressed.values.eyes, 0.35);
+  assert.equal(dressed.values.expression, "joy");
+  await page.evaluate(() => {
+    assetLab.configure("avatar-modular", {
+      outfit: "training", action: "idle", bones: false, gaussian: false, jaw: 0, eyes: 0, expression: "smile",
+    });
+    assetLab.seek(0);
+  });
+  await shot(page, "asset-lab-avatar-base");
+  for (const [id, bones, count, clip] of [
+    ["painted-valley-rig", 65, 33, "Sprint"], ["raea-robot-rig", 43, 14, "Wave"],
+  ]) {
+    await page.locator(`[data-id="${id}"]`).click();
+    await page.waitForFunction(id => assetLab.inspect(id).metrics.status === "就绪", id, { timeout: 25_000 });
+    const names = await page.getByLabel("原版动作").locator("option").evaluateAll(options => options.map(option => option.value));
+    assert.equal(names.length, count);
+    const result = await page.evaluate(({ id, names }) => {
+      const bad = [];
+      for (const name of names) {
+        assetLab.configure(id, { clip: name });
+        const state = assetLab.inspect(id).metrics;
+        if (state.clip !== name || state.duration <= 0) bad.push(name);
+      }
+      return { bad, bones: assetLab.inspect(id).metrics.bones };
+    }, { id, names });
+    assert.deepEqual(result, { bad: [], bones });
+    await page.getByLabel("原版动作").selectOption(clip);
+    await page.getByLabel("显示骨骼").check();
+    const frames = await page.evaluate(() => {
+      assetLab.seek(0.08);
+      const a = assetLab.capture();
+      assetLab.seek(0.37);
+      return a !== assetLab.capture();
+    });
+    assert.equal(frames, true);
+    await shot(page, id);
+  }
+  await page.locator('[data-id="avatar-valley"]').click();
+  await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.status === "就绪");
+  await page.getByLabel("原版动作").selectOption("Run");
+  await page.getByLabel("服装", { exact: true }).selectOption("forest");
+  await page.getByLabel("显示关节").check();
+  const imported = await page.evaluate(() => {
+    const id = "avatar-valley";
+    assetLab.seek(0.12);
+    const first = assetLab.capture();
+    assetLab.seek(0.41);
+    const moving = first !== assetLab.capture();
+    assetLab.seek(0.12);
+    return { ...assetLab.inspect(id).metrics, moving, repeatable: first === assetLab.capture() };
+  });
+  assert.equal(imported.bones, 65);
+  assert.equal(imported.segments, 64);
+  assert.equal(imported.clips, 33);
+  assert.equal(imported.appearance, "forest/pony");
+  assert.equal(imported.moving, true);
+  assert.equal(imported.repeatable, true);
+  await shot(page, "asset-lab-avatar-valley");
+  const frames = await page.evaluate(() => {
+    assetLab.configure("sprite-hero", { profile: "male", direction: "4", action: "walk", flip: true });
+    assetLab.configure("sprite-atlas", { sprite: "beast" });
+    assetLab.seek(0);
+    const before = [assetLab.inspect("sprite-hero").metrics.frame, assetLab.inspect("sprite-flame").metrics.frame];
+    assetLab.seek(0.25);
+    return { before, after: [assetLab.inspect("sprite-hero").metrics.frame, assetLab.inspect("sprite-flame").metrics.frame] };
+  });
+  assert.notEqual(frames.after[0], frames.before[0]);
+  assert.notEqual(frames.after[1], frames.before[1]);
+  const material = await page.evaluate(() => {
+    const apply = assetLab.setMaterial("material-celadon", { preset: "copper", roughness: 0.63, color: "#aea2b4" });
+    let rejected = 0;
+    for (const run of [
+      () => assetLab.setMaterial("hero-male", { roughness: 0.32 }),
+      () => assetLab.setMaterial("material-celadon", { preset: "stone", roughness: 9 }),
+      () => assetLab.select("nonexistent"),
+    ]) {
+      try { run(); } catch { rejected++; }
+    }
+    return { apply, rejected, remaining: assetLab.inspect("material-celadon").values };
+  });
+  assert.equal(material.rejected, 3);
+  assert.deepEqual(material.apply.values, material.remaining);
+  assert.equal(material.remaining.roughness, 0.63);
+  assert.equal(material.remaining.color, "#aea2b4");
+  assert.ok(material.remaining.metalness > 0.8);
+
+  if (process.env.ASSET_LAB_PRODUCTION === "1")
+    assert.equal((await page.evaluate(() => performance.getEntriesByType("resource").filter((entry) => /\/runtime-.*\.js$/.test(entry.name)))).length, 0);
+  await page.getByRole("button", { name: "场景实验" }).click();
+  await page.getByLabel("观察点").selectOption("water");
+  const world = await page.evaluate(() => {
+    assetLab.setScene({ hour: 13.25, rate: 0 });
+    assetLab.setEffect("ink", 0.5);
+    const scene = assetLab.trigger("ripple");
+    return { scene, options: Object.keys(assetLab.sceneControls().effects), capture: assetLab.capture().slice(0, 32) };
+  });
+  assert.equal(world.scene.map, 1);
+  assert.equal(world.scene.clock.hour, 13.25);
+  assert.equal(world.scene.effects.ink, 0.5);
+  assert.equal(world.scene.ripples, 1);
+  assert.ok(world.scene.mountainTriangles > 100 && world.scene.light.captures > 0);
+  assert.ok(world.options.includes("caustics") && world.options.includes("sunShafts"));
+  assert.match(world.capture, /^data:image\/png;base64,/);
+  await shot(page, "asset-lab-world");
+  await page.getByLabel("观察点").selectOption("night");
+  assert.ok(await page.evaluate(() => assetLab.trigger("flame").flameSprites >= 2));
+  await page.getByRole("button", { name: "资产展台" }).click();
+  assert.equal(await page.evaluate(() => assetLab.snapshot().view), "gallery");
+  assert.deepEqual(await page.evaluate(() => assetLab.reset().exhibit.values.preset), "glaze");
+  await page.close();
+
+  const phoneUrl = new URL(url);
+  phoneUrl.searchParams.set("asset", "material-celadon");
+  const phone = await ready({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, phoneUrl);
+  const projected = await phone.evaluate(() => assetLab.project("material-celadon"));
+  assert.equal(projected.visible, true);
+  await phone.touchscreen.tap(projected.x, projected.y);
+  assert.equal(await phone.getByLabel("材质预设").inputValue(), "stone");
+  const gesture = await phone.context().newCDPSession(phone);
+  const dispatch = (type, touchPoints) => gesture.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await dispatch("touchStart", [{ x: projected.x, y: projected.y }]);
+  await dispatch("touchMove", [{ x: projected.x - 85, y: projected.y + 44 }]);
+  await dispatch("touchEnd", []);
+  assert.equal(await phone.getByLabel("材质预设").inputValue(), "stone");
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+  await phone.getByRole("button", { name: "聚焦" }).tap();
+  await shot(phone, "asset-lab-phone");
+  await phone.locator('[data-id="avatar-modular"]').tap();
+  await phone.getByLabel("服装", { exact: true }).selectOption("ember");
+  await phone.getByLabel("发型", { exact: true }).selectOption("short");
+  const phoneAvatar = await phone.evaluate(() => ({
+    pose: assetLab.inspect("avatar-modular"),
+    projected: assetLab.project("avatar-modular"),
+    width: document.documentElement.scrollWidth,
+  }));
+  assert.equal(phoneAvatar.pose.metrics.appearance, "ember/short");
+  assert.equal(phoneAvatar.pose.metrics.bones, 37);
+  assert.equal(phoneAvatar.projected.visible, true);
+  assert.equal(phoneAvatar.width, 390);
+  await shot(phone, "asset-lab-avatar-phone");
+  await phone.locator('[data-id="painted-valley-rig"]').tap();
+  await phone.waitForFunction(() => assetLab.inspect("painted-valley-rig").metrics.status === "就绪");
+  await phone.getByLabel("原版动作").selectOption("Walk_Bwd");
+  assert.equal(await phone.evaluate(() => assetLab.inspect("painted-valley-rig").metrics.clip), "Walk_Bwd");
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.deepEqual(errors, []);
+  console.log(`Asset lab: ${initial.catalog.length} exhibits, WebGL2, rigs/wardrobe/sprites, material transactions, HD scene, capture and mobile touch passed.`);
+} finally {
+  await browser.close();
+}

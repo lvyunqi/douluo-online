@@ -90,6 +90,8 @@ flowchart TB
 
 ## 规划文档
 
+- [资产实验室](asset-lab.md)提供模型、骨骼、精灵、材质和实际地图的展示入口与浏览器 API。
+
 - [模块分类与提取边界](module-catalog.md)记录当前文件、未来归属和解耦工作。
 - [算法、物理与资源压缩](algorithms-and-assets.md)整理通用算法和数据生命周期。
 - [SDK 与开发调试接口](sdk-and-debugging.md)定义应用装配、游戏扩展点和 AI 可调用诊断。

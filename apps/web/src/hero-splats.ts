@@ -12,11 +12,12 @@ import { gaussianMaterial, instancedQuad, orientedFootprint } from "@game-engine
 // A depth-tested anisotropic Gaussian per sampled surface texel. The orientation of its
 // long axis and its centre follow the same two weighted bone matrices as the mesh.
 export class HeroSplats {
+  private readonly blank = new InstancedBufferGeometry();
   private image?: HTMLImageElement;
   private tipGeometry?: InstancedBufferGeometry;
   private fullGeometry?: InstancedBufferGeometry;
   readonly mesh = new Mesh(
-    new InstancedBufferGeometry(),
+    this.blank,
     gaussianMaterial("surface", {
       side: DoubleSide,
       uniforms: {
@@ -50,17 +51,24 @@ export class HeroSplats {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
   }
-  update(body: ReturnType<HeroFigures["create"]>, full: boolean) {
-    if (this.image !== localSkin) {
+  dispose() {
+    this.blank.dispose();
+    this.tipGeometry?.dispose();
+    this.fullGeometry?.dispose();
+    this.mesh.material.dispose();
+    this.mesh.removeFromParent();
+  }
+  update(body: ReturnType<HeroFigures["create"]>, full: boolean, skin = localSkin) {
+    if (this.image !== skin) {
       this.tipGeometry?.dispose();
       this.fullGeometry?.dispose();
       this.tipGeometry = this.fullGeometry = undefined;
-      this.image = localSkin;
+      this.image = skin;
     }
     let cloud = full ? this.fullGeometry : this.tipGeometry;
     if (!cloud) {
       const { positions, bones, uv, radii, normals } = sampleSurface(
-        localSkin,
+        skin,
         full ? "full" : "tips",
       );
       cloud = instancedQuad();
@@ -88,7 +96,7 @@ export class HeroSplats {
         new InstancedBufferAttribute(
           Uint16Array.from(uv, (v, i) => {
             const dim =
-              i % 2 === 0 ? localSkin.naturalWidth : localSkin.naturalHeight;
+              i % 2 === 0 ? skin.naturalWidth : skin.naturalHeight;
             return Math.round(
               ((Math.min(dim - 1, Math.floor(v * dim)) + 0.5) / dim) * 65535,
             );
