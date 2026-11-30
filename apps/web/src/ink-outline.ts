@@ -44,8 +44,8 @@ void main(){
     vec2 behind=max(vec2(l,d),vec2(r,u))-z;
     vec2 bend=abs(vec2((r-z)+(l-z),(u-z)+(d-z)));
     // Scale the silhouette threshold with distance and ink only the near lip.
-    vec2 edge=smoothstep(vec2(.003,.003)*z+.45,vec2(.012,.012)*z+.85,behind)
-      *smoothstep(vec2(.002,.002)*z+.35,vec2(.008,.008)*z+.72,bend);
+    vec2 edge=smoothstep(vec2(.003*z+.45),vec2(.012*z+.85),behind)
+      *smoothstep(vec2(.002*z+.35),vec2(.008*z+.72),bend);
     float silhouette=max(edge.x,edge.y);
     float crease=0.;
     if(silhouette<.8 && max(bend.x,bend.y)>.016){
@@ -53,7 +53,7 @@ void main(){
       vec2 ray=(2.*gl_FragCoord.xy/vec2(dimensions)-1.)*rayScale;
       vec3 a=slopeNormal(ray,vec2(z-l,z-d),vec2(l,d)*stepSize);
       vec3 b=slopeNormal(ray,vec2(r-z,u-z),vec2(r,u)*stepSize);
-      crease=.43*smoothstep(.20,.71,1.-dot(a,b));
+      crease=.36*smoothstep(.23,.74,1.-dot(a,b));
     }
     float ink=max(silhouette,crease)*detail*inkGain;
     // Green-black ink follows the pigment and stays readable at night.

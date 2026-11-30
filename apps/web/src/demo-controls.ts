@@ -30,7 +30,7 @@ export type Effect = keyof typeof effectLabels;
 export class Effects {
   readonly values = {
     treeShadows: 1,
-    ink: 1,
+    ink: 0.65,
     meadow: 1,
     sunShafts: 1,
     leafPigment: 1,

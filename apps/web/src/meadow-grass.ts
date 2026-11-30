@@ -109,33 +109,25 @@ function grassStamps() {
   return texture;
 }
 
-function tuftCards() {
+function tuftCard() {
   const positions: number[] = [],
-    uv: number[] = [],
-    indices: number[] = [];
-  for (let card = 0; card < 2; card++) {
-    for (const height of [0, 0.52, 1])
-      for (const side of [-0.5, 0.5]) {
-        positions.push(card ? 0 : side, height, card ? side : 0);
-        uv.push(side + 0.5, height);
-      }
-    const p = card * 6;
-    for (const offset of [0, 2]) {
-      const i = p + offset;
-      indices.push(i, i + 1, i + 3, i, i + 3, i + 2);
+    uv: number[] = [];
+  for (const height of [0, 0.52, 1])
+    for (const side of [-0.5, 0.5]) {
+      positions.push(side, height, 0);
+      uv.push(side + 0.5, height);
     }
-  }
   return {
     positions: new Float32BufferAttribute(positions, 3),
     uv: new Float32BufferAttribute(uv, 2),
-    indices,
+    indices: [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4],
   };
 }
 
 export class MeadowGrass {
   readonly gain = { value: 1 };
   readonly material: ShaderMaterial;
-  private readonly template = tuftCards();
+  private readonly template = tuftCard();
   private tiles: Mesh<InstancedBufferGeometry, ShaderMaterial>[] = [];
 
   constructor(wind: PlantWind, environment: EnvironmentUniforms) {
@@ -165,16 +157,18 @@ export class MeadowGrass {
         void main(){
           vec3 root=vec3(tuft.x,0.,tuft.y);
           float seed=fract(tuft.w);
-          float angle=seed*6.2831853;
-          vec2 axis=vec2(cos(angle),sin(angle));
-          vec2 offset=mat2(axis.x,axis.y,-axis.y,axis.x)*position.xz;
+          // A yaw-facing card stays thin and cuts the vertex cost of crossed cards.
+          // Its root never moves and the vertex displacement follows world wind.
+          vec2 right=vec2(viewMatrix[0].x,viewMatrix[2].x);
+          vec2 across=vec2(-right.y,right.x);
+          vec2 offset=right*position.x+across*(.23*position.y+(seed-.5)*position.x);
           float height=tuft.z*(.8+.2*min(2.,meadowGain));
           float bend=position.y*position.y*(.12+.29*windAt(root.xz));
           vec3 world=root+vec3(offset.x*height,position.y*height,offset.y*height);
           world.xz+=vec2(1.,.45)*(bend*height);
           brushUv=vec2((floor(tuft.w)+(1.+uv.x*${stampSize - 2}.)/${stampSize}.)/${stampCount}.,uv.y);
           vec4 view=viewMatrix*vec4(world,1.);
-          grassFade=(1.-smoothstep(178.,244.,-view.z))*(.35+.65*min(1.,meadowGain));
+          grassFade=(1.-smoothstep(155.,218.,-view.z))*(.35+.65*min(1.,meadowGain));
           vec3 base=mix(vec3(.045,.152,.078),vec3(.269,.414,.103),pigment);
           grassLight=base*(uAmbientColor+uKeyColor*.67)*shadeTint(.74*forestShade(root,1.2));
           gl_Position=projectionMatrix*view;
@@ -201,7 +195,7 @@ export class MeadowGrass {
       for (let x = -24; x < field.width + 24; x += tileSize) {
         const data: number[] = [],
           tones: number[] = [];
-        for (let i = 0; i < 120; i++) {
+        for (let i = 0; i < 96; i++) {
           const px = x + r() * tileSize;
           const pz = z + r() * tileSize;
           if (Math.abs(pz - trail(px)) < 15 || Math.abs(px - stream(pz)) < 11.7)
@@ -214,7 +208,7 @@ export class MeadowGrass {
             continue;
           const tone = pigmentField(px, pz, map);
           if (r() > 0.53 + tone * 0.44) continue;
-          const size = (1.7 + 3.6 * r()) * (0.64 + tone * 0.52);
+          const size = (1.7 + 3.15 * r()) * (0.68 + tone * 0.47);
           data.push(px, pz, size, stampCount * r());
           tones.push(Math.min(1, Math.max(0, tone + (r() - 0.5) * 0.33)));
         }
@@ -252,7 +246,8 @@ export class MeadowGrass {
     this.gain.value = gain;
     for (const tile of this.tiles) {
       const sphere = tile.geometry.boundingSphere!;
-      tile.visible = gain > 0 && camera.distanceToSquared(sphere.center) < 320 ** 2;
+      tile.visible =
+        gain > 0 && camera.distanceToSquared(sphere.center) < 290 ** 2;
     }
   }
 }
