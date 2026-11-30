@@ -24,6 +24,8 @@ export type ClothSurfaceOptions = {
   /** Weak fabric shape memory, in inverse seconds squared. */
   shapeMemory?: number;
   iterations?: number;
+  /** Fixed simulation frequency. Smaller steps improve moving-body contact. */
+  simulationHz?: number;
   /** Maximum endpoint correction per contact pass, in caller length units. */
   maxContactCorrection?: number;
   /** Optional reset escape rays in the current inertial frame, one per vertex.
@@ -56,7 +58,7 @@ export function clothGridEdges(columns: number, rows: number, wrap = false): Clo
   return edges;
 }
 
-/** Coarse unilateral constraints carry belt motion down the sheet quickly.
+/** Coarse unilateral constraints carry motion across and down the sheet quickly.
  * Limits follow the sewn path so the garment remains free to fold. */
 export function clothGridTethers(columns: number, rows: number, rest: Float32Array): ClothEdge[] {
   if (!Number.isInteger(columns) || columns < 3 || !Number.isInteger(rows) || rows < 2 ||
@@ -75,11 +77,22 @@ export function clothGridTethers(columns: number, rows: number, rest: Float32Arr
           compliance: 0, maxLengthOnly: true, restLength });
       }
     }
+    for (let row = 0; row < rows; row++) {
+      for (let col = span; col < columns; col++) {
+        let restLength = 0;
+        for (let x = col-span; x < col; x++) {
+          const a = (row*columns+x)*3, b = a+3;
+          restLength += Math.hypot(rest[b]-rest[a],rest[b+1]-rest[a+1],rest[b+2]-rest[a+2]);
+        }
+        edges.push({ a: row*columns+col-span, b: row*columns+col,
+          compliance: 0, maxLengthOnly: true, restLength });
+      }
+    }
   }
   return edges;
 }
 
-/** Fixed-120-Hz XPBD cloth. Only roots are kinematic. Contacts are unilateral
+/** Fixed-step XPBD cloth. Only roots are kinematic. Contacts are unilateral
  * closest-point projections, retaining tangential motion without leg binding.
  * Arrays and constraints are allocated at creation, and reused during playback. */
 export class ClothSurface {
@@ -99,7 +112,8 @@ export class ClothSurface {
   private readonly rayDirection = { x: 0, y: 0, z: 1 };
   private readonly rayStart = { x: 0, y: 0, z: 0 };
   private readonly rayEnd = { x: 0, y: 0, z: 0 };
-  private readonly clock = new FixedStepAccumulator(1000 / 120, 8);
+  private readonly clock: FixedStepAccumulator;
+  private readonly stepHz: number;
   private readonly frame = { steps: 0, alpha: 0, droppedSteps: 0 };
   private readonly clearance: number;
   private readonly damping: number;
@@ -115,11 +129,14 @@ export class ClothSurface {
     this.damping = options.damping ?? 3;
     this.memory = options.shapeMemory ?? 10;
     this.iterations = options.iterations ?? 8;
+    this.stepHz = options.simulationHz ?? 120;
     if (rest.length === 0 || rest.length !== pinned.length * 3 || !rest.every(Number.isFinite) ||
         ![this.clearance, this.damping, this.memory].every(value => Number.isFinite(value) && value >= 0) ||
         (options.maxContactCorrection !== undefined && (!Number.isFinite(options.maxContactCorrection) || options.maxContactCorrection <= 0)) ||
-        !Number.isInteger(this.iterations) || this.iterations < 1)
+        !Number.isInteger(this.iterations) || this.iterations < 1 ||
+        !Number.isInteger(this.stepHz) || this.stepHz < 30 || this.stepHz > 480)
       throw new RangeError("Invalid cloth surface configuration");
+    this.clock = new FixedStepAccumulator(1000 / this.stepHz, 16);
     this.positions = rest.slice();
     this.rendered = rest.slice();
     this.previous = rest.slice();
@@ -164,7 +181,7 @@ export class ClothSurface {
       // Cloth buckles under compression. Holding both diagonals and long
       // bending chords at their full lengths fights folding around a knee.
       if (maxLengthOnly && length < this.lengths[i]) { this.multipliers[i] = 0; continue; }
-      const alpha = compliance * 120 * 120;
+      const alpha = compliance * this.stepHz * this.stepHz;
       const delta = (this.lengths[i]-length-alpha*this.multipliers[i]) / (weight+alpha);
       this.multipliers[i] += delta;
       const scale = delta/length;
@@ -265,7 +282,7 @@ export class ClothSurface {
       this.clock.reset(); this.ready = true;
     } else {
       const frame = this.clock.advance(dt*1000,this.frame);
-      const h = 1/120, decay = Math.exp(-this.damping*h);
+      const h = 1/this.stepHz, decay = Math.exp(-this.damping*h);
       for (let step = 0; step < frame.steps; step++) {
         // Sample body inputs at each fixed-step boundary within this display
         // frame. This also handles display frames with no physics step.
@@ -301,7 +318,7 @@ export class ClothSurface {
       // Prediction meets the current body with connected-sheet constraints.
       // Projecting individual vertices alone stretches the visible triangles.
       this.multipliers.fill(0);
-      for (let pass = 0; pass < 12; pass++) {
+      for (let pass = 0; pass < 8; pass++) {
         this.constrain(this.rendered,pass%2 === 1); this.contact(this.rendered,colliders,false);
       }
     }

@@ -58,6 +58,8 @@ test("folded cloth preserves its crease while shear and geodesic tethers resist 
   const acrossFold = tethers.find(edge => edge.a === 0 && edge.b === 8);
   assert.ok(acrossFold && Math.abs(acrossFold.restLength!-.6) < 1e-6,
     "Tethers must follow the sewn path through a fold");
+  assert.ok(tethers.some(edge => edge.a === 4 && edge.b === 6 && Math.abs(edge.restLength!-.6) < 1e-6),
+    "Horizontal tethers must carry a local impact across the same panel");
   assert.throws(() => clothGridTethers(2,5,new Float32Array(30)),RangeError);
 });
 

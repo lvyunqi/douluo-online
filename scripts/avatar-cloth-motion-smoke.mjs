@@ -30,7 +30,7 @@ try {
         { name: "sustained-run", clips: ["Run"], span: 4 },
       ]) {
         cloth.setOutfit(outfit,true);
-        let maxStretch = 1, penetration = 0, maxStep = 0, previous;
+        let maxStretch = 1, penetration = 0, maxStep = 0, previous, worstFrame;
         const positions = cloth.texture.image.data;
         const step = 1/hz, duration = scenario.clips.length*scenario.span;
         for (let frame = 0; frame <= Math.round(duration*hz); frame++) {
@@ -41,7 +41,7 @@ try {
           rig.sample(clip,seconds,reset ? 0 : step,1,heading,true,reset,1.2);
           cloth.sample(seconds,1.2,reset ? 0 : step,reset,rig.yaw);
           const metrics = cloth.inspect();
-          maxStretch = Math.max(maxStretch,metrics.maxStretch);
+          if (metrics.maxStretch > maxStretch) { maxStretch = metrics.maxStretch; worstFrame = { frame, clip, seconds }; }
           for (let at = 0; at < positions.length; at += 4) {
             const p = positions.subarray(at,at+3);
             assert.ok(p.every(Number.isFinite),`${outfit} ${clip} finite at ${hz} Hz`);
@@ -58,7 +58,7 @@ try {
           }
           previous = positions.slice();
         }
-        results.push({outfit,hz,scenario:scenario.name,maxStretch,penetration,maxStep});
+        results.push({outfit,hz,scenario:scenario.name,maxStretch,penetration,maxStep,worstFrame});
         console.log(JSON.stringify(results.at(-1)));
       }
     }

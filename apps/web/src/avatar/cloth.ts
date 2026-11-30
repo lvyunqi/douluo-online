@@ -8,12 +8,6 @@ import { clothCapsules, clothClearance } from "./cloth-collision";
 
 type BindPoint = (joint: number) => Point;
 const legJoints = heroJoints.legs.flat();
-const edges = [0,skirtPanelColumns].flatMap(offset =>
-  clothGridEdges(skirtPanelColumns,skirtRows).map(edge => ({
-    ...edge,
-    a: Math.floor(edge.a/skirtPanelColumns)*skirtSectors+edge.a%skirtPanelColumns+offset,
-    b: Math.floor(edge.b/skirtPanelColumns)*skirtSectors+edge.b%skirtPanelColumns+offset,
-  })));
 
 /** Adapts a garment pattern and animated body to the shared engine solver.
  * Simulation uses an inertial frame. Only the waist follows the pelvis. */
@@ -58,10 +52,19 @@ export class AvatarCloth {
           pinned[id] = row === 0 ? 1 : 0;
         }
       }
+      const edges = [0,skirtPanelColumns].flatMap(offset => {
+        const panel = new Float32Array(skirtPanelColumns*skirtRows*3);
+        for (let row = 0; row < skirtRows; row++)
+          panel.set(rest.subarray((row*skirtSectors+offset)*3,(row*skirtSectors+offset+skirtPanelColumns)*3),row*skirtPanelColumns*3);
+        return [...clothGridTethers(skirtPanelColumns,skirtRows,panel),...clothGridEdges(skirtPanelColumns,skirtRows)]
+          .map(edge => ({ ...edge,
+            a: Math.floor(edge.a/skirtPanelColumns)*skirtSectors+edge.a%skirtPanelColumns+offset,
+            b: Math.floor(edge.b/skirtPanelColumns)*skirtSectors+edge.b%skirtPanelColumns+offset }));
+      });
       garment = { rest, solver: new ClothSurface({ rest, pinned,
-        edges: [...clothGridTethers(skirtSectors,skirtRows,rest),...edges], capsules: clothCapsules,
+        edges, capsules: clothCapsules,
         resetDirections: this.resetDirections, maxContactCorrection: .12,
-        clearance: clothClearance+.04, damping: 3.5, shapeMemory: 9, iterations: 24 }) };
+        clearance: clothClearance+.04, damping: 3.5, shapeMemory: 9, simulationHz: 240, iterations: 10 }) };
       this.garments.set(outfit,garment);
     }
     if (this.current !== garment) this.replaced = true;
