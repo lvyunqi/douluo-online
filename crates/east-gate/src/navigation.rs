@@ -170,13 +170,23 @@ mod tests {
         assert_eq!(arrival(u8::MAX), None);
         assert_eq!(arrival(6), Some((-23_700, 31_400)));
         assert_eq!(arrival(11), Some((-932_500, 3_835_000)));
-        for route in 0..12 {
+        assert_eq!(arrival(12), Some((-933_700, 3_818_600)));
+        for route in 0..13 {
             let point = arrival(route).unwrap();
             assert_eq!(nav.recover(point.0, point.1), point);
         }
         let (x, z) = arrival(4).unwrap();
         let blocked = nav.advance(x + 800, z, 400, 0);
         assert_eq!(blocked, (x + 800, z));
+    }
+
+    #[test]
+    fn dongyang_pier_rails_hold_guests_on_the_deck() {
+        let nav = Navigation::load();
+        let (x, z) = arrival(12).unwrap();
+        assert_eq!(nav.advance(x, z - 2000, 0, -16), (x, z - 2016));
+        assert_eq!(nav.advance(x + 200, z - 2000, 50, 0), (x + 200, z - 2000));
+        assert_eq!(nav.advance(x, z - 3700, 0, -65), (x, z - 3700));
     }
 
     #[test]

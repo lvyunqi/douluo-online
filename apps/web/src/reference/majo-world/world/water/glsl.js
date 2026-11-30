@@ -7,6 +7,18 @@ export const MAX_RIPPLES = 12, MAX_WAKES = 24;
 const lin = (hex, k = 1) => { const c = new THREE.Color().setHex(hex); return `vec3(${(c.r * k).toFixed(4)}, ${(c.g * k).toFixed(4)}, ${(c.b * k).toFixed(4)})`; };
 const F = (x) => x.toFixed(4);
 const H = F(DATA_HALF), H2 = F(DATA_HALF * 2);
+const GROUND = /* glsl */`
+uniform sampler2D wData;
+uniform vec4 wGroundBounds;
+float wGroundHeight(vec2 p) {
+  if (wGroundBounds.z == 0.0) return texture2D(wData, (p + ${H}) / ${H2}).r;
+  vec2 uv = (p - wGroundBounds.xy) * wGroundBounds.z;
+  vec2 edge = 0.5 - abs(uv - 0.5);
+  float coverage = smoothstep(0.0, 0.1, min(edge.x, edge.y));
+  if (coverage == 0.0) return -20.0;
+  return mix(-20.0, texture2D(wData, uv).r + wGroundBounds.w, coverage);
+}
+`;
 
 // shared: long open-sea swell (height + gradient), masked to deep open water near the camera
 const SWELL = /* glsl */`
@@ -30,7 +42,7 @@ float wCalmAt(vec2 p) {
 `;
 
 export const VERT_PARS = /* glsl */`
-uniform sampler2D wData;
+${GROUND}
 // layer 0: pressure waves (height, slopes, froth); layer 1: the broom's foam trail (a = freshness,
 // copied from flora/wake-field.js). Read per vertex; the fine grid is kept while foam is out.
 uniform highp sampler2DArray wPressureMap;
@@ -45,7 +57,7 @@ ${SWELL}
 export const VERT_MAIN = /* glsl */`
 {
   vec3 wq = (modelMatrix * vec4(transformed, 1.0)).xyz;
-  float wdep = max(0.0, -texture2D(wData, (wq.xz + ${H}) / ${H2}).r);
+  float wdep = max(0.0, -wGroundHeight(wq.xz));
   float wsea = smoothstep(4.0, 10.0, wdep) * (1.0 - wCalmAt(wq.xz)) * (1.0 - smoothstep(140.0, 380.0, distance(wq.xz, cameraPosition.xz)));
   vec2 wg;
   vPressure = vec4(0.);
@@ -68,7 +80,8 @@ export const VERT_MAIN = /* glsl */`
 export function fragPars(WQ) {
   return /* glsl */`
 #define WQ ${WQ}
-uniform sampler2D wData, wFlow, wReflTex, wSkyLow, wSkyHemisphere;
+${GROUND}
+uniform sampler2D wFlow, wReflTex, wSkyLow, wSkyHemisphere;
 uniform highp sampler2DArray wDetail;
 vec4 wPaint(vec2 uv) { return texture(wDetail,vec3(uv,0.)); }
 vec4 wNoiseAt(vec2 uv) { return texture(wDetail,vec3(uv,1.)); }
@@ -138,7 +151,7 @@ float wRainRings(vec2 p, float t, inout vec2 g) {
 export const FRAG_COLOR = /* glsl */`
 vec3 wP = vWW;
 vec2 wUV = (wP.xz + ${H}) / ${H2};
-float wDepth = max(0.0, -texture2D(wData, wUV).r);
+float wDepth = max(0.0, -wGroundHeight(wP.xz));
 float wDist = distance(cameraPosition, wP);
 vec3 wView = (wP - cameraPosition) / max(wDist, 1e-3);
 float wV = 1.0 - smoothstep(wVeil.z, wVeil.w, distance(wP.xz, wVeil.xy));
@@ -154,7 +167,8 @@ float wAmpD = 1.0 / (1.0 + wDist / 70.0);
 // ---- waves: two painted layers (+ a flow-mapped layer on the rivers), mip-filtered so they calm with distance
 vec4 wS1 = wPaint(wP.xz / 41.0 + vec2(wt * 0.0105, wt * 0.0062));
 vec4 wS2 = wPaint(mat2(0.8, -0.6, 0.6, 0.8) * wP.xz / 14.0 + vec2(-wt * 0.0175, wt * 0.0118));
-vec4 wFl = texture2D(wFlow, wUV);
+vec4 wFl = all(greaterThanEqual(wUV, vec2(0.0))) && all(lessThanEqual(wUV, vec2(1.0)))
+  ? texture2D(wFlow, wUV) : vec4(0.5, 0.5, 0.0, 0.0);
 // A shallow inlet widens west to east before losing its current in the still basin.
 float channelX=wP.x-1505.;
 float streamAxis=-80.+channelX*.39+2.2*sin(channelX*.10);

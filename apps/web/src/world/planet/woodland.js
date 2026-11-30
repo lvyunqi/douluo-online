@@ -6,7 +6,7 @@ import { destinations } from "./ground-chart.js";
 
 const PITCH = 13;
 const forest = destinations.get("forest");
-const towns = [...destinations.values()].filter((place) => place.route && !["forest", "meadow"].includes(place.id));
+const towns = [...destinations.values()].filter((place) => place.route && !place.atlasId && !["forest", "meadow"].includes(place.id));
 const grove = [
   ["broad2", 0x87aa54], ["broad4", 0x6f9b55], ["birch", 0xa6b96a],
   ["pine2", 0x659372], ["willow2", 0x80a657], ["fern1", 0x779d54],

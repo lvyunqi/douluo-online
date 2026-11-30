@@ -63,7 +63,7 @@ function swellAt(x, z, depth, t, cam) {
   return (0.18 * Math.sin(a1) + 0.10 * Math.sin(a2) + 0.05 * Math.sin(a3)) * k;
 }
 
-export function createWater(G, { data, noise }) {
+export function createWater(G, { data, noise, exterior }) {
   if (G.params?.water === 'legacy') { const w = createLegacyWater(G, { data, noise }); w.stats = () => ({ tier: -1, reflection: false, ms: 0, calls: 0 }); return w; }
   const qn = G.quality?.name || 'high';
   const WQ = qn === 'low' ? 0 : qn === 'med' ? 1 : 2;
@@ -75,7 +75,8 @@ export function createWater(G, { data, noise }) {
   const refl = new PlanarReflection({ level: SEA_LEVEL, scale: [0.33, 0.45, 0.60][WQ], maxWidth: mob ? 400 : [530, 840, 1280][WQ], detail: WQ });
   const lake = POI.lake;
   const uniforms = {
-    wData: { value: data }, wDetail: { value: waterDetailTexture(noise) }, wFlow: { value: flowTexture() },
+    wData: { value: data }, wGroundBounds: { value: exterior.bounds },
+    wDetail: { value: waterDetailTexture(noise) }, wFlow: { value: flowTexture() },
     wReflTex: { value: refl.rt.texture }, wSkyLow: { value: black }, wSkyHemisphere: { value: black }, wHasHemisphere: { value: 0 },
     wTime: { value: 0 }, wRingK: { value: 0 }, wReflK: { value: 0 }, wSkyK: { value: 0 }, wRain: { value: 0 }, wDebug: { value: 0 },
     wVeil: { value: new THREE.Vector4(VEIL.x, VEIL.z, VEIL.inner, VEIL.outer) },
@@ -146,6 +147,7 @@ export function createWater(G, { data, noise }) {
   let busy = false, reflSkip = 0;
   mesh.onBeforeRender = (renderer, scene, camera) => {
     if (busy || camera !== G.camera) return;
+    uniforms.wData.value = exterior.bounds.z > 0 ? exterior.texture : data;
     uniforms.wViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     uniforms.wInvViewProj.value.copy(uniforms.wViewProj.value).invert();
     // refraction source: colour + depth of everything drawn before the water (opaque world + farther transparents)

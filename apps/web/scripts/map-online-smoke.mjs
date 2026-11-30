@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { chromium } from "../../../demo/node_modules/playwright-core/index.mjs";
 import { destinations, ORIGIN_X, ORIGIN_Z } from "../src/world/planet/ground-chart.js";
 import { settlements } from "../src/world/planet/district-layout.js";
+import { harbor } from "../src/world/planet/harbor-layout.js";
 
 const site = new URL(process.env.DOULUO_URL || "https://douluo.mryunqi.com/");
 const travel = process.env.DOULUO_VERIFY_TRAVEL === "1" ? "xingluo" : process.env.DOULUO_VERIFY_TRAVEL;
@@ -60,8 +61,9 @@ try {
     assert.deepEqual(start, [(destination.z - ORIGIN_Z) * 100, (ORIGIN_X - destination.x) * 100]);
     assert.deepEqual([player.geography.east, player.geography.north], [destination.east, destination.north]);
     assert.equal(new URL(page.url()).searchParams.has("region"), false);
-    assert.equal(player.district?.id, settlements.find(({ id }) => id === travel)?.id);
-    assert.equal(await page.locator("#planet-link").getAttribute("href"), `./planet.html?place=${travel}`);
+    const atlasId = destination.atlasId ?? travel;
+    assert.equal(player.district?.id, settlements.find(({ id }) => id === atlasId)?.id);
+    assert.equal(await page.locator("#planet-link").getAttribute("href"), `./planet.html?place=${atlasId}`);
   }
   const bearing = start[0] <= 0 ? 255 : start[0] === 130 ? 300 : 285;
   const angle = bearing * Math.PI / 180;
@@ -88,6 +90,22 @@ try {
       assert.ok(stop[0] >= 1025700 && stop[0] < 1025900, `wall crossing: ${stop}`);
     } finally {
       clearInterval(towardHouse);
+      peer.send(Uint8Array.of(2, 0, 0));
+    }
+  }
+  if (travel === "dongyang-harbor") {
+    assert.equal(player.position[1], harbor.quay.top);
+    const limit = start[1] - (harbor.pier.end - harbor.arrival) * 100;
+    const towardSea = setInterval(() => peer.send(Uint8Array.of(2, 0, 129)), 120);
+    try {
+      await page.waitForFunction(({ id, limit }) => window.eastGate.snapshot().players.some(
+        (p) => p.id === id && p.z * 100 < limit + 135,
+      ), { id: peerId, limit }, { timeout: 20_000 });
+      await page.waitForTimeout(900);
+      const stop = peerFrames.get(peerId);
+      assert.ok(stop[1] >= limit + 65 && stop[1] < limit + 100, `Pier rail crossing: ${stop}`);
+    } finally {
+      clearInterval(towardSea);
       peer.send(Uint8Array.of(2, 0, 0));
     }
   }

@@ -290,7 +290,7 @@ async function enter() {
         if (place !== lastPlace) {
           lastPlace = place;
           mapHud.place(place.name, place.detail);
-          el("planet-link").href = place.id ? `./planet.html?place=${place.id}` : "./planet.html";
+          el("planet-link").href = place.id ? `./planet.html?place=${place.atlasId ?? place.id}` : "./planet.html";
         }
       }
     }

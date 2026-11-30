@@ -1,4 +1,5 @@
 import { destinations } from "./ground-chart.js";
+import { harbor, harborRails } from "./harbor-layout.js";
 
 const hall = (x, z, w, d, yaw = Math.PI / 2) => ({ x, z, w, d, yaw, variant: 3 });
 const house = (x, z, w, d, yaw, variant = 0) => ({ x, z, w, d, yaw, variant });
@@ -51,7 +52,9 @@ const plans = [
       house(1, -12, 8, 6, 0, 1), house(7, 12, 8, 7, Math.PI),
     ],
     props: [lamp(-9, -5), lamp(-9, 5), lamp(13, -6), planter(13, 6),
-      { type: "stall", x: -14, z: -7.5, w: 3.3, d: 2.1, yaw: 0, height: 2.9 }],
+      { type: "stall", x: -14, z: -7.5, w: 3.3, d: 2.1, yaw: 0, height: 2.9 },
+      { type: "stall", x: 156, z: harbor.z + 7, w: 3.3, d: 2.1, yaw: Math.PI, height: 2.9, base: harbor.quay.top },
+      lamp(152, harbor.z - 4), lamp(162, harbor.z + 4), ...harborRails],
   },
 ];
 

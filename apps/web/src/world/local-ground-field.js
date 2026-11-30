@@ -1,4 +1,5 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector4 } from "three";
+import { ATLAS_HALF } from "../reference/majo-world/data/atlas.js";
 import { heightAt, riverDist, roadDist } from "../reference/majo-world/world/ground.js";
 
 // 576 m of source height for the existing 448 m GPU grass field. The origin
@@ -23,9 +24,17 @@ export function createLocalGroundField() {
     texture,
     bounds,
     update(x, z) {
+      const edge = Math.max(Math.abs(x), Math.abs(z));
+      if (edge <= ATLAS_HALF - (bounds.z ? 288 : 240)) {
+        bounds.z = 0;
+        return;
+      }
       const nextLeft = Math.round(x / SHIFT) * SHIFT - SIZE / 2;
       const nextTop = Math.round(z / SHIFT) * SHIFT - SIZE / 2;
-      if (nextLeft === left && nextTop === top) return;
+      if (nextLeft === left && nextTop === top) {
+        bounds.z = 1 / SIZE;
+        return;
+      }
       const dx = (nextLeft - left) / STEP;
       const dz = (nextTop - top) / STEP;
       const center = heightAt(x, z);

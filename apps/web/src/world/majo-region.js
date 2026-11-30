@@ -14,16 +14,20 @@ import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground
 import { createWoodland } from "./planet/woodland.js";
 import { createDistricts } from "./planet/districts.js";
 import { settlements } from "./planet/district-layout.js";
+import { harborFooting } from "./planet/harbor-layout.js";
 import { roads } from "./planet/roads.js";
 import manifest from "../reference/majo-world/manifest.json";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
 // authored map uses a different origin and points west along its main route.
 export { ORIGIN_X, ORIGIN_Z, chartLocation, destinations };
+const dongyang = destinations.get("dongyang");
+const dock = destinations.get("dongyang-harbor");
 
 export function mapPosition(out, x, z, feet = -Infinity) {
   const px = ORIGIN_X - z;
   const pz = ORIGIN_Z + x;
+  if (feet === -Infinity) feet = harborFooting(px - dongyang.x, pz - dongyang.z);
   return out.set(px, world.groundAt(px, pz, feet), pz);
 }
 
@@ -31,6 +35,7 @@ const gate = { id: "shrek", name: "史莱克东门", detail: "学院东门 · �
 const wilderness = { name: "斗罗大陆", detail: "野外" };
 export function placeAt(x, z) {
   if (Math.abs(x - 1910) < 70 && Math.abs(z + 187) < 62) return destinations.get("meadow");
+  if (Math.abs(x - dock.x - 16) < 37 && Math.abs(z - dock.z) < 30) return dock;
   if (Math.max(Math.abs(x), Math.abs(z)) < 3000) return gate;
   for (const place of destinations.values()) {
     if (place.route && Math.abs(x - place.x) < 480 && Math.abs(z - place.z) < 480) return place;
@@ -66,6 +71,7 @@ for (const { id, name, x, z, square } of settlements) {
   surveys[`world-${id}-square`] = [x + square, z - 1.5, 1.53, 8.5, 0.42];
   surveyNames[`world-${id}-square`] = `${name}广场`;
 }
+surveys["world-dongyang-harbor"] = [dock.x, dock.z, -1.13, 12.8, 0.29];
 
 function cameraClearance(origin, direction, distance) {
   const skin = 0.16;

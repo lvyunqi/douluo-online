@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "../../../demo/node_modules/playwright-core/index.mjs";
+import { destinations } from "../src/world/planet/ground-chart.js";
+import { harbor } from "../src/world/planet/harbor-layout.js";
 
 const base = process.env.DOULUO_URL || "http://127.0.0.1:5179/";
 const output = resolve(import.meta.dirname, "../../../artifacts/map-qa");
@@ -161,6 +163,35 @@ try {
     assert.deepEqual(errors, []);
     await page.screenshot({ path: `${output}/east-trunk-road.jpg`, type: "jpeg", quality: 86, timeout: 45000 });
     console.log("trunk road", JSON.stringify(report));
+  }
+  if (process.env.DOULUO_VERIFY_HARBOR) {
+    const { x, z } = destinations.get("dongyang");
+    const result = await page.evaluate(({ x, z, pier }) => {
+      const lab = window.assetLab;
+      lab.select("world-dongyang-harbor");
+      let view;
+      for (let frame = 0; frame < 14; frame++) view = lab.step(1);
+      const heights = [];
+      for (let i = 40; i <= 150; i++) heights.push(lab.sample(x + i, z).h);
+      return { view, heights, bed: lab.sample(x + pier.end - 5, z).h,
+        along: lab.probeMove(x + pier.start - 1, z, pier.end - pier.start + 5, 0),
+        across: lab.probeMove(x + pier.start + 12, z, 0, 7) };
+    }, { x, z: z + harbor.z, pier: harbor.pier });
+    const { view, heights, bed, along, across } = result;
+    await page.screenshot({ path: `${output}/dongyang-harbor${handheld ? "-phone" : ""}.jpg`, type: "jpeg", quality: 88, timeout: 45000 });
+    assert.equal(view.district?.id, "dongyang");
+    assert.equal(view.district?.harbor, true);
+    assert.ok(Math.abs(view.position[1] - harbor.quay.top) < 0.02);
+    assert.ok(heights[0] - heights.at(-1) > 30);
+    assert.ok(heights.every((height, i) => !i || Math.abs(height - heights[i - 1]) < 0.8));
+    assert.ok(bed < -6);
+    assert.ok(along.to[0] > x + harbor.pier.end - 1 && along.to[0] < x + harbor.pier.end - 0.2);
+    assert.equal(along.to[1], harbor.pier.top);
+    assert.ok(across.to[2] > z + harbor.z + 1 && across.to[2] < z + harbor.z + harbor.pier.halfWidth);
+    assert.equal(across.to[1], harbor.pier.top);
+    assert.deepEqual(view.errors, []);
+    assert.deepEqual(errors, []);
+    console.log("dongyang harbor", JSON.stringify({ bed, along, across, water: view.water }));
   }
   if (handheld) {
     const proof = await page.evaluate(() => {

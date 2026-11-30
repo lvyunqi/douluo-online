@@ -1,4 +1,5 @@
 import { destinations } from "./ground-chart.js";
+import { harborRoad } from "./harbor-layout.js";
 import { landmarks } from "./landmark-layout.js";
 
 const sizes = [[7, 6], [8, 7.5], [6, 6.5], [13, 10]];
@@ -38,19 +39,22 @@ export const settlements = [...districts, ...landmarks];
 export function districtRoad(x, z) {
   for (const area of settlements) {
     const dx = x - area.x, across = Math.abs(z - area.z);
+    const approach = area.id === "dongyang" ? harborRoad(dx, z - area.z) : Infinity;
+    if (approach < 30 && dx >= 68) return approach;
     if (Math.abs(dx) >= 68 || across >= 32) continue;
     const street = Math.max(Math.abs(dx) - 51, across) / 2.8;
     const square = Math.max(Math.abs(dx - area.square) - 8.5, across - 8) / 2.6;
     const alley = Math.max(Math.abs(dx - 4), across - 19) / 1.8;
-    return Math.max(0, Math.min(street, square, alley));
+    return Math.max(0, Math.min(street, square, alley, approach));
   }
   return Infinity;
 }
 
 export function districtWalls() {
-  return settlements.flatMap((area) => [...area.houses, ...area.props].map(({ x, z, w, d, yaw, variant, height }) => ({
+  return settlements.flatMap((area) => [...area.houses, ...area.props].map(({ x, z, w, d, yaw, variant, height, base }) => ({
     x: area.x + x, z: area.z + z, halfX: w / 2 + 0.15, halfZ: d ? d / 2 + 0.15 : 0, yaw,
     height: height ?? (variant === 3 ? 8.7 : 7.5),
+    base,
     eaves: height === undefined ? (variant === 3 ? 1.2 : 0.75) : 0,
   })));
 }

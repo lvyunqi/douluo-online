@@ -99,6 +99,7 @@ function select(id, animate = true) {
   const destination = destinations.get(id);
   entry.href = destination ? `./?region=${id}` : "./";
   entry.textContent = destination ? `前往${destination.name}` : "继续旅程";
+  el("enter-harbor").hidden = id !== "dongyang";
   viewTo.copy(marker?.unit ?? center);
   const distance = id === "globe" ? 3.35 : marker ? 1.062 :
     1 + Math.max(0.57, 0.38 * height / width);

@@ -39,7 +39,7 @@ export const terrainSystem = {
     const lod = new TerrainLOD(material, { slots: q === 'low' ? 160 : 220, K });
     G.scene.add(lod.mesh);
 
-    const water = createWater(G, { data, noise });
+    const water = createWater(G, { data, noise, exterior });
     G.water = water;
 
     let lastCam = null;
@@ -188,7 +188,9 @@ export const terrainSystem = {
         this._clutter.update(dt || 0, cam);
       }
     } catch (e) { G.reportError('terrain:clutter', e); this._clutter = null; }
-    G.terrain.paddies.update(dt||0,G.camera.position);
+    const camera = G.camera.position;
+    G.terrain.exterior.update(camera.x, camera.z);
+    G.terrain.paddies.update(dt||0,camera);
     // camera cut / teleport: refine fully this frame instead of showing coarse land for a while
     const jump = last ? last.distanceTo(G.camera.position) : Infinity;
     try { this._refine(jump > 60 ? 40 : 3); } catch (e) { G.reportError('terrain:lod', e); }

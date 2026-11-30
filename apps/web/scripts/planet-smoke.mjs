@@ -60,5 +60,12 @@ try {
     await page.evaluate(() => window.planetLab.select("xingluo"));
     assert.match(await page.locator("#enter-region").getAttribute("href"), /\?region=xingluo$/);
   }
+  if (process.env.DOULUO_VERIFY_HARBOR) {
+    await page.evaluate(() => window.planetLab.select("dongyang"));
+    assert.equal(await page.locator("#enter-harbor").getAttribute("href"), "./?region=dongyang-harbor");
+    assert.ok(await page.locator("#enter-harbor").isVisible());
+    await page.evaluate(() => window.planetLab.select("continent"));
+    assert.ok(await page.locator("#enter-harbor").isHidden());
+  }
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

@@ -10,6 +10,8 @@
 
 各地共用《魔女之旅》参考项目的建筑和市集工厂。四座都城保留各自的屋瓦和摊棚配色，路侧住宅向后让出广场，石灯、花槽、摊棚和喷泉沿广场布置。建筑和街具先量脚下高程再补地基，按 28 m 合批。手机最多保留最近两个街区的合批网格。浏览器和 Rust 从同一份街区布置生成墙体和街具的落脚碰撞。修改布置后执行 `node apps/web/scripts/bake-districts.mjs`，流水线检查结果。服务端只接受目录中的到达点。
 
+东阳城的港道绕下约 40 m 高的陆岸，到石砌码头和 37 m 木栈桥。甲板高程、碰撞栏杆与取景点使用同一份布局。水面、地表和风草共享随镜头移动的 576 m 采样场，港湾水深控制浅滩泡沫、折射和涌浪。岸边停靠两艘参考项目的 CC0 木舟。
+
 ## 展台及验收
 
 - [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo) · [星罗广场](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo-square)
@@ -17,6 +19,7 @@
 - `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。
 - 设 `DOULUO_VERIFY_LANDMARKS=1` 回归新地标、重复进入和街区缓存。可直接打开[白虎公爵府展台](https://douluo.mryunqi.com/?view=assets&asset=world-white-tiger)。
 - 设 `DOULUO_VERIFY_ROADS=1` 检查舆图路线及[史莱克至星斗驿道展台](https://douluo.mryunqi.com/?view=assets&asset=east-trunk-road)。
+- 设 `DOULUO_VERIFY_HARBOR=1` 检查东阳港道坡度、甲板落脚、栏杆与[码头展台](https://douluo.mryunqi.com/?view=assets&asset=world-dongyang-harbor)。设 `DOULUO_VERIFY_TRAVEL=dongyang-harbor` 运行联机回归，也可[直接进入东阳港](https://douluo.mryunqi.com/?region=dongyang-harbor)。
 
 [猎魂草场联机地形测试](https://douluo.mryunqi.com/?region=meadow&tools=terrain)可在出生点附近触发一次凹坑。服务端检验触发距离，只发 15 字节的事件 ID、厘米坐标和剩余时间。浏览器按位置和 ID 算种子，重建凹坑并在 8 秒后恢复。迟到的游客收到同一事件和剩余时间。运行 `terrain-online-smoke.mjs` 检查传播、迟到重放和恢复。
 

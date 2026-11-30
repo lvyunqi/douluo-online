@@ -713,15 +713,13 @@ export function createGrass(G) {
       shared.gCenter.value.set(cam.position.x, cam.position.z);
       // the terrain paints the same wind sheen on the ground under / beyond the blades
       if (TU.trGust) { const w = shared.gWind.value, ws = Math.hypot(w.x, w.z); TU.trGust.value.set(ws > 1e-3 ? w.x / ws : 1, ws > 1e-3 ? w.z / ws : 0, Math.min(1.6, Math.max(0.15, ws / 6)), shared.gTime.value); }
-      const edge = Math.max(Math.abs(cam.position.x), Math.abs(cam.position.z));
-      const outside = edge > ATLAS_HALF - FS / 2 - (exteriorActive ? 64 : 16);
+      const outside = exterior.bounds.z > 0;
       if (outside !== exteriorActive) {
         shared.gData.value = outside ? exterior.texture : TR.dataTexture;
         shared.gDataBox.value = outside ? exterior.bounds : authoredBox;
         exteriorActive = outside;
         fieldAge = Infinity;
       }
-      if (outside) exterior.update(cam.position.x, cam.position.z);
       try { renderField(cam.position.x, cam.position.z, dt); } catch (e) { G.reportError?.('grass:field', e); }
       // sun direction (view space) and colour for the translucency
       const sun = G.lights?.sun;
