@@ -17,3 +17,5 @@ export {
   capsuleRayExit, capsuleCollisionGLSL, ClothContactField, createClothDeformationShader,
   type ClothPoint, type ClothCapsule, type ClothFieldSample, type ClothFieldOptions, type ClothShaderOptions,
 } from "./cloth.ts";
+export { ClothSurface, clothGridEdges, createClothSurfaceShader,
+  type ClothEdge, type ClothSurfaceOptions } from "./cloth-surface.ts";

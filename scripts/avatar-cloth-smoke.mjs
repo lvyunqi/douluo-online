@@ -70,7 +70,7 @@ try {
         gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,previousFeedback);
         gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,previousBuffer);
         gl.deleteTransformFeedback(feedback); gl.deleteBuffer(buffer);
-        const legs=Array.from({length:6},(_,i)=>Array.from(gl.getUniform(program,gl.getUniformLocation(program,`clothLegs[${i}]`))));
+        const legs=assetLab.inspect("avatar-valley").metrics.clothSimulation.colliders;
         window.qaCloth={posed:Array.from(posed),pins:Array.from(pins),indices:Array.from(indices),legs};
       }
       return draw.call(this,mode,count,type,offset);

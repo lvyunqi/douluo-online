@@ -171,7 +171,7 @@ try {
   });
   assert.equal(faceSwap, true);
   const hanfu = await page.evaluate(() => assetLab.inspect("avatar-valley").metrics);
-  assert.equal(hanfu.clothSolver, "engine-capsule-field");
+  assert.equal(hanfu.clothSolver, "engine-xpbd-surface");
   assert.equal(hanfu.skinning, "dual-quaternion");
   assert.equal(hanfu.skinJoints, 39);
   assert.equal(hanfu.opaqueDraws, 2);

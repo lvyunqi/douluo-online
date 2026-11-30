@@ -100,7 +100,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
     let imported: ValleyAvatarRig | undefined;
     let status = "未加载", disposed = false;
     let lastSample: Sample = { seconds: 0, dt: 0, reset: true };
-    const cloth = new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined,fit);
+    const cloth = scope.own(new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined,fit));
     const avatar = scope.own(new AvatarSurface(matrices, valley ? faces.cel : faces.classic, ink, atlases.uniforms, cloth, unit));
     const bonePoints = new Float32Array(segments * 6);
     const attribute = new BufferAttribute(bonePoints, 3).setUsage(DynamicDrawUsage);
@@ -144,7 +144,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
       }
       if (imported || pose) {
         avatar.updatePose(matrices);
-        cloth.sample(seconds, wind, dt, reset || paused === true);
+        cloth.sample(seconds, wind, dt, reset || paused === true, avatar.group.rotation.y, avatar.group.position.y);
       }
       if (skeleton.visible) {
         (imported ?? pose)?.writeBoneSegments(bonePoints);
@@ -201,8 +201,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
             hairParts.set(hair, wig);
           }
           avatar.setParts(wardrobe.assemble(key, garment, wig), [...(garment.tips ?? []), ...(wig.tips ?? [])]);
-          cloth.active = garment.drapes === true;
-          cloth.closed = outfit === "academy";
+          cloth.setOutfit(outfit,garment.drapes === true);
           appearance = key;
           paintPacks = [...new Set([outfitAtlas[outfit], hairAtlas[hair]].filter((id): id is AvatarAtlasId => id !== undefined))];
           if (selected) requestPaint();
@@ -232,7 +231,8 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         faceStyle: String(settings.face), faceVertices: avatar.face.geometry.attributes.position.count,
         wardrobePaint: paintPacks.length > 0 && paintPacks.every(id => atlases.ready(id)),
         cloth: cloth.active,
-        clothSolver: cloth.active ? "engine-capsule-field" : "skinning",
+        clothSolver: cloth.inspect().solver,
+        clothSimulation: cloth.inspect(),
         skinning: "dual-quaternion",
         skinJoints: matrices.length / 16,
         triangles: ((avatar.shell.geometry.index?.count ?? 0) + (avatar.face.geometry.index?.count ?? 0)) / 3,

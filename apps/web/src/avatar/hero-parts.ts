@@ -8,7 +8,7 @@ import { atlasTile, type AvatarAtlasId } from "./wardrobe-atlas";
 import { lowTailRoots } from "./hair-motion";
 import { hairSplat, loftHair } from "./hair-splats";
 import { buildApricotHair } from "./cel-hair";
-import { skirtPoint, skirtSectors } from "./skirt-band";
+import { skirtPoint, skirtSectors, skirtRows, skirtLength } from "./skirt-band";
 import { torsoBinding, torsoPanel, torsoSections } from "./torso";
 
 const cx = -1;
@@ -222,82 +222,34 @@ function belt(mesh: AvatarMesh, shade: string, light: string) {
   ], 8);
 }
 
-function closedSkirt(mesh: AvatarMesh, front: string, lining: string) {
-  const columns = skirtSectors*3, rows = 9;
+function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, length: number, atlas?: AvatarAtlasId) {
   for (const inside of [false,true]) {
-    for (let row=0;row<rows;row++) {
-      const v=row/(rows-1);
-      for (let col=0;col<columns;col++) {
-        const phase=col/columns, theta=2*Math.PI*phase;
-        // Mirror each repeat of the weave so the circumference can be welded.
-        const u=1-Math.abs(2*((phase*2)%1)-1);
-        const i=mesh.vertex(skirtPoint(theta,v,inside ? .17 : 0),inside ? lining : front,joints.pelvis,{
-          paintUv:inside ? undefined : atlasTile("academy",1,1,u,1-v), cloth:[v,phase,1],
-        });
-        if (row===0) continue;
-        const j=col===columns-1 ? i-col : i+1;
+    const vertices: number[] = [];
+    for (let row = 0; row < skirtRows; row++) {
+      const v = row/(skirtRows-1);
+      for (let col = 0; col < skirtSectors; col++) {
+        const phase = col/skirtSectors, theta = 2*Math.PI*phase;
+        const u = .5+.5*Math.cos(theta);
+        const shade = inside ? back : row === skirtRows-1 ? trim : front;
+        vertices.push(mesh.vertex(skirtPoint(theta,v,length),shade,joints.pelvis,{
+          paintUv: atlas && !inside ? atlasTile(atlas,1,1,u,1-v) : undefined,
+          cloth: [v,phase,inside ? .5 : 1],
+        }));
+      }
+    }
+    for (let row = 1; row < skirtRows; row++) {
+      for (let col = 0; col < skirtSectors; col++) {
+        const next = (col+1)%skirtSectors;
+        const a = vertices[(row-1)*skirtSectors+col], b = vertices[(row-1)*skirtSectors+next];
+        const c = vertices[row*skirtSectors+col], d = vertices[row*skirtSectors+next];
         if (inside) {
-          mesh.triangle(i-columns,i,j-columns);
-          mesh.triangle(j-columns,i,j);
+          mesh.triangle(a,c,b); mesh.triangle(b,c,d);
         } else {
-          mesh.triangle(i-columns,j-columns,i);
-          mesh.triangle(j-columns,j,i);
+          mesh.triangle(a,b,c); mesh.triangle(b,d,c);
         }
       }
     }
   }
-}
-
-function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, length: number, atlas?: AvatarAtlasId, fit?: SkinFit) {
-  const tips: Tip[] = [];
-  if (atlas === "academy") {
-    closedSkirt(mesh,front,back);
-    return tips;
-  }
-  for (let side = 0; side < 2; side++) {
-    const sign = 1 - 2 * side;
-    const chain = 1 - side;
-    const [root, tip] = joints.hem[chain];
-    const edge = joints.extra.hems[chain];
-    const bind = (v: number) => v < 0.5 ? blend(joints.pelvis, root, v * 2) :
-      v < 0.8 ? blend(root, tip, (v - 0.5) / 0.3) : blend(tip, edge, (v - 0.8) * 5);
-    for (const face of [-1, 1]) {
-      const point = (u: number, v: number, offset: number): Point => {
-        return [cx + sign * ((0.38 + u * (atlas === "hanfu" ? 7.12 : 6.5)) * (1 + 0.47 * v) + v * 0.58),
-          54.4 - v * (length + u * 1.3 - 6 * Math.max(0, u - 0.70)),
-          face * (4.96 + v * (atlas === "hanfu" ? 1.64 : .52) + Math.sin(u * Math.PI) * 0.44 - 1.58 * u * u + offset)];
-      };
-      for (const reverse of [false, true]) {
-        const vertices: number[] = [];
-        const rows = atlas === "hanfu" ? 13 : 9, cols = 12;
-        for (let row = 0; row < rows; row++) {
-          const v = row / (rows - 1);
-          const bone = bind(v);
-          for (let col = 0; col < cols; col++) {
-            const u = col / (cols - 1);
-            const shade = reverse ? back : col === cols - 1 ? trim : face > 0 ? front : back;
-            const paintUv = atlas && !reverse ? atlasTile(atlas, 1, 1, sign * face > 0 ? u : 1 - u, 1 - v) : undefined;
-            const cloth = [v, face > 0 ? 1 : 0, 0] as const;
-            vertices.push(mesh.vertex(point(u, v, reverse ? -0.12 : 0), shade, bone, { paintUv, cloth }));
-            if (row === 0 || col === 0) continue;
-            const d = vertices.length - 1, a = d - cols - 1;
-            const b = a + 1, c = d - 1;
-            if ((sign * face > 0) !== reverse) {
-              mesh.triangle(vertices[a], vertices[c], vertices[b]);
-              mesh.triangle(vertices[b], vertices[c], vertices[d]);
-            } else {
-              mesh.triangle(vertices[a], vertices[b], vertices[c]);
-              mesh.triangle(vertices[b], vertices[d], vertices[c]);
-            }
-          }
-        }
-      }
-      const at = point(0.81, 1, 0.05), bone = bind(1);
-      tips.push({ at: fit?.(at, bone) ?? at, bone, width: 0.65, length: 1.5, color: face > 0 ? front : back,
-        cloth: [1, face > 0 ? 1 : 0, 0] });
-    }
-  }
-  return tips;
 }
 
 export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
@@ -333,11 +285,10 @@ export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
   sleeves(mesh, coat, trim, true, atlas);
   if (uniform) academyLegs(mesh, "#303642");
   else leg(mesh, true, pants, pants);
-  const length = cut === "hanfu" ? 35.5 : uniform ? 15.5 : cut === "long-coat" ? 20.8 : 16.8;
-  const tips = skirt(mesh, panel, coat, trim, length, atlas, fit);
+  skirt(mesh, panel, coat, trim, skirtLength(id), atlas);
   if (!uniform) belt(mesh, sash, sashLight);
   boot(mesh, !uniform, uniform ? "#303642" : pigment.boots);
-  return { geometry: mesh.finish(), covers: ["torso", "arms", "legs"], tips, drapes: true };
+  return { geometry: mesh.finish(), covers: ["torso", "arms", "legs"], drapes: true };
 }
 
 function hairBow(mesh: AvatarMesh, knot: Point, shade: string, shadow: string, bright: string, depth: number) {

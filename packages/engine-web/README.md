@@ -12,6 +12,33 @@
 
 ## 布料与服装接触
 
+### 连续布面模拟
+
+`ClothSurface` 接收绑定空间 `rest` 的打包 xyz、`pinned` 固定点标记、`edges` 的端点与柔度，以及身体胶囊描述。`clothGridEdges(columns, rows, wrap)` 生成结构、剪切与弯曲距离约束，周期网格将两端侧缝连接到同一组粒子。
+
+```ts
+import { ClothSurface, clothGridEdges, createClothSurfaceShader } from "@game-engine/web";
+
+const cloth = new ClothSurface({
+  rest: garmentPositions,
+  pinned: waistPins,
+  edges: clothGridEdges(32, 13, true),
+  capsules: bodyCapsules,
+  clearance: 0.14,
+  damping: 3.5,
+  shapeMemory: 9,
+  iterations: 8,
+});
+const positions = cloth.update(frameSeconds, targetPositions, bodyPoints, [0, -75, 0], seeked);
+const shader = createClothSurfaceShader(32, 13);
+```
+
+所有动态输入采用相同惯性坐标系。位置、胶囊半径与间隙使用宿主长度单位，时间为秒，加速度为长度单位每平方秒。目标位置定义腰部附着与弱形状记忆，其余粒子依赖速度、重力和布边约束运动。内部以 120 Hz 固定步长执行 XPBD，每帧最多八步，复用数组。`update` 返回复用的插值位置缓冲，`maxStretch` 提供结构边最大长度比。普通动作切换保留动量，跳转、换装与传送传入 `reset=true`。
+
+渲染宿主将结果变换回模型空间，写入 `columns × rows` 的 RGBA 浮点位置纹理 `clothSurface`。`clothPin` 为归一化的行比例、环向比例与表里层标记，外层为 1，内层为 0.5，普通顶点为 0。`drape()` 读取位置，`clothNormal()` 从邻点恢复法线。裙身表里层复用一张纹理。当前接触支持身体胶囊，自碰撞和场景接触需要宿主扩展。
+
+### 解析接触场
+
 `capsuleRayExit(point, unitDirection, a, b, radius)` 求沿单位方向离开胶囊体的最远非负距离，包含圆柱与两端球冠。调用方对所有身体胶囊的结果取最大值，推动布面保持在身体外侧。位置、端点、半径采用同一坐标系和长度单位。
 
 `ClothContactField` 接收按扇区排列的布面采样点、单位外向方向、灵活度和胶囊描述。每个扇区可包含多层采样，返回预分配的 `Float32Array`，每对分量为径向位移和抬升。`update(points, dt, reset)` 的时间单位为秒，接触进入立即约束，离开时解析求解临界阻尼。暂停定位、切换衣服或跳转时间时传入 `reset=true`，也可调用 `reset()`。固定采样点的灵活度为零。坐标转换和样本生成由宿主提供。
@@ -32,7 +59,7 @@ const vertexSource = createClothDeformationShader({
 
 着色器工厂包含双支撑环插值、周期风动和最终胶囊约束，用于网格和实例补笔。主顶点着色器先蒙皮，再调用 `drape(posedPosition, bindPosition)`。上传 `clothLegs` 的模型空间胶囊端点、`clothOrigin` 的绑定空间布根、`skirtField` 的每扇区四分量、`clothTime` 秒数和 `clothWind` 强度。`frameMatrix` 是布根蒙皮矩阵的 GLSL 表达式。`clothPin` 三分量分别表示灵活度、闭合布的环向相位或开放布的前后侧、闭合标记。两支撑环分别位于灵活度 0.5 和 1。所有风动之后执行最终碰撞。开放衣片使用连续支撑包络，`contactSmoothing` 控制胶囊投影外的松脱宽度，默认 0.5 个长度单位，设为零时直接使用解析射线出口。
 
-贴身衣裤由宿主共用骨骼、体型适配和覆盖分区，飘动层使用上述接触模块。斗罗展台的两套骨架调用相同引擎接口。SDK 打包包含布料类型、纯数学、接触场和 GLSL 工厂。
+贴身衣裤由宿主共用骨骼、体型适配和覆盖分区。斗罗展台的两套骨架调用 `ClothSurface`，SDK 同时提供布面模拟、解析接触场和对应 GLSL 工厂。
 
 ## 使用
 

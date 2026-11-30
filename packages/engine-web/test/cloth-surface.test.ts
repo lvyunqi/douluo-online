@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ClothSurface, clothGridEdges } from "../src/cloth-surface.ts";
+
+function panel() {
+  const rest = new Float32Array(4*5*3), pinned = new Uint8Array(4*5);
+  for (let row = 0; row < 5; row++) {
+    for (let column = 0; column < 4; column++) {
+      const i = row*4+column;
+      rest.set([column*.3,2-row*.3,0],i*3);
+      pinned[i] = row === 0 ? 1 : 0;
+    }
+  }
+  return { rest, pinned, edges: clothGridEdges(4,5), capsules: [] };
+}
+
+test("cloth roots stay pinned, constraints remain coherent and buffers are reused", () => {
+  const options = panel(), cloth = new ClothSurface(options);
+  const rendered = cloth.rendered;
+  for (let i = 0; i < 180; i++) cloth.update(1/60,options.rest,new Float32Array(),[2,-9.8,1]);
+  assert.equal(cloth.rendered,rendered);
+  assert.deepEqual(rendered.slice(0,12),options.rest.slice(0,12));
+  assert.ok(cloth.maxStretch < 1.05,`${cloth.maxStretch}`);
+  assert.ok(rendered.every(Number.isFinite));
+  assert.ok(Math.abs(rendered[rendered.length-1]) > .001,"The hem must move independently of the root");
+});
+
+test("fixed-step cloth produces the same static-input result at 30, 60, 120 and 240 Hz", () => {
+  const results: Float32Array[] = [];
+  for (const hz of [30,60,120,240]) {
+    const options = panel(), cloth = new ClothSurface(options);
+    cloth.update(0,options.rest,new Float32Array(),[0,-9.8,0],true);
+    for (let i = 0; i < hz; i++) cloth.update(1/hz,options.rest,new Float32Array(),[2,-9.8,1]);
+    results.push(cloth.rendered.slice());
+  }
+  for (const result of results.slice(1))
+    assert.ok(result.every((value,i) => Math.abs(value-results[0][i]) < 1e-5));
+});
+
+test("capsules only resolve penetration and retain separation instead of pulling cloth onto limbs", () => {
+  const options = panel();
+  const cloth = new ClothSurface({ ...options, shapeMemory: 0, capsules: [{ a: 0, b: 1, radius: .2 }] });
+  const colliders = new Float32Array([.45,0,-1,.45,3,-1]);
+  cloth.update(0,options.rest,colliders,[0,0,0],true);
+  for (let i = 0; i < 60; i++) cloth.update(1/60,options.rest,colliders,[0,0,0]);
+  assert.ok(cloth.rendered.every((value,i) => Math.abs(value-options.rest[i]) < 1e-5));
+  colliders[2] = -.1; colliders[5] = -.1;
+  cloth.update(1/60,options.rest,colliders,[0,0,0]);
+  assert.ok(cloth.rendered.some((value,i) => i%3 === 2 && value > .01));
+  assert.ok(cloth.maxStretch < 1.15);
+});
+
+test("wrapped panels share both side seams and teleports discard accumulated velocity", () => {
+  const edges = clothGridEdges(8,5,true);
+  assert.ok(edges.some(edge => edge.a === 7 && edge.b === 0));
+  const options = panel(), cloth = new ClothSurface(options);
+  cloth.update(0,options.rest,new Float32Array(),[0,-9.8,0],true);
+  for (let i = 0; i < 30; i++) cloth.update(1/60,options.rest,new Float32Array(),[4,-9.8,2]);
+  const moved = options.rest.map((value,i) => value+(i%3 === 0 ? 50 : 0));
+  cloth.update(0,moved,new Float32Array(),[0,0,0],true);
+  assert.ok(cloth.rendered.every((value,i) => Math.abs(value-moved[i]) < 1e-5));
+  assert.throws(() => cloth.update(NaN,moved,new Float32Array(),[0,0,0]),RangeError);
+  assert.throws(() => clothGridEdges(1,4),RangeError);
+});

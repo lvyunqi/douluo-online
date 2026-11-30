@@ -39,12 +39,13 @@ void main(){
   #endif
   mat4 bone=skin();
   vec3 n=normalize(mat3(modelMatrix)*mat3(bone)*normal);
-  sun=dot(n,vec3(-0.390,0.779,0.491));
   color=pigment;
   vec4 posed=bone*vec4(p,1.);
   #ifndef AVATAR_FACE
     posed.xyz=drape(posed.xyz,p);
+    n=normalize(mat3(modelMatrix)*clothNormal(normalize(mat3(bone)*normal)));
   #endif
+  sun=dot(n,vec3(-0.390,0.779,0.491));
   gl_Position=projectionMatrix*modelViewMatrix*posed;
 }`;
 const toonFragment = `
