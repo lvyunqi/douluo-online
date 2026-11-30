@@ -1,8 +1,9 @@
 import * as T from "three";
 import { FixedStepAccumulator } from "@worldforge/web";
-import { eastRoad, traveler } from "./scenery.js";
+import { traveler, prepareAvatar } from "./traveler.js";
 import { Guests } from "./guests.js";
 import { Controls } from "./controls.js";
+import { createMapHud } from "./world/map-hud.js";
 
 const el = (id) => document.getElementById(id);
 const canvas = el("world"),
@@ -13,39 +14,209 @@ function message(text) {
   status.hidden = !text;
 }
 const lab = new URLSearchParams(location.search).get("view") === "assets";
-function enter() {
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: "high-performance",
-  });
-  const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(48, 1, 0.12, 640);
-  scene.background = new T.Color(0xb8d9d1);
-  scene.fog = new T.FogExp2(0xc4dbcc, 0.0046);
-  scene.add(new T.HemisphereLight(0xfff4db, 0x9fb19c, 2.2));
-  const sun = new T.DirectionalLight(0xffdfba, 2.0);
-  sun.position.set(-65, 94, 32);
-  scene.add(sun);
+const touchDevice =
+  matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+const loading = el("loading");
+const loadMessage = el("loading-message");
+const loadFill = el("load-fill");
+const loadProgress = el("load-progress");
+const loadCount = el("load-count");
+const loadButton = el("loading-enter");
+const orientationNote = el("orientation-note");
+const packageLabels = {
+  character: "角色模型",
+  scene: "场景素材",
+  network: "多人连接",
+};
+const packageStates = { character: "loading", scene: "loading", network: "loading" };
+const packageNodes = {
+  character: el("load-character"),
+  scene: el("load-scene"),
+  network: el("load-network"),
+};
+const requiredPackages = lab ? [] : ["character", "scene", "network"];
+let loadingReady = lab;
+let gameStarted = lab;
+let typefaceRequested = false;
+const mapHud = createMapHud(el("map-hud"), touchDevice);
+mapHud.place("史莱克东门", "学院东门 · 猎魂路");
+
+el("metrics").hidden = true;
+if (lab) message("");
+
+function scheduleTypeface() {
+  if (typefaceRequested) return;
+  typefaceRequested = true;
+  const load = async () => {
+    try {
+      await import("./ui-fonts.css");
+      await document.fonts?.load('400 14px "Douluo WenKai"', "史莱克东门");
+      document.documentElement.classList.add("ui-font-ready");
+    } catch {
+      // System CJK fonts remain available if the optional typeface cannot load.
+    }
+  };
+  if ("requestIdleCallback" in window)
+    window.requestIdleCallback(load, { timeout: 1800 });
+  else setTimeout(load, 1200);
+}
+
+function enterWorld() {
+  if (gameStarted) return;
+  gameStarted = true;
+  loading.hidden = true;
+  el("map-hud").hidden = false;
+  el("metrics").hidden = false;
+  showControls();
+  scheduleTypeface();
+}
+
+function showControls() {
+  el("hint").textContent = touchDevice ? "左侧移动 · 右侧环视" : "WASD 移动 · 拖动环视";
+  el("hint").hidden = false;
+  setTimeout(() => (el("hint").hidden = true), 7000);
+}
+
+async function enterMobileWorld() {
+  loadButton.disabled = true;
+  loadButton.textContent = "正在切换横屏";
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen)
+      await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+  } catch {
+    // Orientation can still be requested on browsers that do not grant fullscreen.
+  }
+  try {
+    if (typeof screen.orientation?.lock === "function")
+      await screen.orientation.lock("landscape");
+  } catch {
+    // The loading view keeps a manual rotation path for browsers without orientation lock.
+  }
+  if (matchMedia("(orientation: landscape)").matches) {
+    enterWorld();
+    return;
+  }
+  loadButton.disabled = false;
+  loadButton.textContent = "竖屏继续";
+  loadButton.onclick = enterWorld;
+  orientationNote.hidden = false;
+  orientationNote.textContent = "浏览器未完成横屏切换。旋转手机后会自动进入，也可以继续游玩。";
+}
+
+function updateLoading() {
+  if (lab) return;
+  const readyCount = requiredPackages.filter(
+    (name) => packageStates[name] === "ready",
+  ).length;
+  const failed = requiredPackages.find(
+    (name) => packageStates[name] === "failed",
+  );
+  const next = requiredPackages.find(
+    (name) => packageStates[name] !== "ready",
+  );
+  for (const name of requiredPackages) {
+    const node = packageNodes[name];
+    node.dataset.state = packageStates[name];
+    node.querySelector(".package-state").textContent =
+      packageStates[name] === "ready"
+        ? "就绪"
+        : packageStates[name] === "failed"
+          ? "失败"
+            : packageStates[name] === "connecting"
+              ? "重试中"
+              : "准备中";
+  }
+  loadCount.textContent = `${readyCount} / ${requiredPackages.length}`;
+  loadFill.style.width = `${(readyCount / requiredPackages.length) * 100}%`;
+  loadProgress.setAttribute("aria-valuenow", String(readyCount));
+
+  if (failed) {
+    loadMessage.textContent = `${packageLabels[failed]}加载失败，请检查网络后重试`;
+    loadButton.hidden = false;
+    loadButton.disabled = false;
+    loadButton.textContent = "重新加载";
+    loadButton.onclick = () => location.reload();
+    orientationNote.hidden = true;
+    return;
+  }
+
+  if (readyCount < requiredPackages.length) {
+    loadMessage.textContent =
+      packageStates[next] === "connecting"
+        ? "多人连接中断，正在自动重试"
+        : `正在加载${packageLabels[next]}`;
+    return;
+  }
+
+  loadingReady = true;
+  loading.dataset.ready = "true";
+  loadMessage.textContent = "必要资源已就绪";
+  if (!touchDevice || matchMedia("(orientation: landscape)").matches) {
+    enterWorld();
+    return;
+  }
+  loadButton.hidden = false;
+  loadButton.disabled = false;
+  loadButton.textContent = "进入横屏游戏";
+  loadButton.onclick = enterMobileWorld;
+  orientationNote.hidden = false;
+  orientationNote.textContent = "点按进入时将请求全屏与横屏显示。";
+}
+
+function setPackageState(name, state) {
+  if (lab) return;
+  packageStates[name] = state;
+  updateLoading();
+}
+
+function onConnectionStatus(text) {
+  message(text);
+  if (!loadingReady && text) setPackageState("network", "connecting");
+}
+
+addEventListener("orientationchange", () => {
+  if (loadingReady && touchDevice && matchMedia("(orientation: landscape)").matches)
+    enterWorld();
+});
+
+updateLoading();
+
+async function enter() {
+  canvas.style.zIndex = "1";
+  const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
+  scene.add(camera);
   const controls = new Controls(canvas, el("stick"));
-  const actors = new Map(),
-    anchor = new T.Vector3(),
-    target = new T.Vector3(),
-    axes = { x: 0, z: 0 };
-  const localClock = new FixedStepAccumulator(1000 / 30, 4);
-  const shadowShape = new T.CircleGeometry(0.43, 16);
-  shadowShape.rotateX(-Math.PI / 2);
-  const shadowInk = new T.MeshBasicMaterial({
-    color: 0x4d695a,
-    opacity: 0.38,
-    transparent: true,
-    depthWrite: false,
-  });
-  const cameraFocus = new T.Vector3();
-  let localId = 0,
-    transport,
-    width = 1,
-    height = 1;
+  const actors = new Map();
+  const aim = new T.Vector3(), focus = new T.Vector3(), anchor = new T.Vector3(), boom = new T.Vector3();
+  const axes = { x: 0, z: 0 }, movement = new T.Vector3(), probe = new T.Vector3();
+  const stepper = new FixedStepAccumulator(1000 / 30, 4);
+  const step = { steps: 0, alpha: 0, droppedSteps: 0 };
+  let localId = 0, transport, region, map;
+  let width = 1, height = 1, elapsed = 0, fps = 0, frameCount = 0, meter = 0;
+  let previous = performance.now(), readyAt = 0, activeSurvey = "gate", playing = true;
+  let cameraDistance = 0;
+
+  function resize() {
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, touchDevice ? 1.6 : 1.35));
+    renderer.setSize(width, height, false);
+    camera.aspect = width / Math.max(1, height);
+    camera.updateProjectionMatrix();
+    mapHud.resize();
+    region?.resize(width, height);
+  }
+  resize();
+  addEventListener("resize", resize);
+
+  function addTraveler(id) {
+    const a = traveler(id, { labelLayer: labels });
+    scene.add(a.body);
+    actors.set(id, a);
+    return a;
+  }
 
   function setActors(frame, id, reset) {
     localId = id;
@@ -54,223 +225,205 @@ function enter() {
       present.add(p.id);
       let actor = actors.get(p.id);
       if (!actor) {
-        const model = traveler(p.id),
-          name = document.createElement("span");
-        name.className = "name" + (p.id === id ? " mine" : "");
-        name.textContent = String(p.id);
-        name.dataset.player = String(p.id);
-        labels.append(name);
-        const shadow = new T.Mesh(shadowShape, shadowInk);
-        shadow.position.y = 0.008;
-        model.body.add(shadow);
-        scene.add(model.body);
-        actor = {
-          ...model,
-          name,
-          phase: 0,
-          amount: 0,
-          velocityX: 0,
-          velocityZ: 0,
-          last: 0,
-        };
-        actors.set(p.id, actor);
-        actor.body.position.set(p.x, 0.08, p.z);
+        actor = addTraveler(p.id);
+        actor.name.classList.toggle("mine", p.id === id);
+        map.mapPosition(actor.body.position, p.x, p.z);
       }
-      const now = performance.now();
-      const dt = Math.max(0.07, (now - actor.last) / 1000);
-      actor.velocityX = actor.last ? (p.x - actor.x) / dt : 0;
-      actor.velocityZ = actor.last ? (p.z - actor.z) / dt : 0;
       actor.x = p.x;
       actor.z = p.z;
-      actor.last = now;
-      if (reset && p.id === id) cameraFocus.set(p.x, 1.15, p.z);
-    }
-    for (const [key, a] of actors)
-      if (!present.has(key)) {
-        scene.remove(a.body);
-        a.name.remove();
-        actors.delete(key);
+      actor.last = performance.now();
+      if (reset && p.id === id) {
+        map.mapPosition(actor.body.position, p.x, p.z);
+        focus.copy(actor.body.position).y += 1.25;
+        cameraDistance = 0;
       }
+    }
+    for (const [key, actor] of actors) {
+      if (present.has(key)) continue;
+      scene.remove(actor.body);
+      actor.dispose();
+      actors.delete(key);
+    }
+    if (id) setPackageState("network", "ready");
   }
 
-  const landscape = new T.Group();
-  scene.add(landscape);
-  let roadLoaded = false,
-    supplyTimer;
-  function loadRoad() {
-    if (!roadLoaded) {
-      eastRoad(landscape);
-      const guide = traveler(3);
-      guide.body.position.set(-2, 0.08, 397);
-      landscape.add(guide.body);
-      roadLoaded = true;
+  function select(id) {
+    if (!Object.hasOwn(map.surveys, id)) throw Error("未知地图取景点");
+    activeSurvey = id;
+    const [x, z, yaw, distance, pitch] = map.surveys[id];
+    const actor = actors.get(localId);
+    map.mapPosition(actor.body.position, z - map.ORIGIN_Z, map.ORIGIN_X - x);
+    region.move(actor.body.position, actor.body.position.x, actor.body.position.z);
+    actor.body.rotation.y = yaw + Math.PI;
+    focus.copy(actor.body.position).y += 1.25;
+    Object.assign(controls, { yaw, distance, pitch });
+    cameraDistance = 0;
+    mapHud.place(map.surveyNames[id], "地图展台");
+    return snapshot();
+  }
+
+  function draw(dt, now) {
+    const own = actors.get(localId);
+    if (own) {
+      const feet = own.body.position;
+      aim.copy(feet).y += 1.25;
+      focus.lerp(aim, 1 - Math.exp(-dt * 18));
+    }
+    const radius = Math.cos(controls.pitch);
+    boom.set(radius * Math.sin(controls.yaw), Math.sin(controls.pitch), radius * Math.cos(controls.yaw));
+    const free = region.cameraClearance(focus, boom, controls.distance);
+    cameraDistance = cameraDistance === 0 || free < cameraDistance
+      ? free
+      : T.MathUtils.lerp(cameraDistance, free, 1 - Math.exp(-dt * 5));
+    camera.position.copy(focus).addScaledVector(boom, cameraDistance);
+    camera.lookAt(focus);
+    mapHud.heading(controls.yaw);
+    camera.updateMatrixWorld();
+    for (const actor of actors.values()) {
+      anchor.copy(actor.body.position).y += 2.25;
+      anchor.project(camera);
+      actor.name.hidden = lab || anchor.z > 1 || anchor.z < -1 || Math.abs(anchor.x) > 1.1 || Math.abs(anchor.y) > 1.1;
+      if (!actor.name.hidden)
+        actor.name.style.transform = `translate(${Math.round((anchor.x * 0.5 + 0.5) * width)}px,${Math.round((0.5 - anchor.y * 0.5) * height)}px) translate(-50%,-100%)`;
+    }
+    region.draw(dt, elapsed, own?.body.position ?? focus);
+    frameCount++;
+    if (now - meter >= 650) {
+      fps = Math.round(frameCount * 1000 / Math.max(1, now - meter));
+      el("fps-value").textContent = String(fps);
+      el("rtt-value").textContent = transport?.rtt ? String(transport.rtt) : "—";
+      el("metrics").dataset.state = transport?.ready ? "online" : "waiting";
+      frameCount = 0;
+      meter = now;
     }
   }
-  el("supply").onclick = () => {
-    message("驿站值守：沿这条路往前，就是星斗大森林。");
-    clearTimeout(supplyTimer);
-    supplyTimer = setTimeout(() => message(""), 3500);
-  };
-  if (lab) {
-    message("");
-    el("location").textContent = "资产展台";
-    el("metrics").hidden = true;
-    const select = (id) => {
-      if (!["traveler", "east-road"].includes(id)) throw Error("未知展品");
-      if (id === "east-road") loadRoad();
-      landscape.visible = id === "east-road";
-      setActors(
-        [{ id: 10000000, x: 0, z: id === "east-road" ? 0 : -1 }],
-        10000000,
-        true,
-      );
-      controls.distance = id === "traveler" ? 4.1 : 10;
-      controls.yaw = id === "traveler" ? 0.25 : Math.PI;
-      el("location").textContent =
-        id === "traveler" ? "资产展台 · 旅人" : "资产展台 · 学院东门";
-    };
-    window.assetLab = {
-      list: () => ["traveler", "east-road"],
-      select,
-      snapshot: () => ({
-        ids: [...actors.keys()],
-        drawCalls: renderer.info.render.calls,
-      }),
-      capture: () => {
-        renderer.render(scene, camera);
-        return canvas.toDataURL();
-      },
-    };
-    select(new URLSearchParams(location.search).get("asset") || "traveler");
-  } else {
-    loadRoad();
-    transport = new Guests(setActors, message);
+
+  function tick(dt, now) {
+    stepper.advance(dt * 1000, step);
+    controls.sample(axes);
+    const own = actors.get(localId);
+    if (own) {
+      const pos = own.body.position, x = pos.x, z = pos.z;
+      for (let n = 0; n < step.steps; n++) {
+        probe.copy(pos);
+        region.move(probe, pos.x + axes.x / 6, pos.z + axes.z / 6);
+        if (transport?.ready) {
+          const dx = (probe.z - pos.z) * 6, dz = (pos.x - probe.x) * 6;
+          const scale = Math.max(1, Math.hypot(dx, dz));
+          transport.input(dx / scale, dz / scale, now);
+        }
+        pos.copy(probe);
+      }
+      if (transport?.ready) {
+        const blend = 1 - Math.exp(-dt * 7);
+        const lead = Math.min(0.14, Math.max(0, (now - own.last) / 1000) + transport.rtt / 2000);
+        const serverX = map.ORIGIN_X - own.z + axes.x * 5 * lead;
+        const serverZ = map.ORIGIN_Z + own.x + axes.z * 5 * lead;
+        region.move(pos, pos.x + (serverX - pos.x) * blend, pos.z + (serverZ - pos.z) * blend);
+      }
+      const distance = Math.hypot(pos.x - x, pos.z - z);
+      own.amount += (Math.min(1, distance / Math.max(dt, 0.001) / 5) - own.amount) * (1 - Math.exp(-dt * 9));
+      if (distance > 0.003) {
+        const angle = Math.atan2(pos.x - x, pos.z - z) - own.body.rotation.y;
+        own.body.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * 10));
+      }
+    }
+    for (const [id, actor] of actors) {
+      if (id !== localId) {
+        const pos = actor.body.position;
+        map.mapPosition(movement, actor.x, actor.z, pos.y);
+        const dx = movement.x - pos.x, dz = movement.z - pos.z;
+        const blend = 1 - Math.exp(-dt * 11);
+        actor.amount += (Math.min(1, Math.hypot(dx, dz) * 2.2) - actor.amount) * blend;
+        if (Math.hypot(dx, dz) > 0.01) {
+          const angle = Math.atan2(dx, dz) - actor.body.rotation.y;
+          actor.body.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
+        }
+        region.move(pos, pos.x + dx * blend, pos.z + dz * blend);
+      }
+      for (let n = 0; n < step.steps; n++) actor.pose(1 / 30, actor.amount * 5);
+    }
   }
-  const api = {
-    snapshot: () => ({
-      online: !!transport?.ready,
-      id: localId,
+
+  function snapshot() {
+    const p = actors.get(localId)?.body.position;
+    return {
+      ready: readyAt > 0, readyAt, online: !!transport?.ready, id: localId, fps, rtt: transport?.rtt,
+      position: p?.toArray(), camera: camera.position.toArray(), survey: activeSurvey,
       players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z })),
-      rtt: transport?.rtt,
-    }),
-  };
-  window.eastGate = api;
-  if (matchMedia("(pointer:coarse)").matches)
-    el("hint").textContent = "左手移动　·　右手环视";
-  setTimeout(() => (el("hint").hidden = true), 8500);
-  function resize() {
-    width = canvas.clientWidth;
-    height = canvas.clientHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-    renderer.setSize(width, height, false);
-    camera.aspect = width / Math.max(1, height);
-    camera.updateProjectionMatrix();
+      ...(region?.stats() ?? {}),
+    };
   }
-  resize();
-  addEventListener("resize", resize);
-  const step = { steps: 0, alpha: 0, droppedSteps: 0 };
-  let previous = performance.now(),
-    meterAt = previous,
-    frames = 0;
+
+  window.eastGate = { snapshot };
+  const avatar = prepareAvatar().then(() => setPackageState("character", "ready"), (error) => {
+    setPackageState("character", "failed");
+    throw error;
+  });
+  map = await import("./world/majo-region.js");
+  [region] = await Promise.all([
+    map.createMajoRegion({ scene, camera, renderer, mobile: touchDevice, progress: (label) => {
+      if (packageStates.scene === "loading") loadMessage.textContent = label;
+    } }),
+    avatar,
+  ]);
+  setPackageState("scene", "ready");
+  if (lab) {
+    localId = 10000000;
+    addTraveler(localId);
+    select(new URLSearchParams(location.search).get("asset") || "gate");
+    window.assetLab = {
+      list: () => Object.keys(map.surveys),
+      select,
+      snapshot,
+      sample: (x, z) => region.inspect(x, z),
+      probeMove: (x, z, dx, dz) => {
+        const point = new T.Vector3();
+        map.mapPosition(point, z - map.ORIGIN_Z, map.ORIGIN_X - x);
+        const steps = Math.max(1, Math.min(1000, Math.ceil(Math.hypot(dx, dz) / 0.15)));
+        const from = point.toArray();
+        for (let n = 0; n < steps; n++)
+          region.move(point, point.x + dx / steps, point.z + dz / steps);
+        return { from, to: point.toArray() };
+      },
+      setPlaying: (value) => { playing = Boolean(value); },
+      step: (frames = 1) => {
+        elapsed += Math.min(600, Math.max(0, frames | 0)) / 60;
+        draw(0, performance.now());
+        return snapshot();
+      },
+      capture: () => { draw(0, performance.now()); return canvas.toDataURL(); },
+    };
+    loading.hidden = true;
+    el("map-hud").hidden = false;
+    scheduleTypeface();
+    showControls();
+  } else {
+    const [, , yaw, distance, pitch] = map.surveys.gate;
+    Object.assign(controls, { yaw, distance, pitch });
+    map.mapPosition(focus, 0, 0).y += 1.25;
+    transport = new Guests(setActors, onConnectionStatus);
+  }
+  readyAt = performance.now();
+  previous = meter = readyAt;
+
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, Math.max(0, (now - previous) / 1000));
     previous = now;
-    localClock.advance(dt * 1000, step);
-    controls.sample(axes);
-    if (transport && step.steps) transport.input(axes.x, axes.z, now);
-    const alpha = 1 - Math.exp(-dt * 12);
-    for (const [id, a] of actors) {
-      const pos = a.body.position,
-        oldX = pos.x,
-        oldZ = pos.z;
-      if (id === localId && transport?.ready) {
-        // Apply local input on display frames. Reconcile toward the last server
-        // sample extrapolated by its age and half the measured round trip.
-        const lead = Math.min(
-          0.18,
-          (now - a.last) / 1000 + transport.rtt * 0.0005,
-        );
-        pos.x += axes.x * 5 * dt;
-        pos.z += axes.z * 5 * dt;
-        pos.x += (a.x + axes.x * 5 * lead - pos.x) * (1 - Math.exp(-dt * 8));
-        pos.z += (a.z + axes.z * 5 * lead - pos.z) * (1 - Math.exp(-dt * 8));
-      } else {
-        pos.x += (a.x - pos.x) * alpha;
-        pos.z += (a.z - pos.z) * alpha;
-      }
-      pos.y = Math.abs(pos.x) < 3.6 && Math.abs(pos.z - 92) < 7 ? 0.25 : 0.08;
-      const dx = pos.x - oldX,
-        dz = pos.z - oldZ,
-        dist = Math.hypot(dx, dz);
-      a.amount +=
-        (Math.min(1, dist / Math.max(0.001, dt) / 4) - a.amount) * alpha;
-      if (dist > 0.001) {
-        const angle = Math.atan2(dx, dz) - a.body.rotation.y;
-        a.body.rotation.y +=
-          Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
-        a.phase += dist * 3.4;
-      }
-      a.pose(a.phase, a.amount);
-    }
-    const own = actors.get(localId);
-    if (own) {
-      target.copy(own.body.position);
-      target.y += 1.16;
-      cameraFocus.lerp(target, 1 - Math.exp(-dt * 18));
-    }
-    const radius = controls.distance * Math.cos(controls.pitch);
-    camera.position.set(
-      cameraFocus.x + radius * Math.sin(controls.yaw),
-      cameraFocus.y + controls.distance * Math.sin(controls.pitch),
-      cameraFocus.z + radius * Math.cos(controls.yaw),
-    );
-    camera.lookAt(cameraFocus);
-    camera.updateMatrixWorld();
-    for (const a of actors.values()) {
-      anchor.copy(a.body.position);
-      anchor.y += 2.31;
-      anchor.project(camera);
-      a.name.hidden =
-        lab ||
-        anchor.z > 1 ||
-        anchor.z < -1 ||
-        Math.abs(anchor.x) > 1.1 ||
-        Math.abs(anchor.y) > 1.1;
-      if (!a.name.hidden)
-        a.name.style.transform =
-          "translate(" +
-          Math.round((anchor.x * 0.5 + 0.5) * width) +
-          "px," +
-          Math.round((0.5 - anchor.y * 0.5) * height) +
-          "px) translate(-50%,-100%)";
-    }
-    renderer.render(scene, camera);
-    frames++;
-    if (now - meterAt >= 650) {
-      el("metrics").textContent =
-        Math.round((frames * 1000) / (now - meterAt)) +
-        " FPS · " +
-        (transport?.rtt || "—") +
-        " ms";
-      if (!lab && own)
-        el("location").textContent =
-          own.z > 375
-            ? "巡林驿站"
-            : own.z > 35
-              ? "猎魂路 · " + Math.round(own.z) + " m"
-              : "学院东门 · 猎魂路";
-      el("supply").hidden =
-        lab || !own || Math.hypot(own.x + 2, own.z - 397) > 5;
-      frames = 0;
-      meterAt = now;
-    }
+    if (!playing) return;
+    elapsed += dt;
+    tick(dt, now);
+    draw(dt, now);
   }
   requestAnimationFrame(frame);
 }
-try {
-  enter();
-} catch (error) {
+
+enter().catch((error) => {
   console.error(error);
-  message("场景启动失败，请检查 WebGL 后刷新");
-}
+  if (packageStates.character !== "failed") setPackageState("scene", "failed");
+  if (lab) {
+    loading.hidden = false;
+    loadMessage.textContent = "地图加载失败，请刷新重试";
+  }
+});

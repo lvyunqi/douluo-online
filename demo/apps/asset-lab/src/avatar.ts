@@ -31,6 +31,7 @@ function createAvatarAssets(scope: ResourceScope) {
     cel: scope.own(faces.cel.clone().translate(0, femaleHeadOffsetY * unit, 0)),
   };
   return {
+    kits: new Map<boolean, { wardrobe: AvatarWardrobe; outfitParts: Map<OutfitId, AvatarPart> }>(),
     faces, femaleFaces, ink, atlases: new AvatarAtlases(scope),
     hairstyles: { modular: new Map<HairId, AvatarPart>(), female: new Map<HairId, AvatarPart>() },
   };
@@ -82,17 +83,21 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
     : "可旋转的 3D 素体。换衣、换发型，调整下颌和眼距。播放走跑跳，开启高斯补笔对比发梢和衣摆。",
   tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
   height: 20.4, width: 14.5, viewElevation: valley ? 8 : 19, controls, liveControls: true,
-  mount({ scene, scope, redraw }, x, z) {
-    let assets = avatarAssets.get(scope);
-    if (!assets) avatarAssets.set(scope, assets = createAvatarAssets(scope));
+  mount({ scene, scope, assetScope = scope, redraw }, x, z) {
+    let assets = avatarAssets.get(assetScope);
+    if (!assets) avatarAssets.set(assetScope, assets = createAvatarAssets(assetScope));
     const { ink, atlases } = assets;
     const faces = valley ? assets.femaleFaces : assets.faces;
     const hairParts = valley ? assets.hairstyles.female : assets.hairstyles.modular;
     const fit = valley ? fitFemaleAvatar : undefined;
-    const body = buildBody(fit);
-    for (const { geometry } of Object.values(body)) scope.own(geometry);
-    const wardrobe = scope.own(new AvatarWardrobe(body));
-    const outfitParts = new Map<OutfitId, AvatarPart>();
+    let kit = assets.kits.get(valley);
+    if (!kit) {
+      const body = buildBody(fit);
+      for (const { geometry } of Object.values(body)) assetScope.own(geometry);
+      kit = { wardrobe: assetScope.own(new AvatarWardrobe(body)), outfitParts: new Map() };
+      assets.kits.set(valley, kit);
+    }
+    const { wardrobe, outfitParts } = kit;
     const motion = valley ? undefined : new HeroMotion();
     const preview = motion && new HeroPreview(motion);
     const pose = motion && new AvatarMotion(motion);
@@ -185,7 +190,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
           let garment = outfitParts.get(outfit);
           if (!garment) {
             garment = buildOutfit(outfit, fit);
-            scope.own(garment.geometry);
+            assetScope.own(garment.geometry);
             outfitParts.set(outfit, garment);
           }
           let wig = hairParts.get(hair);
@@ -197,7 +202,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
                 ...tip, at: [tip.at[0], tip.at[1] + femaleHeadOffsetY, tip.at[2]] as const,
               }));
             }
-            scope.own(wig.geometry);
+            assetScope.own(wig.geometry);
             hairParts.set(hair, wig);
           }
           avatar.setParts(wardrobe.assemble(key, garment, wig), [...(garment.tips ?? []), ...(wig.tips ?? [])]);

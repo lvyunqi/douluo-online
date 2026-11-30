@@ -6,11 +6,12 @@ export class Controls {
   stickY = 0;
   keys = new Set();
   constructor(canvas, stick) {
-    const thumb = stick.firstElementChild;
+    const thumb = stick.lastElementChild;
     const reset = () => {
       this.stickX = this.stickY = 0;
       this.stickId = this.orbitId = null;
       this.keys.clear();
+      stick.classList.remove("active");
       stick.removeAttribute("style");
       thumb.removeAttribute("style");
     };
@@ -23,6 +24,7 @@ export class Controls {
     });
     addEventListener("keyup", (e) => this.keys.delete(e.code));
     addEventListener("blur", reset);
+    addEventListener("orientationchange", reset);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) reset();
     });
@@ -30,15 +32,16 @@ export class Controls {
       canvas.setPointerCapture(e.pointerId);
       if (
         e.pointerType !== "mouse" &&
-        e.clientX < innerWidth * 0.5 &&
+        e.clientX < innerWidth * 0.42 &&
         this.stickId == null
       ) {
         this.stickId = e.pointerId;
         this.anchorX = e.clientX;
         this.anchorY = e.clientY;
+        stick.classList.add("active");
         Object.assign(stick.style, {
           left: e.clientX + "px",
-          top: e.clientY - 44 + "px",
+          top: e.clientY - 48 + "px",
           bottom: "auto",
           display: "block",
         });
@@ -71,6 +74,7 @@ export class Controls {
       if (e.pointerId === this.stickId) {
         this.stickId = null;
         this.stickX = this.stickY = 0;
+        stick.classList.remove("active");
         stick.removeAttribute("style");
         thumb.removeAttribute("style");
       }

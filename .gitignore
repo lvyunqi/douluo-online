@@ -5,6 +5,7 @@ target/
 # Web
 node_modules/
 /dist/
+/apps/web/dist/
 /demo/dist/
 /apps/web/src/soul_field.wasm
 /demo/apps/web/src/soul_field.wasm
@@ -35,6 +36,7 @@ desktop.ini
 /demo/profiles/
 *.trace
 *.heapprofile
+__pycache__/
 
 # WorldForge release notices copied by the Web entry points
 /apps/web/public/worldforge/

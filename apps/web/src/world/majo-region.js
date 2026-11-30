@@ -1,0 +1,169 @@
+import * as T from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { G } from "../reference/majo-world/core/game.js";
+import { world } from "../reference/majo-world/world/ground.js";
+import { skySystem } from "../reference/majo-world/world/sky.js";
+import { terrainSystem } from "../reference/majo-world/world/terrain.js";
+import { floraSystem } from "../reference/majo-world/world/flora.js";
+import { landformsSystem } from "../reference/majo-world/world/landforms.js";
+import { structuresSystem } from "../reference/majo-world/world/structures.js";
+import { changeTrialLake } from "../reference/majo-world/world/trial-lake.js";
+import manifest from "../reference/majo-world/manifest.json";
+
+// Keep persisted centimetre coordinates and the existing packet layout. The
+// authored map uses a different origin and points west along its main route.
+export const ORIGIN_X = 2224;
+export const ORIGIN_Z = 62;
+
+export function mapPosition(out, x, z, feet = -Infinity) {
+  const px = ORIGIN_X - z;
+  const pz = ORIGIN_Z + x;
+  return out.set(px, world.groundAt(px, pz, feet), pz);
+}
+
+const surveys = {
+  gate: [ORIGIN_X, ORIGIN_Z, 0.16, 6.4, 0.14],
+  village: [2200, 59, 0.2, 8, 0.22],
+  forest: [2077, -20, 1.48, 7, 0.24],
+  meadow: [1906, -202, 1.4, 9, 0.24],
+  lake: [1874, -174, 2.1, 9, 0.2],
+  city: [-2160, -460, 0.02, 6.8, 0.15],
+};
+export { surveys };
+export const surveyNames = {
+  gate: "史莱克东门", village: "东门村舍", forest: "林间小径",
+  meadow: "猎魂草场", lake: "西风湖", city: "远钟城街区",
+};
+
+function cameraClearance(origin, direction, distance) {
+  const skin = 0.16;
+  let nearest = Math.min(distance, world.raycastGround(origin, direction, distance + skin, 0.25) - skin);
+  world.collidersNear(origin.x + direction.x * distance / 2, origin.z + direction.z * distance / 2, distance / 2 + skin, (c) => {
+    let lo = 0, hi = nearest;
+    function clip(p, d, min, max) {
+      if (Math.abs(d) < 1e-8) return p >= min && p <= max;
+      const a = (min - p) / d, b = (max - p) / d;
+      lo = Math.max(lo, Math.min(a, b));
+      hi = Math.min(hi, Math.max(a, b));
+      return lo <= hi;
+    }
+    if (!clip(origin.y, direction.y, c.y0 - skin, c.y1 + skin)) return false;
+    const x = origin.x - c.x, z = origin.z - c.z;
+    if (c.box) {
+      const cos = Math.cos(c.rot || 0), sin = Math.sin(c.rot || 0);
+      if (!clip(x * cos - z * sin, direction.x * cos - direction.z * sin, -c.hw - skin, c.hw + skin) ||
+          !clip(x * sin + z * cos, direction.x * sin + direction.z * cos, -c.hd - skin, c.hd + skin)) return false;
+    } else {
+      const a = direction.x ** 2 + direction.z ** 2;
+      const b = x * direction.x + z * direction.z;
+      const delta = x * x + z * z - (c.r + skin) ** 2;
+      if (a < 1e-8) {
+        if (delta > 0) return false;
+      } else {
+        const disc = b * b - a * delta;
+        if (disc < 0) return false;
+        const root = Math.sqrt(disc);
+        lo = Math.max(lo, (-b - root) / a);
+        hi = Math.min(hi, (-b + root) / a);
+        if (lo > hi) return false;
+      }
+    }
+    nearest = Math.min(nearest, lo);
+    return nearest <= skin;
+  });
+  return Math.max(0.25, nearest);
+}
+
+async function loadMapAssets() {
+  const loader = new GLTFLoader();
+  const textures = new T.TextureLoader();
+  const models = new Map(), maps = new Map();
+  const queue = Object.entries(manifest);
+  let next = 0;
+  async function worker() {
+    for (let i; (i = next++) < queue.length;) {
+      const [key, entry] = queue[i];
+      const url = `${import.meta.env.BASE_URL}majo-world/${entry.file}`;
+      if (entry.type === "model") models.set(key, (await loader.loadAsync(url)).scene);
+      else if (entry.type === "texture") {
+        const texture = await textures.loadAsync(url);
+        texture.colorSpace = T.SRGBColorSpace;
+        maps.set(key, texture);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return {
+    raw: (id) => models.get(id),
+    ready: (id) => models.has(id),
+    model: (id) => models.get(id)?.clone(true),
+    texture: (id) => maps.get(id),
+    info: (id) => manifest[id],
+  };
+}
+
+const desktop = { name: "med", shadowSize: 1536, density: 0.75, viewDist: 1600 };
+const handheld = { name: "low", mobile: true, shadowSize: 1024, density: 0.35, viewDist: 850, bloom: false };
+
+export async function createMajoRegion({ scene, camera, renderer, mobile, progress }) {
+  changeTrialLake(true);
+  Object.assign(G, {
+    scene, camera, renderer, world, mode: "play",
+    quality: mobile ? handheld : desktop,
+    params: {}, settings: {}, state: { flags: {}, playTime: 0 },
+    player: { pos: new T.Vector3(), vel: new T.Vector3(), speed: 0 },
+  });
+  mapPosition(G.player.pos, 0, 0);
+  G.env.focus.copy(G.player.pos);
+  camera.position.copy(G.player.pos).add(new T.Vector3(8, 4, 2));
+  camera.lookAt(G.player.pos);
+  world.onDeform((event) => G.events.emit("terrain:deformed", event));
+  progress("正在读取地貌与素材");
+  G.assets = await loadMapAssets();
+  const loads = [
+    [skySystem, "天空与云影"],
+    [terrainSystem, "地形、水面与道路"],
+    [floraSystem, "草场与树林"],
+    [landformsSystem, "山岩与地标"],
+    [structuresSystem, "街区与房屋"],
+  ];
+  for (const [system, label] of loads) {
+    progress(`正在生成${label}`);
+    await system.init(G);
+  }
+  terrainSystem.start();
+  return {
+    resize(width, height) { G.events.emit("resize", { w: width, h: height }); },
+    draw(dt, seconds, feet) {
+      G.time.t = G.state.playTime = seconds;
+      G.time.dt = G.time.rdt = dt;
+      G.time.frame++;
+      G.player.pos.copy(feet);
+      G.env.focus.copy(feet);
+      for (const [system] of loads) system.update?.(dt, dt);
+      camera.updateMatrixWorld();
+      for (const [system] of loads) system.lateUpdate?.(dt, dt);
+      G.renderFrame();
+    },
+    inspect(x, z) { return world.sample(x, z); },
+    cameraClearance,
+    stats() {
+      return {
+        terrain: G.terrain.stats(),
+        flora: G.flora.stats?.(),
+        water: G.water.stats?.(),
+        structures: Object.keys(G.structures.places),
+        colliders: world.colliders.length,
+        errors: G.errors.map(({ where, message }) => ({ where, message })),
+      };
+    },
+    move(position, x, z) {
+      const y = position.y;
+      position.x = x;
+      position.z = z;
+      position.y = world.groundAt(x, z, y);
+      world.resolveCollisions(position, 0.32, 1.74);
+      position.y = world.groundAt(position.x, position.z, y);
+    },
+  };
+}

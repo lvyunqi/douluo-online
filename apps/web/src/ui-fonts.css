@@ -1,0 +1,12 @@
+@font-face {
+  font-family: "Douluo WenKai";
+  src: url("./reference/majo/LXGWWenKaiLite-UI.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+.ui-font-ready body,
+.ui-font-ready .name {
+  font-family: "Douluo WenKai", "Microsoft YaHei", sans-serif;
+}

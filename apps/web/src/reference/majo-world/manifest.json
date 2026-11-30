@@ -1,0 +1,1475 @@
+{
+  "nat_crystal_3": {
+    "file": "models/nature/nature/nat_crystal_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate RPG Pack, https://quaternius.com/packs/ultimaterpg.html",
+    "scale": 1,
+    "size": [
+      0.84,
+      2,
+      0.74
+    ],
+    "tris": 12,
+    "materials": [
+      "crystal"
+    ],
+    "clips": [],
+    "notes": "single green spike crystal. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "nat_crystal_cluster_1": {
+    "file": "models/nature/nature/nat_crystal_cluster_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate RPG Pack, https://quaternius.com/packs/ultimaterpg.html",
+    "scale": 1,
+    "size": [
+      2.44,
+      1.8,
+      2.2
+    ],
+    "tris": 220,
+    "materials": [
+      "crystal"
+    ],
+    "clips": [],
+    "notes": "purple crystal cluster built from five Crystal1 copies. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "nat_crystal_cluster_2": {
+    "file": "models/nature/nature/nat_crystal_cluster_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate RPG Pack, https://quaternius.com/packs/ultimaterpg.html",
+    "scale": 1,
+    "size": [
+      2.47,
+      2.2,
+      2.26
+    ],
+    "tris": 580,
+    "materials": [
+      "crystal"
+    ],
+    "clips": [],
+    "notes": "pink crystal cluster built from five Crystal2 copies. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "nat_crystal_cluster_3": {
+    "file": "models/nature/nature/nat_crystal_cluster_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate RPG Pack, https://quaternius.com/packs/ultimaterpg.html",
+    "scale": 1,
+    "size": [
+      3.08,
+      2.6,
+      2.79
+    ],
+    "tris": 60,
+    "materials": [
+      "crystal"
+    ],
+    "clips": [],
+    "notes": "green crystal cluster built from five Crystal3 copies. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "nat_crystal_cluster_4": {
+    "file": "models/nature/nature/nat_crystal_cluster_4.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "iPoly3D",
+    "source": "Poly Pizza (iPoly3D), https://poly.pizza/m/WzWPKHFMkL",
+    "scale": 1,
+    "size": [
+      2.34,
+      2.4,
+      2.59
+    ],
+    "tris": 378,
+    "materials": [
+      "crystal"
+    ],
+    "clips": [],
+    "notes": "blue crystal cluster (iPoly3D). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "nat_crystal_cluster_6": {
+    "file": "models/nature/nature/nat_crystal_cluster_6.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Poly Pizza (Quaternius), https://poly.pizza/m/pf5lzmgr2J",
+    "scale": 1,
+    "size": [
+      2.85,
+      3.2,
+      2.87
+    ],
+    "tris": 590,
+    "materials": [
+      "crystal"
+    ],
+    "clips": [],
+    "notes": "chunky purple crystal group (Quaternius). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "nat_crystal_mineral_1": {
+    "file": "models/nature/nature/nat_crystal_mineral_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate RPG Pack, https://quaternius.com/packs/ultimaterpg.html",
+    "scale": 1,
+    "size": [
+      1.34,
+      1,
+      1.29
+    ],
+    "tris": 498,
+    "materials": [
+      "rock",
+      "crystal"
+    ],
+    "clips": [],
+    "notes": "crystal-on-rock mineral (crystal + rock). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "nat_fallen_trunk_1": {
+    "file": "models/refined/nat_fallen_trunk_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      8.38,
+      1.74,
+      1.21
+    ],
+    "tris": 2536,
+    "materials": [
+      "trunk"
+    ],
+    "clips": [],
+    "notes": "fallen bare trunk (source tree laid down, ~8 m). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/nature/nat_fallen_trunk_1.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "nat_log_1": {
+    "file": "models/refined/nat_log_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      0.59,
+      0.7,
+      2.5
+    ],
+    "tris": 1856,
+    "materials": [
+      "trunk",
+      "cap",
+      "stem"
+    ],
+    "clips": [],
+    "notes": "fallen log with small mushrooms (trunk, cap, stem). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/nature/nat_log_1.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "nat_log_moss_1": {
+    "file": "models/refined/nat_log_moss_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      1.04,
+      0.8,
+      3.1
+    ],
+    "tris": 2456,
+    "materials": [
+      "trunk",
+      "moss",
+      "cap",
+      "stem"
+    ],
+    "clips": [],
+    "notes": "mossy log. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/nature/nat_log_moss_1.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "nat_stump_1": {
+    "file": "models/refined/nat_stump_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      1.3,
+      0.59,
+      0.99
+    ],
+    "tris": 928,
+    "materials": [
+      "trunk",
+      "cut",
+      "moss"
+    ],
+    "clips": [],
+    "notes": "tree stump (trunk, cut, moss). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/nature/nat_stump_1.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "plant_bush_1": {
+    "file": "models/nature/plants/plant_bush_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      1.8,
+      1.14,
+      1.8
+    ],
+    "tris": 168,
+    "materials": [
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "low round bush. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_bush_2": {
+    "file": "models/nature/plants/plant_bush_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      2.2,
+      1.25,
+      1.88
+    ],
+    "tris": 476,
+    "materials": [
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "lumpy bush. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_bush_3": {
+    "file": "models/nature/plants/plant_bush_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      2.4,
+      1.11,
+      2.4
+    ],
+    "tris": 272,
+    "materials": [
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "flat shrub mound. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_bush_4": {
+    "file": "models/nature/plants/plant_bush_4.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      2.2,
+      1.06,
+      1.86
+    ],
+    "tris": 284,
+    "materials": [
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "pointed topiary-ish bush. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_bush_berries": {
+    "file": "models/nature/plants/plant_bush_berries.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      1.5,
+      1.27,
+      1.49
+    ],
+    "tris": 478,
+    "materials": [
+      "leaves",
+      "berry"
+    ],
+    "clips": [],
+    "notes": "bush with berries (leaves + berry). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_bush_snow": {
+    "file": "models/nature/plants/plant_bush_snow.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      1.25,
+      1.16,
+      1.6
+    ],
+    "tris": 460,
+    "materials": [
+      "snow",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "snowy bush. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_fern_1": {
+    "file": "models/nature/plants/plant_fern_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Stylized Nature MegaKit (Standard), https://quaternius.itch.io/stylized-nature-megakit",
+    "scale": 1,
+    "size": [
+      1.4,
+      0.42,
+      1.31
+    ],
+    "tris": 288,
+    "materials": [
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "painted fern, alpha-cut leaf texture. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour. Embedded 256px texture."
+  },
+  "plant_fern_2": {
+    "file": "models/nature/plants/plant_fern_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Poly Pizza (Quaternius), https://poly.pizza/m/jqcanvH7D6",
+    "scale": 1,
+    "size": [
+      1.2,
+      0.36,
+      1.13
+    ],
+    "tris": 288,
+    "materials": [
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "small fern, alpha-cut leaf texture. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour. Embedded 256px texture."
+  },
+  "plant_flower_2": {
+    "file": "models/nature/plants/plant_flower_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Crops Pack, https://quaternius.com/packs/ultimatecrops.html",
+    "scale": 1,
+    "size": [
+      0.28,
+      0.79,
+      0.28
+    ],
+    "tris": 184,
+    "materials": [
+      "petal",
+      "stem"
+    ],
+    "clips": [],
+    "notes": "tall blue flower (petal + stem). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_flower_4": {
+    "file": "models/nature/plants/plant_flower_4.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      0.48,
+      0.8,
+      0.6
+    ],
+    "tris": 200,
+    "materials": [
+      "stem",
+      "petal",
+      "center"
+    ],
+    "clips": [],
+    "notes": "flower patch, cyan petals + yellow centres. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_lilypad_1": {
+    "file": "models/refined/plant_lilypad_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      1.1,
+      0.2,
+      1.09
+    ],
+    "tris": 792,
+    "materials": [
+      "leaves",
+      "petal"
+    ],
+    "clips": [],
+    "notes": "lily pad with pink flower. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/plants/plant_lilypad_1.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "plant_lilypad_2": {
+    "file": "models/refined/plant_lilypad_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Medieval Hexagon Pack 1.0, https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "scale": 1,
+    "size": [
+      1,
+      0.12,
+      1
+    ],
+    "tris": 1088,
+    "materials": [
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "flat lily pad. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/plants/plant_lilypad_2.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "plant_lotus_1": {
+    "file": "models/refined/plant_lotus_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Moonveil Miko (original procedural, tools/refine-models.mjs)",
+    "source": "original",
+    "scale": 1,
+    "size": [
+      0.84,
+      0.32,
+      0.84
+    ],
+    "tris": 914,
+    "materials": [
+      "petal",
+      "center",
+      "pad"
+    ],
+    "clips": [],
+    "notes": "Original procedural lotus (tools/refine-models.mjs buildLotus): three rings of cupped petals, seed pod, own pad. Flora material names petal / center / pad.",
+    "orig": "models/nature/plants/plant_lotus_1.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "plant_mushroom_giant_1": {
+    "file": "models/nature/plants/plant_mushroom_giant_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Crops Pack, https://quaternius.com/packs/ultimatecrops.html",
+    "scale": 1,
+    "size": [
+      7.71,
+      9,
+      7.7
+    ],
+    "tris": 900,
+    "materials": [
+      "stem",
+      "cap"
+    ],
+    "clips": [],
+    "notes": "GIANT spotted mushroom; cap / stem recolour for glowing east. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_mushroom_giant_2": {
+    "file": "models/nature/plants/plant_mushroom_giant_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Crops Pack, https://quaternius.com/packs/ultimatecrops.html",
+    "scale": 1,
+    "size": [
+      6.69,
+      6,
+      6.69
+    ],
+    "tris": 1498,
+    "materials": [
+      "stem",
+      "cap"
+    ],
+    "clips": [],
+    "notes": "GIANT broad flat-capped mushroom. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_mushroom_giant_3": {
+    "file": "models/nature/plants/plant_mushroom_giant_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Platformer Game Kit, https://quaternius.com/packs/platformergamekit.html",
+    "scale": 1,
+    "size": [
+      8.5,
+      5,
+      8.28
+    ],
+    "tris": 138,
+    "materials": [
+      "stem",
+      "cap"
+    ],
+    "clips": [],
+    "notes": "GIANT squat fat toadstool (non-uniform scale of source). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_mushroom_giant_4": {
+    "file": "models/nature/plants/plant_mushroom_giant_4.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Crops Pack, https://quaternius.com/packs/ultimatecrops.html",
+    "scale": 1,
+    "size": [
+      3.29,
+      12,
+      3.29
+    ],
+    "tris": 598,
+    "materials": [
+      "stem",
+      "cap"
+    ],
+    "clips": [],
+    "notes": "GIANT tall slim mushroom (non-uniform scale of source). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_mushroom_small_1": {
+    "file": "models/refined/plant_mushroom_small_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Crops Pack, https://quaternius.com/packs/ultimatecrops.html",
+    "scale": 1,
+    "size": [
+      0.22,
+      0.34,
+      0.22
+    ],
+    "tris": 816,
+    "materials": [
+      "stem",
+      "cap"
+    ],
+    "clips": [],
+    "notes": "small spotted mushroom. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/plants/plant_mushroom_small_1.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "plant_mushroom_small_3": {
+    "file": "models/refined/plant_mushroom_small_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Platformer Game Kit, https://quaternius.com/packs/platformergamekit.html",
+    "scale": 1,
+    "size": [
+      0.4,
+      0.4,
+      0.39
+    ],
+    "tris": 552,
+    "materials": [
+      "stem",
+      "cap"
+    ],
+    "clips": [],
+    "notes": "small toadstool. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/plants/plant_mushroom_small_3.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "plant_pumpkin_1": {
+    "file": "models/refined/plant_pumpkin_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Crops Pack, https://quaternius.com/packs/ultimatecrops.html",
+    "scale": 1,
+    "size": [
+      0.8,
+      0.76,
+      0.79
+    ],
+    "tris": 1584,
+    "materials": [
+      "fruit",
+      "stem"
+    ],
+    "clips": [],
+    "notes": "pumpkin (fruit + stem). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/plants/plant_pumpkin_1.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "plant_pumpkin_2": {
+    "file": "models/refined/plant_pumpkin_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Halloween Bits 1.0, https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0",
+    "scale": 1,
+    "size": [
+      0.9,
+      0.63,
+      0.9
+    ],
+    "tris": 1224,
+    "materials": [
+      "fruit"
+    ],
+    "clips": [],
+    "notes": "yellow pumpkin. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour.",
+    "orig": "models/nature/plants/plant_pumpkin_2.glb",
+    "refined": 2,
+    "mats": {}
+  },
+  "plant_reed_1": {
+    "file": "models/nature/plants/plant_reed_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Medieval Hexagon Pack 1.0, https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "scale": 1,
+    "size": [
+      0.99,
+      1.6,
+      0.65
+    ],
+    "tris": 162,
+    "materials": [
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "cattail / reed clump. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "plant_reed_2": {
+    "file": "models/nature/plants/plant_reed_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Medieval Hexagon Pack 1.0, https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "scale": 1,
+    "size": [
+      0.94,
+      1.2,
+      1.05
+    ],
+    "tris": 200,
+    "materials": [
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "broad reed clump. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_boulder_2": {
+    "file": "models/nature/rocks/rock_boulder_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      0.8,
+      0.9,
+      0.83
+    ],
+    "tris": 84,
+    "materials": [
+      "rock"
+    ],
+    "clips": [],
+    "notes": "small rock (0.9 m). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_boulder_3": {
+    "file": "models/nature/rocks/rock_boulder_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      1.4,
+      1.5,
+      1.3
+    ],
+    "tris": 168,
+    "materials": [
+      "rock"
+    ],
+    "clips": [],
+    "notes": "medium rock (1.5 m). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_boulder_4": {
+    "file": "models/nature/rocks/rock_boulder_4.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      2.58,
+      2.2,
+      2.56
+    ],
+    "tris": 168,
+    "materials": [
+      "rock"
+    ],
+    "clips": [],
+    "notes": "large rock (2.2 m). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_boulder_5": {
+    "file": "models/nature/rocks/rock_boulder_5.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      3.34,
+      3.5,
+      2.73
+    ],
+    "tris": 320,
+    "materials": [
+      "rock"
+    ],
+    "clips": [],
+    "notes": "big boulder (3.5 m). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_boulder_6": {
+    "file": "models/nature/rocks/rock_boulder_6.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      6.88,
+      5.5,
+      6.63
+    ],
+    "tris": 320,
+    "materials": [
+      "rock"
+    ],
+    "clips": [],
+    "notes": "huge boulder (5.5 m). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_cliff_1": {
+    "file": "models/nature/rocks/rock_cliff_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      6.06,
+      6,
+      6.72
+    ],
+    "tris": 499,
+    "materials": [
+      "rock"
+    ],
+    "clips": [],
+    "notes": "stepped cliff chunk. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_cliff_2": {
+    "file": "models/nature/rocks/rock_cliff_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      6.11,
+      5.5,
+      4.24
+    ],
+    "tris": 500,
+    "materials": [
+      "rock"
+    ],
+    "clips": [],
+    "notes": "wide stepped cliff chunk. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_moss_1": {
+    "file": "models/nature/rocks/rock_moss_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      1.52,
+      1.6,
+      2.55
+    ],
+    "tris": 128,
+    "materials": [
+      "rock",
+      "moss"
+    ],
+    "clips": [],
+    "notes": "mossy tall rock (rock + moss). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_moss_2": {
+    "file": "models/nature/rocks/rock_moss_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      0.56,
+      1.1,
+      0.54
+    ],
+    "tris": 70,
+    "materials": [
+      "rock",
+      "moss"
+    ],
+    "clips": [],
+    "notes": "mossy rock. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_snow_1": {
+    "file": "models/nature/rocks/rock_snow_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      1.67,
+      1.8,
+      2.81
+    ],
+    "tris": 188,
+    "materials": [
+      "rock",
+      "snow"
+    ],
+    "clips": [],
+    "notes": "snow-capped rock (rock + snow). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_snow_2": {
+    "file": "models/nature/rocks/rock_snow_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      0.59,
+      1.2,
+      0.57
+    ],
+    "tris": 102,
+    "materials": [
+      "rock",
+      "snow"
+    ],
+    "clips": [],
+    "notes": "snow-capped small rock. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_standing_1": {
+    "file": "models/nature/rocks/rock_standing_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      2.77,
+      6,
+      2.77
+    ],
+    "tris": 223,
+    "materials": [
+      "rock"
+    ],
+    "clips": [],
+    "notes": "tall stacked standing stone / spire. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "rock_standing_3": {
+    "file": "models/nature/rocks/rock_standing_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      3.61,
+      3.8,
+      6.06
+    ],
+    "tris": 128,
+    "materials": [
+      "rock"
+    ],
+    "clips": [],
+    "notes": "slab standing stone. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_bamboo_1": {
+    "file": "models/nature/trees/tree_bamboo_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Crops Pack, https://quaternius.com/packs/ultimatecrops.html",
+    "scale": 1,
+    "size": [
+      1.75,
+      9,
+      1.84
+    ],
+    "tris": 644,
+    "materials": [
+      "stalk"
+    ],
+    "clips": [],
+    "notes": "bamboo clump (single material \"stalk\"; leaf tufts included). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_bamboo_2": {
+    "file": "models/nature/trees/tree_bamboo_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Crops Pack, https://quaternius.com/packs/ultimatecrops.html",
+    "scale": 1,
+    "size": [
+      1.31,
+      6,
+      1.39
+    ],
+    "tris": 492,
+    "materials": [
+      "stalk"
+    ],
+    "clips": [],
+    "notes": "shorter bamboo clump. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_birch_1": {
+    "file": "models/nature/trees/tree_birch_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      4.29,
+      9,
+      6.25
+    ],
+    "tris": 1704,
+    "materials": [
+      "trunk",
+      "leaves_dark",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "white birch. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_broadleaf_1": {
+    "file": "models/nature/trees/tree_broadleaf_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      5.35,
+      7,
+      5.47
+    ],
+    "tris": 530,
+    "materials": [
+      "trunk",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "round toon canopy, side puff. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_broadleaf_2": {
+    "file": "models/nature/trees/tree_broadleaf_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      6.91,
+      8.5,
+      5.94
+    ],
+    "tris": 636,
+    "materials": [
+      "trunk",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "round toon canopy, two puffs. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_broadleaf_3": {
+    "file": "models/nature/trees/tree_broadleaf_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      9.42,
+      11,
+      8.1
+    ],
+    "tris": 1364,
+    "materials": [
+      "trunk",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "big round toon canopy, three puffs. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_broadleaf_4": {
+    "file": "models/nature/trees/tree_broadleaf_4.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      4.54,
+      8,
+      5.17
+    ],
+    "tris": 1351,
+    "materials": [
+      "trunk",
+      "leaves",
+      "leaves_dark"
+    ],
+    "clips": [],
+    "notes": "faceted tall broadleaf, smooth normals. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_broadleaf_5": {
+    "file": "models/nature/trees/tree_broadleaf_5.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      3.5,
+      9.5,
+      4.29
+    ],
+    "tris": 1584,
+    "materials": [
+      "trunk",
+      "leaves",
+      "leaves_dark"
+    ],
+    "clips": [],
+    "notes": "faceted tall broadleaf, two leaf tones. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_broadleaf_snow_1": {
+    "file": "models/nature/trees/tree_broadleaf_snow_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      3.3,
+      9,
+      4.04
+    ],
+    "tris": 1672,
+    "materials": [
+      "trunk",
+      "leaves",
+      "snow"
+    ],
+    "clips": [],
+    "notes": "snow-dusted broadleaf (trunk, leaves, snow). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_cherry_2": {
+    "file": "models/nature/trees/tree_cherry_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      5.29,
+      6,
+      5.29
+    ],
+    "tris": 978,
+    "materials": [
+      "trunk",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "flat umbrella crown recoloured pink (sakura / niwaki look). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_dead_1": {
+    "file": "models/nature/trees/tree_dead_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      4.62,
+      6.5,
+      2.56
+    ],
+    "tris": 936,
+    "materials": [
+      "trunk"
+    ],
+    "clips": [],
+    "notes": "bare twisted tree. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_dead_2": {
+    "file": "models/nature/trees/tree_dead_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      2.26,
+      7,
+      0.84
+    ],
+    "tris": 448,
+    "materials": [
+      "trunk"
+    ],
+    "clips": [],
+    "notes": "bare slender snag. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_dead_3": {
+    "file": "models/nature/trees/tree_dead_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      2.21,
+      6,
+      3.14
+    ],
+    "tris": 1424,
+    "materials": [
+      "trunk"
+    ],
+    "clips": [],
+    "notes": "broken dead trunk. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_dead_snow_1": {
+    "file": "models/nature/trees/tree_dead_snow_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      2.59,
+      5.49,
+      5.25
+    ],
+    "tris": 1798,
+    "materials": [
+      "trunk",
+      "snow"
+    ],
+    "clips": [],
+    "notes": "snowy dead tree. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_ginkgo_1": {
+    "file": "models/nature/trees/tree_ginkgo_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      4.23,
+      11,
+      4.76
+    ],
+    "tris": 1730,
+    "materials": [
+      "trunk",
+      "leaves",
+      "leaves_dark"
+    ],
+    "clips": [],
+    "notes": "birch geometry recoloured to ginkgo gold + grey-brown bark; slender oval crown. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_ginkgo_2": {
+    "file": "models/nature/trees/tree_ginkgo_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      3.08,
+      13,
+      5.02
+    ],
+    "tris": 1734,
+    "materials": [
+      "trunk",
+      "leaves",
+      "leaves_dark"
+    ],
+    "clips": [],
+    "notes": "tall birch geometry recoloured to ginkgo gold. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_maple_2": {
+    "file": "models/nature/trees/tree_maple_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      3.32,
+      9,
+      4.07
+    ],
+    "tris": 1584,
+    "materials": [
+      "trunk",
+      "leaves",
+      "leaves_dark"
+    ],
+    "clips": [],
+    "notes": "autumn-orange tall tree (leaves + leaves_dark). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_maple_3": {
+    "file": "models/nature/trees/tree_maple_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      4.25,
+      7.5,
+      4.85
+    ],
+    "tris": 1351,
+    "materials": [
+      "trunk",
+      "leaves",
+      "leaves_dark"
+    ],
+    "clips": [],
+    "notes": "autumn-orange compact tree. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_pine_1": {
+    "file": "models/nature/trees/tree_pine_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      3.04,
+      8,
+      3.04
+    ],
+    "tris": 404,
+    "materials": [
+      "trunk",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "stacked-cone fir. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_pine_2": {
+    "file": "models/nature/trees/tree_pine_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      4.08,
+      11,
+      3.6
+    ],
+    "tris": 522,
+    "materials": [
+      "trunk",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "stacked-cone fir with side tufts. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_pine_3": {
+    "file": "models/nature/trees/tree_pine_3.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      5.46,
+      10,
+      4.98
+    ],
+    "tris": 1566,
+    "materials": [
+      "trunk",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "layered pine. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_pine_snow_1": {
+    "file": "models/nature/trees/tree_pine_snow_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      5.04,
+      10,
+      5.49
+    ],
+    "tris": 1681,
+    "materials": [
+      "trunk",
+      "leaves",
+      "snow"
+    ],
+    "clips": [],
+    "notes": "snowy pine (trunk, leaves, snow). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_willow_1": {
+    "file": "models/nature/trees/tree_willow_1.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      3.92,
+      7,
+      5.91
+    ],
+    "tris": 1044,
+    "materials": [
+      "trunk",
+      "leaves_dark"
+    ],
+    "clips": [],
+    "notes": "weeping willow, drooping crown. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_willow_2": {
+    "file": "models/nature/trees/tree_willow_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      2.93,
+      7,
+      7.22
+    ],
+    "tris": 1624,
+    "materials": [
+      "trunk",
+      "leaves_dark"
+    ],
+    "clips": [],
+    "notes": "narrow weeping willow. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "bld_boat_rowing": {
+    "type": "model",
+    "file": "models/refined/bld_boat_rowing.glb",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "poly.pizza Boat — https://poly.pizza/m/5UEl54KsuC",
+    "scale": 0.49941,
+    "size": [
+      2.332,
+      1.004,
+      4.5
+    ],
+    "tris": 896,
+    "materials": [
+      "DarkWood",
+      "Wood"
+    ],
+    "clips": [],
+    "notes": "material: wood; real-world size ~2.33 x 1.00 x 4.50 m (x,y,z) after scale; scale is NOT baked, apply `scale` on load.",
+    "orig": "models/structures/bld_boat_rowing.glb",
+    "refined": 2,
+    "mats": {
+      "DarkWood_wood": {
+        "surface": "wood",
+        "look": {
+          "rim": 0.3
+        }
+      },
+      "Wood_wood": {
+        "surface": "wood",
+        "look": {
+          "rim": 0.3
+        }
+      }
+    }
+  }
+}

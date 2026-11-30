@@ -4,12 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --base=/alpha/",
-    "build": "vite build --base=/alpha/"
+    "dev": "vite --base=/",
+    "build": "vite build --base=/"
   },
   "dependencies": {
+    "@worldforge/render-gaussian": "https://github.com/lvyunqi/WorldForge/releases/download/v0.1.0/worldforge-render-gaussian-0.1.0.tgz",
     "@worldforge/web": "https://github.com/lvyunqi/WorldForge/releases/download/v0.1.0/worldforge-web-0.1.0.tgz",
-    "three": "0.181.2"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "vite": "7.3.1"

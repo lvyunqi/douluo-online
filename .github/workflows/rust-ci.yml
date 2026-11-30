@@ -5,13 +5,11 @@ on:
     paths:
       - "demo/**"
       - "crates/east-gate/**"
-      - "apps/web/**"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
       - "demo/**"
       - "crates/east-gate/**"
-      - "apps/web/**"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
 
@@ -97,14 +95,6 @@ jobs:
           node scripts/root-smoke.mjs
           node scripts/shadow-smoke.mjs
           node scripts/world-clock-smoke.mjs
-
-      - name: Build east gate multiplayer entry
-        working-directory: apps/web
-        run: |
-          npm ci --no-audit --no-fund
-          npm run build
-          node ../../demo/scripts/size.mjs
-          mv dist ../../demo/dist/alpha
 
       - name: Package verified game
         run: |

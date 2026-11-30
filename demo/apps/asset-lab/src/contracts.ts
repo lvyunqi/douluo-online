@@ -72,6 +72,7 @@ export interface Exhibit<Shared> {
 
 export interface MountContext<Shared> {
   scope: ResourceScope;
+  assetScope?: ResourceScope;
   scene: Scene;
   shared: Shared;
   beforeDraw(callback: (camera: PerspectiveCamera) => void): void;

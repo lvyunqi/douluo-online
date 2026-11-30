@@ -1,0 +1,38 @@
+name: Douluo world web
+
+on:
+  push:
+    paths:
+      - "apps/web/**"
+      - "demo/apps/asset-lab/src/**"
+      - ".github/workflows/world-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Verify and compress the web package
+        run: |
+          printf '%s\n' "$GITHUB_SHA" > dist/COMMIT
+          node scripts/pack.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: douluo-world-web
+          path: apps/web/dist/
+          if-no-files-found: error
+          compression-level: 1
