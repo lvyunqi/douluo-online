@@ -156,7 +156,18 @@ try {
     return metrics.status === "就绪" && metrics.wardrobePaint === true;
   });
   assert.equal(await page.getByLabel("服装", { exact: true }).inputValue(), "ginkgo");
-  assert.equal(await page.getByLabel("发型", { exact: true }).inputValue(), "ginkgo");
+  assert.equal(await page.getByLabel("发型", { exact: true }).inputValue(), "apricot");
+  assert.equal(await page.getByLabel("脸型", { exact: true }).inputValue(), "cel");
+  const faceSwap = await page.evaluate(() => {
+    const id = "avatar-valley";
+    assetLab.seek(.32);
+    const before = assetLab.capture(), assemblies = assetLab.inspect(id).metrics.assemblies;
+    assetLab.configure(id, {face:"classic"});
+    const changed = before !== assetLab.capture();
+    assetLab.configure(id, {face:"cel"});
+    return changed && before === assetLab.capture() && assemblies === assetLab.inspect(id).metrics.assemblies;
+  });
+  assert.equal(faceSwap, true);
   await shot(page, "asset-lab-avatar-ginkgo");
   assert.deepEqual(await clipChoices(page), valleyChoices);
   assert.deepEqual(await page.getByLabel("原版动作").selectOption({ label: "奔跑" }), ["Run"]);

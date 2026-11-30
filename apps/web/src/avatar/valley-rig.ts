@@ -1,7 +1,7 @@
 import { AnimationMixer, Matrix4, Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from "three";
 import { unit } from "../hero-motion";
 import { avatarBoneCount, avatarJoints } from "./motion";
-import { femaleAvatarBindPoint } from "./female-profile";
+import { femaleAvatarBindPoint, femaleSoleY } from "./female-profile";
 import { smooth } from "../locomotion";
 import { AvatarHairSway } from "./hair-motion";
 
@@ -194,10 +194,10 @@ export class ValleyAvatarRig {
       const foot = this.palette[id];
       skinMatrix.multiplyMatrices(foot.node.matrixWorld, foot.inverseBind);
       const [x, , z] = femaleAvatarBindPoint(id);
-      sole = Math.min(sole, this.p.set(x * unit, 0, (z - 2) * unit).applyMatrix4(skinMatrix).y,
-        this.p.set(x * unit, 0, (z + 5.6) * unit).applyMatrix4(skinMatrix).y);
+      sole = Math.min(sole, this.p.set(x * unit, femaleSoleY * unit, (z - 2) * unit).applyMatrix4(skinMatrix).y,
+        this.p.set(x * unit, femaleSoleY * unit, (z + 5.6) * unit).applyMatrix4(skinMatrix).y);
     }
-    const floor = -Math.min(sole, 0.52);
+    const floor = -Math.min(sole, femaleSoleY * unit + 0.52);
     this.height = floor + (this.outgoingHeight - floor) * (1 - fade);
     const correction = this.correction.makeTranslation(0, this.height, 0);
     for (let i = 0; i < this.palette.length; i++) {

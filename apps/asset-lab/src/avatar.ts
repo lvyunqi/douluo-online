@@ -4,7 +4,7 @@ import eyeArt from "../../web/src/assets/avatar-eyes.png";
 import { smooth } from "../../web/src/locomotion";
 import { HeroMotion, unit } from "../../web/src/hero-motion";
 import { AvatarCloth } from "../../web/src/avatar/cloth";
-import { buildFace } from "../../web/src/avatar/face";
+import { buildFace, type FaceStyle } from "../../web/src/avatar/face";
 import { femaleAvatarBindPoint, fitFemaleAvatar } from "../../web/src/avatar/female-profile";
 import { buildBody, buildHair, buildOutfit, hairAtlas, hairLabels, outfitAtlas, outfitLabels, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import { AvatarMotion, avatarBoneCount, avatarBoneSegmentCount, avatarJoints } from "../../web/src/avatar/motion";
@@ -22,12 +22,11 @@ eyes.src = eyeArt;
 export const prepareAvatar = () => eyes.decode();
 
 function createAvatarAssets(scope: ResourceScope) {
-  const face = scope.own(buildFace());
   const ink = scope.own(new Texture(eyes));
   ink.colorSpace = SRGBColorSpace;
   ink.needsUpdate = true;
   return {
-    face, ink, atlases: new AvatarAtlases(scope),
+    faces: { classic: scope.own(buildFace()), cel: scope.own(buildFace("cel")) }, ink, atlases: new AvatarAtlases(scope),
     hairstyles: new Map<HairId, AvatarPart>(),
   };
 }
@@ -53,7 +52,8 @@ const viewControls = [
 function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
   const controls = [
     choice("outfit", "服装", valley ? "ginkgo" : "river", outfitLabels),
-    choice("hair", "发型", valley ? "ginkgo" : "pony", hairLabels),
+    choice("hair", "发型", valley ? "apricot" : "pony", hairLabels),
+    choice("face", "脸型", valley ? "cel" : "classic", { cel: "软圆杏眼", classic: "旅者原貌" }),
     ...faceControls, ...(valley ? [
     choice("clip", "原版动作", "Idle", valleyClipLabels),
     range("speed", "播放倍率", 1, 0.25, 2, 0.05),
@@ -68,11 +68,11 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
     ? "将 Painted Valley 的 65 关节和 33 段原版动作重定向到斗罗女性素体。可换装、捏脸、暂停检查肩肘与髋膝。"
     : "可旋转的 3D 素体。换衣、换发型，调整下颌和眼距。播放走跑跳，开启高斯补笔对比发梢和衣摆。",
   tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
-  height: 20.4, width: 14.5, viewElevation: 19, controls, liveControls: true,
+  height: 20.4, width: 14.5, viewElevation: valley ? 8 : 19, controls, liveControls: true,
   mount({ scene, scope, redraw }, x, z) {
     let assets = avatarAssets.get(scope);
     if (!assets) avatarAssets.set(scope, assets = createAvatarAssets(scope));
-    const { face, ink, atlases, hairstyles: hairParts } = assets;
+    const { faces, ink, atlases, hairstyles: hairParts } = assets;
     const fit = valley ? fitFemaleAvatar : undefined;
     const body = buildBody(fit);
     for (const { geometry } of Object.values(body)) scope.own(geometry);
@@ -86,7 +86,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
     let status = "未加载", disposed = false;
     let lastSample: Sample = { seconds: 0, dt: 0, reset: true };
     const cloth = new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined);
-    const avatar = scope.own(new AvatarSurface(matrices, face, ink, atlases.uniforms, cloth, unit));
+    const avatar = scope.own(new AvatarSurface(matrices, valley ? faces.cel : faces.classic, ink, atlases.uniforms, cloth, unit));
     const bonePoints = new Float32Array(segments * 6);
     const attribute = new BufferAttribute(bonePoints, 3).setUsage(DynamicDrawUsage);
     const skeleton = new LineSegments(
@@ -159,6 +159,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
       },
       apply(values) {
         settings = values;
+        avatar.face.geometry = faces[values.face as FaceStyle];
         const outfit = values.outfit as OutfitId;
         const hair = values.hair as HairId;
         const key = `${outfit}/${hair}`;
@@ -202,10 +203,10 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
           groundOffset: imported?.floorCorrection ?? 0,
         } : { action: motion!.action, pose: motion!.phase, height: preview!.lift }),
         blink: avatar.expression.x, smile: avatar.expression.y,
-        faceVertices: face.attributes.position.count,
+        faceStyle: String(settings.face), faceVertices: avatar.face.geometry.attributes.position.count,
         wardrobePaint: paintPacks.length > 0 && paintPacks.every(id => atlases.ready(id)),
         cloth: cloth.active,
-        triangles: ((avatar.shell.geometry.index?.count ?? 0) + (face.index?.count ?? 0)) / 3,
+        triangles: ((avatar.shell.geometry.index?.count ?? 0) + (avatar.face.geometry.index?.count ?? 0)) / 3,
         opaqueDraws: 2,
         splats: avatar.accents.visible ? avatar.accents.geometry.instanceCount : 0,
       }),

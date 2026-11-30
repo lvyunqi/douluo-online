@@ -7,6 +7,7 @@ import { type AvatarPart, type Tip } from "./render";
 import { atlasTile, type AvatarAtlasId } from "./wardrobe-atlas";
 import { lowTailRoots } from "./hair-motion";
 import { hairSplat, loftHair } from "./hair-splats";
+import { buildApricotHair } from "./cel-hair";
 
 const cx = -1;
 const shortsCuff = -9;
@@ -23,7 +24,7 @@ const pigment = {
 export const outfitLabels = Object.fromEntries(Object.entries(wardrobe).map(([id, recipe]) => [id, recipe.name]));
 export type OutfitId = keyof typeof wardrobe;
 export const hairLabels = { pony: "束马尾", short: "短发", ginkgo: "栗色低发髻", braid: "墨棕半束长发",
-  twin: "靛蓝双丸子", bob: "云弧短发", ribbon: "缎带双低马尾" };
+  twin: "靛蓝双丸子", bob: "云弧短发", ribbon: "缎带双低马尾", apricot: "杏羽翘短发", swallow: "杏羽双翘" };
 export type HairId = keyof typeof hairLabels;
 export const outfitAtlas: Partial<Record<OutfitId, AvatarAtlasId>> = { ginkgo: "ginkgo", hanfu: "hanfu", academy: "academy" };
 export const hairAtlas: Partial<Record<HairId, AvatarAtlasId>> = { ginkgo: "ginkgo", braid: "hanfu", twin: "academy", bob: "academy", ribbon: "ginkgo" };
@@ -321,6 +322,7 @@ function hairBow(mesh: AvatarMesh, knot: Point, shade: string, shadow: string, b
 }
 
 export function buildHair(style: HairId): AvatarPart {
+  if (style === "apricot" || style === "swallow") return buildApricotHair(style === "swallow");
   const mesh = new AvatarMesh(unit, false, avatarHeadFit);
   const { head, hair } = joints;
   const short = style === "short";

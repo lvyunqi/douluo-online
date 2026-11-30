@@ -253,10 +253,14 @@ export class Gallery<Shared> {
     this.point(0, centerY, 0, radius);
   }
 
-  focus(id: string) {
+  focus(id: string, framing: "full" | "portrait" = "full") {
     const { x, z, definition } = this.item(id);
     this.overviewActive = false;
     const height = definition.height;
+    if (framing === "portrait") {
+      this.point(x, height * .79, z, 14.5 / Math.min(1, this.camera.aspect), this.viewDirection.set(.18,.06,1).normalize());
+      return;
+    }
     const subject = Math.max(height * 1.17, (definition.width ?? 25) * 1.02);
     const elevation = definition.viewElevation;
     const direction = elevation === undefined ? perspective : this.viewDirection.set(0.27, Math.hypot(0.27, 1) * Math.tan(elevation * Math.PI / 180), 1).normalize();

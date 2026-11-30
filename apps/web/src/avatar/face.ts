@@ -18,8 +18,18 @@ const rows = [
 ] as const;
 const head = heroJoints.head;
 type Pixel = readonly [x: number, y: number];
+type FaceRow = readonly [height: number, width: number, radius: number, offset: number, color: string];
+export type FaceStyle = "classic" | "cel";
+const celRows: readonly FaceRow[] = [
+  [89.0, 2.2, 2.7, 2.2, "#f1bd99"], [89.75, 4.55, 4.55, 2.0, "#f6c9a6"],
+  [91.5, 7.45, 6.72, 1.55, "#f9cfad"], [94.0, 9.9, 8.9, 0.82, "#fbd3b3"],
+  [97.3, 11.86, 10.35, 0.22, "#fbd4b5"], [101.0, 12.87, 11.21, -0.12, "#fbd5b7"],
+  [105.0, 13.05, 11.55, -0.5, "#fbd5b7"], [110, 12.48, 11.35, -1.0, "#fad0ae"],
+  [114.5, 10.3, 9.4, -1.2, "#f8caa6"], [118, 6.8, 6.0, -1.2, "#f5c29f"],
+  [120, 0.35, 0.35, -1.1, "#f5c29f"],
+];
 
-function faceDepth(x: number, y: number, lift: number) {
+function faceDepth(rows: readonly FaceRow[], x: number, y: number, lift: number) {
   const i = rows.findIndex(([height]) => height >= y);
   const lo = rows[Math.max(0, i - 1)], hi = rows[Math.max(0, i)];
   const f = lo === hi ? 0 : (y - lo[0]) / (hi[0] - lo[0]);
@@ -30,19 +40,19 @@ function faceDepth(x: number, y: number, lift: number) {
 
 const jaw = (x: number, y: number) => (x - center) * Math.max(0, Math.min(1, (99.5 - y) / 10)) * 0.16;
 
-function patch(
-  mesh: AvatarMesh, outline: readonly Pixel[], color: string, lift: number,
+function facePatch(
+  mesh: AvatarMesh, rows: readonly FaceRow[], outline: readonly Pixel[], color: string, lift: number,
   move: { eye?: number; closeY?: number; grin?: (x: number, y: number) => Pixel } = {},
 ) {
   const [cx, cy] = outline.reduce(([sx, sy], [x, y]) => [sx + x / outline.length, sy + y / outline.length], [0, 0]);
   const paint = (x: number, y: number) => {
-    const z = faceDepth(x, y, lift);
+    const z = faceDepth(rows, x, y, lift);
     const newY = move.closeY === undefined ? y : move.closeY + (y - move.closeY) * 0.065;
     const [mx, my] = move.grin?.(x, y) ?? [x, y];
     return mesh.vertex([x, y, z], color, head, {
       jaw: jaw(x, y), eyeSpacing: (move.eye ?? 0) * 0.9,
-      blink: [0, newY - y, faceDepth(x, newY, lift) - z],
-      smile: [mx - x, my - y, faceDepth(mx, my, lift) - z],
+      blink: [0, newY - y, faceDepth(rows, x, newY, lift) - z],
+      smile: [mx - x, my - y, faceDepth(rows, mx, my, lift) - z],
     });
   };
   const middle = paint(cx, cy);
@@ -69,8 +79,12 @@ function oval(cx: number, cy: number, width: number, height: number, count = 10)
   });
 }
 
-export function buildFace() {
+export function buildFace(style: FaceStyle = "classic") {
   const mesh = new AvatarMesh(unit, true, avatarHeadFit);
+  const profile = style === "cel" ? celRows : rows;
+  const depth = (x: number, y: number, lift: number) => faceDepth(profile, x, y, lift);
+  const patch = (outline: readonly Pixel[], color: string, lift: number, move?: Parameters<typeof facePatch>[5]) =>
+    facePatch(mesh, profile, outline, color, lift, move);
   mesh.sculpt = ([x, y, z]) => {
     const lateral = x - center;
     const front = Math.max(0, Math.min(1, z / 5));
@@ -80,8 +94,8 @@ export function buildFace() {
       0.88 * front * Math.exp(-(lateral ** 2) / 6 - ((y - 100) ** 2) / 8),
     ];
   };
-  mesh.rings(rows.length, 32, (row, theta) => {
-    const [y, width, radius, offset, color] = rows[row];
+  mesh.rings(profile.length, 32, (row, theta) => {
+    const [y, width, radius, offset, color] = profile[row];
     const x = center + Math.cos(theta) * width;
     return mesh.vertex([x, y, offset + Math.sin(theta) * radius], color, head, { jaw: jaw(x, y) });
   });
@@ -91,16 +105,29 @@ export function buildFace() {
     mesh.ellipsoid([center + side * 12.6, 99.2, 0.8], [0.59, 1.50, 0.89], "#bc775a", head, 8, 5);
     const x = center + side * 4.98;
     const pixels = (points: readonly Pixel[]) => points.map(([dx, y]) => [x + side * dx, y] as const);
+    if (style === "cel") {
+      const eye = { eye: side, closeY: 102.45 };
+      patch(pixels([[-3.74,103.4],[-2.7,103.62],[1.6,103.85],[3.76,104.0],[3.39,102.65],[2.65,101.53],[1.12,100.88],[-.97,100.83],[-2.64,101.28],[-3.47,102.2]]), "#fff1db", .38, eye);
+      patch(pixels([[-1.94,103.52],[1.75,103.74],[1.74,102.54],[1.28,101.48],[.48,101.02],[-.49,101.0],[-1.35,101.4],[-1.88,102.37]]), "#a74f50", .55, eye);
+      patch(oval(x,102.5,0.85,1.03), "#efac64", .65, eye);
+      patch(oval(x-side*.27,102.99,.32,.34), "#fff1bb", .76, eye);
+      patch(pixels([[-3.9,103.27],[-2.12,103.55],[1.24,103.76],[3.57,104.14],[4.19,104.54],[3.65,103.39],[3.34,102.58],[2.95,103.18],[-1.93,102.94],[-3.59,102.72]]), "#61343a", .83, eye);
+      patch(pixels([[-2.9,106.08],[-.82,106.59],[2.58,106.93],[2.92,106.82],[-.8,106.22]]), "#92605a", .38, { eye: side });
+      for (const offset of [0, 0.62]) {
+        patch(pixels([[2.13+offset,99.20],[2.28+offset,99.28],[2.59+offset,98.52],[2.43+offset,98.57]]), "#df9e89", .24);
+      }
+      continue;
+    }
     const columns = 9, levels = 6, lid = 102.32;
     for (let row = 0; row < levels; row++) {
       for (let col = 0; col < columns; col++) {
         const u = col / (columns - 1), v = row / (levels - 1);
         const px = x + 7.28 * (u - 0.5), y = 100.25 + 4.87 * v + side * (u - 0.5) * 0.23;
         const closed = lid + (y - lid) * 0.085 + Math.sin(Math.PI * u) * 0.25;
-        const z = faceDepth(px, y, 0.32);
+        const z = depth(px, y, 0.32);
         const d = mesh.vertex([px, y, z], "#ffffff", head, {
           eyeSpacing: side * 0.9,
-          blink: [0, closed - y, faceDepth(px, closed, 0.34) - z],
+          blink: [0, closed - y, depth(px, closed, 0.34) - z],
           inkUv: [((side < 0 ? 2.5 : 66.5) + u * 59) / 128, (2.5 + v * 43) / 48],
         });
         if (row && col) {
@@ -109,14 +136,20 @@ export function buildFace() {
         }
       }
     }
-    patch(mesh, pixels([[-2.79, 106.30], [-1.46, 107.32], [0.17, 107.70], [2.27, 107.32], [2.88, 106.94], [0, 107.12], [-1.46, 106.87]]), "#684733", 0.3, { eye: side, grin: (x, y) => [x, y + 0.34] });
-    patch(mesh, oval(center + side * 7.1, 98.03, 1.66, 0.50), "#eda783", 0.17);
+    patch(pixels([[-2.79, 106.30], [-1.46, 107.32], [0.17, 107.70], [2.27, 107.32], [2.88, 106.94], [0, 107.12], [-1.46, 106.87]]), "#684733", 0.3, { eye: side, grin: (x, y) => [x, y + 0.34] });
+    patch(oval(center + side * 7.1, 98.03, 1.66, 0.50), "#eda783", 0.17);
   }
 
-  const noseDepth = faceDepth(center, 99.35, 0);
-  mesh.ellipsoid([center, 99.19, noseDepth - 0.17], [0.63, 0.92, 0.49], "#f3b98c", head, 12, 6);
   const grin = (x: number, y: number): Pixel => [center + (x - center) * 1.29, 95.10 + (y - 95.10) * 1.9 + Math.abs(x - center) * 0.29];
-  patch(mesh, [[-3.18, 95.38], [-2.20, 95.22], [-1, 95.15], [0.20, 95.22], [1.18, 95.38], [0.19, 95.02], [-1, 94.83], [-2.19, 95.02]], "#9c5c4a", 0.27, { grin });
-  patch(mesh, [[-2.06, 94.51], [-1, 94.39], [0.06, 94.51], [-1, 94.22]], "#e09b81", 0.23, { grin });
+  if (style === "cel") {
+    mesh.ellipsoid([center, 98.68, depth(center,98.68,-.19)], [.40,.62,.49], "#f8caab", head, 10, 6);
+    patch(oval(center+.10,98.46,.17,.20), "#bd8775", .54);
+    patch([[center-1.12,94.99],[center-.27,94.85],[center+.42,94.87],[center+1.0,94.96],[center+.36,94.69],[center-.33,94.68]], "#a57168", .30, { grin });
+    return mesh.finish();
+  }
+  const noseDepth = depth(center, 99.35, 0);
+  mesh.ellipsoid([center, 99.19, noseDepth - 0.17], [0.63, 0.92, 0.49], "#f3b98c", head, 12, 6);
+  patch([[-3.18, 95.38], [-2.20, 95.22], [-1, 95.15], [0.20, 95.22], [1.18, 95.38], [0.19, 95.02], [-1, 94.83], [-2.19, 95.02]], "#9c5c4a", 0.27, { grin });
+  patch([[-2.06, 94.51], [-1, 94.39], [0.06, 94.51], [-1, 94.22]], "#e09b81", 0.23, { grin });
   return mesh.finish();
 }

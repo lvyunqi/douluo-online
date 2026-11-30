@@ -5,32 +5,39 @@ import { avatarJoints as joints } from "./motion";
 type JointFit = { from: Point; to: Point; width: number; depth: number };
 const fits = new Map<number, JointFit>();
 const chestBind: Point = [-1, 73, 0];
+// Shorten the lower body about the waist. Skin vertices and joint pivots share
+// this map. The head and all modular hair keep their original dimensions.
+const waist = 52;
+const lowerBodyScale = 0.88;
+const slimLegHeight = (y: number) => y >= waist ? y : waist + (y - waist) * lowerBodyScale;
+export const femaleSoleY = slimLegHeight(0);
+const compactPoint = ([x,y,z]: Point): Point => [x,slimLegHeight(y),z];
 
 function fitJoint(id: number, dx: number, dy: number, dz: number, width: number, depth: number) {
   const from = id === joints.chest ? chestBind : heroBindPoint(id);
   fits.set(id, { from, to: [from[0] + dx, from[1] + dy, from[2] + dz], width, depth });
 }
 
-fitJoint(joints.pelvis, 0, -0.85, 0, 1.19, 1.20);
-fitJoint(joints.chest, 0, 0, 0, 1.015, 1.18);
+fitJoint(joints.pelvis, 0, -0.85, 0, 1.16, 1.17);
+fitJoint(joints.chest, 0, 0, 0, 0.985, 1.14);
 for (let i = 0; i < 2; i++) {
   const side = 2 * i - 1;
   const [shoulder, elbow, wrist] = joints.arms[i];
   const [hip, knee, ankle] = joints.legs[i];
-  fitJoint(26 + i, -side * 0.40, -0.35, 0, 1.0, 1.0);
-  fitJoint(shoulder, -side * 0.95, -0.70, 0, 1.04, 1.09);
-  fitJoint(elbow, -side * 0.75, 0.30, 0.12, 1.14, 1.13);
-  fitJoint(wrist, -side * 0.54, 0.80, 0.18, 1.04, 1.03);
+  fitJoint(26 + i, -side * 0.70, -0.60, 0, 1.0, 1.0);
+  fitJoint(shoulder, -side * 1.42, -1.18, 0, 1.13, 1.12);
+  fitJoint(elbow, -side * 1.04, 0.58, 0.12, 1.18, 1.15);
+  fitJoint(wrist, -side * 0.74, 1.36, 0.18, 1.06, 1.05);
   fits.set(joints.extra.forearms[i], fits.get(elbow)!);
   fitJoint(hip, side * 1.70, -0.95, 0, 1.22, 1.24);
-  fitJoint(knee, -side * 0.30, -0.45, 0.35, 1.12, 1.15);
+  fitJoint(knee, -side * 0.30, -0.45, 0.35, 1.18, 1.17);
   fitJoint(ankle, -side * 0.35, 0, 0, 1.04, 1.04);
   fits.set(joints.extra.toes[i], fits.get(ankle)!);
   for (const id of [...joints.hem[i], joints.extra.hems[i]]) fits.set(id, fits.get(joints.pelvis)!);
 }
 
 export function femaleAvatarBindPoint(id: number): Point {
-  return fits.get(id)?.to ?? heroBindPoint(id);
+  return compactPoint(fits.get(id)?.to ?? heroBindPoint(id));
 }
 
 function shape(at: Point, id: number): Point {
@@ -45,8 +52,8 @@ function shape(at: Point, id: number): Point {
 
 /** Fit each modular part in bind space before the regular two-weight GPU skinning. */
 export const fitFemaleAvatar: SkinFit = (at, bone) => {
-  if (typeof bone === "number") return shape(at, bone);
+  if (typeof bone === "number") return compactPoint(shape(at, bone));
   const [a, b, weight] = bone;
   const p = shape(at, a), q = shape(at, b);
-  return [p[0] + (q[0] - p[0]) * weight, p[1] + (q[1] - p[1]) * weight, p[2] + (q[2] - p[2]) * weight];
+  return compactPoint([p[0] + (q[0] - p[0]) * weight, p[1] + (q[1] - p[1]) * weight, p[2] + (q[2] - p[2]) * weight]);
 };

@@ -145,7 +145,8 @@ function wardrobeTools(id: string) {
     if (pendingAtlas && png) void replace(pendingAtlas, png);
     file.value = "";
   };
-  actions.append(pick, button("导入 PNG", () => {
+  actions.append(button("看头脸", () => gallery.focus(id, "portrait")), button("看全身", () => gallery.focus(id)),
+    pick, button("导入 PNG", () => {
     pendingAtlas = currentAtlas();
     if (pendingAtlas) file.click();
     else showNotice("先选择有图集的服装或发型", 3000);
@@ -426,7 +427,7 @@ const api = {
   inspect: (id = selected) => gallery.info(id),
   snapshot, select, setView, setPlaying, seek, reset, capture,
   overview: () => gallery.overview(),
-  focus: (id = selected) => gallery.focus(id),
+  focus: (id = selected, framing: "full" | "portrait" = "full") => gallery.focus(id, framing),
   project: (id = selected) => gallery.project(id),
   configure: (id: string, patch: Values) => configure(id, patch),
   replaceAvatarAtlas: (id: string, atlas: string, image: Blob | null) => gallery.replaceAtlas(id, atlas, image),
@@ -448,14 +449,15 @@ async function init() {
   if (isWardrobeExhibit(selected)) {
     const look: Values = {};
     for (const field of assets.get(selected)!.controls ?? []) {
-      if (field.type !== "select" || (field.key !== "outfit" && field.key !== "hair")) continue;
+      if (field.type !== "select" || !["outfit", "hair", "face"].includes(field.key)) continue;
       const id = parameters.get(field.key);
       if (id && Object.hasOwn(field.options, id)) look[field.key] = id;
     }
     if (Object.keys(look).length) gallery.configure(selected, look, 0, false);
   }
   gallery.select(selected);
-  if (initial && assets.has(initial)) gallery.focus(initial);
+  if (initial && assets.has(initial)) gallery.focus(initial,
+    isWardrobeExhibit(initial) && parameters.get("view") === "portrait" ? "portrait" : "full");
   categories.add(new Option("全部类别", ""));
   for (const category of new Set(catalog.map((asset) => asset.category))) categories.add(new Option(category, category));
   query.addEventListener("input", renderList);

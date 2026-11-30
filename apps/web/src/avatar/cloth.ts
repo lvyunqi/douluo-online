@@ -54,6 +54,21 @@ vec3 clearLeg(vec3 p, vec3 a, vec3 b, vec3 outward, float radius){
   return p;
 }
 
+// Support of a capsule clipped to the skirt vertex's height slab. This also
+// catches a fast lifted thigh that has crossed completely outside a skirt.
+float skirtSupport(vec3 p, vec3 a, vec3 b, vec3 outward, vec3 up, float r){
+  float h=dot(a-p,up), dh=dot(b-a,up);
+  if(min(h,h+dh)>r || max(h,h+dh)<-r) return 0.;
+  float lo=0., hi=1.;
+  if(abs(dh)>.0001){
+    vec2 t=(vec2(-r,r)-h)/dh;
+    lo=clamp(min(t.x,t.y),0.,1.);
+    hi=clamp(max(t.x,t.y),0.,1.);
+  }
+  vec3 span=b-a;
+  return max(dot(mix(a,b,lo)-p,outward),dot(mix(a,b,hi)-p,outward))+r;
+}
+
 vec3 drape(vec3 p, vec3 resting){
   float flex=clothPin.x;
   if(flex<=0.) return p;
@@ -65,6 +80,14 @@ vec3 drape(vec3 p, vec3 resting){
   float wave=(sin(clothTime*2.094395+resting.x*.83-flex*2.)
     +.36*sin(clothTime*4.123340-resting.x*1.2-flex*3.));
   p+=(front*wave+right*.26*sin(clothTime*2.585268+flex*3.))*clothWind*flex*flex*.48;
+  if(clothPin.z>.5){
+    vec3 up=normalize(joints[0][1].xyz);
+    float push=max(skirtSupport(p,clothLegs[0],clothLegs[1],outward,up,.92),
+      skirtSupport(p,clothLegs[3],clothLegs[4],outward,up,.92));
+    push=max(push,skirtSupport(p,clothLegs[1],clothLegs[2],outward,up,.74));
+    push=max(push,skirtSupport(p,clothLegs[4],clothLegs[5],outward,up,.74));
+    return p+outward*max(0.,push)*smoothstep(0.,.19,flex);
+  }
   vec3 clear=clearLeg(p,clothLegs[0],clothLegs[1],outward,.86);
   clear=clearLeg(clear,clothLegs[3],clothLegs[4],outward,.86);
   clear=clearLeg(clear,clothLegs[1],clothLegs[2],outward,.68);
