@@ -89,6 +89,8 @@ test("wrapped panels share both side seams and teleports discard accumulated vel
   assert.ok(cloth.rendered.every((value,i) => Math.abs(value-moved[i]) < 1e-5));
   assert.throws(() => cloth.update(NaN,moved,new Float32Array(),[0,0,0]),RangeError);
   assert.throws(() => clothGridEdges(1,4),RangeError);
+  assert.throws(() => new ClothSurface({ ...options, simulationHz: 0 }),RangeError);
+  assert.throws(() => new ClothSurface({ ...options, simulationHz: 481 }),RangeError);
 });
 
 test("a moving collider transfers normal momentum and cloth releases after impact", () => {

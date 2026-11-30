@@ -24,7 +24,7 @@ try {
   for (const name of sequence) assert.ok(asset.animations.some(clip => clip.name === name),name);
   const results = [];
   for (const outfit of ["hanfu","ginkgo","academy"]) {
-    for (const hz of outfit === "hanfu" ? [30,60,120,240] : [60]) {
+    for (const hz of [30,60,120,240]) {
       for (const scenario of [
         { name: "transitions", clips: sequence, span: .6 },
         { name: "sustained-run", clips: ["Run"], span: 4 },

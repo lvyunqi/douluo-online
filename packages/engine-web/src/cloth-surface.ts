@@ -318,7 +318,7 @@ export class ClothSurface {
       // Prediction meets the current body with connected-sheet constraints.
       // Projecting individual vertices alone stretches the visible triangles.
       this.multipliers.fill(0);
-      for (let pass = 0; pass < 8; pass++) {
+      for (let pass = 0; pass < 12; pass++) {
         this.constrain(this.rendered,pass%2 === 1); this.contact(this.rendered,colliders,false);
       }
     }
