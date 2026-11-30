@@ -1,9 +1,11 @@
 /** A reusable dual-quaternion palette for rigid, column-major skin matrices. */
 export class RigidSkinPalette {
   readonly values: Float32Array;
+  readonly count: number;
 
-  constructor(readonly count: number) {
+  constructor(count: number) {
     if (!Number.isInteger(count) || count < 1) throw new RangeError("Invalid skin joint count");
+    this.count = count;
     this.values = new Float32Array(count * 8);
     for (let i = 0; i < count; i++) this.values[i * 8 + 3] = 1;
   }

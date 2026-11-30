@@ -75,10 +75,10 @@ try {
   });
   await page.goto(String(url));
   await page.waitForFunction(()=>window.assetLab?.inspect("avatar-valley").metrics.status==="就绪",null,{timeout:45000});
-  const results=await page.evaluate(()=>{
+  const clips=await page.getByLabel("原版动作").locator("option").evaluateAll(options=>options.map(option=>option.value));
+  assert.equal(clips.length,33);
+  const results=await page.evaluate(clips=>{
     assetLab.setPlaying(false);
-    const clips=Array.from(document.querySelectorAll('select option')).map(o=>o.value)
-      .filter(name=>/^(Idle|Jump|Walk|Jog|Run|Sprint|AM_|TPose)/.test(name));
     const result={frames:0,vertices:0,weighted:0,determinantError:0,positionError:0,pairs:{},minimumLinearDeterminant:1};
     const multiply=(a,b)=>[
       a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],
@@ -129,7 +129,7 @@ try {
       }
     }
     return result;
-  });
+  },clips);
   assert.ok(results.frames>=400);
   assert.ok(results.determinantError<2e-5,JSON.stringify(results));
   assert.ok(results.positionError<2e-4,JSON.stringify(results));
