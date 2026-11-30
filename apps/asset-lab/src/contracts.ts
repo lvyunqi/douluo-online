@@ -51,7 +51,7 @@ export interface Specimen {
   select?(): void;
   apply?(values: Values, patch: Values): void;
   sample?(sample: Sample): void;
-  inspect?(): Values;
+  inspect?(): Record<string, unknown>;
   replaceAtlas?(id: string, image: Blob | null): Promise<boolean>;
 }
 
