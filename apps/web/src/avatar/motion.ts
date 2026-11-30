@@ -1,4 +1,4 @@
-import { Matrix4, Vector3 } from "three";
+import { Matrix4, Quaternion, Vector3 } from "three";
 import { boneCount, boneSegmentCount, heroBindPoint, heroJoints as rig, unit, type HeroMotion } from "../hero-motion";
 
 const extra = {
@@ -7,10 +7,18 @@ const extra = {
   fringe: [boneCount + 4, boneCount + 5],
   tail: boneCount + 6,
   hems: [boneCount + 7, boneCount + 8],
+  spine: [boneCount + 9, boneCount + 10],
 } as const;
 export const avatarJoints = { ...rig, extra };
-export const avatarBoneCount = boneCount + 9;
-export const avatarBoneSegmentCount = boneSegmentCount + 9;
+export const avatarBoneCount = boneCount + 11;
+export const avatarBoneSegmentCount = boneSegmentCount + 11;
+
+export function avatarBindPoint(id: number): readonly [number, number, number] {
+  const index = extra.spine.indexOf(id as typeof extra.spine[number]);
+  if (index < 0) return heroBindPoint(id);
+  const hip = heroBindPoint(rig.pelvis), fraction = (index + 1) / 3;
+  return [hip[0], hip[1] + (73 - hip[1]) * fraction, hip[2]];
+}
 
 function offset(joint: number, dx: number, dy: number, dz: number) {
   const [x, y, z] = heroBindPoint(joint);
@@ -32,6 +40,12 @@ export class AvatarMotion {
   private readonly rotation = new Matrix4();
   private readonly point = new Vector3();
   private readonly angles = new Float32Array(anchors.length);
+  private readonly hipRotation = new Quaternion();
+  private readonly chestRotation = new Quaternion();
+  private readonly spineRotation = new Quaternion();
+  private readonly hipTranslation = new Vector3();
+  private readonly chestTranslation = new Vector3();
+  private readonly scale = new Vector3(1, 1, 1);
 
   constructor(readonly source: HeroMotion) {}
 
@@ -58,6 +72,18 @@ export class AvatarMotion {
       this.rotation.setPosition(this.point.sub(anchor).negate());
       this.base.fromArray(motion.matrices, parents[i] * 16).multiply(this.rotation).toArray(this.matrices, (boneCount + i) * 16);
     }
+    this.base.fromArray(motion.matrices, rig.pelvis * 16);
+    this.hipRotation.setFromRotationMatrix(this.base);
+    this.hipTranslation.setFromMatrixPosition(this.base);
+    this.base.fromArray(motion.matrices, rig.chest * 16);
+    this.chestRotation.setFromRotationMatrix(this.base);
+    this.chestTranslation.setFromMatrixPosition(this.base);
+    for (const [index, id] of extra.spine.entries()) {
+      const fraction = (index + 1) / 3;
+      this.spineRotation.slerpQuaternions(this.hipRotation, this.chestRotation, fraction);
+      this.point.lerpVectors(this.hipTranslation, this.chestTranslation, fraction);
+      this.base.compose(this.point, this.spineRotation, this.scale).toArray(this.matrices, id * 16);
+    }
   }
 
   writeBoneSegments(out: Float32Array) {
@@ -66,6 +92,15 @@ export class AvatarMotion {
     for (let i = 0; i < anchors.length; i++) {
       this.point.copy(parentAnchors[i]).applyMatrix4(this.base.fromArray(this.matrices, parents[i] * 16)).toArray(out, at);
       this.point.copy(anchors[i]).applyMatrix4(this.base.fromArray(this.matrices, (boneCount + i) * 16)).toArray(out, at + 3);
+      at += 6;
+    }
+    let parent: number = rig.pelvis;
+    for (const id of extra.spine) {
+      this.point.set(...avatarBindPoint(parent)).multiplyScalar(unit)
+        .applyMatrix4(this.base.fromArray(this.matrices, parent * 16)).toArray(out, at);
+      this.point.set(...avatarBindPoint(id)).multiplyScalar(unit)
+        .applyMatrix4(this.base.fromArray(this.matrices, id * 16)).toArray(out, at + 3);
+      parent = id;
       at += 6;
     }
   }

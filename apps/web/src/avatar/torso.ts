@@ -1,11 +1,11 @@
 import type { AvatarMesh, Binding } from "./mesh";
-import { avatarJoints as joints } from "./motion";
+import { avatarBindPoint, avatarJoints as joints } from "./motion";
 
 type Section = readonly [height: number, halfWidth: number, halfDepth: number, forward: number];
 type SurfacePoint = readonly [x: number, y: number];
 
 // Modeling units. Body and clothes sample the same cross-sections at assembly.
-export const torsoSections: readonly Section[] = [
+const sections: readonly Section[] = [
   [53.4, 7.50, 4.18, 0.12],
   [56.7, 7.55, 4.46, 0.20],
   [59.5, 7.00, 4.16, 0.30],
@@ -20,10 +20,24 @@ export const torsoSections: readonly Section[] = [
   [79.8, 8.40, 3.95, 0.03],
   [81.5, 4.30, 3.47, 0],
 ];
+// Local subdivision keeps the bent waist round without densifying other assets.
+export const torsoSections: readonly Section[] = sections.flatMap((section, index) => {
+  const next = sections[index + 1];
+  if (!next) return [section];
+  const midpoint: Section = [(section[0] + next[0]) * 0.5, (section[1] + next[1]) * 0.5,
+    (section[2] + next[2]) * 0.5, (section[3] + next[3]) * 0.5];
+  return [section, midpoint];
+});
+
+const spine = [joints.pelvis, ...joints.extra.spine, joints.chest];
+const spineHeight = [avatarBindPoint(joints.pelvis)[1], ...joints.extra.spine.map(id => avatarBindPoint(id)[1]), 73];
 
 export function torsoBinding(y: number): Binding {
   if (y > 79.8) return [joints.chest, joints.neck, Math.min(1, (y - 79.8) / 1.7)];
-  return [joints.pelvis, joints.chest, Math.max(0, Math.min(1, (y - 57.5) / 13))];
+  for (let i = 1; i < spine.length; i++) {
+    if (y <= spineHeight[i]) return [spine[i - 1], spine[i], Math.max(0, (y - spineHeight[i - 1]) / (spineHeight[i] - spineHeight[i - 1]))];
+  }
+  return joints.chest;
 }
 
 function frontVertex(mesh: AvatarMesh, [x, y]: SurfacePoint, color: string, clearance: number) {

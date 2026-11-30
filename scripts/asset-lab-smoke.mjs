@@ -80,11 +80,13 @@ try {
   await page.locator('[data-id="avatar-modular"]').click();
   const avatar = await page.evaluate(() => assetLab.inspect("avatar-modular").metrics);
   assert.equal(avatar.appearance, "river/pony");
-  assert.equal(avatar.bones, 37);
-  assert.equal(avatar.segments, 36);
+  assert.equal(avatar.bones, 39);
+  assert.equal(avatar.segments, 38);
+  assert.equal(avatar.skinning, "dual-quaternion");
+  assert.equal(avatar.skinJoints, 39);
   assert.equal(avatar.opaqueDraws, 2);
   assert.equal(avatar.splats, 0);
-  assert.ok(avatar.triangles > 0 && avatar.triangles < 7500);
+  assert.ok(avatar.triangles > 0 && avatar.triangles < 9000);
   await shot(page, "asset-lab-avatar");
   const { posed, replayed, dressed } = await page.evaluate(() => {
     const id = "avatar-modular";
@@ -170,8 +172,10 @@ try {
   assert.equal(faceSwap, true);
   const hanfu = await page.evaluate(() => assetLab.inspect("avatar-valley").metrics);
   assert.equal(hanfu.clothSolver, "engine-capsule-field");
+  assert.equal(hanfu.skinning, "dual-quaternion");
+  assert.equal(hanfu.skinJoints, 39);
   assert.equal(hanfu.opaqueDraws, 2);
-  assert.ok(hanfu.triangles > 0 && hanfu.triangles < 16000);
+  assert.ok(hanfu.triangles > 0 && hanfu.triangles < 18000);
   await shot(page, "asset-lab-avatar-hanfu-default");
   assert.deepEqual(await clipChoices(page), valleyChoices);
   assert.deepEqual(await page.getByLabel("原版动作").selectOption({ label: "奔跑" }), ["Run"]);
@@ -340,7 +344,7 @@ try {
     width: document.documentElement.scrollWidth,
   }));
   assert.equal(phoneAvatar.pose.metrics.appearance, "ember/short");
-  assert.equal(phoneAvatar.pose.metrics.bones, 37);
+  assert.equal(phoneAvatar.pose.metrics.bones, 39);
   assert.equal(phoneAvatar.projected.visible, true);
   assert.equal(phoneAvatar.width, 390);
   await shot(phone, "asset-lab-avatar-phone");

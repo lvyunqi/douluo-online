@@ -142,7 +142,10 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         avatar.group.rotation.y = motion.yaw;
         avatar.group.position.y = preview.lift;
       }
-      if (imported || pose) cloth.sample(seconds, wind, dt, reset || paused === true);
+      if (imported || pose) {
+        avatar.updatePose(matrices);
+        cloth.sample(seconds, wind, dt, reset || paused === true);
+      }
       if (skeleton.visible) {
         (imported ?? pose)?.writeBoneSegments(bonePoints);
         attribute.needsUpdate = true;
@@ -230,6 +233,8 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         wardrobePaint: paintPacks.length > 0 && paintPacks.every(id => atlases.ready(id)),
         cloth: cloth.active,
         clothSolver: cloth.active ? "engine-capsule-field" : "skinning",
+        skinning: "dual-quaternion",
+        skinJoints: matrices.length / 16,
         triangles: ((avatar.shell.geometry.index?.count ?? 0) + (avatar.face.geometry.index?.count ?? 0)) / 3,
         opaqueDraws: 2,
         splats: avatar.accents.visible ? avatar.accents.geometry.instanceCount : 0,

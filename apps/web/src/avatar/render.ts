@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Group, InstancedBufferAttribute, Mesh, ShaderMaterial, Vector2, Vector3, type Texture } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { gaussianMaterial, instancedQuad, orientedFootprint } from "@game-engine/render-gaussian";
-import { skinningFor } from "../hero-model";
+import { RigidSkinPalette, createRigidSkinningShader } from "@game-engine/web";
 import { type Binding, type Point } from "./mesh";
 import { type AvatarCloth, clothVertex } from "./cloth";
 import { atlasFragment, type WardrobePaint } from "./wardrobe-atlas";
@@ -115,13 +115,16 @@ export class AvatarSurface {
   readonly shell: Mesh<BufferGeometry, ShaderMaterial>;
   readonly face: Mesh<BufferGeometry, ShaderMaterial>;
   readonly accents;
+  private readonly skinPalette: RigidSkinPalette;
 
   constructor(joints: Float32Array, face: BufferGeometry, faceInk: Texture, paint: WardrobePaint, cloth: AvatarCloth, private readonly units: number) {
-    const skinning = skinningFor(joints.length / 16);
+    this.skinPalette = new RigidSkinPalette(joints.length / 16);
+    const skinning = createRigidSkinningShader(joints.length / 16);
+    const skinDual = { value: this.skinPalette.values };
     const material = (withFace: boolean) => new ShaderMaterial({
       defines: { BYTE_WEIGHTS: 1, ...(withFace ? { AVATAR_FACE: 1 } : {}) },
       uniforms: {
-        joints: { value: joints }, shape: { value: this.shape }, expression: { value: this.expression }, faceInk: { value: faceInk },
+        skinDual, shape: { value: this.shape }, expression: { value: this.expression }, faceInk: { value: faceInk },
         sculpt: { value: this.sculpt }, ...paint, ...cloth.uniforms,
       },
       vertexShader: skinning + toonVertex,
@@ -131,7 +134,7 @@ export class AvatarSurface {
     this.face = new Mesh(face, material(true));
     this.accents = new Mesh(instancedQuad(), gaussianMaterial("surface", {
       depthWrite: false,
-      uniforms: { joints: { value: joints }, ...cloth.uniforms, ...paint },
+      uniforms: { skinDual, ...cloth.uniforms, ...paint },
       vertexShader: `#define BYTE_WEIGHTS\n` + skinning + clothVertex + orientedFootprint + atlasFragment + `
       attribute vec3 center;
       attribute vec3 pigment;
@@ -166,6 +169,10 @@ export class AvatarSurface {
     this.accents.visible = false;
     this.accents.renderOrder = 3;
     this.group.add(this.shell, this.face, this.accents);
+  }
+
+  updatePose(joints: Float32Array) {
+    this.skinPalette.update(joints);
   }
 
   setParts(shell: BufferGeometry, tips: readonly Tip[]) {

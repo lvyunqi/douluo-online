@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { Matrix4, Vector3 } from "three";
 import { heroBindPoint, heroJoints, unit } from "../hero-motion";
 import type { Point, SkinFit } from "./mesh";
 import { SkirtBand, skirtSectors } from "./skirt-band";
@@ -17,6 +17,7 @@ export class AvatarCloth {
     clothLegs: { value: this.legs }, clothTime: { value: 0 }, clothWind: { value: 0 },
     skirtField: { value: [] as SkirtBand["field"] },
     clothOrigin: { value: new Vector3() },
+    clothFrame: { value: new Matrix4() },
   };
   active = false;
   closed = false;
@@ -34,6 +35,7 @@ export class AvatarCloth {
     this.uniforms.clothTime.value = seconds;
     this.uniforms.clothWind.value = wind;
     const m = this.joints;
+    this.uniforms.clothFrame.value.fromArray(m);
     for (let i = 0; i < legJoints.length; i++) {
       const j = legJoints[i] * 16;
       const { x, y, z } = this.bind[i];
@@ -47,7 +49,7 @@ export class AvatarCloth {
   }
 }
 
-export const clothVertex = createClothDeformationShader({
+export const clothVertex = `uniform mat4 clothFrame;\n` + createClothDeformationShader({
   sectors: skirtSectors, capsules: clothCapsules,
-  clearance: clothClearance, frameMatrix: "joints[0]",
+  clearance: clothClearance, frameMatrix: "clothFrame",
 });

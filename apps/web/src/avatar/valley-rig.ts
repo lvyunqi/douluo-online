@@ -99,7 +99,7 @@ export class ValleyAvatarRig {
     bind(neck, "neck_01");
     bind(head, "Head");
     for (const [i, name] of ["spine_01", "spine_02"].entries()) {
-      this.joint(name).authored.copy(this.hips.authored).lerp(this.joint("spine_03").authored, (i + 1) / 3);
+      bind(extra.spine[i], name);
     }
     // The original Douluo template labels sides as viewed from the front.
     for (const [i, side] of ["r", "l"].entries()) {

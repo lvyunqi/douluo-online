@@ -39,7 +39,9 @@ function neckAndHands(fit?: SkinFit) {
   const mesh = new AvatarMesh(unit, false, undefined, fit);
   mesh.loft([
     ring([cx, 75.5, 0], 5.0, 3.7, joints.chest, pigment.warm),
+    ring([cx, 77.5, 0], 4.57, 3.54, blend(joints.chest, joints.neck, 0.5), pigment.warm),
     ring([cx, 79.5, 0], 4.14, 3.38, joints.neck, pigment.warm),
+    ring([cx, 82.5, 0.36], 3.97, 3.24, blend(joints.neck, joints.head, 0.32), pigment.skin),
     ring([cx, 86.6, 0.86], 3.75, 3.05, blend(joints.neck, joints.head, 0.75), pigment.skin),
   ]);
   for (const [side, [, elbow, hand]] of joints.arms.entries()) {
@@ -61,8 +63,11 @@ function arms(fit?: SkinFit) {
     const s = heroBindPoint(shoulder), e = heroBindPoint(elbow), h = heroBindPoint(hand);
     mesh.loft([
       ring(move(h, 0, -0.48), 1.23, 1.53, blend(elbow, hand, 0.68), pigment.skin),
+      ring(between(h, e, 0.18), 1.39, 1.75, blend(elbow, hand, 0.4), pigment.skin),
       ring(between(h, e, 0.62), 1.64, 1.87, joints.extra.forearms[side], pigment.skin),
+      ring(between(e, h, 0.14), 1.90, 2.08, blend(elbow, shoulder, 0.10), pigment.skin),
       ring(e, 2.00, 2.18, blend(elbow, shoulder, 0.44), pigment.warm),
+      ring(between(e, s, 0.14), 2.06, 2.21, blend(elbow, shoulder, 0.85), pigment.skin),
       ring(between(e, s, 0.58), 2.22, 2.28, shoulder, pigment.skin),
       ring(move(s, Math.sign(cx - s[0]) * 1.5, 1.0), 1.61, 1.81, blend(shoulder, joints.chest, 0.28), pigment.skin),
     ]);
@@ -75,8 +80,11 @@ function leg(mesh: AvatarMesh, clothed: boolean, fabric: string, cuff: string) {
     const t = heroBindPoint(thigh), k = heroBindPoint(shin), a = heroBindPoint(ankle);
     mesh.loft([
       ring(move(a, 0, 2.2), 1.94, 2.16, blend(ankle, shin, 0.54), cuff),
+      ring(move(a, 0, 4.3), 2.20, 2.36, blend(ankle, shin, 0.85), fabric),
       ring(between(a, k, 0.46), clothed ? 3.18 : 2.66, clothed ? 3.36 : 2.69, shin, fabric),
+      ring(between(k, a, 0.14), clothed ? 3.25 : 2.66, clothed ? 3.39 : 2.63, blend(shin, thigh, 0.12), fabric),
       ring(k, clothed ? 3.27 : 2.66, clothed ? 3.41 : 2.6, blend(shin, thigh, 0.52), fabric),
+      ring(between(k, t, 0.14), clothed ? 3.39 : 2.76, clothed ? 3.47 : 2.78, blend(shin, thigh, 0.88), fabric),
       ring(between(k, t, 0.54), clothed ? 3.73 : 3.03, clothed ? 3.65 : 3.31, thigh, fabric),
       clothed
         ? ring(move(t, Math.sign(cx - t[0]) * 2.6, 5), 3.46, 3.6, blend(thigh, joints.pelvis, 0.64), fabric)
@@ -98,8 +106,11 @@ function academyLegs(mesh: AvatarMesh, socks: string) {
     const knee = blend(shin, thigh, 0.46);
     mesh.loft([
       ring(move(a, 0, 1.75), 1.92, 2.12, blend(ankle, shin, 0.54), socks),
+      ring(move(a, 0, 4.1), 2.22, 2.36, blend(ankle, shin, 0.85), socks),
       ring(between(a, k, 0.57), 2.80, 2.94, shin, socks),
+      ring(between(k, a, 0.14), 2.81, 2.88, blend(shin, thigh, 0.12), socks),
       ring(k, 2.82, 2.80, knee, socks),
+      ring(between(k, t, 0.12), 2.91, 2.91, blend(shin, thigh, 0.85), socks),
       ring(cuff, 2.98, 3.02, knee, socks),
       ring(move(cuff, 0, 0.24), 2.91, 2.95, knee, pigment.skin),
       ring(between(k, t, 0.65), 3.00, 3.11, thigh, pigment.skin),
@@ -117,6 +128,10 @@ function boot(mesh: AvatarMesh, tall: boolean, tint: string) {
       ring(move(a, 0, -5.08, 1.80), 2.73, 4.34, ankle, pigment.sole),
       ring(move(a, 0, -3.46, 1.96), 2.60, 4.21, blend(ankle, toe, 0.28), tint),
       ring(move(a, 0, -0.4, 0.66), 2.25, 3.03, ankle, tint),
+      ...(tall ? [
+        ring(move(a, 0, 2.1, 0.48), 2.63, 3.17, blend(ankle, shin, 0.3), tint),
+        ring(move(a, 0, 4.9, 0.26), 3.05, 3.32, blend(ankle, shin, 0.72), tint),
+      ] : []),
       ring(move(a, 0, tall ? 7.6 : 2.6, 0.05), tall ? 3.36 : 2.32, tall ? 3.44 : 2.36, tall ? shin : ankle, tint),
       ring(move(a, 0, tall ? 8.33 : 3.1, 0.05), tall ? 3.34 : 2.29, tall ? 3.42 : 2.33, tall ? shin : ankle, tall ? pigment.leather : pigment.seam),
     ], 14);
@@ -172,7 +187,9 @@ function sleeves(mesh: AvatarMesh, shade: string, trim: string, long: boolean, a
     const rings = long ? [
       ring(move(h, 0, 2.1), 1.53 + 1.93 * flare, 1.77 + 1.50 * flare, blend(elbow, hand, 0.48), trim),
       ring(between(h, e, 0.47), 2.33 + 0.79 * flare, 2.61 + 0.41 * flare, joints.extra.forearms[side], shade),
+      ring(between(e, h, 0.15), 2.49, 2.66, blend(elbow, shoulder, 0.12), shade),
       ring(e, 2.54, 2.66, blend(elbow, shoulder, 0.48), shade),
+      ring(between(e, s, 0.15), 2.65, 2.75, blend(elbow, shoulder, 0.86), shade),
     ] : [
       ring(between(s, e, 0.51), 2.52, 2.69, shoulder, trim),
       ring(between(s, e, 0.40), 2.74, 2.82, shoulder, shade),

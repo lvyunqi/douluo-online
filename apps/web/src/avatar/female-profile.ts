@@ -1,6 +1,5 @@
-import { heroBindPoint } from "../hero-motion";
 import type { Point, SkinFit } from "./mesh";
-import { avatarJoints as joints } from "./motion";
+import { avatarBindPoint, avatarJoints as joints } from "./motion";
 
 type JointFit = { from: Point; to: Point; width: number; depth: number };
 const fits = new Map<number, JointFit>();
@@ -16,12 +15,16 @@ export const femaleHeadOffsetY = -1.2;
 const headJoints = new Set<number>([joints.head, ...joints.hair.flat()]);
 
 function fitJoint(id: number, dx: number, dy: number, dz: number, width: number, depth: number) {
-  const from = id === joints.chest ? chestBind : heroBindPoint(id);
+  const from = id === joints.chest ? chestBind : avatarBindPoint(id);
   fits.set(id, { from, to: [from[0] + dx, from[1] + dy, from[2] + dz], width, depth });
 }
 
 fitJoint(joints.pelvis, 0, -0.85, 0, 0.98, 1.10);
 fitJoint(joints.chest, 0, 0, 0, 0.985, 1.15);
+for (const [i, id] of joints.extra.spine.entries()) {
+  const fraction = (i + 1) / 3;
+  fitJoint(id, 0, -0.85 * (1 - fraction), 0, 0.98 + 0.005 * fraction, 1.10 + 0.05 * fraction);
+}
 for (let i = 0; i < 2; i++) {
   const side = 2 * i - 1;
   const [shoulder, elbow, wrist] = joints.arms[i];
@@ -51,7 +54,7 @@ export const femaleSoleY = fittedHeight(0);
 const compactPoint = ([x, y, z]: Point): Point => [x, fittedHeight(y), z];
 
 export function femaleAvatarBindPoint(id: number): Point {
-  const point = fits.get(id)?.to ?? heroBindPoint(id);
+  const point = fits.get(id)?.to ?? avatarBindPoint(id);
   if (headJoints.has(id)) return [point[0], point[1] + femaleHeadOffsetY, point[2]];
   return compactPoint(point);
 }
