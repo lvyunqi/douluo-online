@@ -6,7 +6,7 @@ type Fit = { anchor: Point; scale: Point };
 const identity: Point = [1, 1, 1];
 const unpainted: UV = [0, 0];
 
-export const avatarHeadFit: Fit = { anchor: [-1, 76, 1], scale: [0.88, 0.90, 0.91] };
+export const avatarHeadFit: Fit = { anchor: [-1, 63, 1], scale: [0.88, 0.90, 0.91] };
 export function fitPoint([x, y, z]: Point, { anchor: [a, b, c], scale: [sx, sy, sz] }: Fit): Point {
   return [a + (x - a) * sx, b + (y - b) * sy, c + (z - c) * sz];
 }
@@ -20,6 +20,7 @@ export type Deformation = {
   smile?: Point;
   inkUv?: UV;
   paintUv?: UV;
+  cloth?: UV;
 };
 export type Ring = {
   at: Point;
@@ -39,9 +40,12 @@ export class AvatarMesh {
   private readonly smiles: number[] = [];
   private readonly inkUvs: number[] = [];
   private readonly paintUvs: number[] = [];
+  private readonly clothPins: number[] = [];
+  private readonly contour: number[] = [];
   private readonly palette = new Map<string, Color>();
   private readonly scale: Point;
   paint?: (point: Point) => UV;
+  sculpt?: (point: Point) => Point;
 
   constructor(private readonly units: number, private readonly face = false, private readonly fit?: Fit, private readonly skinFit?: SkinFit) {
     this.scale = fit?.scale ?? identity;
@@ -58,15 +62,19 @@ export class AvatarMesh {
     else this.bindings.push(bone[0], bone[1], Math.round(bone[2] * 255));
     if (this.face) {
       this.inkUvs.push(...(deformation?.inkUv ?? [-1, 0]));
+      const contour = this.sculpt?.(at) ?? [0, 0, 0];
       this.shape.push((deformation?.jaw ?? 0) * this.units * this.scale[0], (deformation?.eyeSpacing ?? 0) * this.units * this.scale[0]);
       for (let axis = 0; axis < 3; axis++) {
         const scale = this.units * this.scale[axis];
         this.blinks.push((deformation?.blink?.[axis] ?? 0) * scale);
         this.smiles.push((deformation?.smile?.[axis] ?? 0) * scale);
+        this.contour.push(contour[axis] * scale);
       }
     } else {
       const [u, v] = deformation?.paintUv ?? this.paint?.(at) ?? unpainted;
       this.paintUvs.push(Math.round(u * 65535), Math.round(v * 65535));
+      const [pin, front] = deformation?.cloth ?? unpainted;
+      this.clothPins.push(Math.round(pin * 255), Math.round(front * 255));
     }
     return index;
   }
@@ -148,8 +156,10 @@ export class AvatarMesh {
       normal.setAttribute("blinkDelta", new BufferAttribute(Float32Array.from(this.blinks), 3));
       normal.setAttribute("smileDelta", new BufferAttribute(Float32Array.from(this.smiles), 3));
       normal.setAttribute("inkUv", new BufferAttribute(Float32Array.from(this.inkUvs), 2));
+      normal.setAttribute("contour", new BufferAttribute(Float32Array.from(this.contour), 3));
     } else {
       normal.setAttribute("paintUv", new BufferAttribute(Uint16Array.from(this.paintUvs), 2, true));
+      normal.setAttribute("clothPin", new BufferAttribute(Uint8Array.from(this.clothPins), 2, true));
     }
     normal.computeVertexNormals();
     return normal;

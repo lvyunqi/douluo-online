@@ -3,5 +3,7 @@
   "river": { "name": "潮蓝行装", "cut": "short-coat", "coat": "#2d6281", "trim": "#f0d9a9", "pants": "#3b536d", "panel": "#e4c692", "sash": "#a04e33", "sashLight": "#d58049" },
   "forest": { "name": "林驿长衣", "cut": "long-coat", "coat": "#477264", "trim": "#ddb270", "pants": "#61504d", "panel": "#66927a", "sash": "#784232", "sashLight": "#bd7851" },
   "ember": { "name": "赤霞行装", "cut": "short-coat", "coat": "#9a4844", "trim": "#f4cf94", "pants": "#51526d", "panel": "#dca970", "sash": "#584153", "sashLight": "#92586b" },
-  "ginkgo": { "name": "银杏旅装", "cut": "long-coat", "coat": "#346465", "trim": "#dcc291", "pants": "#465259", "panel": "#34676a", "sash": "#745142", "sashLight": "#cb9b61" }
+  "ginkgo": { "name": "银杏旅装", "cut": "long-coat", "coat": "#346465", "trim": "#dcc291", "pants": "#465259", "panel": "#34676a", "sash": "#745142", "sashLight": "#cb9b61" },
+  "hanfu": { "name": "云鹤织金汉服", "cut": "hanfu", "coat": "#4b8279", "trim": "#efdbad", "pants": "#4e625f", "panel": "#5d9886", "sash": "#805c41", "sashLight": "#d9aa64" },
+  "academy": { "name": "星纹学院 JK 制服", "cut": "uniform", "coat": "#314059", "trim": "#eee0c4", "pants": "#5e5870", "panel": "#58495e", "sash": "#394257", "sashLight": "#b30f34" }
 }

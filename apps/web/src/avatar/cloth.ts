@@ -1,0 +1,66 @@
+import { Vector3 } from "three";
+import { heroBindPoint, heroJoints, unit } from "../hero-motion";
+import type { Point } from "./mesh";
+
+type BindPoint = (joint: number) => Point;
+const legJoints = heroJoints.legs.flat();
+
+/** A small deformation pass for pinned cloth, using posed leg capsules as colliders. */
+export class AvatarCloth {
+  private readonly legs = legJoints.map(() => new Vector3());
+  private readonly bind: Vector3[];
+  readonly uniforms = {
+    clothLegs: { value: this.legs }, clothTime: { value: 0 }, clothWind: { value: 0 },
+  };
+  active = false;
+
+  constructor(private readonly joints: Float32Array, bindPoint: BindPoint = heroBindPoint) {
+    this.bind = legJoints.map(id => new Vector3(...bindPoint(id)).multiplyScalar(unit));
+  }
+
+  sample(seconds: number, wind: number) {
+    if (!this.active) return;
+    this.uniforms.clothTime.value = seconds;
+    this.uniforms.clothWind.value = wind;
+    const m = this.joints;
+    for (let i = 0; i < legJoints.length; i++) {
+      const j = legJoints[i] * 16;
+      const { x, y, z } = this.bind[i];
+      this.legs[i].set(
+        m[j] * x + m[j + 4] * y + m[j + 8] * z + m[j + 12],
+        m[j + 1] * x + m[j + 5] * y + m[j + 9] * z + m[j + 13],
+        m[j + 2] * x + m[j + 6] * y + m[j + 10] * z + m[j + 14],
+      );
+    }
+  }
+}
+
+export const clothVertex = `
+attribute vec2 clothPin;
+uniform vec3 clothLegs[6];
+uniform float clothTime, clothWind;
+
+vec3 clearLeg(vec3 p, vec3 a, vec3 b, vec3 outward, float radius){
+  vec3 span=b-a;
+  vec3 radial=p-a-span*clamp(dot(p-a,span)/max(.00001,dot(span,span)),0.,1.);
+  float sides=dot(radial,outward);
+  float near2=radius*radius-dot(radial,radial)+sides*sides;
+  if(near2>0. && sides>-.95*radius) p+=outward*max(0.,sqrt(near2)-sides);
+  return p;
+}
+
+vec3 drape(vec3 p, vec3 resting){
+  float flex=clothPin.x;
+  if(flex<=0.) return p;
+  vec3 right=normalize(joints[0][0].xyz);
+  vec3 front=normalize(joints[0][2].xyz);
+  vec3 outward=front*(clothPin.y>.5 ? 1. : -1.);
+  float wave=(sin(clothTime*2.094395+resting.x*.83-flex*2.)
+    +.36*sin(clothTime*4.123340-resting.x*1.2-flex*3.));
+  p+=(front*wave+right*.26*sin(clothTime*2.585268+flex*3.))*clothWind*flex*flex*.48;
+  vec3 clear=clearLeg(p,clothLegs[0],clothLegs[1],outward,.86);
+  clear=clearLeg(clear,clothLegs[3],clothLegs[4],outward,.86);
+  clear=clearLeg(clear,clothLegs[1],clothLegs[2],outward,.68);
+  clear=clearLeg(clear,clothLegs[4],clothLegs[5],outward,.68);
+  return mix(p,clear,smoothstep(.05,.33,flex));
+}`;

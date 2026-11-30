@@ -81,6 +81,8 @@ h2 { font-size: 1.05rem; font-weight: 700; }
 .property input[type="color"] { border: 1px solid var(--line); background: var(--field); border-radius: 4px; min-height: 33px; width: 100%; cursor: pointer; }
 .property input[type="checkbox"] { justify-self: start; width: 18px; height: 18px; accent-color: var(--gold); }
 .action-row { display: flex; gap: 8px; margin-top: 5px; }
+.wardrobe-tools { flex-wrap: wrap; }
+.wardrobe-tools select { min-width: 0; flex: 1 0 96px; }
 .trials { flex-wrap: wrap; }
 .trials a { color: var(--gold); display: inline-flex; align-items: center; min-height: 36px; padding-inline: 6px; text-underline-offset: 3px; }
 .property output, .diagnostics { font-variant-numeric: tabular-nums; }

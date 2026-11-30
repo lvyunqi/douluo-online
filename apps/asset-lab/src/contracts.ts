@@ -52,6 +52,7 @@ export interface Specimen {
   apply?(values: Values, patch: Values): void;
   sample?(sample: Sample): void;
   inspect?(): Values;
+  replaceAtlas?(id: string, image: Blob | null): Promise<boolean>;
 }
 
 export interface Exhibit<Shared> {

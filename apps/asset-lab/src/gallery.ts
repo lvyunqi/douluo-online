@@ -278,6 +278,12 @@ export class Gallery<Shared> {
     return { values: { ...item.values }, metrics: item.instance?.inspect?.() ?? {} };
   }
 
+  replaceAtlas(id: string, atlas: string, image: Blob | null) {
+    const specimen = this.item(id).instance;
+    if (!specimen?.replaceAtlas) throw new RangeError(`Exhibit does not support an atlas: ${id}`);
+    return specimen.replaceAtlas(atlas, image);
+  }
+
   configure(id: string, patch: Values, seconds: number, playing: boolean, materialOnly = false) {
     const item = this.item(id);
     if (materialOnly && !item.definition.material) throw new RangeError(`Exhibit has no editable material: ${id}`);

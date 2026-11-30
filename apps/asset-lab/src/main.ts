@@ -2,6 +2,8 @@ import { FrameSamples } from "@game-engine/web";
 import { choice, metadata, range, type Control, type Sample, type Values } from "./contracts";
 import { catalog, douluoShared, finishCatalog, prepareCatalog, type DouluoShared } from "./douluo-catalog";
 import { Gallery } from "./gallery";
+import { isWardrobeExhibit } from "./avatar";
+import { hairAtlas, outfitAtlas, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import type { RuntimeLab } from "./runtime";
 import "./style.css";
 
@@ -115,6 +117,46 @@ function button(name: string, action: () => void) {
   return result;
 }
 
+function wardrobeTools(id: string) {
+  const actions = document.createElement("div");
+  actions.className = "action-row wardrobe-tools";
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "image/png,.png";
+  file.hidden = true;
+  const pick = document.createElement("select");
+  pick.setAttribute("aria-label", "图集目标");
+  pick.append(new Option("服装图集", "outfit"), new Option("发型图集", "hair"));
+  const currentAtlas = () => {
+    const { values } = gallery.info(id);
+    return pick.value === "hair" ? hairAtlas[values.hair as HairId] : outfitAtlas[values.outfit as OutfitId];
+  };
+  async function replace(atlas: string, png: File | null) {
+    try {
+      const changed = await gallery.replaceAtlas(id, atlas, png);
+      if (changed) showNotice(png ? "预览图集已替换" : "已恢复内置图集", 2200);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : "图集读取失败", 4000);
+    }
+  }
+  let pendingAtlas: string | undefined;
+  file.onchange = () => {
+    const png = file.files?.[0];
+    if (pendingAtlas && png) void replace(pendingAtlas, png);
+    file.value = "";
+  };
+  actions.append(pick, button("导入 PNG", () => {
+    pendingAtlas = currentAtlas();
+    if (pendingAtlas) file.click();
+    else showNotice("先选择有图集的服装或发型", 3000);
+  }), button("恢复", () => {
+    const atlas = currentAtlas();
+    if (atlas) void replace(atlas, null);
+    else showNotice("当前部件使用内置颜色", 3000);
+  }), file);
+  return actions;
+}
+
 function renderInspector() {
   controls.replaceChildren();
   bindings.clear();
@@ -125,6 +167,7 @@ function renderInspector() {
     summary.textContent = item.description;
     const { values } = gallery.info(selected);
     for (const field of item.controls ?? []) wireField(field, values[field.key], (value) => configure(item.id, { [field.key]: value }));
+    if (isWardrobeExhibit(selected)) controls.append(wardrobeTools(selected));
     renderMetrics();
     return;
   }
@@ -386,6 +429,7 @@ const api = {
   focus: (id = selected) => gallery.focus(id),
   project: (id = selected) => gallery.project(id),
   configure: (id: string, patch: Values) => configure(id, patch),
+  replaceAvatarAtlas: (id: string, atlas: string, image: Blob | null) => gallery.replaceAtlas(id, atlas, image),
   setMaterial: (id: string, patch: Values) => configure(id, patch, true),
   sceneControls() {
     scene();
@@ -401,6 +445,15 @@ async function init() {
   if (!context) throw Error("资产展台需要支持 WebGL2 的浏览器或显卡");
   await prepareCatalog();
   gallery = new Gallery(canvas, context, labels, catalog, douluoShared, finishCatalog, onTap);
+  if (isWardrobeExhibit(selected)) {
+    const look: Values = {};
+    for (const field of assets.get(selected)!.controls ?? []) {
+      if (field.type !== "select" || (field.key !== "outfit" && field.key !== "hair")) continue;
+      const id = parameters.get(field.key);
+      if (id && Object.hasOwn(field.options, id)) look[field.key] = id;
+    }
+    if (Object.keys(look).length) gallery.configure(selected, look, 0, false);
+  }
   gallery.select(selected);
   if (initial && assets.has(initial)) gallery.focus(initial);
   categories.add(new Option("全部类别", ""));

@@ -1,12 +1,13 @@
-import { BufferGeometry, Color, Group, InstancedBufferAttribute, Mesh, ShaderMaterial, Vector2, type Texture } from "three";
+import { BufferGeometry, Color, Group, InstancedBufferAttribute, Mesh, ShaderMaterial, Vector2, Vector3, type Texture } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { gaussianMaterial, instancedQuad, orientedFootprint } from "@game-engine/render-gaussian";
 import { skinningFor } from "../hero-model";
 import { type Binding, type Point } from "./mesh";
+import { type AvatarCloth, clothVertex } from "./cloth";
+import { atlasFragment, type WardrobePaint } from "./wardrobe-atlas";
 
-export type Tip = { at: Point; bone: Binding; width: number; length: number; color: string };
-export type AvatarPart = { geometry: BufferGeometry; covers?: readonly string[]; tips?: readonly Tip[] };
-export type WardrobePaint = { wardrobeMap: { value: Texture | null }; wardrobeReady: { value: boolean } };
+export type Tip = { at: Point; bone: Binding; width: number; length: number; color: string; cloth?: readonly [number, number] };
+export type AvatarPart = { geometry: BufferGeometry; covers?: readonly string[]; tips?: readonly Tip[]; drapes?: boolean };
 
 const toonVertex = `
 attribute vec3 pigment;
@@ -16,17 +17,21 @@ varying float sun;
   attribute vec2 shapeX;
   attribute vec2 inkUv;
   attribute vec3 blinkDelta, smileDelta;
+  attribute vec3 contour;
   varying vec2 vInkUv;
   uniform vec2 shape, expression;
+  uniform vec3 sculpt;
 #else
   attribute vec2 paintUv;
   varying vec2 vPaintUv;
+  ${clothVertex}
 #endif
 void main(){
   vec3 p=position;
   #ifdef AVATAR_FACE
     p.x+=dot(shapeX,shape);
     p+=blinkDelta*expression.x+smileDelta*expression.y;
+    p+=contour*sculpt;
     vInkUv=inkUv;
   #else
     vPaintUv=paintUv;
@@ -35,7 +40,11 @@ void main(){
   vec3 n=normalize(mat3(modelMatrix)*mat3(bone)*normal);
   sun=dot(n,vec3(-0.390,0.779,0.491));
   color=pigment;
-  gl_Position=projectionMatrix*modelViewMatrix*bone*vec4(p,1.);
+  vec4 posed=bone*vec4(p,1.);
+  #ifndef AVATAR_FACE
+    posed.xyz=drape(posed.xyz,p);
+  #endif
+  gl_Position=projectionMatrix*modelViewMatrix*posed;
 }`;
 const toonFragment = `
 varying vec3 color;
@@ -44,8 +53,7 @@ varying float sun;
   uniform sampler2D faceInk;
   varying vec2 vInkUv;
 #else
-  uniform sampler2D wardrobeMap;
-  uniform bool wardrobeReady;
+  ${atlasFragment}
   varying vec2 vPaintUv;
 #endif
 void main(){
@@ -61,10 +69,7 @@ void main(){
       shade=mix(shade,vec3(.96),.62);
     }
   #else
-    if(wardrobeReady && vPaintUv.x>0.){
-      float strength=vPaintUv.x<.5 && vPaintUv.y<.5 ? .65 : .84;
-      albedo=mix(color,texture2D(wardrobeMap,vPaintUv).rgb,strength);
-    }
+    albedo=wardrobeColor(color,vPaintUv);
     float key=smoothstep(-.18,.055,sun);
     vec3 shade=mix(vec3(.62,.64,.73),vec3(1.06,1.015,.95),key);
     shade+=.085*smoothstep(.58,.92,sun);
@@ -103,19 +108,20 @@ export class AvatarWardrobe {
 export class AvatarSurface {
   readonly group = new Group();
   readonly shape = new Vector2();
+  readonly sculpt = new Vector3();
   readonly expression = new Vector2();
   private readonly empty = new BufferGeometry();
   readonly shell: Mesh<BufferGeometry, ShaderMaterial>;
   readonly face: Mesh<BufferGeometry, ShaderMaterial>;
   readonly accents;
 
-  constructor(joints: Float32Array, face: BufferGeometry, faceInk: Texture, paint: WardrobePaint, private readonly units: number) {
+  constructor(joints: Float32Array, face: BufferGeometry, faceInk: Texture, paint: WardrobePaint, cloth: AvatarCloth, private readonly units: number) {
     const skinning = skinningFor(joints.length / 16);
     const material = (withFace: boolean) => new ShaderMaterial({
       defines: { BYTE_WEIGHTS: 1, ...(withFace ? { AVATAR_FACE: 1 } : {}) },
       uniforms: {
         joints: { value: joints }, shape: { value: this.shape }, expression: { value: this.expression }, faceInk: { value: faceInk },
-        ...paint,
+        sculpt: { value: this.sculpt }, ...paint, ...cloth.uniforms,
       },
       vertexShader: skinning + toonVertex,
       fragmentShader: toonFragment,
@@ -124,16 +130,18 @@ export class AvatarSurface {
     this.face = new Mesh(face, material(true));
     this.accents = new Mesh(instancedQuad(), gaussianMaterial("surface", {
       depthWrite: false,
-      uniforms: { joints: { value: joints } },
-      vertexShader: `#define BYTE_WEIGHTS\n` + skinning + orientedFootprint + `
+      uniforms: { joints: { value: joints }, ...cloth.uniforms },
+      vertexShader: `#define BYTE_WEIGHTS\n` + skinning + clothVertex + orientedFootprint + `
       attribute vec3 center;
       attribute vec3 pigment;
       attribute vec2 size;
       varying vec2 radius;
       varying vec3 color;
       void main(){
-        mat4 m=modelViewMatrix*skin();
-        vec4 p=m*vec4(center,1.);
+        mat4 bone=skin();
+        mat4 m=modelViewMatrix*bone;
+        vec3 posed=drape((bone*vec4(center,1.)).xyz,center);
+        vec4 p=modelViewMatrix*vec4(posed,1.);
         p.xy+=footprint(position.xy,mat3(m)[1].xy,size);
         radius=position.xy*2.;
         color=pigment;
@@ -160,11 +168,13 @@ export class AvatarSurface {
     const sizes = new Float32Array(tips.length * 2);
     const bindings = new Uint8Array(tips.length * 3);
     const colors = new Uint8Array(tips.length * 3);
+    const clothPins = new Uint8Array(tips.length * 2);
     const color = new Color();
     for (const [i, tip] of tips.entries()) {
       centers.set(tip.at.map((value) => value * this.units), i * 3);
       sizes.set([tip.width * this.units, tip.length * this.units], i * 2);
       const bone = tip.bone;
+      if (tip.cloth) clothPins.set(tip.cloth.map(value => Math.round(value * 255)), i * 2);
       bindings.set(typeof bone === "number" ? [bone, bone, 0] : [bone[0], bone[1], Math.round(bone[2] * 255)], i * 3);
       color.set(tip.color);
       colors.set([Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255)], i * 3);
@@ -173,6 +183,7 @@ export class AvatarSurface {
     geometry.setAttribute("size", new InstancedBufferAttribute(sizes, 2));
     geometry.setAttribute("binding", new InstancedBufferAttribute(bindings, 3));
     geometry.setAttribute("pigment", new InstancedBufferAttribute(colors, 3, true));
+    geometry.setAttribute("clothPin", new InstancedBufferAttribute(clothPins, 2, true));
     geometry.instanceCount = tips.length;
     geometry.boundingSphere = shell.boundingSphere;
     this.accents.geometry.dispose();

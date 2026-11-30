@@ -37,7 +37,7 @@ try {
   assert.equal(initial.state.version, 1);
   assert.equal(initial.state.view, "gallery");
   assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some((entry) => /\.glb$/.test(entry.name))), false);
-  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some((entry) => /\/avatar-ginkgo[^/]*\.png/.test(entry.name))), false);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some((entry) => /\/avatar-(ginkgo|hanfu|academy)[^/]*\.png/.test(entry.name))), false);
   assert.ok(initial.state.gallery.triangles > 100);
   assert.equal(new Set(initial.catalog.map(({ id }) => id)).size, initial.catalog.length);
   for (const id of ["avatar-modular", "hero-female", "hero-male", "hero-rig", "sprite-flame", "sprite-atlas", "tree-oak", "terrain-waterfall", "fx-gaussian", "physics-jump"])
@@ -183,6 +183,41 @@ try {
   assert.equal(imported.moving, true);
   assert.equal(imported.repeatable, true);
   await shot(page, "asset-lab-avatar-valley");
+  await page.getByLabel("显示关节").uncheck();
+  await page.evaluate(() => assetLab.configure("avatar-valley", { outfit: "hanfu", hair: "twin" }));
+  await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.wardrobePaint === true);
+  const custom = await page.evaluate(async () => {
+    const id = "avatar-valley";
+    const png = document.createElement("canvas");
+    png.width = png.height = 256;
+    const ctx = png.getContext("2d");
+    ctx.fillStyle = "#c84e70";
+    ctx.fillRect(0, 0, 256, 256);
+    const image = await new Promise(resolve => png.toBlob(resolve, "image/png"));
+    assetLab.seek(0.63);
+    const original = assetLab.capture();
+    const applied = await assetLab.replaceAvatarAtlas(id, "hanfu", image);
+    const retextured = assetLab.capture() !== original;
+    png.width = 64;
+    const wrong = await new Promise(resolve => png.toBlob(resolve, "image/png"));
+    let rejected = false;
+    try { await assetLab.replaceAvatarAtlas(id, "hanfu", wrong); } catch { rejected = true; }
+    const restored = await assetLab.replaceAvatarAtlas(id, "hanfu", null);
+    const repeat = assetLab.capture() === original;
+    const before = assetLab.inspect(id).metrics.assemblies;
+    assetLab.configure(id, { cheeks: 0.65, chin: -0.45, nose: 0.5 });
+    const sculpt = assetLab.capture();
+    assetLab.configure(id, { wind: 2 });
+    return { applied, retextured, rejected, restored, repeat, sculpted: sculpt !== original,
+      windy: assetLab.capture() !== sculpt, stableMesh: assetLab.inspect(id).metrics.assemblies === before,
+      cloth: assetLab.inspect(id).metrics.cloth, draws: assetLab.inspect(id).metrics.opaqueDraws };
+  });
+  assert.deepEqual(custom, { applied: true, retextured: true, rejected: true, restored: true, repeat: true,
+    sculpted: true, windy: true, stableMesh: true, cloth: true, draws: 2 });
+  await shot(page, "asset-lab-avatar-hanfu");
+  await page.evaluate(() => assetLab.configure("avatar-valley", { outfit: "academy", hair: "braid", clip: "Jump_Loop" }));
+  await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.wardrobePaint === true);
+  await shot(page, "asset-lab-avatar-academy");
   const frames = await page.evaluate(() => {
     assetLab.configure("sprite-hero", { profile: "male", direction: "4", action: "walk", flip: true });
     assetLab.configure("sprite-atlas", { sprite: "beast" });

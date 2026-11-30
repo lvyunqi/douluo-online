@@ -4,10 +4,10 @@ import { AvatarMesh, avatarHeadFit } from "./mesh";
 export const faceSkin = "#efb180";
 const center = -1;
 const rows = [
-  [87.3, 2.0, 2.7, 2.2, "#e7a479"],
-  [88.4, 3.96, 4.15, 2.0, "#e9a87c"],
-  [90.4, 6.80, 6.55, 1.3, "#edac7f"],
-  [93.4, 9.02, 8.7, 0.72, faceSkin],
+  [87.65, 2.80, 2.7, 2.10, "#e7a479"],
+  [88.65, 4.55, 4.15, 1.95, "#e9a87c"],
+  [90.4, 7.25, 6.55, 1.28, "#edac7f"],
+  [93.4, 9.28, 8.7, 0.72, faceSkin],
   [96.8, 10.87, 10.22, 0.2, faceSkin],
   [100.4, 12.15, 11.15, -0.17, "#f2b887"],
   [105, 12.90, 11.70, -0.7, "#f5be91"],
@@ -71,6 +71,15 @@ function oval(cx: number, cy: number, width: number, height: number, count = 10)
 
 export function buildFace() {
   const mesh = new AvatarMesh(unit, true, avatarHeadFit);
+  mesh.sculpt = ([x, y, z]) => {
+    const lateral = x - center;
+    const front = Math.max(0, Math.min(1, z / 5));
+    return [
+      lateral * 0.13 * Math.exp(-((y - 98.4) ** 2) / 40),
+      1.55 * front * Math.exp(-((y - 91.8) ** 2) / 11),
+      0.88 * front * Math.exp(-(lateral ** 2) / 6 - ((y - 100) ** 2) / 8),
+    ];
+  };
   mesh.rings(rows.length, 32, (row, theta) => {
     const [y, width, radius, offset, color] = rows[row];
     const x = center + Math.cos(theta) * width;
@@ -80,13 +89,13 @@ export function buildFace() {
   for (const side of [-1, 1]) {
     mesh.ellipsoid([center + side * 11.9, 99.4, -0.5], [1.48, 2.90, 2.05], "#e5a173", head, 10, 6);
     mesh.ellipsoid([center + side * 12.6, 99.2, 0.8], [0.59, 1.50, 0.89], "#bc775a", head, 8, 5);
-    const x = center + side * 5;
+    const x = center + side * 4.98;
     const pixels = (points: readonly Pixel[]) => points.map(([dx, y]) => [x + side * dx, y] as const);
-    const columns = 9, levels = 6, lid = 102.58;
+    const columns = 9, levels = 6, lid = 102.32;
     for (let row = 0; row < levels; row++) {
       for (let col = 0; col < columns; col++) {
         const u = col / (columns - 1), v = row / (levels - 1);
-        const px = x + 7.08 * (u - 0.5), y = 100.38 + 5.31 * v + side * (u - 0.5) * 0.42;
+        const px = x + 7.28 * (u - 0.5), y = 100.25 + 4.87 * v + side * (u - 0.5) * 0.23;
         const closed = lid + (y - lid) * 0.085 + Math.sin(Math.PI * u) * 0.25;
         const z = faceDepth(px, y, 0.32);
         const d = mesh.vertex([px, y, z], "#ffffff", head, {
@@ -100,14 +109,14 @@ export function buildFace() {
         }
       }
     }
-    patch(mesh, pixels([[-2.76, 106.7], [-1.45, 108.05], [0.17, 108.48], [2.20, 108.03], [2.80, 107.45], [0.0, 107.68], [-1.45, 107.3]]), "#6c4630", 0.35, { eye: side, grin: (x, y) => [x, y + 0.43] });
-    patch(mesh, oval(center + side * 7.35, 98.15, 1.42, 0.43), "#eea985", 0.17);
+    patch(mesh, pixels([[-2.79, 106.30], [-1.46, 107.32], [0.17, 107.70], [2.27, 107.32], [2.88, 106.94], [0, 107.12], [-1.46, 106.87]]), "#684733", 0.3, { eye: side, grin: (x, y) => [x, y + 0.34] });
+    patch(mesh, oval(center + side * 7.1, 98.03, 1.66, 0.50), "#eda783", 0.17);
   }
 
   const noseDepth = faceDepth(center, 99.35, 0);
-  mesh.ellipsoid([center, 99.35, noseDepth - 0.03], [0.69, 0.89, 0.51], "#efb687", head, 12, 6);
-  const grin = (x: number, y: number): Pixel => [center + (x - center) * 1.38, 94.9 + (y - 94.9) * 2.4 + Math.abs(x - center) * 0.27];
-  patch(mesh, [[-3.48, 95.42], [-2.4, 95.14], [-1.15, 94.96], [0.11, 95.16], [1.43, 95.57], [0.08, 94.8], [-1.18, 94.60], [-2.65, 94.93]], "#91513f", 0.3, { grin });
-  patch(mesh, [[-2.41, 94.36], [-1.06, 94.18], [0.10, 94.43], [-1.08, 93.96]], "#de8e73", 0.29, { grin });
+  mesh.ellipsoid([center, 99.19, noseDepth - 0.17], [0.63, 0.92, 0.49], "#f3b98c", head, 12, 6);
+  const grin = (x: number, y: number): Pixel => [center + (x - center) * 1.29, 95.10 + (y - 95.10) * 1.9 + Math.abs(x - center) * 0.29];
+  patch(mesh, [[-3.18, 95.38], [-2.20, 95.22], [-1, 95.15], [0.20, 95.22], [1.18, 95.38], [0.19, 95.02], [-1, 94.83], [-2.19, 95.02]], "#9c5c4a", 0.27, { grin });
+  patch(mesh, [[-2.06, 94.51], [-1, 94.39], [0.06, 94.51], [-1, 94.22]], "#e09b81", 0.23, { grin });
   return mesh.finish();
 }

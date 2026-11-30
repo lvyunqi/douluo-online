@@ -1,19 +1,21 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, SRGBColorSpace, Texture } from "three";
 import type { ResourceScope } from "@game-engine/web";
 import eyeArt from "../../web/src/assets/avatar-eyes.png";
-import ginkgoArt from "../../web/src/assets/avatar-ginkgo.png?url";
 import { smooth } from "../../web/src/locomotion";
 import { HeroMotion, unit } from "../../web/src/hero-motion";
+import { AvatarCloth } from "../../web/src/avatar/cloth";
 import { buildFace } from "../../web/src/avatar/face";
 import { femaleAvatarBindPoint, fitFemaleAvatar } from "../../web/src/avatar/female-profile";
-import { buildBody, buildHair, buildOutfit, hairLabels, outfitLabels, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
+import { buildBody, buildHair, buildOutfit, hairAtlas, hairLabels, outfitAtlas, outfitLabels, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import { AvatarMotion, avatarBoneCount, avatarBoneSegmentCount, avatarJoints } from "../../web/src/avatar/motion";
-import { AvatarSurface, AvatarWardrobe, type AvatarPart, type WardrobePaint } from "../../web/src/avatar/render";
+import { AvatarSurface, AvatarWardrobe, type AvatarPart } from "../../web/src/avatar/render";
+import type { AvatarAtlasId } from "../../web/src/avatar/wardrobe-atlas";
 import type { ValleyAvatarRig } from "../../web/src/avatar/valley-rig";
 import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./contracts";
 import { type DouluoShared } from "./douluo-catalog";
 import { HeroPreview, heroActions, type HeroAction } from "./hero-preview";
 import { loadValleyClips, valleyBoneCount, valleyClipLabels } from "./valley-assets";
+import { AvatarAtlases } from "./avatar-atlas";
 
 const eyes = new Image();
 eyes.src = eyeArt;
@@ -24,27 +26,8 @@ function createAvatarAssets(scope: ResourceScope) {
   const ink = scope.own(new Texture(eyes));
   ink.colorSpace = SRGBColorSpace;
   ink.needsUpdate = true;
-  const paint: WardrobePaint = { wardrobeMap: { value: null }, wardrobeReady: { value: false } };
-  let loading: Promise<void> | undefined, active = true;
-  scope.defer(() => { active = false; });
-  function loadPaint() {
-    return loading ??= (async () => {
-      const image = new Image();
-      image.src = ginkgoArt;
-      await image.decode();
-      if (!active) return;
-      const texture = scope.own(new Texture(image));
-      texture.colorSpace = SRGBColorSpace;
-      texture.needsUpdate = true;
-      paint.wardrobeMap.value = texture;
-      paint.wardrobeReady.value = true;
-    })().catch((error: unknown) => {
-      loading = undefined;
-      throw error;
-    });
-  }
   return {
-    face, ink, paint, loadPaint,
+    face, ink, atlases: new AvatarAtlases(scope),
     hairstyles: new Map<HairId, AvatarPart>(),
   };
 }
@@ -57,9 +40,13 @@ const faceControls = [
   choice("expression", "表情", "auto", { auto: "自然眨眼", neutral: "自然", smile: "微笑", blink: "闭眼", joy: "笑眼" }),
   range("jaw", "下颌宽度", 0, -1, 1, 0.05),
   range("eyes", "眼距", 0, -1, 1, 0.05),
+  range("cheeks", "脸颊宽度", 0, -1, 1, 0.05),
+  range("chin", "下巴高度", 0, -1, 1, 0.05),
+  range("nose", "鼻梁高度", 0, -1, 1, 0.05),
 ];
 const viewControls = [
   range("heading", "朝向", 12, -180, 180, 1),
+  range("wind", "布料风力", 0.65, 0, 2, 0.05),
   toggle("gaussian", "局部高斯补笔", false),
   toggle("bones", "显示关节", false),
 ];
@@ -86,7 +73,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
   mount({ scene, scope, redraw }, x, z) {
     let assets = avatarAssets.get(scope);
     if (!assets) avatarAssets.set(scope, assets = createAvatarAssets(scope));
-    const { face, ink, paint, loadPaint, hairstyles: hairParts } = assets;
+    const { face, ink, atlases, hairstyles: hairParts } = assets;
     const fit = valley ? fitFemaleAvatar : undefined;
     const body = buildBody(fit);
     for (const { geometry } of Object.values(body)) scope.own(geometry);
@@ -99,7 +86,8 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
     let imported: ValleyAvatarRig | undefined;
     let status = "未加载", disposed = false;
     let lastSample: Sample = { seconds: 0, dt: 0, reset: true };
-    const avatar = scope.own(new AvatarSurface(matrices, face, ink, paint, unit));
+    const cloth = new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined);
+    const avatar = scope.own(new AvatarSurface(matrices, face, ink, atlases.uniforms, cloth, unit));
     const bonePoints = new Float32Array(segments * 6);
     const attribute = new BufferAttribute(bonePoints, 3).setUsage(DynamicDrawUsage);
     const skeleton = new LineSegments(
@@ -116,11 +104,13 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
     let settings = defaults(controls);
     let appearance = "";
     let assemblies = 0;
-    let selected = false, painted = false;
+    let selected = false;
+    let paintPacks: AvatarAtlasId[] = [];
     scope.defer(() => { disposed = true; imported?.dispose(); });
     function requestPaint() {
-      if (!painted || paint.wardrobeReady.value) return;
-      void loadPaint().then(() => { if (!disposed) redraw(); }, () => { if (!disposed) redraw(); });
+      for (const pack of paintPacks) if (!atlases.ready(pack)) {
+        void atlases.load(pack).then(() => { if (!disposed) redraw(); }, () => {});
+      }
     }
     function sample(next: Sample) {
       lastSample = next;
@@ -137,6 +127,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         avatar.group.rotation.y = motion.yaw;
         avatar.group.position.y = preview.lift;
       }
+      if (imported || pose) cloth.sample(seconds, Number(settings.wind));
       if (skeleton.visible) {
         (imported ?? pose)?.writeBoneSegments(bonePoints);
         attribute.needsUpdate = true;
@@ -185,16 +176,23 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
             hairParts.set(hair, wig);
           }
           avatar.setParts(wardrobe.assemble(key, garment, wig), [...(garment.tips ?? []), ...(wig.tips ?? [])]);
+          cloth.active = garment.drapes === true;
           appearance = key;
-          painted = outfit === "ginkgo" || hair === "ginkgo";
+          paintPacks = [...new Set([outfitAtlas[outfit], hairAtlas[hair]].filter((id): id is AvatarAtlasId => id !== undefined))];
           if (selected) requestPaint();
           assemblies++;
         }
         avatar.shape.set(Number(values.jaw), Number(values.eyes));
+        avatar.sculpt.set(Number(values.cheeks), Number(values.chin), Number(values.nose));
         avatar.accents.visible = values.gaussian === true;
         skeleton.visible = values.bones === true;
       },
       sample,
+      async replaceAtlas(id, image) {
+        const replaced = await atlases.replace(id, image);
+        if (replaced && !disposed) redraw();
+        return replaced;
+      },
       inspect: () => ({
         appearance, assemblies, bones, segments,
         ...(valley ? {
@@ -205,7 +203,8 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         } : { action: motion!.action, pose: motion!.phase, height: preview!.lift }),
         blink: avatar.expression.x, smile: avatar.expression.y,
         faceVertices: face.attributes.position.count,
-        wardrobePaint: painted && paint.wardrobeReady.value,
+        wardrobePaint: paintPacks.length > 0 && paintPacks.every(id => atlases.ready(id)),
+        cloth: cloth.active,
         triangles: ((avatar.shell.geometry.index?.count ?? 0) + (face.index?.count ?? 0)) / 3,
         opaqueDraws: 2,
         splats: avatar.accents.visible ? avatar.accents.geometry.instanceCount : 0,
@@ -217,3 +216,4 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
 
 export const modularAvatar = avatarExhibit(false);
 export const valleyAvatar = avatarExhibit(true);
+export const isWardrobeExhibit = (id: string) => id === modularAvatar.id || id === valleyAvatar.id;
