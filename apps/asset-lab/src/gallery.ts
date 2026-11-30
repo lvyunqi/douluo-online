@@ -258,7 +258,7 @@ export class Gallery<Shared> {
     this.overviewActive = false;
     const height = definition.height;
     if (framing === "portrait") {
-      this.point(x, height * .79, z, 14.5 / Math.min(1, this.camera.aspect), this.viewDirection.set(.18,.06,1).normalize());
+      this.point(x, height * .74, z, 14.5 / Math.min(1, this.camera.aspect), this.viewDirection.set(.18,.13,1).normalize());
       return;
     }
     const subject = Math.max(height * 1.17, (definition.width ?? 25) * 1.02);

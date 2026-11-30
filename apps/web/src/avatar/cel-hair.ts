@@ -54,7 +54,8 @@ export function buildApricotHair(feathered: boolean): AvatarPart {
   ];
   mesh.rings(12,36,(row,theta) => {
     const front=Math.max(0,Math.sin(theta));
-    const phi=.012+(2.47-1.21*front-.012)*(1-row/11);
+    const nape = (1-front) * (.065*Math.cos(5*theta+.4)+.045*Math.sin(8*theta)) * (1-row/11)**3;
+    const phi=.012+(2.45-1.21*front-.012)*(1-row/11)+nape;
     return mesh.vertex(dome(phi,theta),row===0 ? dark : peach,head);
   });
   const lock = (path: readonly [Point,Point,Point,Point], w: number, h: number,
@@ -65,12 +66,12 @@ export function buildApricotHair(feathered: boolean): AvatarPart {
     lock([[6*k,113,-11],[12*k,108,-13],[15*k,94,-10],[10*k,89,-7]],4.2,2.6,ear,peach,berry,true);
     lock([[6*k,106,-12],[12*k,101,-12],[7*k,88,-6],[13*k,87,-3]],3.45,1.8,fringe,dark,berry);
     lock([[2*k,119,-8],[7*k,113,-14.4],[9*k,103,-16.3],[3*k,96,-13]],3.88,1.65,ear,peach,berry,true);
-    lock([[8*k,117,3],[17*k,111,2],[17*k,95,3],[10.4*k,92,5]],4.6,2.15,fringe,peach,berry,true);
-    lock([[10.4*k,115,3],[13.8*k,110.0,3],[18.5*k,103.5,1],[22*k,106.6,.2]],2.68,1.52,ear,gold,berry);
-    lock([[8.0*k,118.3,6.2],[12.6*k,116,6.8],[15.1*k,105.1,5.5],[19.3*k,106.4,3.4]],2.9,1.36,ear,peach,berry);
+    lock([[8*k,117,3],[15.4*k,110,2],[16.1*k,95,3],[10.4*k,92,5]],3.75,1.72,fringe,peach,berry,true);
+    lock([[10.4*k,115,6],[15.1*k,110.0,6.7],[21.0*k,104.3,6.6],[23.2*k,108.0,6.1]],2.15,1.12,ear,gold,berry);
+    lock([[8.0*k,118.3,6.9],[12.6*k,116,8.8],[17.3*k,106.3,8.3],[21.4*k,107.9,7.2]],2.84,1.08,ear,peach,berry);
     lock([[6.7*k,115.8,6.8],[11.7*k,112,8.6],[13.1*k,102,8.8],[9.3*k,99.2,8.2]],3.15,1.52,fringe,peach,berry);
     if (feathered) {
-      lock([[10.5*k,109,1],[15*k,102.5,-.6],[18*k,97.7,-1.8],[21*k,102,-2]],3.32,1.34,ear,dark,berry,true);
+      lock([[10.5*k,109,4],[16.3*k,102.5,4],[20.5*k,97.7,3],[22.1*k,102.7,2.7]],2.78,1.14,ear,dark,berry,true);
     }
   }
   lock([[-2.4,120,5.8],[-6.4,117,9.4],[-9.5,108,10.7],[-10.2,104.5,9.3]],3.15,1.65,extra.fringe[0],peach);
@@ -78,11 +79,11 @@ export function buildApricotHair(feathered: boolean): AvatarPart {
   lock([[-4.0,120.0,6.2],[-6.2,116.8,10.1],[-6.8,109.4,11.8],[-4.9,104.4,11.6]],3.0,1.67,head,light);
   lock([[-.75,120.6,6.5],[-1.6,116.6,11.3],[-.2,105.6,13.2],[feathered ? 4.0 : 2.25,103.7,12.35]],4.10,1.86,head,peach,berry,true);
   // Painted crown reflections sit on the scalp and stay put when the camera orbits.
-  for (const [theta,phi,width,height] of [[1.31,.70,.072,.048],[1.10,.76,.11,.059]]) {
-    const mid=mesh.vertex(dome(phi,theta,.18),"#ffedbf",head);
+  for (const [theta,phi,width,height] of [[1.42,.41,.16,.066],[1.12,.48,.195,.075]]) {
+    const mid=mesh.vertex(dome(phi,theta,.25),"#ffedbf",head);
     const rim=Array.from({length:14},(_,i) => {
       const angle=2*Math.PI*i/14;
-      return mesh.vertex(dome(phi+height*Math.sin(angle),theta+width*Math.cos(angle),.18),"#ffedbf",head);
+      return mesh.vertex(dome(phi+height*Math.sin(angle),theta+width*Math.cos(angle),.25),"#ffedbf",head);
     });
     for (let i=0;i<rim.length;i++) mesh.triangle(mid,rim[i],rim[(i+1)%rim.length]);
   }

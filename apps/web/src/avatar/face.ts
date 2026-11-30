@@ -104,10 +104,11 @@ export function buildFace(style: FaceStyle = "classic") {
     mesh.ellipsoid([center + side * 11.9, 99.4, -0.5], [1.48, 2.90, 2.05], "#e5a173", head, 10, 6);
     mesh.ellipsoid([center + side * 12.6, 99.2, 0.8], [0.59, 1.50, 0.89], "#bc775a", head, 8, 5);
     const x = center + side * 4.98;
-    const pixels = (points: readonly Pixel[]) => points.map(([dx, y]) => [x + side * dx, y] as const);
+    const pixels = (points: readonly Pixel[]) => points.map(([dx, y]) =>
+      [x + side * dx, style === "cel" ? y - .13 * dx : y] as const);
     if (style === "cel") {
       const eye = { eye: side, closeY: 102.45 };
-      patch(pixels([[-3.74,103.4],[-2.7,103.62],[1.6,103.85],[3.76,104.0],[3.39,102.65],[2.65,101.53],[1.12,100.88],[-.97,100.83],[-2.64,101.28],[-3.47,102.2]]), "#fff1db", .38, eye);
+      patch(pixels([[-3.74,102.98],[-2.7,103.12],[1.6,103.32],[3.55,103.46],[3.39,102.65],[2.65,101.53],[1.12,100.88],[-.97,100.83],[-2.64,101.28],[-3.47,102.2]]), "#fff1db", .38, eye);
       patch(pixels([[-1.94,103.52],[1.75,103.74],[1.74,102.54],[1.28,101.48],[.48,101.02],[-.49,101.0],[-1.35,101.4],[-1.88,102.37]]), "#a74f50", .55, eye);
       patch(oval(x,102.5,0.85,1.03), "#efac64", .65, eye);
       patch(oval(x-side*.27,102.99,.32,.34), "#fff1bb", .76, eye);
