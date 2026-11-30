@@ -21,7 +21,7 @@ export function lin(hex, k = 1) {
 // practice (errands round): a grass field with only a small worn spot where Saya stands; its earth track is the
 // 'practice_track' footpath loop (data/world.js), which a dirt kind keeps unpaved (it was a 12 m stone plaza)
 const SETTLE = [
-  ['hometown', 1.62], ['bellcrown', 2.34], ['gate', 3.2], ['inn', 4.26],
+  ['hometown', 2.62], ['bellcrown', 2.34], ['gate', 3.2], ['inn', 4.26],
   ['bellkeep', 5.78], ['roof', 6.7], ['practice', 3.1], ['trial', 2.18],
 ];
 
