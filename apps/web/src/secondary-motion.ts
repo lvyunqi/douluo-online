@@ -1,4 +1,4 @@
-import { decayFactor } from "@game-engine/web";
+import { decayFactor } from "@worldforge/web";
 
 // Exact step of a critically damped angular spring with a constant target.
 export class DampedSpring {

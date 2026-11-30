@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { Scene } from "three";
-import { ResourceScope, WakeTrail } from "@game-engine/web";
+import { ResourceScope, WakeTrail } from "@worldforge/web";
 import { createFlightWorld, FlightSurfaceParticles, floor } from "../apps/asset-lab/src/flight-world.ts";
 
 // Check the actual instance attributes surviving a 4x-distance LOD cutoff.

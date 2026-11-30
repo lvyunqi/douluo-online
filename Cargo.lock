@@ -225,13 +225,7 @@ dependencies = [
 [[package]]
 name = "engine-core"
 version = "0.1.0"
-
-[[package]]
-name = "engine-flight-web"
-version = "0.1.0"
-dependencies = [
- "engine-core",
-]
+source = "git+https://github.com/lvyunqi/WorldForge.git?rev=e2b0dfb9a2a335fb7b5d3f22abbffacdc01d415f#e2b0dfb9a2a335fb7b5d3f22abbffacdc01d415f"
 
 [[package]]
 name = "flate2"

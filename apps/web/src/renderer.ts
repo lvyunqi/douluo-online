@@ -1,4 +1,4 @@
-import { SceneSlot, type ResourceScope } from "@game-engine/web";
+import { SceneSlot, type ResourceScope } from "@worldforge/web";
 import { shaftDaylight, type WorldClock } from "./world-clock";
 import { Effects } from "./demo-controls";
 import { Atlas, groundChunk } from "./art";

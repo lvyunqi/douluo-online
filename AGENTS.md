@@ -15,3 +15,7 @@
 ## Image generation
 
 - For image generation requests in this project, use `npm run generate:image -- generate --prompt "..." --out artifacts/image.png` from the repository root. The command reads the local NewAPI channel settings. See [image generation](docs/image-generation.md).
+
+## WorldForge
+
+Use the released WorldForge SDK and pinned Rust dependency. For changes to assets, materials, rigs or effects, register the game factory in the existing asset lab and verify it through its inspection API. Follow the matching [WorldForge skill](https://github.com/lvyunqi/WorldForge/blob/v0.1.0/skills/worldforge/SKILL.md).

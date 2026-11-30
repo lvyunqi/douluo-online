@@ -366,6 +366,6 @@ AI 自动化接口使用版本化 REST/JSON，并生成 OpenAPI。只在 develop
 
 ## 15. 首轮决策与待验证项
 
-当前 demo 使用自适应桌面/平板/手机的 TypeScript、Three.js / WebGL2 客户端，Rust/Axum/Tokio 联机原型、WebSocket、30 Hz 权威模拟，快照按地图过滤。PostgreSQL 账号与正式持久层、生成式 Protobuf 协议、地图内 AOI 及多地图实例属于后续阶段。每张地图整体配置 safe、pve 或 open_pvp 规则，空间索引不切分安全边界。引擎提取目标、SDK 边界与阶段验收见[引擎规划](engine/README.md)。角色数值、魂环倍率和魂骨成长以[统一数值总案](character-growth-and-balance.md)为首轮实现基线，仍须通过模拟与试玩调校。WebGPU、WebTransport 和多节点场景分片保留为经测量后评估的演进方向。
+当前 demo 使用自适应桌面/平板/手机的 TypeScript、Three.js / WebGL2 客户端，Rust/Axum/Tokio 联机原型、WebSocket、30 Hz 权威模拟，快照按地图过滤。PostgreSQL 账号与正式持久层、生成式 Protobuf 协议、地图内 AOI 及多地图实例属于后续阶段。每张地图整体配置 safe、pve 或 open_pvp 规则，空间索引不切分安全边界。通用模拟、渲染接口及安装方法见 [WorldForge 接入指南](https://github.com/lvyunqi/WorldForge/blob/v0.1.0/docs/integration.md)。角色数值、魂环倍率和魂骨成长以[统一数值总案](character-growth-and-balance.md)为首轮实现基线，仍须通过模拟与试玩调校。WebGPU、WebTransport 和多节点场景分片保留为经测量后评估的演进方向。
 
 开始编码前仍需验证目标设备区间与手机浏览器版本、具体画布比例、地图块视觉尺寸、武魂原型数量、账号登录方式、首发同屏规模、正式内容授权范围和部署地区。这些问题不阻止先完成客户端单机纵切和服务端协议原型。

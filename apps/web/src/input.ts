@@ -1,4 +1,4 @@
-import { radialStick } from "@game-engine/web";
+import { radialStick } from "@worldforge/web";
 import { gamePoint } from "./landscape";
 export class Controls {
   private keys = new Set<string>();

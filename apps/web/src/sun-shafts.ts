@@ -10,7 +10,7 @@ import type { Crown } from "./leaf-brushes";
 import type { EnvironmentUniforms } from "./environment";
 import { forestOcclusionGLSL } from "./environment-shadows";
 import { random } from "./painted-mesh";
-import { gaussianKernel, instancedQuad } from "@game-engine/render-gaussian";
+import { gaussianKernel, instancedQuad } from "@worldforge/render-gaussian";
 import { cloudField } from "./sky-clouds";
 
 // Sample stable apertures on the outer canopy. Wide crowns have another

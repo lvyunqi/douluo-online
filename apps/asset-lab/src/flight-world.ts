@@ -3,8 +3,8 @@ import {
   DataTexture, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshLambertMaterial, PlaneGeometry,
   Points, RedFormat, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4,
 } from "three";
-import { cameraBoxFraction, createVisualRandom, packQuantizedMesh, QuantizedHeightfield, ResourceScope, SurfaceStock, TerrainLod, WakeTrail } from "@game-engine/web";
-import { CloudAtlas, gerstnerGLSL, InteractionTexture, interactionGLSL, quantizedGeometry, TerrainSurface } from "@game-engine/web/three";
+import { cameraBoxFraction, createVisualRandom, packQuantizedMesh, QuantizedHeightfield, ResourceScope, SurfaceStock, TerrainLod, WakeTrail } from "@worldforge/web";
+import { CloudAtlas, gerstnerGLSL, InteractionTexture, interactionGLSL, quantizedGeometry, TerrainSurface } from "@worldforge/web/three";
 
 const origin = [-96, -96] as const;
 const extent = 192;

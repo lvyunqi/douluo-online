@@ -4,8 +4,8 @@ import {
 import {
   AdaptiveResolution, angleDelta, ChaseCamera, createFlightPose, DampedSpring, FixedStepAccumulator, FLIGHT_STEP_MS,
   FlightRuntime, radialStick, ResourceCache, ResourceScope, smoothstep, WakeTrail, type FlightInput,
-} from "@game-engine/web";
-import { LayeredRenderer } from "@game-engine/web/three";
+} from "@worldforge/web";
+import { LayeredRenderer } from "@worldforge/web/three";
 import { WorldClock } from "../../web/src/world-clock";
 import { boxes, cameraFit, createFlightWorld, createGlider, field, FlightSurfaceParticles, floor, pad, start } from "./flight-world";
 

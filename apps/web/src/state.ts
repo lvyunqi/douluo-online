@@ -1,6 +1,6 @@
 import type { Prediction } from "./prediction";
 import { jumpMs } from "./locomotion";
-import { decayFactor } from "@game-engine/web";
+import { decayFactor } from "@worldforge/web";
 import type { MountainRange } from "./mountains";
 import content from "../../../content/field.json";
 type Prop = [string, number, number, number, number];

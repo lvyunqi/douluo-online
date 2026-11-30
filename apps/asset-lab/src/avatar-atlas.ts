@@ -1,5 +1,5 @@
 import { SRGBColorSpace, Texture, Vector3 } from "three";
-import type { ResourceScope } from "@game-engine/web";
+import type { ResourceScope } from "@worldforge/web";
 import ginkgo from "../../web/src/assets/avatar-ginkgo.png?url";
 import hanfu from "../../web/src/assets/avatar-hanfu.png?url";
 import academy from "../../web/src/assets/avatar-academy.png?url";

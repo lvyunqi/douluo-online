@@ -66,7 +66,7 @@ await assetLab.replaceAvatarAtlas(id, "hanfu", null); // 恢复内置纹理
 
 贴身裤装、打底衣和袖子使用素体相同的体型映射和骨骼矩阵，按腿、膝、踝和肩肘分段混合权重。被完整覆盖的身体分区由换装装配器隐藏。飘动层的 `clothPin` 编码纵向行号、横向列号和表里层，GPU 通过 `createClothSurfaceShader` 读取模拟位置和邻点法线，采样限制在各自裁片内部。所有模拟数组、约束和纹理按服装缓存，接触循环复用标量与向量，沿用原绘制批次。`assetLab.inspect()` 的 `clothSimulation` 返回粒子数、约束数、最大结构边拉伸比、本帧 CPU 求解耗时和身体碰撞体。当前约束覆盖布料边和腿部胶囊，自碰撞、地面与场景接触仍待扩展。
 
-`scripts/avatar-cloth-smoke.mjs` 对 CI 构建的展台执行 WebGL2 transform feedback，读取实际变形后的顶点，检查裙、汉服和长衣的顶点及三角形采样点与胶囊的距离。`scripts/avatar-cloth-motion-smoke.mjs` 在 CI 连续播放走跑、冲刺、跳跃、落地、停止与转身，覆盖 30/60/120/240 Hz，检查拉伸、接触和位移连续性。引擎单测覆盖固定根、约束、接触松脱、帧率一致性与传送重置。[引擎布料 API](../../packages/engine-web/README.md)
+`scripts/avatar-cloth-smoke.mjs` 对 CI 构建的展台执行 WebGL2 transform feedback，读取实际变形后的顶点，检查裙、汉服和长衣的顶点及三角形采样点与胶囊的距离。`scripts/avatar-cloth-motion-smoke.mjs` 在 CI 连续播放走跑、冲刺、跳跃、落地、停止与转身，覆盖 30/60/120/240 Hz，检查拉伸、接触和位移连续性。引擎单测覆盖固定根、约束、接触松脱、帧率一致性与传送重置。[引擎布料 API](https://github.com/lvyunqi/WorldForge/blob/v0.1.0/packages/engine-web/src/cloth-surface.ts)
 
 ### 生活待机
 
@@ -76,7 +76,7 @@ await assetLab.replaceAvatarAtlas(id, "hanfu", null); // 恢复内置纹理
 
 发束在切换动作时保存当前头部局部旋转，与新片段的风动和惯性姿态使用同一过渡权重插值。运行中再次切换时从当前混合结果继续，暂停定位直接生成目标姿态。九组发束复用预分配的旋转缓存，身体、头发和高斯补笔一起保持切换连续。
 
-当前装配入口读取仓库中的配方和内置网格，外部蒙皮 GLB 导入、固定 UV 投绘模板与跨体型服装适配仍在设计范围。 [展台 API](asset-lab.md)
+当前装配入口读取仓库中的配方和内置网格，外部蒙皮 GLB 导入、固定 UV 投绘模板与跨体型服装适配仍在设计范围。 [展台 API](README.md)
 
 ## 美术方向
 
@@ -134,7 +134,7 @@ actor.setPose(boneMatrices);
 actor.setExpression({ blink: 0.5 });
 ```
 
-实验室用 `window.assetLab.inspect()` 返回规范化后的外观、部件缺失和兼容性问题、可见身体分区、缓存命中以及绘制批次数。新展品通过 `configure()` 更新滑杆、配色、部件与动画阶段，配合现有 `seek()` 和 `capture()` 在同一姿势下对比改动。[实验室现有 API](asset-lab.md)
+实验室用 `window.assetLab.inspect()` 返回规范化后的外观、部件缺失和兼容性问题、可见身体分区、缓存命中以及绘制批次数。新展品通过 `configure()` 更新滑杆、配色、部件与动画阶段，配合现有 `seek()` 和 `capture()` 在同一姿势下对比改动。[实验室现有 API](README.md)
 
 源图保留线稿、固有色、局部暗部、表情纹样与染色遮罩。将轮廓、头脸结构和手绘光影先画出正面、四分之三、侧面和背面，再用固定 UV 模板投绘和补接缝。环境方向光由统一材质响应，使角色置于白天、夜晚和室内时保持一致。用线条表现必要的结构，受光侧可适度淡化外轮廓。生成图可用于比例、发束与服装草案，也可作为投绘素材；导入前仍需检查多视图、身体定位、透明边、UV 接缝和着色一致性。
 
@@ -152,16 +152,3 @@ actor.setExpression({ blink: 0.5 });
 1. 以一款女角色验证素体网格、一个头模、两套衣服和两种发型。两个服装各自再测试额外配色，换装前后脸型和动作保持一致。第二款男角色用同一装配入口与动作语义接入，借此验证套装共享的实际边界。
 2. 在实验室切换贴身基础衣、短袖、宽袖和长摆，分别检查正、侧、背面及俯视，冻结走跑跳和攻击的极端姿势。记录夹衣、露缝、脚滑、颈部接缝和发根脱离的位置。捏脸极值时同时触发眨眼、微笑和受击，观察是否漂移或穿帮。
 3. 使用同一手机、同一视口和相机轨迹，对比现有与新版单角色和多人场景。记录首次可操作前已传输字节、换装到首个可呈现帧的时间、P95 帧时、draw calls、GPU 资源数和缓存峰值。快速切换装备、重复进出地图、切近远景和迟到的外观更新都要检查。具体预算以实测场景标定。
-
-## 项目参考
-
-- **Painted Valley** 的场景大量由代码生成，人物则由 MPFB2 导出 MakeHuman 素体、衣服、鞋和短发，并绑定到 Quaternius 动作库的骨骼。模型和 33 个动作分别加载，Git LFS 记录大小约为 1.26 MB 和 2.38 MB。可复用的关键是统一骨骼、模型和动作分发，以及按实际位移推进步态相位。动画层使用混合步幅和足部锁定减少滑步，披风单独求解风、垂坠和身体约束。角色材质使用单独调配的亮面、暗面和褶皱深色，用部件 ID 在最后一遍做遮挡感知的描线。代码 MIT，人物模型与动作 CC0。 [素材授权](https://github.com/lucienlmy/painted-valley/blob/e523a37e6c86df433a960a46702b09776e73a0e2/LICENCE-NOTES.md) · [步态源码](https://github.com/lucienlmy/painted-valley/blob/e523a37e6c86df433a960a46702b09776e73a0e2/src/figure/animator.js) · [角色材质](https://github.com/lucienlmy/painted-valley/blob/e523a37e6c86df433a960a46702b09776e73a0e2/src/valley/wanderer.js)
-
-- **Raea** 的角色 SDK 以 Anny 参数化网格和 MakeHuman 兼容骨骼为基础。导出脚本给出 52 个关节，其中 30 个用于手指。身体、发型和服装 GLB 可共用命名骨骼，部件有自己的材质和形变权重。上层用手、脚、视线、坐姿目标叠加修正基础动作，面部可按语义驱动 34 个 MakeHuman 表情通道。身体和服装的发布合同可参考这一组织方式。Raea 本身以 Rust 和 Bevy 为主，采用含竞争用途限制的 FSL-1.1-ALv2。 [素体导出](https://github.com/shinyobjectz/raea/blob/d873402ac544c34426e132cc98dbe957bd5ded21/sdk/raea/tools/anny/character.py) · [角色 SDK](https://github.com/shinyobjectz/raea/blob/d873402ac544c34426e132cc98dbe957bd5ded21/sdk/character/src/character/drawing.tsx) · [许可证](https://github.com/shinyobjectz/raea/blob/d873402ac544c34426e132cc98dbe957bd5ded21/LICENSE)
-
-- **Raea 的立绘转高斯实验**从统一姿态的三分之四原画重建可见高斯，低模负责骨骼权重、布料和面部驱动。实验给每个高斯分配四个骨骼权重，随姿势更新中心和方向。文档将实验脚本列为未发布，GPU 蒙皮、姿态后排序和整身角色接入列为场景需求。当前展台的稀疏高斯补笔复用局部关节，不承担整身着装。是否扩大使用范围，应先以同一姿态和镜头叠图，比较头脸轮廓、原画保真度、排序开销和手机帧时。 [实验和实现计划](https://github.com/shinyobjectz/raea/blob/d873402ac544c34426e132cc98dbe957bd5ded21/docs/drawn-characters.feature)
-
-- Blender Studio《Hero》的头部研究适合对照同一人物的眉眼、前额和下颌变化，图稿标注 CC BY 4.0。 [图稿与署名](https://studio.blender.org/projects/api/assets/1131/?site_context=featured_artwork)
-- Blender Studio《Sprite Fright》的 Ellie 发型涂改稿可对照卡通脸部动作和成束头发，图稿标注 CC BY 4.0。 [图稿与署名](https://studio.blender.org/projects/api/assets/3784/?site_context=featured_artwork)
-- David Revoy 的《Pepper & Carrot》服饰图适合对照自然笑容、暖调色块和衣纹笔触。原作者页面同时标注 CC BY 4.0 和禁止 AI 衍生，这里用于人工浏览。 [原画](https://www.peppercarrot.com/en/viewer/artworks__2024-09-01_Pepper-and-Carrot_in-traditional-clothing-of-Bergen_by-David-Revoy.html)
-- Godot Humanizer 展示了独立的角色创建器和服装组合，可参考工程边界，仓库代码为 AGPL-3.0。 [仓库与截图](https://github.com/NitroxNova/Humanizer)

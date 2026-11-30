@@ -24,7 +24,7 @@ import { field, Scene as State, SLOT_COUNT } from "./state";
 import { brushMaterial, figure, meadow, scenery } from "./forest-art";
 import { onBridge, springSite } from "./stream";
 import { waterDropMesh } from "./waterfall";
-import { GaussianBatch } from "@game-engine/render-gaussian";
+import { GaussianBatch } from "@worldforge/render-gaussian";
 import { WorldEnvironment } from "./environment";
 import { mountainMesh } from "./mountains";
 import { InkOutline } from "./ink-outline";
@@ -46,7 +46,7 @@ import type { HeroSocket } from "./hero-motion";
 import { HeroFigures } from "./hero-model";
 import { HeroSplats } from "./hero-splats";
 import { Atlas, surface } from "./art";
-import { OrbitCamera, SceneSlot, type ResourceScope } from "@game-engine/web";
+import { OrbitCamera, SceneSlot, type ResourceScope } from "@worldforge/web";
 
 function label(text: string) {
   const c = surface(176, 40),

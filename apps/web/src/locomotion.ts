@@ -1,5 +1,5 @@
 import { jumpMs } from "./physics";
-import { smoothstep } from "@game-engine/web";
+import { smoothstep } from "@worldforge/web";
 export { jumpLift, jumpMs } from "./physics";
 
 export const smooth = smoothstep;

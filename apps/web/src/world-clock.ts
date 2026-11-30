@@ -1,4 +1,4 @@
-import { decayFactor } from "@game-engine/web";
+import { decayFactor } from "@worldforge/web";
 
 // The server runs at 30 Hz and only sends changed snapshots. Extrapolate from
 // their receipt time so an idle player sees the same sky as a late joiner.

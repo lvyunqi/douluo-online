@@ -1,4 +1,4 @@
-import type { ResourceScope } from "@game-engine/web";
+import type { ResourceScope } from "@worldforge/web";
 import type { PerspectiveCamera, Scene } from "three";
 
 export type Value = number | string | boolean;

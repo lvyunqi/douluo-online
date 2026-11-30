@@ -29,3 +29,7 @@ desktop.ini
 /profiles/
 *.trace
 *.heapprofile
+
+# WorldForge release notices copied by the Web entry points
+/apps/web/public/worldforge/
+/apps/asset-lab/public/worldforge/

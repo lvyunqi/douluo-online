@@ -1,5 +1,5 @@
 import { DataTexture, FloatType, Matrix4, NearestFilter, RGBAFormat, Vector3 } from "three";
-import { ClothSurface, clothGridEdges, clothGridTethers, createClothSurfaceShader } from "@game-engine/web";
+import { ClothSurface, clothGridEdges, clothGridTethers, createClothSurfaceShader } from "@worldforge/web";
 import { heroBindPoint, heroJoints, unit } from "../hero-motion";
 import type { Point, SkinFit } from "./mesh";
 import type { OutfitId } from "./hero-parts";

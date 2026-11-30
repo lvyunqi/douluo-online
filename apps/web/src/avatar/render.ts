@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Group, InstancedBufferAttribute, Mesh, ShaderMaterial, Vector2, Vector3, type Texture } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { gaussianMaterial, instancedQuad, orientedFootprint } from "@game-engine/render-gaussian";
-import { RigidSkinPalette, createRigidSkinningShader } from "@game-engine/web";
+import { gaussianMaterial, instancedQuad, orientedFootprint } from "@worldforge/render-gaussian";
+import { RigidSkinPalette, createRigidSkinningShader } from "@worldforge/web";
 import { type Binding, type Point } from "./mesh";
 import { type AvatarCloth, clothVertex } from "./cloth";
 import { atlasFragment, type WardrobePaint } from "./wardrobe-atlas";

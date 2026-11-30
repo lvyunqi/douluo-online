@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/engine-core", "crates/game-core", "crates/demo-server", "crates/flight-web"]
+members = ["crates/game-core", "crates/demo-server"]
 
 [profile.release]
 lto = true

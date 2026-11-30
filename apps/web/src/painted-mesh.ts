@@ -7,7 +7,7 @@ import {
   Vector3,
   Color,
 } from "three";
-import { createVisualRandom } from "@game-engine/web";
+import { createVisualRandom } from "@worldforge/web";
 
 export type Point = [number, number, number];
 export type Palette = string;

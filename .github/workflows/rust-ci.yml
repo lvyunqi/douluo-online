@@ -14,8 +14,6 @@ on:
       - "content/**"
       - "apps/web/**"
       - "apps/asset-lab/**"
-      - "examples/platformer/**"
-      - "packages/**"
       - "deploy/**"
       - "scripts/**"
       - "package*.json"
@@ -33,8 +31,6 @@ on:
       - "content/**"
       - "apps/web/**"
       - "apps/asset-lab/**"
-      - "examples/platformer/**"
-      - "packages/**"
       - "deploy/**"
       - "scripts/**"
       - "package*.json"
@@ -106,7 +102,7 @@ jobs:
         run: cargo build --workspace --release --locked
 
       - name: Build shared offline simulation
-        run: cargo build -p soul-field -p engine-flight-web --target wasm32-unknown-unknown --release --locked
+        run: cargo build -p soul-field --target wasm32-unknown-unknown --release --locked
 
       - uses: actions/upload-artifact@v4
         with:
@@ -118,11 +114,6 @@ jobs:
           name: demo-server-linux
           path: target/release/demo-server
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: engine-flight-wasm
-          path: target/wasm32-unknown-unknown/release/engine_flight_web.wasm
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -131,15 +122,9 @@ jobs:
       - name: Build and measure playable web entry
         run: |
           cp target/wasm32-unknown-unknown/release/soul_field.wasm apps/web/src/
-          mkdir -p apps/asset-lab/public
-          cp target/wasm32-unknown-unknown/release/engine_flight_web.wasm apps/asset-lab/public/engine-flight.wasm
-          cp LICENSE-PETALWAKE apps/asset-lab/public/
           npm ci --no-audit --no-fund
-          npm run test:engine
           npm run build
-          npm run build:example
           npm run build:lab
-          npm run pack:sdk
           node scripts/avatar-motion-smoke.mjs
           node scripts/avatar-posture-smoke.mjs
           node scripts/avatar-cloth-motion-smoke.mjs
@@ -156,20 +141,10 @@ jobs:
           tar -C /tmp/field-release -czf /tmp/douluo-demo.tgz .
 
       - uses: actions/upload-artifact@v4
-        with:
-          name: engine-platformer-example
-          path: artifacts/platformer/
-
-      - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
           name: engine-asset-lab
           path: artifacts/asset-lab/
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: engine-web-sdk
-          path: artifacts/engine-sdk/*.tgz
 
       - uses: actions/upload-artifact@v4
         with:

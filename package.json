@@ -3,30 +3,25 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "packages/*",
-    "examples/*"
-  ],
   "scripts": {
     "dev": "vite apps/web --host 127.0.0.1",
     "build": "tsc --noEmit && vite build apps/web --outDir ../../dist --emptyOutDir && node scripts/size.mjs",
     "preview": "vite preview apps/web --outDir ../../dist --host 127.0.0.1",
-    "dev:example": "vite examples/platformer --host 127.0.0.1",
-    "build:example": "tsc --noEmit -p examples/platformer/tsconfig.json && vite build examples/platformer --base ./ --outDir ../../artifacts/platformer --emptyOutDir",
-    "preview:example": "vite preview examples/platformer --outDir ../../artifacts/platformer --host 127.0.0.1",
     "dev:lab": "vite apps/asset-lab --host 127.0.0.1",
     "build:lab": "tsc --noEmit -p apps/asset-lab/tsconfig.json && vite build apps/asset-lab --base ./ --outDir ../../artifacts/asset-lab --emptyOutDir",
     "preview:lab": "vite preview apps/asset-lab --outDir ../../artifacts/asset-lab --host 127.0.0.1",
     "test:lab": "node scripts/asset-lab-smoke.mjs",
     "test:flight": "node scripts/flight-lab-smoke.mjs",
-    "pack:sdk": "node scripts/pack-engine-sdk.mjs",
-    "test:engine": "npm run test --workspace @game-engine/web",
-    "generate:image": "node --env-file=.env.local scripts/newapi-image.mjs"
+    "generate:image": "node --env-file=.env.local scripts/newapi-image.mjs",
+    "prebuild": "node scripts/prepare-engine.mjs web",
+    "predev": "node scripts/prepare-engine.mjs web",
+    "prebuild:lab": "node scripts/prepare-engine.mjs asset-lab",
+    "predev:lab": "node scripts/prepare-engine.mjs asset-lab"
   },
   "dependencies": {
-    "@game-engine/render-gaussian": "0.1.0",
-    "@game-engine/web": "0.1.0",
-    "three": "^0.181.2"
+    "three": "^0.181.2",
+    "@worldforge/web": "https://github.com/lvyunqi/WorldForge/releases/download/v0.1.0/worldforge-web-0.1.0.tgz",
+    "@worldforge/render-gaussian": "https://github.com/lvyunqi/WorldForge/releases/download/v0.1.0/worldforge-render-gaussian-0.1.0.tgz"
   },
   "devDependencies": {
     "@types/three": "^0.181.0",

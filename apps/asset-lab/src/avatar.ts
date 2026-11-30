@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, SRGBColorSpace, Texture } from "three";
-import type { ResourceScope } from "@game-engine/web";
+import type { ResourceScope } from "@worldforge/web";
 import eyeArt from "../../web/src/assets/avatar-eyes.png";
 import { smooth } from "../../web/src/locomotion";
 import { HeroMotion, unit } from "../../web/src/hero-motion";

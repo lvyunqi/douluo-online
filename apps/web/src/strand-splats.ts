@@ -5,7 +5,7 @@ import {
   prepareChain,
   type ChainShape,
 } from "./secondary-motion";
-import { gaussianMaterial, instancedQuad, orientedFootprint } from "@game-engine/render-gaussian";
+import { gaussianMaterial, instancedQuad, orientedFootprint } from "@worldforge/render-gaussian";
 
 export interface StrandPart extends ChainShape {
   radius: number;

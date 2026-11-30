@@ -11,7 +11,7 @@ npm run dev:lab -- --port 48179
 
 访问 [本地资产实验室](http://127.0.0.1:48179/)。`?asset=hero-rig` 直达骨骼样本，`?view=scene` 进入完整地图。手机可单指环视、双指缩放，轻触材质球轮换预设。桌面也支持滚轮缩放。目录支持按类别、名称、ID 和技术标签筛选，选择条目会聚焦。输入回放秒数可暂停并定位姿势。
 
-`?view=flight` 进入风谷飞行实验。它使用独立的 Rust WASM，提供单步回放、自动停靠、风场与画质控制。操作、API 与产物见 [飞行、尾流与地形 SDK](flight-and-wake.md)。
+`?view=flight` 进入风谷飞行实验。它使用独立的 Rust WASM，提供单步回放、自动停靠、风场与画质控制。操作、API 与产物见 [飞行、尾流与地形 SDK](flight.md)。
 
 `npm run build:lab` 生成独立静态包 `artifacts/asset-lab/`，支持子路径托管。`npm run preview:lab -- --port 48179` 用于检查生产包。GitHub Actions 将它归档为 `engine-asset-lab`。实验室入口需要 WebGL2，Canvas 2D 精灵由实际游戏的 Canvas 绘图代码生成，再展示到 WebGL2 展台。实验室自身可独立运行。
 
@@ -32,7 +32,7 @@ npm run dev:lab -- --port 48179
 | 七种树、五种草花、地表草甸、风和剔除 | 展台树种和草花，场景实验的风力、草束、树冠笔触、根部苔纹和近树避让 | `botany.ts`、`vegetation.ts`、`tree-roots.ts`、`leaf-brushes.ts`、`plant-wind.ts`、`meadow-grass.ts`、`tree-camera.ts` |
 | 山体、断崖、瀑布、溪面、焦散和涟漪 | `terrain-mountains`、`terrain-waterfall`，场景实验的水流观察点和「触发涟漪」 | `mountains.ts`、`rock-cliff.ts`、`waterfall.ts`、`stream.ts`、`creek-art.ts`、`water-motion.ts` |
 | PBR 材质参数 | `material-celadon`、`material-metal`，同一球体几何和摄影棚光源下比较颜色、金属度、粗糙度和清漆 | Three.js `MeshPhysicalMaterial`，展台自有预设 |
-| 高斯投影、透明排序和量化实例 | `fx-gaussian` 比较透明雾团和加法光点，场景实验检查真实薄雾、灯晕和萤火虫 | `@game-engine/render-gaussian`、`fireflies.ts` |
+| 高斯投影、透明排序和量化实例 | `fx-gaussian` 比较透明雾团和加法光点，场景实验检查真实薄雾、灯晕和萤火虫 | `@worldforge/render-gaussian`、`fireflies.ts` |
 | 日月星空、云和云影、阴影、光束、深度墨线 | 场景实验的林间日光、夜景、天空、瀑布和断崖预设及 23 个效果控制项 | `HDRenderer`、`WorldClock`、`environment.ts`、`environment-shadows.ts`、`sky-clouds.ts`、`sun-shafts.ts`、`ink-outline.ts` |
 | 角色跳跃和定步可视化 | `physics-jump` 切换连续采样和 30 Hz 量化，读出高度和接地进度 | `physics.ts` 和 Web SDK 弹道原语 |
 | Rust/WASM 模拟、真实碰撞、任务战斗、WebSocket、输入预测与校正 | 「单人试炼」「多人试炼」进入游戏入口，用游戏的 `window.soulDemo` 读取状态 | `soul-field`、`demo-server`、`transport.ts`、`prediction.ts`、`input.ts` |
@@ -90,4 +90,4 @@ console.log(lab.snapshot().scene)
 - 保持本地实验室运行后，执行 `npm run test:lab` 在 Chrome 验证过滤、材质触控、骨骼回放、精灵帧、环境 API 和 PNG 截图。可用 `ASSET_LAB_URL` 指定预览地址，`ASSET_LAB_SHOTS` 输出截图目录，`ASSET_LAB_PRODUCTION=1` 检查场景模块的懒加载。Rust 测试由 GitHub Actions 运行。
 - `node scripts/avatar-motion-smoke.mjs` 使用同一角色骨骼直接检查 30、60、120 Hz 下的步态相位连续性、空中切动作和指定时间重放。
 
-引擎模块的完整清单、源码分层和后续提取计划见 [模块分类与提取边界](module-catalog.md)。
+新增展品沿用游戏资产工厂。接入方法见 [WorldForge 展台 skill](https://github.com/lvyunqi/WorldForge/blob/v0.1.0/skills/worldforge/SKILL.md)。

@@ -5,7 +5,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { ResourceScope } from "@game-engine/web";
+import { ResourceScope } from "@worldforge/web";
 import { checked, defaults, type Exhibit, type MountContext, type Sample, type Specimen, type Values } from "./contracts";
 
 type Stall<Shared> = {

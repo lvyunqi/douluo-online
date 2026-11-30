@@ -3,7 +3,7 @@ import {
   ballisticHeight,
   fallTime,
   gravityFromApex,
-} from "@game-engine/web";
+} from "@worldforge/web";
 
 const { hz, jumpTicks, jumpApex, takeoff, airTime } = field.physics;
 export const tickSeconds = 1 / hz;

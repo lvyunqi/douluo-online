@@ -1,4 +1,4 @@
-import { FrameSamples, type FlightInput } from "@game-engine/web";
+import { FrameSamples, type FlightInput } from "@worldforge/web";
 import { checked, choice, metadata, range, toggle, type Control, type Sample, type Values } from "./contracts";
 import { catalog, douluoShared, finishCatalog, prepareCatalog, type DouluoShared } from "./douluo-catalog";
 import { Gallery } from "./gallery";

@@ -2,8 +2,8 @@ import {
   CircleGeometry, DepthTexture, DoubleSide, Frustum, GreaterCompare, Group, Matrix4, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, SphereGeometry, UnsignedIntType,
 } from "three";
-import { GaussianBatch, type GaussianSplat } from "@game-engine/render-gaussian";
-import type { ResourceScope } from "@game-engine/web";
+import { GaussianBatch, type GaussianSplat } from "@worldforge/render-gaussian";
+import type { ResourceScope } from "@worldforge/web";
 import { herbs, treeSpecies, type HerbId, type TreeId } from "../../web/src/botany";
 import { Effects } from "../../web/src/demo-controls";
 import { WorldEnvironment } from "../../web/src/environment";

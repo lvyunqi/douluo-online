@@ -1,4 +1,4 @@
-import { ResourceCache } from "@game-engine/web";
+import { ResourceCache } from "@worldforge/web";
 import { Prediction } from "./prediction";
 import { jumpMs } from "./locomotion";
 import { tickSeconds } from "./physics";

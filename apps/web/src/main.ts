@@ -29,7 +29,7 @@ import { Controls } from "./input";
 import type { HeroSocket } from "./hero-motion";
 import { jumpProgress } from "./locomotion";
 import { tickSeconds } from "./physics";
-import { FrameSamples, startFixedLoop } from "@game-engine/web";
+import { FrameSamples, startFixedLoop } from "@worldforge/web";
 import { connect, type Mode, type Transport } from "./transport";
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
