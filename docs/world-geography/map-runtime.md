@@ -6,11 +6,11 @@
 
 地面按 5,120 m 四叉树根块流送。父块保留到四个子块齐备，再一次替换。相邻块采样同一高度函数，沿边以裙边遮住不同 LOD 的网格误差。外部风草使用随相机移动的高度纹理，移动时重用重叠的行。树林由整数格索引播种，使用原画风的树型、材质、风动与阴影。
 
-四座都城共用建筑工厂。建筑先量脚下高程，自动补地基，街区再按 28 m 合批。浏览器和 Rust 从同一份街区布置得到墙体轮廓。修改布置后执行 `node apps/web/scripts/bake-districts.mjs`，流水线检查结果。服务端只接受目录中的到达点。
+四座都城共用《魔女之旅》参考项目的建筑和市集工厂。各城保留自己的屋瓦和摊棚配色，路侧住宅向后让出广场，石灯、花槽、摊棚和喷泉沿广场布置。建筑和街具先量脚下高程再补地基，按 28 m 合批。浏览器和 Rust 从同一份街区布置生成墙体和街具的落脚碰撞。修改布置后执行 `node apps/web/scripts/bake-districts.mjs`，流水线检查结果。服务端只接受目录中的到达点。
 
 ## 展台及验收
 
-- [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo)
+- [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo) · [星罗广场](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo-square)
 - `assetLab.select(id)` 选择取景点，`assetLab.snapshot()` 返回当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
 - `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。
 

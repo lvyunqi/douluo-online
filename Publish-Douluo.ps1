@@ -5,15 +5,20 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$output = $null
 Push-Location $PSScriptRoot
 try {
     $sha = git rev-parse --verify "$Commit^{commit}"
     if ($LASTEXITCODE -ne 0) { throw 'Unknown Git commit.' }
 
     function Get-VerifiedArtifact([string]$Workflow, [string]$Artifact, [string]$Destination) {
-        $runs = gh run list --workflow $Workflow --branch main --commit $sha --event push --limit 8 --json databaseId,conclusion,headSha
-        if ($LASTEXITCODE -ne 0) { throw "Cannot query $Workflow." }
-        $run = ($runs | ConvertFrom-Json) | Where-Object { $_.headSha -eq $sha } | Select-Object -First 1
+        $deadline = [DateTime]::UtcNow.AddMinutes(1)
+        do {
+            $runs = gh run list --workflow $Workflow --branch main --commit $sha --event push --limit 8 --json databaseId,conclusion,headSha
+            if ($LASTEXITCODE -ne 0) { throw "Cannot query $Workflow." }
+            $run = ($runs | ConvertFrom-Json) | Where-Object { $_.headSha -eq $sha } | Select-Object -First 1
+            if (!$run) { Start-Sleep -Seconds 3 }
+        } until ($run -or [DateTime]::UtcNow -ge $deadline)
         if (!$run) { throw "No main-branch run for $sha in $Workflow." }
         if (!$run.conclusion) {
             gh run watch $run.databaseId --exit-status --interval 5
@@ -26,7 +31,8 @@ try {
     }
 
     $release = "ci-world-$($sha.Substring(0, 10))"
-    $output = Join-Path $PSScriptRoot "target/publish/$release"
+    $publishRoot = Join-Path $PSScriptRoot 'target/publish'
+    $output = Join-Path $publishRoot ([guid]::NewGuid().ToString('N'))
     $dist = Join-Path $output 'web'
     Get-VerifiedArtifact 'world-web.yml' 'douluo-world-web' $dist
     if ((Get-Content -LiteralPath (Join-Path $dist 'COMMIT')) -ne $sha) {
@@ -46,5 +52,13 @@ try {
     Write-Output "Public deployment verified: $sha"
 }
 finally {
+    if ($output -and (Test-Path -LiteralPath $output)) {
+        $resolvedOutput = (Resolve-Path -LiteralPath $output).ProviderPath
+        $resolvedRoot = (Resolve-Path -LiteralPath $publishRoot).ProviderPath.TrimEnd('\', '/')
+        if ((Split-Path -Parent $resolvedOutput) -eq $resolvedRoot -and
+            (Split-Path -Leaf $resolvedOutput) -match '^[0-9a-f]{32}$') {
+            Remove-Item -LiteralPath $resolvedOutput -Recurse -Force
+        }
+    }
     Pop-Location
 }

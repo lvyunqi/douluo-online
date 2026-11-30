@@ -111,12 +111,25 @@ try {
       if (process.env.DOULUO_VERIFY_DISTRICTS && /^world-(?!forest)/.test(id)) {
         assert.equal(region.district?.id, id.slice(6));
         assert.ok(region.district.buildings > 8);
+        assert.ok(region.district.props >= 11);
       }
       assert.equal(region.geography.tile.level, 9);
       assert.deepEqual(region.errors, []);
       await page.screenshot({ path: `${output}/${id}.jpg`, type: "jpeg", quality: 85, timeout: 45000 });
       console.log(id, JSON.stringify({ position: region.position, geography: region.geography, terrain: region.terrain.drawn }));
     }
+    assert.deepEqual(errors, []);
+  }
+  if (process.env.DOULUO_VERIFY_DISTRICTS) {
+    const square = await page.evaluate(() => {
+      const lab = window.assetLab;
+      lab.select("world-xingluo-square");
+      const { position: [x, , z] } = lab.step(1);
+      return { floor: lab.sample(x, z).road, blocked: lab.probeMove(x, z, 0, 10) };
+    });
+    assert.equal(square.floor, 0);
+    assert.ok(square.blocked.to[2] - square.blocked.from[2] < 5);
+    await page.screenshot({ path: `${output}/world-xingluo-square.jpg`, type: "jpeg", quality: 85, timeout: 45000 });
     assert.deepEqual(errors, []);
   }
   if (handheld) {

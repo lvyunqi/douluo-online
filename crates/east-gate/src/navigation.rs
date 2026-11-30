@@ -72,13 +72,16 @@ impl Navigation {
                 cos,
                 sin,
             };
-            let ex = (half_x * cos.abs() + half_z * sin.abs() + RADIUS).ceil() as i32;
-            let ez = (if half_z == 0.0 {
-                half_x
+            let (ex, ez) = if half_z == 0.0 {
+                (half_x, half_x)
             } else {
-                half_x * sin.abs() + half_z * cos.abs()
-            } + RADIUS)
-                .ceil() as i32;
+                (
+                    half_x * cos.abs() + half_z * sin.abs(),
+                    half_x * sin.abs() + half_z * cos.abs(),
+                )
+            };
+            let ex = (ex + RADIUS).ceil() as i32;
+            let ez = (ez + RADIUS).ceil() as i32;
             for i in (x - ex).div_euclid(CELL)..=(x + ex).div_euclid(CELL) {
                 for j in (z - ez).div_euclid(CELL)..=(z + ez).div_euclid(CELL) {
                     grid.entry((i, j)).or_default().push(wall);
@@ -173,5 +176,14 @@ mod tests {
         let (x, z) = arrival(4).unwrap();
         let blocked = nav.advance(x + 800, z, 400, 0);
         assert_eq!(blocked, (x + 800, z));
+    }
+
+    #[test]
+    fn round_market_furniture_is_indexed_on_both_sides_of_a_cell_edge() {
+        let nav = Navigation::load();
+        // The Xingluo fountain crosses the next Z cell even with yaw at π/2.
+        let (x, z) = arrival(4).unwrap();
+        assert!(!nav.free(x + 650, z + 3000));
+        assert!(nav.free(x, z + 2700));
     }
 }
