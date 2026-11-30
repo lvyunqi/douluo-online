@@ -88,7 +88,8 @@ export class Renderer {
     this.items = [];
     const def = field.maps[map],
       items = this.items;
-    for (const [key, x, y] of def.props) items.push({ key, x, y });
+    for (const [key, x, y] of def.props)
+      items.push({ key: key === "cliff" ? "ruin" : key, x, y });
     for (const [x, y, base, id, growth] of treeSites[map]) {
       const species = treeSpecies[id],
         size = treeSize(base, growth, species);
@@ -359,22 +360,20 @@ export class Renderer {
     g.globalAlpha = 1;
     const inflow = this.effects.values.inflow;
     if (inflow > 0) {
-      const spring = springSite(map);
+      const { x, z, side, feed, height, width } = springSite(map);
+      const [dx, dz] = feed;
       g.strokeStyle = "#c3e2d3";
       g.globalAlpha = Math.min(1, inflow * 0.7);
+      g.lineWidth = Math.max(1, width * 0.88);
       g.beginPath();
-      g.moveTo(spring.x + spring.side * 6.8, spring.z - 6);
-      g.quadraticCurveTo(
-        spring.x + spring.side * 2,
-        spring.z - 5,
-        spring.x,
-        spring.z,
-      );
+      g.moveTo(x + dx, z + dz - height * 0.7);
+      g.quadraticCurveTo(x + dx * 0.22, z + dz * 0.6 - height * 0.55, x, z);
       g.stroke();
+      g.lineWidth = 1;
       const pulse = (clock.seconds * 4) % 7;
       g.beginPath();
-      g.moveTo(spring.x, spring.z + pulse);
-      g.lineTo(spring.x - spring.side * pulse * 0.5, spring.z + pulse + 2);
+      g.moveTo(x - width * 0.7, z + pulse);
+      g.lineTo(x + width * 0.7 - side * pulse * 0.5, z + pulse + 2);
       g.stroke();
       g.globalAlpha = 1;
     }

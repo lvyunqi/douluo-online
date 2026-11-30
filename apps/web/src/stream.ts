@@ -1,3 +1,5 @@
+import { field } from "./state";
+
 // The ground painter, bridge and reflection mask share this watercourse.
 const middle = 443,
   amplitude = 34,
@@ -13,9 +15,20 @@ export const inStream = (x: number, z: number) =>
   Math.abs(x - middle) < amplitude + 11 &&
   Math.abs(x - stream(z)) < bankWidth(z);
 export function springSite(map: number) {
+  const waterfall = field.maps[map].waterfall;
+  if (waterfall) {
+    const { z, height, width, feedX, feedZ } = waterfall;
+    return {
+      x: stream(z), z, side: 0, height, width,
+      feed: [feedX, feedZ], spray: true,
+    };
+  }
   const z = map ? 164 : bridgeZ + 23;
   const side = map ? -1 : 1;
-  return { x: stream(z) + side * 4.5, z, side };
+  return {
+    x: stream(z) + side * 4.5, z, side, height: 5.5, width: 0.82,
+    feed: [side * 6.8, -2.2], spray: false,
+  };
 }
 export const streamMask = `
 float bankWidth(float z){return 9.2+1.1*sin(z*.14);}

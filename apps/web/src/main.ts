@@ -28,6 +28,7 @@ import { skinWidth, skinHeight, templateName } from "./skin-layout";
 import { Controls } from "./input";
 import type { HeroSocket } from "./hero-motion";
 import { jumpProgress } from "./locomotion";
+import { tickSeconds } from "./physics";
 import { connect, type Mode, type Transport } from "./transport";
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -40,7 +41,7 @@ const context = world.getContext("webgl2", {
   powerPreference: "high-performance",
 });
 const renderer = context ? new HDRenderer(world, context) : new Renderer(world);
-const clock = new WorldClock();
+const clock = new WorldClock(tickSeconds * 1000);
 const hd = renderer instanceof HDRenderer ? renderer : null;
 const supportedEffects: Effect[] = hd
   ? (Object.keys(effectLabels) as Effect[])
@@ -330,6 +331,7 @@ const report = () => ({
   cachedChunks: renderer.cachedChunks,
   renderer: hd?.backend ?? "Canvas 2D",
   environment: clock.snapshot(),
+  mountainTriangles: hd?.mountainTriangles ?? 0,
   forestLighting: hd?.forestLighting ?? null,
   effects: Object.fromEntries(
     supportedEffects.map((name) => [name, renderer.effects.values[name]]),
@@ -580,7 +582,7 @@ const needle = compass.querySelector("span")!;
 let lastHeading = Infinity;
 let prev = 0,
   acc = 0;
-const step = 1000 / 30;
+const step = 1000 * tickSeconds;
 document.addEventListener("visibilitychange", () => {
   controls.clear();
   pointers.clear();

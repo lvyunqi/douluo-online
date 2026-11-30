@@ -42,6 +42,11 @@ export class WorldClock {
   private priorMs = 0;
   private lastTick?: number;
   private ticks = 0;
+  private readonly tickMs: number;
+
+  constructor(tickMs = 1000 / 30) {
+    this.tickMs = tickMs;
+  }
 
   reset(now: number) {
     this.originMs = this.filteredOriginMs = this.targetOriginMs = this.priorMs =
@@ -85,7 +90,7 @@ export class WorldClock {
     if (tick !== undefined && tick !== this.lastTick) {
       this.ticks +=
         this.lastTick === undefined ? tick : (tick - this.lastTick) >>> 0;
-      this.targetOriginMs = receivedAt - this.ticks * (1000 / 30);
+      this.targetOriginMs = receivedAt - this.ticks * this.tickMs;
       if (this.lastTick === undefined)
         this.originMs = this.filteredOriginMs = this.targetOriginMs;
       this.lastTick = tick;

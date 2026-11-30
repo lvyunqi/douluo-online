@@ -1,9 +1,10 @@
 //! One fixed-tick simulation shared by the native authority and browser training mode.
 use std::cell::RefCell;
+pub mod physics;
+use physics::{slide, steering, GroundContact};
 include!(concat!(env!("OUT_DIR"), "/field.rs"));
 
 pub const SLOTS: usize = 16;
-pub const HZ: u32 = 30;
 pub const MAX_PACKET: usize = 6 + SLOTS * 12;
 pub const INPUT_BYTES: usize = 4;
 const SUB: i32 = 64;
@@ -42,7 +43,7 @@ struct Player {
     cooldown: u8,
     swing: u8,
     damage: u8,
-    jump_ticks: u8,
+    ground: GroundContact,
     male: bool,
     input: Input,
     stale: u8,
@@ -56,7 +57,7 @@ impl Player {
         self.x = i32::from(x) * SUB;
         self.y = i32::from(y) * SUB;
         self.input = Input::default();
-        self.jump_ticks = 0;
+        self.ground = GroundContact::default();
     }
 
     fn near(&self, point: (i16, i16), reach: i32) -> bool {
@@ -89,19 +90,9 @@ fn clear(map: u8, x: i32, y: i32) -> bool {
         }
 }
 
-fn movement(map: u8, mut px: i32, mut py: i32, axis_x: i8, axis_y: i8) -> (i32, i32) {
-    let x = f32::from(axis_x);
-    let y = f32::from(axis_y);
-    let scale = (84.0 * SUB as f32 / HZ as f32) / x.hypot(y).max(127.0);
-    let nx = px + (x * scale).round() as i32;
-    let ny = py + (y * scale).round() as i32;
-    if clear(map, nx, py) {
-        px = nx;
-    }
-    if clear(map, px, ny) {
-        py = ny;
-    }
-    (px, py)
+fn movement(map: u8, px: i32, py: i32, axis_x: i8, axis_y: i8) -> (i32, i32) {
+    let delta = steering(axis_x, axis_y, 84.0 * SUB as f32 / HZ as f32);
+    slide((px, py), delta, |x, y| clear(map, x, y))
 }
 
 pub struct Field {
@@ -186,10 +177,7 @@ impl Field {
                 p.face = if p.input.x > 0 { 1 } else { -1 };
             }
             let buttons = std::mem::take(&mut p.input.buttons);
-            p.jump_ticks = p.jump_ticks.saturating_sub(1);
-            if buttons & 4 != 0 && p.jump_ticks == 0 {
-                p.jump_ticks = 21;
-            }
+            p.ground.step(buttons & 4 != 0, JUMP_TICKS);
             if buttons & 24 != 0 {
                 p.male = buttons & 16 != 0;
             }
@@ -244,7 +232,7 @@ impl Field {
                         p.damage = p.damage.wrapping_add(1);
                         if p.hp == 0 {
                             p.down = 60 * HZ as u16;
-                            p.jump_ticks = 0;
+                            p.ground = GroundContact::default();
                         }
                     }
                 }
@@ -292,7 +280,7 @@ impl Field {
                 p.face as u8,
                 p.swing,
                 p.damage,
-                p.cooldown | (p.jump_ticks.div_ceil(3) << 4) | (u8::from(p.male) << 7),
+                p.cooldown | (p.ground.flight_ticks().div_ceil(3) << 4) | (u8::from(p.male) << 7),
                 p.down.div_ceil(HZ as u16) as u8,
             ]);
             at += 12;
@@ -365,7 +353,7 @@ pub extern "C" fn field_training_state(map: i32, phase: i32, hp: i32, beast_hp: 
             p.hp = hp as u8;
             p.down = if hp == 0 { 60 * HZ as u16 } else { 0 };
             if hp == 0 {
-                p.jump_ticks = 0;
+                p.ground = GroundContact::default();
             }
         }
         if beast_hp >= 0 {

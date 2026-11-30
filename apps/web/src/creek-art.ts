@@ -1,16 +1,7 @@
-import {
-  Mesh,
-  BufferGeometry,
-  Float32BufferAttribute,
-  DoubleSide,
-  ShaderMaterial,
-  Vector3,
-  Vector4,
-} from "three";
+import { Vector4 } from "three";
 import type { Effects } from "./demo-controls";
 import { springSite } from "./stream";
 import { WaterMotion, maxRipples, rippleLife } from "./water-motion";
-import { PaintMesh } from "./painted-mesh";
 import { SLOT_COUNT } from "./state";
 
 export class Creek {
@@ -19,12 +10,12 @@ export class Creek {
     uWaterDetail: { value: new Vector4() }, // refraction, caustics, foam, ripples
     uImpactCount: { value: 0 },
     uImpacts: { value: this.motion.points },
-    uSpring: { value: new Vector3() },
+    uSpring: { value: new Vector4() }, // landing xz, feed bank, impact radius
     uInflow: { value: 1 },
   };
   map(index: number) {
-    const { x, z, side } = springSite(index);
-    this.uniforms.uSpring.value.set(x, z, side);
+    const { x, z, side, width } = springSite(index);
+    this.uniforms.uSpring.value.set(x, z, side, Math.max(4.4, width * 1.4));
     this.motion.clear();
   }
   sample(fx: Effects["values"]) {
@@ -39,61 +30,10 @@ export class Creek {
   }
 }
 
-// A short spring spills off a stone lip. Its ribbon ends at the terrain shader's source.
-export function springRock(g: PaintMesh, map: number, r: () => number) {
-  const { x, z, side } = springSite(map);
-  g.lump(x + side * 9, 2, z - 2.9, 4.2, 3.7, 4, "#798a80", r, 7);
-  g.lump(x + side * 7, 3.6, z - 2, 3.6, 1.6, 2.8, "#a4aa91", r, 7);
-}
-export function springRibbon(
-  map: number,
-  creek: Creek,
-  time: { value: number },
-  day: { value: number },
-) {
-  const { x, z, side } = springSite(map),
-    xyz: number[] = [],
-    uv: number[] = [];
-  for (let k = 0; k <= 7; k++) {
-    const u = k / 7,
-      width = 0.82 + 0.74 * u * u;
-    for (const edge of [-1, 1]) {
-      xyz.push(
-        x + side * 6.8 * (1 - u),
-        0.12 + 5.5 * (1 - u * u),
-        z - 2.2 * (1 - u) + edge * width,
-      );
-      uv.push((edge + 1) / 2, u);
-    }
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute("position", new Float32BufferAttribute(xyz, 3));
-  geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
-  const indices: number[] = [];
-  for (let i = 0; i < 14; i += 2)
-    indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
-  geo.setIndex(indices);
-  return new Mesh(
-    geo,
-    new ShaderMaterial({
-      uniforms: { time, day, inflow: creek.uniforms.uInflow },
-      side: DoubleSide,
-      vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec2 v;uniform float time,day,inflow;
-    void main(){float stripe=.5+.5*sin(floor(v.x*9.)*3.7+floor(v.y*22.)*.42-time*7.);
-      if(abs(v.x-.5)>(.37+.12*stripe)*min(1.,inflow))discard;
-      vec3 col=mix(vec3(.12,.43,.39),vec3(.72,.91,.77),step(.66,stripe)*.85+v.y*.12);
-      gl_FragColor=vec4(col*mix(vec3(.22,.32,.45),vec3(1.),day),1.);
-      #include <colorspace_fragment>
-    }`,
-    }),
-  );
-}
-
 export const waterShader = `
 uniform vec4 uWaterDetail,uImpacts[${maxRipples}];
 uniform int uImpactCount;
-uniform vec3 uSpring;
+uniform vec4 uSpring;
 uniform float uInflow;
 float impactRings(vec2 p,float seconds){
   float rings=0.;
@@ -115,7 +55,7 @@ float springWake(vec2 p,float across,float seconds){
   vec2 d=p-uSpring.xy;
   if(uInflow<=0. || abs(d.y)>17. || abs(d.x)>18.)return 0.;
   float dist=length(d);
-  float splash=(1.-smoothstep(.4,4.4,dist))*(.48+.45*cos(dist*3.4-seconds*7.2));
+  float splash=(1.-smoothstep(.4,uSpring.w,dist))*(.48+.45*cos(dist*3.4-seconds*7.2));
   float downstream=clamp(d.y/16.,0.,1.);
   float axis=across-uSpring.z*4.5*(1.-downstream)*(1.-downstream);
   float fan=(1.-smoothstep(.5,2.8+1.8*downstream,abs(axis)))*smoothstep(0.,2.,d.y)*(1.-downstream);

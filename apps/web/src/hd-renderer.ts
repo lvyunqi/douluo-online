@@ -21,10 +21,11 @@ import {
 } from "three";
 import { field, Scene as State, SLOT_COUNT } from "./state";
 import { brushMaterial, figure, meadow, scenery } from "./forest-art";
-import { onBridge } from "./stream";
-import { springRibbon } from "./creek-art";
+import { onBridge, springSite } from "./stream";
+import { waterDropMesh } from "./waterfall";
 import { GaussianBatch } from "./gaussian";
 import { WorldEnvironment } from "./environment";
+import { mountainMesh } from "./mountains";
 import { InkOutline } from "./ink-outline";
 import { shaftDaylight, type WorldClock } from "./world-clock";
 import { casterLayer } from "./environment-shadows";
@@ -84,13 +85,14 @@ export class HDRenderer {
   readonly backend = "HD 2.5D · WebGL2";
   private gl: WebGLRenderer;
   private scene = new Stage();
-  private camera = new PerspectiveCamera(41, 1, 1, 1150);
+  private camera = new PerspectiveCamera(41, 1, 1, 1450);
   private environment = new WorldEnvironment();
+  private mountains?: ReturnType<typeof mountainMesh>;
   private outline = new InkOutline();
   get waterMotion() {
     return this.environment.creek.motion;
   }
-  private spring?: ReturnType<typeof springRibbon>;
+  private spring?: ReturnType<typeof waterDropMesh>;
   private matte = brushMaterial(undefined, this.environment.uniforms);
   private wood = brushMaterial(undefined, this.environment.uniforms, true);
   private wind = new PlantWind();
@@ -255,6 +257,9 @@ export class HDRenderer {
   get cachedChunks() {
     return this.map >= 0 ? 1 : 0;
   }
+  get mountainTriangles() {
+    return this.mountains?.visible ? this.mountains.geometry.index!.count / 3 : 0;
+  }
   get splatCount() {
     return (
       (this.mist?.mesh.visible ? this.mist.count : 0) +
@@ -379,6 +384,15 @@ export class HDRenderer {
     this.map = index;
     const art = scenery(index),
       def = field.maps[index];
+    this.mountains = def.mountains
+      ? mountainMesh(
+          field.width,
+          field.height,
+          def.mountains,
+          this.environment.uniforms,
+        )
+      : undefined;
+    if (this.mountains) this.world.add(this.mountains);
     this.cameraTrees = art.cameraTrees;
     this.shafts = sunShafts(
       art.crowns,
@@ -413,11 +427,11 @@ export class HDRenderer {
     terrain.position.set(320, -0.02, 192);
     this.world.add(terrain);
     this.environment.setMap(index, art.lamps, art.fireLights);
-    this.spring = springRibbon(
-      index,
-      this.environment.creek,
+    this.spring = waterDropMesh(
+      springSite(index),
       this.environment.uniforms.uTime,
       this.environment.uniforms.uDaylight,
+      this.environment.creek.uniforms.uInflow,
     );
     this.world.add(this.spring);
     this.campfires = art.fireLights.map((light) => {
@@ -530,6 +544,10 @@ export class HDRenderer {
     this.lastAtmosphere = now;
     this.environment.selectLamps(localX, localZ);
     this.environment.update(clock, fx);
+    if (this.mountains) {
+      this.mountains.visible = fx.mountains > 0;
+      this.mountains.scale.y = fx.mountains;
+    }
     const gain = shaftDaylight(clock, fx.sunShafts);
     this.shafts!.material.uniforms.uShaftGain.value = gain;
     this.shafts!.visible = gain > 0.002;

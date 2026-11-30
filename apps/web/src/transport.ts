@@ -1,5 +1,6 @@
 import { Prediction } from "./prediction";
 import { jumpMs } from "./locomotion";
+import { tickSeconds } from "./physics";
 import { Scene } from "./state";
 import type { TrialState } from "./demo-controls";
 import coreUrl from "./soul_field.wasm?url";
@@ -49,7 +50,7 @@ export async function connect(
       scratch = new Uint8Array(core.memory.buffer, pointer, 18);
     const publish = () => {
       core.field_snapshot();
-      scene.accept(scratch, performance.now(), 1000 / 30);
+      scene.accept(scratch, performance.now(), tickSeconds * 1000);
     };
     publish();
     return {
@@ -151,7 +152,7 @@ export async function connect(
         scene.accept(
           bytes.subarray(0, end),
           now,
-          Math.max(75, Math.min(150, (spacing * 1000) / 30)),
+          Math.max(75, Math.min(150, spacing * tickSeconds * 1000)),
         );
         const p = scene.player,
           fraction = bytes[end + 2];

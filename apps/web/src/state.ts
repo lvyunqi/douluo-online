@@ -1,5 +1,6 @@
 import type { Prediction } from "./prediction";
 import { jumpMs } from "./locomotion";
+import type { MountainRange } from "./mountains";
 import content from "../../../content/field.json";
 type Prop = [string, number, number, number, number];
 export type MapDef = {
@@ -9,14 +10,22 @@ export type MapDef = {
   gate: number[];
   guide?: number[];
   beast?: number[];
+  mountains?: MountainRange;
+  waterfall?: {
+    z: number;
+    height: number;
+    width: number;
+    feedX: number;
+    feedZ: number;
+  };
   props: Prop[];
 };
-export const field = content as {
-  version: number;
-  width: number;
-  height: number;
-  seed: number;
-  maps: MapDef[];
+export const field = {
+  ...content,
+  maps: content.maps.map((map): MapDef => ({
+    ...map,
+    props: map.props as Prop[],
+  })),
 };
 export const SLOT_COUNT = 16;
 export type Actor = {

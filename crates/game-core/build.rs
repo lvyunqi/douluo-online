@@ -67,9 +67,11 @@ fn main() {
     let path = "../../content/field.json";
     println!("cargo:rerun-if-changed={path}");
     let data: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    let width = data["width"].as_i64().unwrap();
+    let height = data["height"].as_i64().unwrap();
     let mut code = format!(
-        "const WIDTH:i16={};const HEIGHT:i16={};\n",
-        data["width"], data["height"]
+        "const WIDTH:i16={};const HEIGHT:i16={};pub const HZ:u32={};const JUMP_TICKS:u8={};\n",
+        width, height, data["physics"]["hz"], data["physics"]["jumpTicks"]
     );
     for (key, name) in [("spawn", "SPAWN"), ("gate", "GATE")] {
         let coords: Vec<_> = data["maps"]
@@ -89,15 +91,20 @@ fn main() {
     for map in data["maps"].as_array().unwrap() {
         code += "&[";
         for prop in map["props"].as_array().unwrap() {
-            code += &format!("({},{},{},{}),", prop[1], prop[2], prop[3], prop[4]);
+            let n = |i: usize| prop[i].as_i64().unwrap();
+            let (x, z, rx, rz) = (n(1), n(2), n(3), n(4));
+            if x + rx + 4 >= 8
+                && x - rx - 4 < width - 8
+                && z + rz + 3 >= 8
+                && z - rz - 3 < height - 8
+            {
+                code += &format!("({x},{z},{rx},{rz}),");
+            }
         }
         code += "],";
     }
     code += "];";
-    code += &tree_grid(
-        data["width"].as_u64().unwrap() as usize,
-        data["height"].as_u64().unwrap() as usize,
-    );
+    code += &tree_grid(width as usize, height as usize);
     fs::write(
         Path::new(&env::var_os("OUT_DIR").unwrap()).join("field.rs"),
         code,

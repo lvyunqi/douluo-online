@@ -1,3 +1,6 @@
+import { jumpMs } from "./physics";
+export { jumpLift, jumpMs } from "./physics";
+
 export type BodyProfile = "female" | "male";
 const styles = {
   female: {
@@ -38,11 +41,6 @@ export const maxGaitDelta = 14;
 export function smooth(lo: number, hi: number, value: number) {
   const t = Math.max(0, Math.min(1, (value - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
-}
-export const jumpMs = 700;
-export function jumpLift(progress: number) {
-  const air = Math.max(0, Math.min(1, (progress - 0.13) / 0.72));
-  return 9 * 4 * air * (1 - air);
 }
 export const jumpProgress = (now: number, started: number) =>
   Math.max(0, Math.min(1, (now - started) / jumpMs));

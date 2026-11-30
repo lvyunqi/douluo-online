@@ -16,7 +16,7 @@ import { fireflySwarm } from "./fireflies";
 import { groveArt, plantPatch } from "./vegetation";
 import { treeSpecies, treeSites } from "./botany";
 import { stream, trail, bridgeX, bridgeZ } from "./stream";
-import { springRock } from "./creek-art";
+import { waterSourceRock } from "./waterfall";
 import { groundPlantMaterial, paintGrassFloor } from "./meadow-grass";
 
 const WOOD = "#815140",
@@ -292,47 +292,6 @@ function torii(
   g.box(x, 21, z, 8.7, 3.3, 1.4, "#4e686a");
   lantern(g, x + 10, 17, z, 1.7, r, s);
 }
-function peak(
-  g: PaintMesh,
-  x: number,
-  z: number,
-  radius: number,
-  height: number,
-  r: () => number,
-  far: boolean,
-) {
-  const rows: Point[][] = [];
-  const n = 11;
-  for (let j = 0; j < 5; j++) {
-    const ring: Point[] = [];
-    const span = [1, 0.76, 0.52, 0.26, 0.055][j];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.28,
-        rad = radius * span * (0.84 + r() * 0.3);
-      ring.push([
-        x + Math.cos(a) * rad + j * radius * 0.04,
-        -10 + (height * j) / 4 + r() * height * 0.04,
-        z + Math.sin(a) * rad * 0.72,
-      ]);
-    }
-    rows.push(ring);
-  }
-  const colors = far
-    ? ["#829997", "#9aa8a2", "#afafa3"]
-    : ["#658374", "#849583", "#aab09a"];
-  for (let j = 0; j < 4; j++)
-    for (let i = 0; i < n; i++) {
-      const k = (i + 1) % n;
-      g.quad(
-        rows[j][i],
-        rows[j + 1][i],
-        rows[j + 1][k],
-        rows[j][k],
-        colors[(i + j) % 3],
-      );
-    }
-}
-
 export function scenery(map: number) {
   const g = new PaintMesh(),
     grasses = new PaintMesh(),
@@ -410,7 +369,7 @@ export function scenery(map: number) {
   // Split-rail bridge over the actual stream crossing.
   const bx = bridgeX,
     bz = bridgeZ;
-  springRock(g, map, r);
+  waterSourceRock(g, map, r);
   for (let i = -9; i <= 9; i++) {
     const xx = bx + i * 2.2;
     g.box(xx, 0.4, bz, 2.15, 1.2 + (1 - Math.abs(i) / 10) * 1.1, 12, "#ab8965");
@@ -466,29 +425,16 @@ export function scenery(map: number) {
       6,
     );
   }
-  for (let i = 0; i < 42; i++) {
-    const a = i * 2.4,
-      far = i < 23,
-      dist = far ? 620 + r() * 100 : 405 + r() * 80;
-    peak(
-      g,
-      320 + Math.cos(a) * dist,
-      192 + Math.sin(a) * dist,
-      66 + r() * 100,
-      (far ? 58 : 30) + r() * (far ? 85 : 58),
-      r,
-      far,
-    );
-  }
+  const fog = random(field.seed + map * 821 + 421);
   for (let i = 0; i < 32; i++) {
     const a = i * 2.4,
-      dist = 185 + r() * 210;
+      dist = 185 + fog() * 210;
     mist.push({
       rotation: [0, Math.sin(a * 0.5), 0, Math.cos(a * 0.5)],
-      p: [320 + Math.cos(a) * dist, 10 + r() * 19, 192 + Math.sin(a) * dist],
-      s: [28 + r() * 26, 3 + r() * 4, 12 + r() * 19],
+      p: [320 + Math.cos(a) * dist, 10 + fog() * 19, 192 + Math.sin(a) * dist],
+      s: [28 + fog() * 26, 3 + fog() * 4, 12 + fog() * 19],
       c: map ? "#b9d8de" : "#ffedcc",
-      a: 0.12 + r() * 0.1,
+      a: 0.12 + fog() * 0.1,
     });
   }
   return {
