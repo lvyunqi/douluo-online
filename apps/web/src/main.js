@@ -16,6 +16,7 @@ function message(text) {
 }
 const params = new URLSearchParams(location.search);
 const lab = params.get("view") === "assets";
+const surfaceTools = !lab && params.get("tools") === "terrain";
 const touchDevice =
   matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
 const loading = el("loading");
@@ -75,6 +76,7 @@ function enterWorld() {
 
 function showControls() {
   el("planet-link").hidden = false;
+  el("terrain-tool").hidden = !surfaceTools;
   el("hint").textContent = touchDevice ? "左侧移动 · 右侧环视" : "WASD 移动 · 拖动环视";
   el("hint").hidden = false;
   setTimeout(() => (el("hint").hidden = true), 7000);
@@ -444,7 +446,20 @@ async function enter() {
     const [, , yaw, distance, pitch] = map.surveys[`world-${arrival?.id}`] ?? map.surveys.gate;
     Object.assign(controls, { yaw, distance, pitch });
     map.mapPosition(focus, 0, 0).y += 1.25;
-    transport = new Guests(setActors, onConnectionStatus, arrival?.route);
+    const onTerrain = (event) => {
+      region.craters.synchronize(event && {
+        ...event, x: map.ORIGIN_X - event.z, z: map.ORIGIN_Z + event.x,
+      }, performance.now() / 1000);
+    };
+    transport = new Guests(setActors, onConnectionStatus, arrival?.route, onTerrain);
+    if (surfaceTools) {
+      const terrainTool = el("terrain-tool");
+      terrainTool.onclick = () => transport.testTerrain();
+      window.eastGate.terrain = {
+        sample: (x, z) => region.inspect(x, z).h,
+        events: () => region.craters.snapshot().active,
+      };
+    }
   }
   readyAt = performance.now();
   previous = meter = readyAt;

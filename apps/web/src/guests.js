@@ -27,10 +27,11 @@ export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
-  constructor(onFrame, onStatus, arrival) {
+  constructor(onFrame, onStatus, arrival, onTerrain) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
     this.arrival = arrival;
+    this.onTerrain = onTerrain;
     this.backoff = 500;
     addEventListener("pagehide", () => {
       this.suspended = true;
@@ -103,17 +104,29 @@ export class Guests {
           view.getUint8(1) === 2
             ? "此角色已在另一个页面，关闭后将自动进入"
             : "角色存档暂不可用，正在重连";
+      if (type === 6 && view.byteLength === 15) this.onTerrain({
+        id: view.getUint32(1, true),
+        x: view.getInt32(5, true) / 100,
+        z: view.getInt32(9, true) / 100,
+        ttl: view.getUint16(13, true) / 1000,
+      });
     };
     socket.onclose = () => {
       clearTimeout(deadline);
       if (socket !== this.socket) return;
       this.ready = false;
+      this.onTerrain(null);
       this.onFrame([], this.id, true);
       this.onStatus(reason);
       if (!this.suspended)
         this.retry = setTimeout(() => this.open(), this.backoff);
       this.backoff = Math.min(5000, this.backoff * 1.7);
     };
+  }
+  testTerrain() {
+    if (!this.ready || this.socket.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(Uint8Array.of(6));
+    return true;
   }
   input(x, z, now) {
     if (

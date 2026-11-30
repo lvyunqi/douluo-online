@@ -1,5 +1,6 @@
 mod navigation;
 mod store;
+mod terrain;
 
 use axum::{
     body::Bytes,
@@ -81,6 +82,7 @@ struct Realm {
     db: Arc<store::Store>,
     frames: watch::Receiver<Bytes>,
     navigation: Arc<Navigation>,
+    terrain: Arc<terrain::TerrainEvents>,
     slots: Arc<Semaphore>,
     // Serialize admission with final saving so a refresh sees the last position.
     admission: Arc<tokio::sync::Mutex<()>>,
@@ -118,6 +120,7 @@ pub fn router() -> Router {
             db: Arc::default(),
             frames,
             navigation,
+            terrain: Arc::default(),
             slots: Arc::new(Semaphore::new(LIMIT)),
             admission: Arc::default(),
         })
@@ -191,6 +194,8 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     hello.extend(id.to_le_bytes());
     let mut saved = (x, z);
     if send(&mut socket, hello.into()).await && send(&mut socket, first).await {
+        let mut surface = realm.terrain.subscribe();
+        surface.mark_changed();
         let mut flush = interval(Duration::from_secs(10));
         let mut window = Instant::now();
         let mut count = 0;
@@ -209,6 +214,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                             p.last_input = Some(Instant::now());
                         }
                         [3,_,_] => if !send(&mut socket,data).await {break},
+                        [6] => {
+                            let (x, z) = { let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x, p.z) };
+                            realm.terrain.strike(x, z);
+                        }
                         _ => break,
                     }
                 }
@@ -216,6 +225,13 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                     if result.is_err() {break}
                     let frame = realm.frames.borrow_and_update().clone();
                     if !send(&mut socket,frame).await {break}
+                }
+                result = surface.changed() => {
+                    if result.is_err() {break}
+                    let packet = (*surface.borrow_and_update()).and_then(terrain::Crater::packet);
+                    if let Some(packet) = packet {
+                        if !send(&mut socket, packet).await {break}
+                    }
                 }
                 _ = flush.tick() => {
                     let pos = {let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x,p.z)};

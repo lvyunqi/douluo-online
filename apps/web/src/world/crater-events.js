@@ -24,31 +24,41 @@ export function createCraterEvents(world) {
     world.restoreSpellScars(active.map(({ stamp }) => stamp));
   }
 
-  function add({ id, x, z, at = clock, ttl = 12 }) {
+  function prepare({ id, x, z, at, ttl }) {
     const limit = world.WORLD.half;
     if (!Number.isSafeInteger(id) || id < 1 || id > 0xffffffff ||
-        ![x, z, at, ttl].every(Number.isFinite) || at < 0 || ttl < 1 || ttl > 120 ||
+        ![x, z, at, ttl].every(Number.isFinite) || at < 0 || ttl <= 0 || ttl > 120 ||
         Math.max(Math.abs(x), Math.abs(z)) > limit - 25) throw new RangeError("破坏事件参数超出范围");
     const xCm = Math.round(x * CM), zCm = Math.round(z * CM);
     const position = [xCm / CM, zCm / CM];
     if (world.carveGuard(...position) >= 0.999) throw new RangeError("地表位于建筑或受保护区域");
     const seed = hash([xCm, zCm, id]);
     const stamp = [...position, 9 + (seed & 255) / 85, -2 - ((seed >>> 8) & 255) / 90, 0.22, 1];
-    const event = { id, seed, at, until: at + ttl, stamp };
+    return { id, seed, at, until: at + ttl, stamp };
+  }
+
+  function add({ id, x, z, at = clock, ttl = 12 }) {
+    const event = prepare({ id, x, z, at, ttl });
     const previous = events.find((value) => value.id === id);
     if (previous) {
-      if (previous.seed !== seed || previous.at !== at || previous.until !== event.until) throw new Error("重复的事件 ID");
-      return seed;
+      if (previous.seed !== event.seed || previous.at !== at || previous.until !== event.until) throw new Error("重复的事件 ID");
+      return event.seed;
     }
     if (events.length >= MAX_ACTIVE) throw new RangeError("已达到展台事件上限");
     events.push(event);
     events.sort((a, b) => a.at - b.at || a.id - b.id);
     advance(clock);
-    return seed;
+    return event.seed;
   }
 
   return {
     add,
+    synchronize(event, now) {
+      const prepared = event ? prepare({ ...event, at: now }) : null;
+      events.length = 0;
+      if (prepared) events.push(prepared);
+      advance(now);
+    },
     advance,
     reset() { events.length = 0; advance(0); },
     snapshot() {

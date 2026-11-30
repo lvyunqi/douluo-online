@@ -28,6 +28,7 @@ export function mapPosition(out, x, z, feet = -Infinity) {
 const gate = { id: "shrek", name: "史莱克东门", detail: "学院东门 · 猎魂路" };
 const wilderness = { name: "斗罗大陆", detail: "野外" };
 export function placeAt(x, z) {
+  if (Math.abs(x - 1910) < 70 && Math.abs(z + 187) < 62) return destinations.get("meadow");
   if (Math.max(Math.abs(x), Math.abs(z)) < 3000) return gate;
   for (const place of destinations.values()) {
     if (place.route && Math.abs(x - place.x) < 480 && Math.abs(z - place.z) < 480) return place;
@@ -51,15 +52,16 @@ export const surveyNames = {
   causeway: "史莱克东驿道",
 };
 for (const { route, id, name, x, z } of destinations.values()) {
-  if (route === 0) continue;
-  surveys[`world-${id}`] = [x, z, 0.22, 9, 0.25];
+  if (route === 0 || id === "meadow") continue;
+  const wood = id === "forest";
+  surveys[`world-${id}`] = [x, z, wood ? 0.22 : 1.53, wood ? 9 : 7.4, 0.25];
   surveyNames[`world-${id}`] = name;
 }
 
 function cameraClearance(origin, direction, distance) {
   const skin = 0.16;
   let nearest = Math.min(distance, world.raycastGround(origin, direction, distance + skin, 0.25) - skin);
-  world.collidersNear(origin.x + direction.x * distance / 2, origin.z + direction.z * distance / 2, distance / 2 + skin, (c) => {
+  world.collidersNear(origin.x + direction.x * distance / 2, origin.z + direction.z * distance / 2, distance / 2 + 1.7, (c) => {
     let lo = 0, hi = nearest;
     function clip(p, d, min, max) {
       if (Math.abs(d) < 1e-8) return p >= min && p <= max;
@@ -68,12 +70,14 @@ function cameraClearance(origin, direction, distance) {
       hi = Math.min(hi, Math.max(a, b));
       return lo <= hi;
     }
-    if (!clip(origin.y, direction.y, c.y0 - skin, c.y1 + skin)) return false;
+    const roof = c.tag === "district" ? 1.42 : 0;
+    if (!clip(origin.y, direction.y, c.y0 - skin, c.y1 + skin + roof * 2)) return false;
     const x = origin.x - c.x, z = origin.z - c.z;
     if (c.box) {
       const cos = Math.cos(c.rot || 0), sin = Math.sin(c.rot || 0);
-      if (!clip(x * cos - z * sin, direction.x * cos - direction.z * sin, -c.hw - skin, c.hw + skin) ||
-          !clip(x * sin + z * cos, direction.x * sin + direction.z * cos, -c.hd - skin, c.hd + skin)) return false;
+      const hw = c.hw + skin + roof, hd = c.hd + skin + roof;
+      if (!clip(x * cos - z * sin, direction.x * cos - direction.z * sin, -hw, hw) ||
+          !clip(x * sin + z * cos, direction.x * sin + direction.z * cos, -hd, hd)) return false;
     } else {
       const a = direction.x ** 2 + direction.z ** 2;
       const b = x * direction.x + z * direction.z;
@@ -156,7 +160,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   terrainSystem.start();
   const woodland = createWoodland(G);
   const districts = createDistricts(G);
-  const craters = lab ? createCraterEvents(world) : undefined;
+  const craters = createCraterEvents(world);
   let detail = 0, scale = 1;
   return {
     resize(width, height) {
@@ -177,7 +181,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.time.t = G.state.playTime = seconds;
       G.time.dt = G.time.rdt = dt;
       G.time.frame++;
-      craters?.advance(seconds);
+      craters.advance(lab ? seconds : performance.now() / 1000);
       G.player.pos.copy(feet);
       G.env.focus.copy(feet);
       for (const [system] of loads) system.update?.(dt, dt);

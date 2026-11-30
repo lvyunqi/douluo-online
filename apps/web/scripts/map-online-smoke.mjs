@@ -89,6 +89,13 @@ try {
   await page.screenshot({ path: `${output}/${travel ? "live-xingluo-phone" : "live-phone"}.jpg`, type: "jpeg", quality: 88, timeout: 45000 });
   assert.deepEqual(errors, []);
   assert.deepEqual(player.errors, []);
+  if (travel) {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.eastGate?.snapshot().online, undefined, { timeout: 180_000 });
+    const returned = await page.evaluate(() => window.eastGate.snapshot());
+    assert.equal(returned.id, player.id);
+    assert.deepEqual(returned.geography, player.geography);
+  }
   console.log(JSON.stringify({ client: player.id, peer: peerId, mobile: true, grass: player.flora.grassTriangles }));
 } finally {
   peer.close();

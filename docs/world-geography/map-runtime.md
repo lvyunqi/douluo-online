@@ -14,4 +14,6 @@
 - `assetLab.select(id)` 选择取景点，`assetLab.snapshot()` 返回当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
 - `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。
 
-星球另一侧目前可在舆图查看。实际行走范围覆盖四国大陆投影区。临时地形破坏由地图展台重放，真机帧率和整球旅行待验证。
+[猎魂草场联机地形测试](https://douluo.mryunqi.com/?region=meadow&tools=terrain)可在出生点附近触发一次凹坑。服务端检验触发距离，只发 15 字节的事件 ID、厘米坐标和剩余时间。浏览器按位置和 ID 算种子，重建凹坑并在 8 秒后恢复。迟到的游客收到同一事件和剩余时间。运行 `terrain-online-smoke.mjs` 检查传播、迟到重放和恢复。
+
+星球另一侧目前可在舆图查看。实际行走范围覆盖四国大陆投影区。地形破坏的联机触发在猎魂草场开放。真机帧率和整球旅行待验证。

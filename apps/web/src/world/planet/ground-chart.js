@@ -32,6 +32,8 @@ export const destinations = new Map(
       }];
     }),
 );
+const meadow = { id: "meadow", name: "猎魂草场", detail: "地形实验场", x: 1910, z: -175, route: routes.length };
+destinations.set(meadow.id, { ...meadow, ...chartLocation(meadow.x, meadow.z) });
 
 // Pull the outer terrain into the chart using the same coastline and relief as
 // the atlas. A short causeway continues east from the hand-authored map.

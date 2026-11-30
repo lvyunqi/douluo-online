@@ -785,3 +785,17 @@ h1 {
     transition-duration: 0.01ms !important;
   }
 }
+#terrain-tool {
+  position: absolute;
+  right: max(23px, calc(env(safe-area-inset-right) + 23px));
+  bottom: calc(max(23px, env(safe-area-inset-bottom)) + 63px);
+  min-height: 44px;
+  padding: 0 15px;
+  z-index: 5;
+  color: #f5e9d0;
+  background: #24243a;
+  border: 1px solid #bda479;
+  border-radius: 22px;
+  font: inherit;
+  cursor: pointer;
+}
