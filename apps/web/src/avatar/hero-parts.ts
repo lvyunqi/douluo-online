@@ -85,6 +85,23 @@ function legs(fit?: SkinFit) {
   return { geometry: mesh.finish() };
 }
 
+function academyLegs(mesh: AvatarMesh, socks: string) {
+  for (const [thigh, shin, ankle] of joints.legs) {
+    const t = heroBindPoint(thigh), k = heroBindPoint(shin), a = heroBindPoint(ankle);
+    const cuff = between(k, t, 0.21);
+    const knee = blend(shin, thigh, 0.46);
+    mesh.loft([
+      ring(move(a, 0, 1.75), 1.92, 2.12, blend(ankle, shin, 0.54), socks),
+      ring(between(a, k, 0.57), 2.80, 2.94, shin, socks),
+      ring(k, 2.82, 2.80, knee, socks),
+      ring(cuff, 2.98, 3.02, knee, socks),
+      ring(move(cuff, 0, 0.24), 2.91, 2.95, knee, pigment.skin),
+      ring(between(k, t, 0.65), 3.00, 3.11, thigh, pigment.skin),
+      ring(move(t, 0, -2), 2.86, 3.05, thigh, pigment.skin),
+    ]);
+  }
+}
+
 function boot(mesh: AvatarMesh, tall: boolean, tint: string) {
   for (const [side, [, shin, ankle]] of joints.legs.entries()) {
     const a = heroBindPoint(ankle);
@@ -104,8 +121,9 @@ function top(mesh: AvatarMesh, shade: string, trim: string, jacket: boolean, atl
   const { pelvis, chest, neck } = joints;
   if (atlas) mesh.paint = ([x, y, z]) => {
     const v = (y - 54) / 27;
-    const front = atlas === "academy" ? 0 : Math.min(1, Math.max(0, z / 3.2));
-    return atlasTile(atlas, 0, 1, 0.5 + (x - cx) / 21, v + (0.81 - 0.81 * v) * front);
+    const front = atlas === "academy" ? 0 : Math.min(1, Math.max(0, z / (atlas === "hanfu" ? 1.8 : 3.2)));
+    const plain = atlas === "hanfu" ? 0.985 : 0.81;
+    return atlasTile(atlas, 0, 1, 0.5 + (x - cx) / 21, v + (plain - plain * v) * front);
   };
   mesh.loft([
     ring([cx, 53.4, 0], 7.5, 4.18, pelvis, trim),
@@ -204,12 +222,12 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
         if (atlas === "academy") {
           const theta = u * Math.PI / 2;
           const pleat = Math.cos(u * Math.PI * 8) * v * 0.41 + offset;
-          return [cx + sign * (7.85 + v * 3.45 + pleat) * Math.sin(theta), 54.4 - v * length,
-            face * (4.75 + 1.65 * v + pleat) * Math.cos(theta)];
+          return [cx + sign * (8.12 + v * 4.7 + pleat) * Math.sin(theta), 55 - v * length,
+            face * (5.08 + 2.4 * v + pleat) * Math.cos(theta)];
         }
-        return [cx + sign * ((0.38 + u * 6.5) * (1 + 0.47 * v) + v * 0.58),
+        return [cx + sign * ((0.38 + u * (atlas === "hanfu" ? 7.12 : 6.5)) * (1 + 0.47 * v) + v * 0.58),
           54.4 - v * (length + u * 1.3 - 6 * Math.max(0, u - 0.70)),
-          face * (4.96 + v * 0.52 + Math.sin(u * Math.PI) * 0.44 - 1.72 * u * u + offset)];
+          face * (4.96 + v * (atlas === "hanfu" ? 1.64 : .52) + Math.sin(u * Math.PI) * 0.44 - 1.58 * u * u + offset)];
       };
       for (const reverse of [false, true]) {
         const vertices: number[] = [];
@@ -221,7 +239,7 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
             const u = col / (cols - 1);
             const shade = reverse ? back : col === cols - 1 ? trim : face > 0 ? front : back;
             const paintUv = atlas && !reverse ? atlasTile(atlas, 1, 1, sign * face > 0 ? u : 1 - u, 1 - v) : undefined;
-            const cloth = [atlas === "academy" ? v * (1 - u ** 6) : v, face > 0 ? 1 : 0] as const;
+            const cloth = [v, face > 0 ? 1 : 0, atlas === "academy" ? 1 : 0] as const;
             vertices.push(mesh.vertex(point(u, v, reverse ? -0.12 : 0), shade, bone, { paintUv, cloth }));
             if (row === 0 || col === 0) continue;
             const d = vertices.length - 1, a = d - cols - 1;
@@ -238,7 +256,7 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
       }
       const at = point(0.81, 1, 0.05), bone = bind(1);
       tips.push({ at: fit?.(at, bone) ?? at, bone, width: 0.65, length: 1.5, color: face > 0 ? front : back,
-        cloth: [atlas === "academy" ? 1 - 0.81 ** 6 : 1, face > 0 ? 1 : 0] });
+        cloth: [1, face > 0 ? 1 : 0, atlas === "academy" ? 1 : 0] });
     }
   }
   return tips;
@@ -247,10 +265,11 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
 export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
   const mesh = new AvatarMesh(unit, false, undefined, fit);
   const { cut, pants, coat, trim, sash, sashLight, panel } = wardrobe[id];
+  const uniform = cut === "uniform";
   mesh.loft([
-    ring([cx, 46.15, 0], 4, 2.61, joints.pelvis, pants),
-    ring([cx, 50.12, 0], 8.35, 4.0, joints.pelvis, pants),
-    ring([cx, 55.5, 0], 7.26, 4.25, joints.pelvis, pants),
+    ring([cx, 46.15, 0], 4, 2.61, joints.pelvis, uniform ? sash : pants),
+    ring([cx, 50.12, 0], uniform ? 7.28 : 8.35, uniform ? 3.37 : 4, joints.pelvis, uniform ? sash : pants),
+    ring([cx, 55.5, 0], 7.26, 4.25, joints.pelvis, uniform ? sash : pants),
   ], 18);
   if (cut === "training") {
     sleeves(mesh, coat, trim, false);
@@ -268,14 +287,15 @@ export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
   }
 
   const atlas = outfitAtlas[id];
-  top(mesh, coat, trim, cut !== "uniform", atlas);
-  if (cut === "uniform") academyCollar(mesh, trim, sashLight);
+  top(mesh, coat, trim, !uniform, atlas);
+  if (uniform) academyCollar(mesh, trim, sashLight);
   sleeves(mesh, coat, trim, true, atlas);
-  leg(mesh, true, pants, pants);
-  const length = cut === "hanfu" ? 35.5 : cut === "uniform" ? 12.8 : cut === "long-coat" ? 20.8 : 16.8;
+  if (uniform) academyLegs(mesh, "#303642");
+  else leg(mesh, true, pants, pants);
+  const length = cut === "hanfu" ? 35.5 : uniform ? 15.5 : cut === "long-coat" ? 20.8 : 16.8;
   const tips = skirt(mesh, panel, coat, trim, length, atlas, fit);
-  if (cut !== "uniform") belt(mesh, sash, sashLight);
-  boot(mesh, cut !== "uniform", cut === "uniform" ? "#303642" : pigment.boots);
+  if (!uniform) belt(mesh, sash, sashLight);
+  boot(mesh, !uniform, uniform ? "#303642" : pigment.boots);
   return { geometry: mesh.finish(), covers: ["torso", "arms", "legs"], tips, drapes: true };
 }
 

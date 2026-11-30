@@ -20,7 +20,7 @@ export type Deformation = {
   smile?: Point;
   inkUv?: UV;
   paintUv?: UV;
-  cloth?: UV;
+  cloth?: Point;
 };
 export type Ring = {
   at: Point;
@@ -73,8 +73,8 @@ export class AvatarMesh {
     } else {
       const [u, v] = deformation?.paintUv ?? this.paint?.(at) ?? unpainted;
       this.paintUvs.push(Math.round(u * 65535), Math.round(v * 65535));
-      const [pin, front] = deformation?.cloth ?? unpainted;
-      this.clothPins.push(Math.round(pin * 255), Math.round(front * 255));
+      const [pin, front, radial] = deformation?.cloth ?? [0, 0, 0];
+      this.clothPins.push(Math.round(pin * 255), Math.round(front * 255), Math.round(radial * 255));
     }
     return index;
   }
@@ -159,7 +159,7 @@ export class AvatarMesh {
       normal.setAttribute("contour", new BufferAttribute(Float32Array.from(this.contour), 3));
     } else {
       normal.setAttribute("paintUv", new BufferAttribute(Uint16Array.from(this.paintUvs), 2, true));
-      normal.setAttribute("clothPin", new BufferAttribute(Uint8Array.from(this.clothPins), 2, true));
+      normal.setAttribute("clothPin", new BufferAttribute(Uint8Array.from(this.clothPins), 3, true));
     }
     normal.computeVertexNormals();
     return normal;

@@ -36,16 +36,21 @@ export class AvatarCloth {
 }
 
 export const clothVertex = `
-attribute vec2 clothPin;
+attribute vec3 clothPin;
 uniform vec3 clothLegs[6];
 uniform float clothTime, clothWind;
 
 vec3 clearLeg(vec3 p, vec3 a, vec3 b, vec3 outward, float radius){
   vec3 span=b-a;
-  vec3 radial=p-a-span*clamp(dot(p-a,span)/max(.00001,dot(span,span)),0.,1.);
-  float sides=dot(radial,outward);
-  float near2=radius*radius-dot(radial,radial)+sides*sides;
-  if(near2>0. && sides>-.95*radius) p+=outward*max(0.,sqrt(near2)-sides);
+  float invLength2=1./max(.00001,dot(span,span));
+  float axis=dot(p-a,span)*invLength2;
+  vec3 radial=p-a-span*clamp(axis,0.,1.);
+  if(dot(radial,radial)>=radius*radius) return p;
+  vec3 ray=axis>0. && axis<1. ? outward-span*(dot(outward,span)*invLength2) : outward;
+  float ray2=max(.04,dot(ray,ray));
+  float b2=dot(radial,ray);
+  float exit=(-b2+sqrt(max(0.,b2*b2-ray2*(dot(radial,radial)-radius*radius))))/ray2;
+  p+=outward*min(radius*1.65,exit);
   return p;
 }
 
@@ -54,7 +59,9 @@ vec3 drape(vec3 p, vec3 resting){
   if(flex<=0.) return p;
   vec3 right=normalize(joints[0][0].xyz);
   vec3 front=normalize(joints[0][2].xyz);
-  vec3 outward=front*(clothPin.y>.5 ? 1. : -1.);
+  vec3 outward=clothPin.z>.5
+    ? normalize(right*(resting.x+.165)+front*resting.z*1.65)
+    : front*(clothPin.y>.5 ? 1. : -1.);
   float wave=(sin(clothTime*2.094395+resting.x*.83-flex*2.)
     +.36*sin(clothTime*4.123340-resting.x*1.2-flex*3.));
   p+=(front*wave+right*.26*sin(clothTime*2.585268+flex*3.))*clothWind*flex*flex*.48;

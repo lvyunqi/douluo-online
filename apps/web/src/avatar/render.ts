@@ -6,7 +6,7 @@ import { type Binding, type Point } from "./mesh";
 import { type AvatarCloth, clothVertex } from "./cloth";
 import { atlasFragment, type WardrobePaint } from "./wardrobe-atlas";
 
-export type Tip = { at: Point; bone: Binding; width: number; length: number; color: string; cloth?: readonly [number, number] };
+export type Tip = { at: Point; bone: Binding; width: number; length: number; color: string; cloth?: Point };
 export type AvatarPart = { geometry: BufferGeometry; covers?: readonly string[]; tips?: readonly Tip[]; drapes?: boolean };
 
 const toonVertex = `
@@ -168,13 +168,13 @@ export class AvatarSurface {
     const sizes = new Float32Array(tips.length * 2);
     const bindings = new Uint8Array(tips.length * 3);
     const colors = new Uint8Array(tips.length * 3);
-    const clothPins = new Uint8Array(tips.length * 2);
+    const clothPins = new Uint8Array(tips.length * 3);
     const color = new Color();
     for (const [i, tip] of tips.entries()) {
       centers.set(tip.at.map((value) => value * this.units), i * 3);
       sizes.set([tip.width * this.units, tip.length * this.units], i * 2);
       const bone = tip.bone;
-      if (tip.cloth) clothPins.set(tip.cloth.map(value => Math.round(value * 255)), i * 2);
+      if (tip.cloth) clothPins.set(tip.cloth.map(value => Math.round(value * 255)), i * 3);
       bindings.set(typeof bone === "number" ? [bone, bone, 0] : [bone[0], bone[1], Math.round(bone[2] * 255)], i * 3);
       color.set(tip.color);
       colors.set([Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255)], i * 3);
@@ -183,7 +183,7 @@ export class AvatarSurface {
     geometry.setAttribute("size", new InstancedBufferAttribute(sizes, 2));
     geometry.setAttribute("binding", new InstancedBufferAttribute(bindings, 3));
     geometry.setAttribute("pigment", new InstancedBufferAttribute(colors, 3, true));
-    geometry.setAttribute("clothPin", new InstancedBufferAttribute(clothPins, 2, true));
+    geometry.setAttribute("clothPin", new InstancedBufferAttribute(clothPins, 3, true));
     geometry.instanceCount = tips.length;
     geometry.boundingSphere = shell.boundingSphere;
     this.accents.geometry.dispose();
