@@ -7,6 +7,8 @@
 - [试玩源码与启动方法](demo/README.md) · [星斗林驿单人试玩](https://douluo.mryunqi.com/?mode=training) · [在线资产实验室](https://douluo.mryunqi.com/asset-lab/)
 - [WorldForge 引擎](https://github.com/lvyunqi/WorldForge) · [图像生成](docs/image-generation.md)
 
+东门的 Rust 服务从环境变量 `DOULUO_DATABASE_URL` 读取 PostgreSQL 连接串。业务机由 systemd 加载 `/etc/douluo-online/guest.env`，文件仅 root 可读。服务首次接入游客时会建表，之后每 10 秒保存发生变化的位置，正常离场时再保存一次。游客凭据保存在当前浏览器的网站数据中，清除后再次进入会获得新的 ID。
+
 ## English
 
 The Douluo Online design lives in `docs/`. The existing trial, asset lab and flight experiment live in the standalone [demo workspace](demo/README.md), which uses WorldForge.

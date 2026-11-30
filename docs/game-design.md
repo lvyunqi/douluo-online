@@ -167,7 +167,7 @@ CPU 多核按地图实例分片。一个场景 actor 独占其世界状态，网
 
 PostgreSQL 是账号、角色和经济数据的权威持久层。建议核心表包括：
 
-- account：账号 ID、登录名规范化值、密码哈希、状态和创建时间。
+- east_gate_guest：对外显示的八位 ID、游客凭据摘要、当前位置。首次访问由服务端分配 ID，后续会话通过同一浏览器保存的随机凭据续入。
 - player：角色 ID、账号 ID、角色名、地图坐标、角色状态、版本和更新时间。
 - player_growth：等级经验、魂环突破状态、五项属性点分配、属性规则版本和 revision。
 - player_divine_seal：100 级以上神级突破关口、环印和天赋选择。
@@ -190,7 +190,7 @@ PostgreSQL 是账号、角色和经济数据的权威持久层。建议核心表
 - idempotency_record：交易、奖励、物品消耗和角色转移的操作 ID 与结果摘要。
 - migration_version：数据库结构迁移版本。
 
-用户名规范化后建唯一索引。密码采用 Argon2id 哈希并保存参数，不保存明文。账号注册、登录有速率限制；会话使用短期签名凭证，刷新凭证仅保存哈希。生产环境全链路 TLS，密钥来自部署环境的秘密管理。
+游客 ID 和凭据摘要分别建立唯一约束。首次连接时，浏览器通过加密 WebSocket 提交随机生成的 256 位凭据，服务端用其 SHA-256 摘要查找角色。数据库给同一摘要返回同一 ID。会话准入限制并发，单个角色同时只在一个页面活动。数据库连接串由服务环境提供。
 
 世界模拟不逐 tick 写数据库。普通角色快照采用 10—15 秒的脏数据合并保存，并在安全退出、换区、关键成长节点尝试提前保存。货币、物品、任务奖励和消耗等经济操作在 PostgreSQL 事务中校验并以幂等 ID 保证重试不重复执行。保存队列有界，遇到数据库不可用时指数退避并告警；进程关闭时停止接收新连接、排空必要队列并报告未成功写入的角色数。角色快照使用 revision 或乐观锁，避免重连旧会话覆盖新数据。
 
@@ -331,7 +331,7 @@ AI 自动化接口使用版本化 REST/JSON，并生成 OpenAPI。只在 develop
 - apps/web：TypeScript 客户端、UI、渲染和开发素材室。
 - crates/protocol：Protobuf schema 与生成代码。
 - crates/game-core：坐标、技能、碰撞、移动、成长数值与确定性规则。
-- crates/server-api：注册、登录、角色查询和 HTTP 路由。
+- crates/server-api：后续角色查询和 HTTP 路由。东门预览当前的游客准入与实时服务位于 crates/east-gate。
 - crates/realtime：WebSocket、场景 actor、AOI、战斗和快照。
 - crates/persistence：PostgreSQL schema、迁移和存档事务。
 - crates/devtools：受限开发 API、回放、诊断快照。
