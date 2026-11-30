@@ -173,6 +173,8 @@ try {
     return { ...assetLab.inspect(id).metrics, moving, repeatable: first === assetLab.capture() };
   });
   assert.equal(imported.bones, 65);
+  assert.equal(imported.bodyProfile, "female");
+  assert.ok(imported.bindHipWidth > 17 && imported.bindShoulderWidth < 23);
   assert.equal(imported.segments, 64);
   assert.equal(imported.clips, 33);
   assert.equal(imported.clip, "Run");

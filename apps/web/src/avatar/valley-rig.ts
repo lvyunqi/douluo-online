@@ -1,12 +1,13 @@
 import { AnimationMixer, Matrix4, Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from "three";
-import { heroBindPoint, unit } from "../hero-motion";
+import { unit } from "../hero-motion";
 import { avatarBoneCount, avatarJoints } from "./motion";
+import { femaleAvatarBindPoint } from "./female-profile";
 import { smooth } from "../locomotion";
 
 const transition = 0.18;
 const wrap = (time: number, duration: number) => ((time % duration) + duration) % duration;
 const locomotion = /^(Walk(?:_|$)|Jog(?:_|$)|Run$|Sprint$)/;
-const restPoint = (id: number) => new Vector3(...heroBindPoint(id)).multiplyScalar(unit);
+const restPoint = (id: number) => new Vector3(...femaleAvatarBindPoint(id)).multiplyScalar(unit);
 const one = new Vector3(1, 1, 1);
 const skinMatrix = new Matrix4();
 
@@ -24,7 +25,7 @@ interface Joint {
   outgoing: Quaternion;
 }
 
-/** Preserves the source hierarchy and local clip axes, fitted to Douluo's bind dimensions. */
+/** Retargets the source hierarchy and local clip axes to the female bind dimensions. */
 export class ValleyAvatarRig {
   private readonly source: Object3D;
   private readonly mixer: AnimationMixer;
@@ -80,7 +81,7 @@ export class ValleyAvatarRig {
       return joint;
     };
     bind(pelvis, "pelvis");
-    bind(chest, "spine_03", new Vector3(-1, 73, 0).multiplyScalar(unit));
+    bind(chest, "spine_03");
     bind(neck, "neck_01");
     bind(head, "Head");
     for (const [i, name] of ["spine_01", "spine_02"].entries()) {
@@ -190,7 +191,7 @@ export class ValleyAvatarRig {
     for (const id of [this.leftSole, this.rightSole]) {
       const foot = this.palette[id];
       skinMatrix.multiplyMatrices(foot.node.matrixWorld, foot.inverseBind);
-      const [x, , z] = heroBindPoint(id);
+      const [x, , z] = femaleAvatarBindPoint(id);
       sole = Math.min(sole, this.p.set(x * unit, 0, (z - 2) * unit).applyMatrix4(skinMatrix).y,
         this.p.set(x * unit, 0, (z + 5.6) * unit).applyMatrix4(skinMatrix).y);
     }

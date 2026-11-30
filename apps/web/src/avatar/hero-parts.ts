@@ -1,7 +1,7 @@
 import wardrobe from "../../../../content/avatar-wardrobe.json";
 import { heroBindPoint, unit } from "../hero-motion";
 import { faceSkin } from "./face";
-import { AvatarMesh, avatarHeadFit, fitPoint, type Binding, type Point, type Ring } from "./mesh";
+import { AvatarMesh, avatarHeadFit, fitPoint, type Binding, type Point, type Ring, type SkinFit } from "./mesh";
 import { avatarJoints as joints } from "./motion";
 import { type AvatarPart, type Tip } from "./render";
 
@@ -32,8 +32,8 @@ function ring(at: Point, x: number, z: number, bone: Binding, color: string): Ri
   return { at, radius: [x, z], bone, color };
 }
 
-function neckAndHands() {
-  const mesh = new AvatarMesh(unit);
+function neckAndHands(fit?: SkinFit) {
+  const mesh = new AvatarMesh(unit, false, undefined, fit);
   mesh.loft([
     ring([cx, 75.5, 0], 5.0, 3.7, joints.chest, pigment.warm),
     ring([cx, 79.5, 0], 3.55, 3.0, joints.neck, pigment.warm),
@@ -52,8 +52,8 @@ function neckAndHands() {
   return { geometry: mesh.finish() };
 }
 
-function arms() {
-  const mesh = new AvatarMesh(unit);
+function arms(fit?: SkinFit) {
+  const mesh = new AvatarMesh(unit, false, undefined, fit);
   for (const [side, [shoulder, elbow, hand]] of joints.arms.entries()) {
     const s = heroBindPoint(shoulder), e = heroBindPoint(elbow), h = heroBindPoint(hand);
     mesh.loft([
@@ -82,8 +82,8 @@ function leg(mesh: AvatarMesh, clothed: boolean, fabric: string, cuff: string) {
   }
 }
 
-function legs() {
-  const mesh = new AvatarMesh(unit);
+function legs(fit?: SkinFit) {
+  const mesh = new AvatarMesh(unit, false, undefined, fit);
   leg(mesh, false, pigment.skin, pigment.warm);
   return { geometry: mesh.finish() };
 }
@@ -180,7 +180,7 @@ function belt(mesh: AvatarMesh, shade: string, light: string) {
   ], 8);
 }
 
-function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, long: boolean, painted: boolean) {
+function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, long: boolean, painted: boolean, fit?: SkinFit) {
   const tips: Tip[] = [];
   for (let side = 0; side < 2; side++) {
     const sign = 1 - 2 * side;
@@ -220,14 +220,15 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, long
           }
         }
       }
-      tips.push({ at: point(0.81, 1, 0.05), bone: bind(1), width: 0.65, length: 1.5, color: face > 0 ? front : back });
+      const at = point(0.81, 1, 0.05), bone = bind(1);
+      tips.push({ at: fit?.(at, bone) ?? at, bone, width: 0.65, length: 1.5, color: face > 0 ? front : back });
     }
   }
   return tips;
 }
 
-export function buildOutfit(id: OutfitId): AvatarPart {
-  const mesh = new AvatarMesh(unit);
+export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
+  const mesh = new AvatarMesh(unit, false, undefined, fit);
   const { cut, pants, coat, trim, sash, sashLight, panel } = wardrobe[id];
   mesh.loft([
     ring([cx, 46.15, 0], 4, 2.61, joints.pelvis, pants),
@@ -253,7 +254,7 @@ export function buildOutfit(id: OutfitId): AvatarPart {
   top(mesh, coat, trim, true, painted);
   sleeves(mesh, coat, trim, true, painted);
   leg(mesh, true, pants, pants);
-  const tips = skirt(mesh, panel, coat, trim, cut === "long-coat", painted);
+  const tips = skirt(mesh, panel, coat, trim, cut === "long-coat", painted, fit);
   belt(mesh, sash, sashLight);
   boot(mesh, true, pigment.boots);
   return { geometry: mesh.finish(), covers: ["torso", "arms", "legs"], tips };
@@ -329,8 +330,8 @@ export function buildHair(style: HairId): AvatarPart {
   return { geometry: mesh.finish(), tips };
 }
 
-export function buildBody() {
-  const torso = new AvatarMesh(unit);
+export function buildBody(fit?: SkinFit) {
+  const torso = new AvatarMesh(unit, false, undefined, fit);
   top(torso, pigment.base, pigment.seam, false);
-  return { torso: { geometry: torso.finish() }, visible: neckAndHands(), arms: arms(), legs: legs() };
+  return { torso: { geometry: torso.finish() }, visible: neckAndHands(fit), arms: arms(fit), legs: legs(fit) };
 }

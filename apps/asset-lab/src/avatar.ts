@@ -5,8 +5,9 @@ import ginkgoArt from "../../web/src/assets/avatar-ginkgo.png?url";
 import { smooth } from "../../web/src/locomotion";
 import { HeroMotion, unit } from "../../web/src/hero-motion";
 import { buildFace } from "../../web/src/avatar/face";
+import { femaleAvatarBindPoint, fitFemaleAvatar } from "../../web/src/avatar/female-profile";
 import { buildBody, buildHair, buildOutfit, hairLabels, outfitLabels, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
-import { AvatarMotion, avatarBoneCount, avatarBoneSegmentCount } from "../../web/src/avatar/motion";
+import { AvatarMotion, avatarBoneCount, avatarBoneSegmentCount, avatarJoints } from "../../web/src/avatar/motion";
 import { AvatarSurface, AvatarWardrobe, type AvatarPart, type WardrobePaint } from "../../web/src/avatar/render";
 import type { ValleyAvatarRig } from "../../web/src/avatar/valley-rig";
 import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./contracts";
@@ -19,8 +20,6 @@ eyes.src = eyeArt;
 export const prepareAvatar = () => eyes.decode();
 
 function createAvatarAssets(scope: ResourceScope) {
-  const body = buildBody();
-  for (const { geometry } of Object.values(body)) scope.own(geometry);
   const face = scope.own(buildFace());
   const ink = scope.own(new Texture(eyes));
   ink.colorSpace = SRGBColorSpace;
@@ -45,13 +44,14 @@ function createAvatarAssets(scope: ResourceScope) {
     });
   }
   return {
-    face, ink, paint, loadPaint, wardrobe: scope.own(new AvatarWardrobe(body)),
-    outfits: new Map<OutfitId, AvatarPart>(),
+    face, ink, paint, loadPaint,
     hairstyles: new Map<HairId, AvatarPart>(),
   };
 }
 
 const avatarAssets = new WeakMap<ResourceScope, ReturnType<typeof createAvatarAssets>>();
+const bindHipWidth = femaleAvatarBindPoint(avatarJoints.legs[1][0])[0] - femaleAvatarBindPoint(avatarJoints.legs[0][0])[0];
+const bindShoulderWidth = femaleAvatarBindPoint(avatarJoints.arms[1][0])[0] - femaleAvatarBindPoint(avatarJoints.arms[0][0])[0];
 
 const faceControls = [
   choice("expression", "表情", "auto", { auto: "自然眨眼", neutral: "自然", smile: "微笑", blink: "闭眼", joy: "笑眼" }),
@@ -79,14 +79,19 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
   id: valley ? "avatar-valley" : "avatar-modular",
   name: valley ? "斗罗素体 · Painted Valley 骨架" : "手绘卡通 · 模块化角色", category: "角色",
   description: valley
-    ? "用 Painted Valley 的 65 关节和 33 段原版动作驱动斗罗素体。可换装、捏脸、暂停检查肩肘与髋膝。"
+    ? "将 Painted Valley 的 65 关节和 33 段原版动作重定向到斗罗女性素体。可换装、捏脸、暂停检查肩肘与髋膝。"
     : "可旋转的 3D 素体。换衣、换发型，调整下颌和眼距。播放走跑跳，开启高斯补笔对比发梢和衣摆。",
   tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
   height: 20.4, width: 14.5, viewElevation: 19, controls, liveControls: true,
   mount({ scene, scope, redraw }, x, z) {
     let assets = avatarAssets.get(scope);
     if (!assets) avatarAssets.set(scope, assets = createAvatarAssets(scope));
-    const { face, ink, paint, loadPaint, wardrobe, outfits: outfitParts, hairstyles: hairParts } = assets;
+    const { face, ink, paint, loadPaint, hairstyles: hairParts } = assets;
+    const fit = valley ? fitFemaleAvatar : undefined;
+    const body = buildBody(fit);
+    for (const { geometry } of Object.values(body)) scope.own(geometry);
+    const wardrobe = scope.own(new AvatarWardrobe(body));
+    const outfitParts = new Map<OutfitId, AvatarPart>();
     const motion = valley ? undefined : new HeroMotion();
     const preview = motion && new HeroPreview(motion);
     const pose = motion && new AvatarMotion(motion);
@@ -169,7 +174,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         if (key !== appearance) {
           let garment = outfitParts.get(outfit);
           if (!garment) {
-            garment = buildOutfit(outfit);
+            garment = buildOutfit(outfit, fit);
             scope.own(garment.geometry);
             outfitParts.set(outfit, garment);
           }
@@ -193,7 +198,8 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
       inspect: () => ({
         appearance, assemblies, bones, segments,
         ...(valley ? {
-          status, clips: imported?.readyClips ?? 0, clip: imported?.clip ?? String(settings.clip),
+          status, bodyProfile: "female", bindHipWidth, bindShoulderWidth,
+          clips: imported?.readyClips ?? 0, clip: imported?.clip ?? String(settings.clip),
           clipTime: imported?.time ?? 0, duration: imported?.duration ?? 0,
           groundOffset: imported?.floorCorrection ?? 0,
         } : { action: motion!.action, pose: motion!.phase, height: preview!.lift }),

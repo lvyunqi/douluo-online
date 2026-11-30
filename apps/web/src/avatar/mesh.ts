@@ -12,6 +12,7 @@ export function fitPoint([x, y, z]: Point, { anchor: [a, b, c], scale: [sx, sy, 
 }
 
 export type Binding = number | readonly [number, number, number];
+export type SkinFit = (at: Point, bone: Binding) => Point;
 export type Deformation = {
   jaw?: number;
   eyeSpacing?: number;
@@ -42,13 +43,13 @@ export class AvatarMesh {
   private readonly scale: Point;
   paint?: (point: Point) => UV;
 
-  constructor(private readonly units: number, private readonly face = false, private readonly fit?: Fit) {
+  constructor(private readonly units: number, private readonly face = false, private readonly fit?: Fit, private readonly skinFit?: SkinFit) {
     this.scale = fit?.scale ?? identity;
   }
 
   vertex(at: Point, shade: string, bone: Binding, deformation?: Deformation) {
     const index = this.positions.length / 3;
-    const [x, y, z] = this.fit ? fitPoint(at, this.fit) : at;
+    const [x, y, z] = this.fit ? fitPoint(at, this.fit) : this.skinFit?.(at, bone) ?? at;
     this.positions.push(x * this.units, y * this.units, z * this.units);
     let color = this.palette.get(shade);
     if (!color) this.palette.set(shade, color = new Color(shade));
