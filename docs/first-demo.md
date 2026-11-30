@@ -30,7 +30,10 @@ npm run dev
 # 可选，单独指定试玩服务地址
 $env:DEMO_URL = 'http://127.0.0.1:8080'
 
-# 检查单人 WASM 首帧、联机快照与延迟，以及 WebGL2 画面
+# 检查山脉、瀑布、岩崖碰撞与手机横持画面
+node scripts/world-landscape-smoke.mjs
+
+# 检查单人 WASM 首帧、联机快照与延迟
 node scripts/smoke.mjs --startup
 
 # 完整试炼、动作、移动预测和手机触控回归
