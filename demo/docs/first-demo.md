@@ -12,7 +12,7 @@
 
 在右半屏向上滑，镜头向角色靠近、降低机位，继续上滑可以看到正上方的天空。向下滑会拉回探索构图，可以一直滑到垂直俯视角色。双指缩放独立生效。一次手势长度不足时松手接着滑。桌面拖动采用同一套俯仰规则。观测快照的 `pitch` 单位为弧度，范围为 −π/2 至 π/2。`cameraDistance` 是相机与角色跟随点的实际距离。点击指南针恢复到 0.31 弧度，保留手动缩放。
 
-GitHub Actions 用 Ubuntu 22.04 同时产出 Linux 服务、WASM 和 `douluo-demo.tgz`。发布包包含 `dist/`、`demo-server`、服务单元和 `COMMIT`。本地开发网页时，从当前核心版本的成功运行下载 `demo-core` 到 `apps/web/src/`，然后运行以下命令。
+GitHub Actions 用 Ubuntu 22.04 同时产出 Linux 服务、WASM 和 `douluo-demo.tgz`。发布包包含 `dist/`、`demo-server`、服务单元和 `COMMIT`。本地开发网页时，从当前核心版本的成功运行下载 `demo-core` 到 `apps/web/src/`，然后在 `demo/` 中运行以下命令。
 
 ```sh
 gh run download <run-id> -n demo-core -D apps/web/src
@@ -20,11 +20,11 @@ npm ci
 npm run dev
 ```
 
-`npm run build` 校验 TypeScript、生成带内容哈希的静态资源，写出 Brotli 和 gzip 版本并检查 800 KiB 预算。单人玩法也需要匹配版本的 WASM。Rust 格式检查、编译和测试由流水线执行，流水线同时运行前端构建和纯 Node 检查并上传发布包。[工作流](../.github/workflows/rust-ci.yml)
+`npm run build` 校验 TypeScript、生成带内容哈希的静态资源，写出 Brotli 和 gzip 版本并检查 800 KiB 预算。单人玩法也需要匹配版本的 WASM。Rust 格式检查、编译和测试由流水线执行，流水线同时运行前端构建和纯 Node 检查并上传发布包。[工作流](../../.github/workflows/rust-ci.yml)
 
 ## 本地 Chrome 验证
 
-在装有 Chrome 的开发机上从仓库根目录运行。脚本默认访问 `http://127.0.0.1:8080`，也可通过 `DEMO_URL` 指向运行对应 CI 成品的试玩实例。以下是 PowerShell 命令。
+在装有 Chrome 的开发机上从 `demo/` 目录运行。脚本默认访问 `http://127.0.0.1:8080`，也可通过 `DEMO_URL` 指向运行对应 CI 成品的试玩实例。以下是 PowerShell 命令。
 
 ```powershell
 # 可选，单独指定试玩服务地址

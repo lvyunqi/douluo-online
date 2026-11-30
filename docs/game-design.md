@@ -143,7 +143,7 @@ NPC 的买卖能力由独立服务标签和商品目录配置。购买与出售�
 
 ### 6.1 客户端
 
-- TypeScript 与 Vite 组织浏览器端，Three.js / WebGL2 负责当前 2.5D 场景、动画、材质与世界空间特效，HTML/CSS 负责 HUD 面板、菜单、对话和可访问文本。Canvas 2D 提供固定视角降级路径。程序化环境、高斯泼溅和像素角色的边界见[程序化场景与高斯泼溅渲染管线](procedural-scene-and-gaussian-rendering.md)，Pixelfx 接入约定见[像素特效管线](pixel-vfx-pipeline.md)。
+- TypeScript 与 Vite 组织浏览器端，Three.js / WebGL2 负责当前 2.5D 场景、动画、材质与世界空间特效，HTML/CSS 负责 HUD 面板、菜单、对话和可访问文本。Canvas 2D 提供固定视角降级路径。程序化环境、高斯泼溅和像素角色的边界见[程序化场景与高斯泼溅渲染管线](../demo/docs/procedural-scene-and-gaussian-rendering.md)，Pixelfx 接入约定见[像素特效管线](../demo/docs/pixel-vfx-pipeline.md)。
 - WebGL2 为主要兼容路径。设备支持且压力测试证明有收益时才启用 WebGPU。渲染器通过统一场景接口切换。
 - Web Worker 处理大型地图数据解码、静态程序化装饰、寻路辅助和资源清单解析，不把频繁的小任务都搬到 Worker。
 - IndexedDB 可缓存带内容哈希的静态地图和贴图；缓存损坏或版本变化时可重新获取。

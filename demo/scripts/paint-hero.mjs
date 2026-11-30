@@ -1,5 +1,4 @@
-// Original pixel character painted as overlapping masks. Run from the repository
-// root with Node and Chrome to regenerate the production sprite atlas.
+// Run from demo/ with Node and Chrome to regenerate the sprite atlas.
 import { chromium } from "playwright-core";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { deflateSync } from "node:zlib";

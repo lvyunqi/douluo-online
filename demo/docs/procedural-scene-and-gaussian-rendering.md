@@ -174,4 +174,4 @@ POST /dev/v1/scenes/{scene_id}/rebuild-preview
 
 高斯数据无法解码、排序超时或显存达到上限时，环境层按 `splat_high → splat_low → baked_texture → solid_placeholder` 顺序降级。降级不得改变地图坐标、碰撞、NPC 位置和战斗判定。
 
-导入 Ink Studio、Pixelfx 或 Sprite Fusion 的效果源文件时，素材清单记录作者、版本和适用许可。Sprite Fusion 的 25 个开源特效可按 MIT 条款改编。题材角色、美术和音乐的来源单独登记。[公开资料与设定核对](sources.md)
+导入 Ink Studio、Pixelfx 或 Sprite Fusion 的效果源文件时，素材清单记录作者、版本和适用许可。Sprite Fusion 的 25 个开源特效可按 MIT 条款改编。题材角色、美术和音乐的来源单独登记。[公开资料与设定核对](../../docs/sources.md)

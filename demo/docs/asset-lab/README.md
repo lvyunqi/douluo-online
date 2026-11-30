@@ -4,7 +4,10 @@
 
 ## 打开实验室
 
+从仓库根目录运行：
+
 ```sh
+cd demo
 npm ci
 npm run dev:lab -- --port 48179
 ```

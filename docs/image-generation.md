@@ -17,13 +17,13 @@ NEWAPI_IMAGE_MODEL=gpt-image-2.6
 列出服务端公开的模型：
 
 ```sh
-npm run generate:image -- models
+node --env-file=.env.local scripts/newapi-image.mjs models
 ```
 
 生成图片并保存到指定路径：
 
 ```sh
-npm run generate:image -- generate --prompt "像素风斗罗大陆森林驿站，清晰轮廓，透明背景" --out artifacts/forest-station.png
+node --env-file=.env.local scripts/newapi-image.mjs generate --prompt "像素风斗罗大陆森林驿站，清晰轮廓，透明背景" --out artifacts/forest-station.png
 ```
 
 也可以通过 `--model` 覆盖默认模型，或通过 `--size` 设置尺寸，例如 `--size 1024x1024`。脚本请求 `/v1/images/generations`，支持响应中的 `b64_json` 和 `url` 图片格式。

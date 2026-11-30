@@ -1,41 +1,13 @@
-name: Rust CI
+name: Demo CI
 
 on:
   push:
-    branches:
-      - "**"
     paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "*.rs"
-      - "**/*.rs"
-      - "**/Cargo.toml"
-      - "**/Cargo.lock"
-      - "content/**"
-      - "apps/web/**"
-      - "apps/asset-lab/**"
-      - "deploy/**"
-      - "scripts/**"
-      - "package*.json"
-      - "tsconfig.json"
-      - "AGENTS.md"
+      - "demo/**"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "*.rs"
-      - "**/*.rs"
-      - "**/Cargo.toml"
-      - "**/Cargo.lock"
-      - "content/**"
-      - "apps/web/**"
-      - "apps/asset-lab/**"
-      - "deploy/**"
-      - "scripts/**"
-      - "package*.json"
-      - "tsconfig.json"
-      - "AGENTS.md"
+      - "demo/**"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
 
@@ -46,59 +18,46 @@ jobs:
   rust:
     name: Format, build, lint, and test Rust workspace
     runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: demo
     steps:
       - uses: actions/checkout@v4
 
-      - name: Detect Rust workspace
-        id: workspace
-        shell: bash
-        run: |
-          if [ -f Cargo.toml ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "No Rust workspace exists yet. Rust CI will run after Cargo.toml is added."
-          fi
-
       - name: Set up stable Rust
-        if: steps.workspace.outputs.present == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
           targets: wasm32-unknown-unknown
 
       - name: Cache Rust dependencies
-        if: steps.workspace.outputs.present == 'true'
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: demo
 
       - name: Check formatting
-        if: steps.workspace.outputs.present == 'true'
         run: |
           cargo fmt --all
           git diff --output=/tmp/rustfmt.patch
           git diff --exit-code
 
       - name: Attach formatting fixes
-        if: failure() && steps.workspace.outputs.present == 'true'
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: rustfmt
           path: /tmp/rustfmt.patch
 
       - name: Check workspace
-        if: steps.workspace.outputs.present == 'true'
         run: cargo check --workspace --all-targets --locked
 
       - name: Run Clippy
-        if: steps.workspace.outputs.present == 'true'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Run tests
-        if: steps.workspace.outputs.present == 'true'
         run: cargo test --workspace --locked
 
       - name: Build release artifacts
-        if: steps.workspace.outputs.present == 'true'
         run: cargo build --workspace --release --locked
 
       - name: Build shared offline simulation
@@ -107,17 +66,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: demo-core
-          path: target/wasm32-unknown-unknown/release/soul_field.wasm
+          path: demo/target/wasm32-unknown-unknown/release/soul_field.wasm
 
       - uses: actions/upload-artifact@v4
         with:
           name: demo-server-linux
-          path: target/release/demo-server
+          path: demo/target/release/demo-server
 
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: demo/package-lock.json
 
       - name: Build and measure playable web entry
         run: |
@@ -144,7 +104,7 @@ jobs:
         if: success() || failure()
         with:
           name: engine-asset-lab
-          path: artifacts/asset-lab/
+          path: demo/artifacts/asset-lab/
 
       - uses: actions/upload-artifact@v4
         with:

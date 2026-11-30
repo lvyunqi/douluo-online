@@ -1,13 +1,17 @@
 # Rust
-/target/
+target/
 **/*.rs.bk
 
 # Web
-/node_modules/
+node_modules/
 /dist/
+/demo/dist/
 /apps/web/src/soul_field.wasm
+/demo/apps/web/src/soul_field.wasm
 /apps/asset-lab/public/engine-flight.wasm
+/demo/apps/asset-lab/public/engine-flight.wasm
 /coverage/
+/demo/coverage/
 .vite/
 
 # Local configuration and secrets
@@ -26,10 +30,14 @@ desktop.ini
 
 # Profiling and generated artifacts
 /artifacts/
+/demo/artifacts/
 /profiles/
+/demo/profiles/
 *.trace
 *.heapprofile
 
 # WorldForge release notices copied by the Web entry points
 /apps/web/public/worldforge/
+/demo/apps/web/public/worldforge/
 /apps/asset-lab/public/worldforge/
+/demo/apps/asset-lab/public/worldforge/
