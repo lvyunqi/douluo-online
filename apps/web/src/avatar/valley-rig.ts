@@ -197,6 +197,7 @@ export class ValleyAvatarRig {
         for (const { node, outgoing } of this.joints.values()) outgoing.copy(node.quaternion);
         this.outgoingHip.copy(this.hips.node.position);
         this.outgoingHeight = this.height;
+        this.hairSway.beginTransition();
       }
       const previousClip = previous?.getClip();
       const phase = previous && previousClip ? previous.time / previousClip.duration : 0;
@@ -260,7 +261,7 @@ export class ValleyAvatarRig {
       skinMatrix.multiplyMatrices(correction, joint.node.matrixWorld).multiply(joint.inverseBind).toArray(this.matrices, i * 16);
     }
     const activity = clip === "Run" || clip === "Sprint" ? 1 : locomotion.test(clip) ? 0.48 : 0;
-    this.hairSway.sample(this.matrices, seconds, wind, 2 * Math.PI * playing.time / next.duration, activity * fade);
+    this.hairSway.sample(this.matrices, seconds, wind, 2 * Math.PI * playing.time / next.duration, activity, fade);
   }
 
   get yaw() { return this.heading; }

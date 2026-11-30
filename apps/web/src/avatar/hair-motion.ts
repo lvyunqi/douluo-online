@@ -1,4 +1,4 @@
-import { Euler, Matrix4, Vector3 } from "three";
+import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 import { unit } from "../hero-motion";
 import { avatarHeadFit, fitPoint, type Point } from "./mesh";
 import { avatarJoints } from "./motion";
@@ -31,17 +31,24 @@ export class AvatarHairSway {
   constructor(bindOffsetY = 0) {
     this.locks = locks.map(lock => ({
       ...lock, pivot: lock.pivot.clone().setY(lock.pivot.y + bindOffsetY * unit),
+      rotation: new Quaternion(), outgoing: new Quaternion(),
     }));
   }
 
-  sample(matrices: Float32Array, seconds: number, wind: number, cycle: number, activity: number) {
+  beginTransition() {
+    for (const lock of this.locks) lock.outgoing.copy(lock.rotation);
+  }
+
+  sample(matrices: Float32Array, seconds: number, wind: number, cycle: number, activity: number, blend = 1) {
     this.headSkin.fromArray(matrices, head * 16);
     const gust = wind * (0.55 + 0.45 * Math.sin(seconds * 0.73));
-    for (const { id, pivot, phase, gain } of this.locks) {
+    for (const { id, pivot, phase, gain, rotation, outgoing } of this.locks) {
       const lag = cycle + phase;
       const drape = gain * (0.034 * gust * Math.sin(seconds * 2.1 + phase) + 0.12 * activity * Math.cos(lag * 2));
       const sway = gain * (0.056 * gust * Math.sin(seconds * 1.37 + phase) + 0.10 * activity * Math.sin(lag));
-      this.rotation.makeRotationFromEuler(this.euler.set(drape, 0, sway));
+      rotation.setFromEuler(this.euler.set(drape, 0, sway));
+      if (blend < 1) rotation.slerp(outgoing, 1 - blend);
+      this.rotation.makeRotationFromQuaternion(rotation);
       this.point.copy(pivot).applyMatrix4(this.rotation).sub(pivot).negate();
       this.rotation.setPosition(this.point);
       this.rotation.premultiply(this.headSkin).toArray(matrices, id * 16);
