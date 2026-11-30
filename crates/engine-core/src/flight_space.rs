@@ -89,6 +89,26 @@ impl FlightHeightfield {
         first + (c + (d - c) * u - first) * v
     }
 
+    /// Use the same vertical clearance and expanded boxes as a flight sweep.
+    /// Tangency is a valid resting position.
+    pub fn can_occupy(&self, position: Point, radius: f32) -> bool {
+        let [x, y, z] = position;
+        let width = self.spacing * self.cells as f32;
+        position.into_iter().all(f32::is_finite)
+            && radius.is_finite()
+            && radius >= 0.0
+            && x >= self.origin[0] + radius
+            && x <= self.origin[0] + width - radius
+            && z >= self.origin[1] + radius
+            && z <= self.origin[1] + width - radius
+            && y >= self.floor(x, z) + radius
+            && !self.boxes.iter().any(|solid| {
+                (0..3).all(|i| {
+                    position[i] > solid.min[i] - radius && position[i] < solid.max[i] + radius
+                })
+            })
+    }
+
     fn normal(&self, x: f32, z: f32) -> Point {
         let (i, j, u, v) = self.cell(x, z);
         let [a, b, c, d] = self.corners(i, j);
@@ -282,6 +302,23 @@ impl FlightSpace for FlightHeightfield {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resting_body_may_touch_but_not_overlap_world_surfaces() {
+        let mut field = FlightHeightfield::new(4, [-2.0, -2.0], 1.0, 0.0, 0.1, Some(1.0)).unwrap();
+        field.add_box(FlightBox {
+            min: [0.5, 2.0, 0.5],
+            max: [1.0, 3.0, 1.0],
+        });
+        assert!(field.can_occupy([-1.5, 1.5, 0.0], 0.5));
+        assert!(!field.can_occupy([-1.51, 1.5, 0.0], 0.5));
+        assert!(!field.can_occupy([0.0, 1.49, 0.0], 0.5));
+        assert!(field.can_occupy([0.0, 2.5, 0.75], 0.5));
+        assert!(!field.can_occupy([0.01, 2.5, 0.75], 0.5));
+        field.set_height(12, 30);
+        assert!(!field.can_occupy([0.0, 3.49, 0.0], 0.5));
+        assert!(field.can_occupy([0.0, 3.5, 0.0], 0.5));
+    }
 
     #[test]
     fn sweeps_thin_walls_and_allows_escape_on_contact() {

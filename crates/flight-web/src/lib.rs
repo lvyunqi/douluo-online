@@ -12,6 +12,7 @@ struct Session {
     tuning: FlightTuning,
     approach: Option<LandingApproach>,
     mode: u8,
+    boost_held: bool,
     pose: [f32; 13],
 }
 
@@ -69,6 +70,7 @@ pub extern "C" fn flight_world(
         tuning: FlightTuning::default(),
         approach: None,
         mode: 0,
+        boost_held: false,
         pose: [0.0; 13],
     }));
     true
@@ -99,10 +101,14 @@ pub extern "C" fn flight_box(x: f32, y: f32, z: f32, xx: f32, yy: f32, zz: f32) 
 pub extern "C" fn flight_reset(x: f32, y: f32, z: f32, yaw: f32) -> *const f32 {
     SESSION.with_borrow_mut(|session| {
         session.as_mut().map_or(std::ptr::null(), |s| {
+            if !yaw.is_finite() || !s.world.can_occupy([x, y, z], s.tuning.radius) {
+                return std::ptr::null();
+            }
             s.flight = Flight::new([x, y, z], yaw, s.tuning.cruise);
             s.flight.refresh_clearance(&s.world);
             s.approach = None;
             s.mode = 0;
+            s.boost_held = false;
             s.output()
         })
     })
@@ -114,7 +120,7 @@ pub extern "C" fn flight_land(x: f32, y: f32, z: f32, yaw: f32) -> bool {
         let Some(s) = session.as_mut() else {
             return false;
         };
-        if s.mode != 0 {
+        if s.mode != 0 || !yaw.is_finite() || !s.world.can_occupy([x, y, z], s.tuning.radius) {
             return false;
         }
         let pad = LandingPoint {
@@ -141,7 +147,9 @@ pub extern "C" fn flight_launch() -> bool {
         }
         s.mode = 0;
         let home = s.flight.position;
+        let energy = s.flight.energy;
         s.flight = Flight::new(home, s.flight.yaw, 8.0);
+        s.flight.energy = energy;
         s.flight.pitch = 0.28;
         true
     })
@@ -152,8 +160,11 @@ pub extern "C" fn flight_step(turn: f32, pitch: f32, flags: u32) -> *const f32 {
     SESSION.with_borrow_mut(|session| {
         session.as_mut().map_or(std::ptr::null(), |s| {
             s.tuning.assist = flags & 4 == 0;
+            let boost = flags & 1 != 0;
+            let boost_pressed = boost && !s.boost_held;
+            s.boost_held = boost;
             if let Some(approach) = &mut s.approach {
-                let status = if flags & 1 != 0 || turn.abs() > 0.6 || pitch.abs() > 0.6 {
+                let status = if boost_pressed || turn.abs() > 0.6 || pitch.abs() > 0.6 {
                     ApproachStatus::Blocked
                 } else {
                     approach.step(&mut s.flight, STEP, s.tuning.radius, &s.world)
@@ -166,7 +177,7 @@ pub extern "C" fn flight_step(turn: f32, pitch: f32, flags: u32) -> *const f32 {
                 let input = FlightInput {
                     turn,
                     pitch,
-                    boost: flags & 1 != 0,
+                    boost,
                     brake: flags & 2 != 0,
                 };
                 s.flight.step(STEP, input, s.tuning, &s.world);

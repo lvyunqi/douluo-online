@@ -70,7 +70,9 @@ export class FlightRuntime {
 
   reset(x: number, y: number, z: number, yaw: number, out: FlightPose): FlightPose {
     if (![x, y, z, yaw].every(Number.isFinite)) throw new RangeError("Invalid flight start");
-    return this.read(this.wasm.flight_reset(x, y, z, yaw), out);
+    const pointer = this.wasm.flight_reset(x, y, z, yaw);
+    if (!pointer) throw new RangeError("Flight start is outside the world or intersects a surface");
+    return this.read(pointer, out);
   }
 
   step(input: FlightInput, out: FlightPose): FlightPose {
