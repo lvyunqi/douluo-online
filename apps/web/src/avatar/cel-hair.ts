@@ -58,7 +58,7 @@ export function buildApricotHair(feathered: boolean): AvatarPart {
     return mesh.vertex(dome(phi,theta),row===0 ? dark : peach,head);
   });
   const lock = (path: readonly [Point,Point,Point,Point], w: number, h: number,
-    joint=head, color=peach, under=berry, round=false) => petal(mesh,tips,path,w,h,joint,color,under,round);
+    joint: number = head, color=peach, under=berry, round=false) => petal(mesh,tips,path,w,h,joint,color,under,round);
   for (const [i,k] of [-1,1].entries()) {
     const ear = hair[i][0], fringe = extra.fringe[i];
     // Back and nape locks stay visible from behind and turn away from the collar.
