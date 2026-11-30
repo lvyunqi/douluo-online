@@ -16,7 +16,7 @@
 | 环境与光照 | [昼夜时钟、灯光与自有高斯渲染模块](docs/world-environment.md) |
 | 场景与特效 | [程序化场景与高斯泼溅](docs/procedural-scene-and-gaussian-rendering.md) · [角色骨骼、皮肤与高斯试绘](docs/hero-rig-and-skins.md) · [Pixelfx 像素特效与素材室](docs/pixel-vfx-pipeline.md) |
 | 开发工具 | [NewAPI 图片生成接口](docs/image-generation.md) |
-| 开源技术研究 | [Petalwake 飞行控制、尾流交互与引擎扩展提案](docs/engine/petalwake-research.md) |
+| 飞行与环境 SDK | [飞行实验、尾流与地形 SDK](docs/engine/flight-and-wake.md) · [Petalwake 算法研究](docs/engine/petalwake-research.md) |
 
 ## 当前状态
 

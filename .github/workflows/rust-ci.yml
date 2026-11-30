@@ -133,6 +133,7 @@ jobs:
           cp target/wasm32-unknown-unknown/release/soul_field.wasm apps/web/src/
           mkdir -p apps/asset-lab/public
           cp target/wasm32-unknown-unknown/release/engine_flight_web.wasm apps/asset-lab/public/engine-flight.wasm
+          cp LICENSE-PETALWAKE apps/asset-lab/public/
           npm ci --no-audit --no-fund
           npm run test:engine
           npm run build

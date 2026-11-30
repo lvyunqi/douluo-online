@@ -1,6 +1,10 @@
 # Web Game Engine SDK
 
-当前包是零运行时依赖的 TypeScript SDK 预览版，由根目录 npm workspace 管理。提供定步调度、场景资源生命周期、弹道、视觉随机流、摇杆映射、轨道相机状态和帧性能诊断。
+当前包是由根目录 npm workspace 管理的 TypeScript SDK 预览版。根入口零运行时依赖，提供定步调度、场景资源生命周期、弹道、视觉随机流、摇杆映射、相机状态、帧性能诊断和通用飞行与地形算法。
+
+## 飞行、尾流与地形
+
+`FlightRuntime` 装载独立 Rust WASM，`ChaseCamera` 消费插值姿态，`WakeTrail` 提供局部风速，`QuantizedHeightfield` 和 `TerrainLod` 组织数据与可见块。可选入口 `@game-engine/web/three` 使用 Three.js WebGL2，提供交互纹理、地形网格实例、分帧云烘焙、波浪着色器和分层渲染。[接入和调试文档](../../docs/engine/flight-and-wake.md)
 
 ## 保持关节旋转体积的蒙皮
 

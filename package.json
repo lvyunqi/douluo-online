@@ -18,6 +18,7 @@
     "build:lab": "tsc --noEmit -p apps/asset-lab/tsconfig.json && vite build apps/asset-lab --base ./ --outDir ../../artifacts/asset-lab --emptyOutDir",
     "preview:lab": "vite preview apps/asset-lab --outDir ../../artifacts/asset-lab --host 127.0.0.1",
     "test:lab": "node scripts/asset-lab-smoke.mjs",
+    "test:flight": "node scripts/flight-lab-smoke.mjs",
     "pack:sdk": "node scripts/pack-engine-sdk.mjs",
     "test:engine": "npm run test --workspace @game-engine/web",
     "generate:image": "node --env-file=.env.local scripts/newapi-image.mjs"

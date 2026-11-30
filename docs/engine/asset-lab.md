@@ -11,6 +11,8 @@ npm run dev:lab -- --port 48179
 
 访问 [本地资产实验室](http://127.0.0.1:48179/)。`?asset=hero-rig` 直达骨骼样本，`?view=scene` 进入完整地图。手机可单指环视、双指缩放，轻触材质球轮换预设。桌面也支持滚轮缩放。目录支持按类别、名称、ID 和技术标签筛选，选择条目会聚焦。输入回放秒数可暂停并定位姿势。
 
+`?view=flight` 进入风谷飞行实验。它使用独立的 Rust WASM，提供单步回放、自动停靠、风场与画质控制。操作、API 与产物见 [飞行、尾流与地形 SDK](flight-and-wake.md)。
+
 `npm run build:lab` 生成独立静态包 `artifacts/asset-lab/`，支持子路径托管。`npm run preview:lab -- --port 48179` 用于检查生产包。GitHub Actions 将它归档为 `engine-asset-lab`。实验室入口需要 WebGL2，Canvas 2D 精灵由实际游戏的 Canvas 绘图代码生成，再展示到 WebGL2 展台。实验室自身可独立运行。
 
 业务机的稳定目录为 `/www/wwwroot/game/douluo-online/asset-lab/`，版本存放在同一项目下的 `asset-lab-releases/<sha256>/`。本地发布时将网页和脚本的 Brotli 文件一同上传，由斗罗网页服务通过 `current/dist/asset-lab` 的链接提供访问。切换游戏版本时保留这个链接。线上入口为 [斗罗资产实验室](https://douluo.mryunqi.com/asset-lab/)。

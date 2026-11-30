@@ -9,7 +9,17 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
+    },
+    "./three": {
+      "types": "./src/three.ts",
+      "import": "./src/three.ts"
     }
+  },
+  "peerDependencies": {
+    "three": "^0.181.2"
+  },
+  "peerDependenciesMeta": {
+    "three": { "optional": true }
   },
   "scripts": {
     "test": "node --test test/*.test.ts"

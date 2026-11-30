@@ -1,18 +1,21 @@
-import { FrameSamples } from "@game-engine/web";
-import { choice, metadata, range, type Control, type Sample, type Values } from "./contracts";
+import { FrameSamples, type FlightInput } from "@game-engine/web";
+import { checked, choice, metadata, range, toggle, type Control, type Sample, type Values } from "./contracts";
 import { catalog, douluoShared, finishCatalog, prepareCatalog, type DouluoShared } from "./douluo-catalog";
 import { Gallery } from "./gallery";
 import { isWardrobeExhibit } from "./avatar";
 import { hairAtlas, outfitAtlas, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import type { RuntimeLab } from "./runtime";
+import type { FlightLab } from "./flight-lab";
 import "./style.css";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const query = byId<HTMLInputElement>("query"), categories = byId<HTMLSelectElement>("category");
 const library = byId("library"), list = byId("assets"), count = byId("count");
 const canvas = byId<HTMLCanvasElement>("view"), runtimeHost = byId("runtime"), labels = byId("labels");
+const flightHost = byId("flight");
 const title = byId("selection"), kind = byId("kind"), summary = byId("summary"), controls = byId("controls");
 const galleryTab = byId<HTMLButtonElement>("gallery-tab"), sceneTab = byId<HTMLButtonElement>("runtime-tab");
+const flightTab = byId<HTMLButtonElement>("flight-tab");
 const playButton = byId<HTMLButtonElement>("play"), focusButton = byId<HTMLButtonElement>("focus");
 const notice = byId("notice"), diagnostics = byId("performance");
 const timeline = byId<HTMLInputElement>("timeline");
@@ -22,14 +25,21 @@ const frames = new FrameSamples();
 const parameters = new URLSearchParams(location.search);
 const initial = parameters.get("asset") ?? "";
 const first = assets.has(initial) ? initial : catalog[0].id;
-type View = "gallery" | "scene";
+type View = "gallery" | "scene" | "flight";
 let gallery: Gallery<DouluoShared>, runtime: RuntimeLab | undefined;
+let flightLab: FlightLab | undefined;
 let runtimeModule: typeof import("./runtime") | undefined;
 let effectKey: keyof typeof import("./runtime").effectLabels = "treeShadows";
 let view: View = "gallery", selected = first, latestSwitch = 0;
 let playing = true, seconds = 0, lastFrame: number | undefined, animationFrame = 0;
 let noticeTimer = 0;
 const bindings = new Map<string, (value: Values[string]) => void>();
+const flightFields = [
+  toggle("assist", "触地预测辅助", true), toggle("motion", "动感镜头", true),
+  toggle("effects", "尾流与环境交互", true), toggle("blur", "分层运动模糊", false),
+  toggle("autoScale", "自适应分辨率", true), range("hour", "时间", 14, 0, 24, 0.25),
+  range("targetHz", "刷新预算 Hz", 60, 30, 144, 1),
+];
 
 function showNotice(message: string, duration = 0) {
   clearTimeout(noticeTimer);
@@ -172,6 +182,20 @@ function renderInspector() {
     renderMetrics();
     return;
   }
+  if (view === "flight") {
+    title.textContent = "风谷飞行";
+    kind.textContent = "Engine SDK";
+    summary.textContent = matchMedia("(pointer: coarse)").matches
+      ? "按住左侧操纵飞行，右侧拖动镜头。飞近金色停靠台后可降落。"
+      : "WASD 操纵飞行，Shift 加速，空格减速，E 降落或起飞。";
+    const lab = flight();
+    const options = lab.snapshot().options;
+    for (const field of flightFields)
+      wireField(field, options[field.key as keyof typeof options], (value) => setFlight({ [field.key]: value }));
+    controls.append(button("重新开始飞行", () => { lab.reset(); lab.draw(0, false, true); }));
+    renderMetrics();
+    return;
+  }
   if (!runtime || !runtimeModule) return;
   title.textContent = "运行时渲染";
   kind.textContent = "HDRenderer";
@@ -218,6 +242,9 @@ const metricNames: Record<string, string> = {
   opaqueDraws: "角色不透明批次", assemblies: "外观装配次数", faceVertices: "脸部顶点", blink: "闭眼权重", smile: "微笑权重",
   contacts: "足底接触位掩码", chains: "柔性链", nodes: "链节点", instances: "实例",
   instanceBytes: "实例属性 B", progress: "跳跃进度", y: "离地高度", lights: "发光点",
+  tiles: "可见地形块", terrainTriangles: "地形三角形", heightBytes: "高度纹理 B",
+  packedBytes: "静态模型块 B", wakeStations: "尾流截面", interactionBytes: "交互场 B",
+  cloudProgress: "云层烘焙进度", renderPixels: "渲染像素数", droppedSteps: "丢弃模拟步", scale: "渲染比例",
 };
 
 function renderMetrics() {
@@ -225,6 +252,9 @@ function renderMetrics() {
   const values = view === "gallery" ? (() => {
     const { width, height, triangles, ...gpu } = gallery.stats();
     return { ...gpu, canvasWidth: width, canvasHeight: height, galleryTriangles: triangles, ...gallery.info(selected).metrics };
+  })() : view === "flight" ? (() => {
+    const s = flight().snapshot();
+    return { ...s.metrics, renderPixels: s.renderPixels, droppedSteps: s.droppedSteps, scale: s.scale };
   })() : (() => {
     const s = runtime!.snapshot();
     return {
@@ -293,8 +323,9 @@ function seek(value: number) {
   seconds = value;
   timeline.value = String(+seconds.toFixed(2));
   const sample = { seconds, dt: 0, reset: true };
-  gallery.draw(sample);
+  if (view === "gallery") gallery.draw(sample);
   if (view === "scene") runtime?.draw(sample, 0, true);
+  if (view === "flight") flight().draw(0, false, true);
   if (view === "scene") bindings.get("hour")?.(runtime!.snapshot().clock.hour);
   renderMetrics();
   return seconds;
@@ -302,24 +333,48 @@ function seek(value: number) {
 
 function updateView() {
   const scene = view === "scene";
-  galleryTab.setAttribute("aria-pressed", String(!scene));
+  const flying = view === "flight";
+  galleryTab.setAttribute("aria-pressed", String(view === "gallery"));
   sceneTab.setAttribute("aria-pressed", String(scene));
-  canvas.hidden = labels.hidden = library.hidden = scene;
+  flightTab.setAttribute("aria-pressed", String(flying));
+  canvas.hidden = labels.hidden = library.hidden = view !== "gallery";
   runtimeHost.hidden = !scene;
-  byId("stage").classList.toggle("scene-active", scene);
-  byId("stage").setAttribute("aria-label", scene ? "3D 场景实验视口" : "3D 资产视口");
-  focusButton.hidden = scene;
-  byId("overview").textContent = scene ? "重置镜头" : "全景";
+  flightHost.hidden = !flying;
+  byId("stage").classList.toggle("scene-active", view !== "gallery");
+  byId("stage").setAttribute("aria-label", flying ? "3D 飞行实验视口" : scene ? "3D 场景实验视口" : "3D 资产视口");
+  focusButton.hidden = view !== "gallery";
+  timeline.parentElement!.hidden = flying;
+  byId("overview").textContent = view === "gallery" ? "全景" : "重置镜头";
+  byId("gesture").hidden = flying;
   byId("gesture").textContent = scene ? "拖动环视 · 滚轮或双指缩放" : "拖动旋转 · 滚轮或双指缩放 · 点材质球切换";
-  byId("backend").textContent = scene ? "HD 2.5D · WebGL2" : "资产展台 · WebGL2";
-  byId("properties").classList.toggle("scene-properties", scene);
-  byId("properties").parentElement?.classList.toggle("scene-inspector", scene);
+  byId("backend").textContent = flying ? "60 Hz 模拟 · WebGL2" : scene ? "HD 2.5D · WebGL2" : "资产展台 · WebGL2";
+  byId("properties").classList.toggle("scene-properties", view !== "gallery");
+  byId("properties").parentElement?.classList.toggle("scene-inspector", view !== "gallery");
   renderInspector();
 }
 
 async function setView(next: View) {
-  if (next !== "gallery" && next !== "scene") throw new RangeError(`Unknown view: ${String(next)}`);
+  if (next !== "gallery" && next !== "scene" && next !== "flight") throw new RangeError(`Unknown view: ${String(next)}`);
   const request = ++latestSwitch;
+  if (next === "flight" && !flightLab) {
+    showNotice("正在加载飞行实验");
+    try {
+      const { FlightLab } = await import("./flight-lab");
+      if (request !== latestSwitch) return view;
+      const host = document.createElement("div");
+      host.className = "flight-stage";
+      const mounted = await FlightLab.create(host);
+      if (request !== latestSwitch) {
+        mounted.dispose();
+        return view;
+      }
+      flightLab = mounted;
+      flightHost.replaceChildren(host);
+    } catch (error) {
+      if (request === latestSwitch) showNotice(error instanceof Error ? error.message : String(error));
+      throw error;
+    }
+  }
   if (next === "scene" && !runtime) {
     showNotice("正在加载场景实验");
     try {
@@ -332,7 +387,13 @@ async function setView(next: View) {
     }
   }
   if (request !== latestSwitch) return view;
+  if (next !== "flight" && flightLab) {
+    flightLab.dispose();
+    flightLab = undefined;
+    flightHost.replaceChildren();
+  }
   view = next;
+  lastFrame = undefined;
   frames.resetRate();
   diagnostics.textContent = playing ? "—" : "已暂停时间";
   updateView();
@@ -340,6 +401,9 @@ async function setView(next: View) {
   if (view === "scene") {
     runtime!.draw({ seconds, dt: 0, reset: false }, 1 / 30, true);
     renderInspector();
+  } else if (view === "flight") {
+    flight().draw(0, false, true);
+    flight().canvas.focus({ preventScroll: true });
   } else gallery.draw({ seconds, dt: 0, reset: true }, true);
   return view;
 }
@@ -347,6 +411,21 @@ async function setView(next: View) {
 function scene() {
   if (view !== "scene" || !runtime) throw new Error('Call await assetLab.setView("scene") first');
   return runtime;
+}
+
+function flight() {
+  if (view !== "flight" || !flightLab) throw new Error('Call await assetLab.setView("flight") first');
+  return flightLab;
+}
+
+function setFlight(patch: Values) {
+  const lab = flight();
+  lab.configure(checked(flightFields, patch));
+  lab.draw(0, false, true);
+  const result = lab.snapshot();
+  for (const [key, value] of Object.entries(result.options)) bindings.get(key)?.(value);
+  renderMetrics();
+  return result;
 }
 
 function setScene(patch: Values) {
@@ -379,6 +458,7 @@ function reset() {
   gallery.reset();
   select(catalog[0].id);
   runtime?.reset();
+  flightLab?.reset();
   setPlaying(true);
   seek(0);
   renderInspector();
@@ -392,6 +472,7 @@ function capture() {
     lab.draw(sample, 0, true);
     return lab.canvas.toDataURL("image/png");
   }
+  if (view === "flight") return flight().capture();
   gallery.draw(sample, true);
   return canvas.toDataURL("image/png");
 }
@@ -401,6 +482,7 @@ function snapshot() {
     version: 1, view, selected, playing, seconds, performance: frames.report(),
     gallery: gallery.stats(), exhibit: gallery.info(selected),
     scene: view === "scene" ? runtime!.snapshot() : null,
+    flight: view === "flight" ? flight().snapshot() : null,
   };
 }
 
@@ -411,7 +493,9 @@ function frame(now: number) {
   seconds += dt;
   const sample: Sample = { seconds, dt, reset: false };
   const start = performance.now();
-  const drawn = view === "gallery" ? gallery.draw(sample) : runtime!.draw(sample, Math.min(wall, 0.06));
+  const drawn = view === "gallery" ? gallery.draw(sample)
+    : view === "flight" ? flight().draw(wall, playing)
+    : runtime!.draw(sample, Math.min(wall, 0.06));
   if (playing && frames.push(wall * 1000, performance.now() - start, drawn)) {
     if (document.activeElement !== timeline) timeline.value = seconds.toFixed(1);
     diagnostics.textContent = view === "gallery" ? `${frames.fps} FPS · ${gallery.stats().drawCalls} 绘制` : `${frames.fps} FPS`;
@@ -437,6 +521,17 @@ const api = {
     return structuredClone({ controls: runtimeModule!.sceneOptions, effects: runtimeModule!.effectLabels });
   },
   setScene, setEffect, trigger,
+  flightControls: () => structuredClone(flightFields),
+  setFlight,
+  setFlightInput: (input: FlightInput | null) => flight().setInput(input),
+  flightStep: (ticks: number, input?: FlightInput) => { setPlaying(false); return flight().advance(ticks, input); },
+  flightAction: () => flight().action(),
+  resetFlight: (...args: Parameters<FlightLab["reset"]>) => {
+    const lab = flight();
+    lab.reset(...args);
+    lab.draw(0, false, true);
+    return lab.snapshot();
+  },
 };
 
 declare global { interface Window { readonly assetLab: typeof api; } }
@@ -466,10 +561,11 @@ async function init() {
     const row = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-id]");
     if (row?.dataset.id) select(row.dataset.id, true);
   });
-  byId("overview").onclick = () => view === "gallery" ? gallery.overview() : scene().home();
+  byId("overview").onclick = () => view === "gallery" ? gallery.overview() : view === "flight" ? flight().home() : scene().home();
   focusButton.onclick = () => gallery.focus(selected);
   galleryTab.onclick = () => { void setView("gallery"); };
   sceneTab.onclick = () => { void setView("scene").catch(() => {}); };
+  flightTab.onclick = () => { void setView("flight").catch(() => {}); };
   playButton.onclick = () => setPlaying(!playing);
   details.addEventListener("toggle", renderMetrics);
   timeline.addEventListener("change", () => {
@@ -494,6 +590,7 @@ async function init() {
   Object.defineProperty(window, "assetLab", { value: Object.freeze(api) });
   document.addEventListener("visibilitychange", () => {
     lastFrame = undefined;
+    flightLab?.releaseInput();
     if (document.hidden) cancelAnimationFrame(animationFrame);
     else animationFrame = requestAnimationFrame(frame);
   });
@@ -501,9 +598,11 @@ async function init() {
     if (event.persisted) return;
     cancelAnimationFrame(animationFrame);
     gallery.dispose();
+    flightLab?.dispose();
   });
   if (!document.hidden) animationFrame = requestAnimationFrame(frame);
   if (parameters.get("view") === "scene") void setView("scene").catch(() => {});
+  if (parameters.get("view") === "flight") void setView("flight").catch(() => {});
 }
 
 void init().catch((error: unknown) => {

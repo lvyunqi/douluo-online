@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -15,9 +15,10 @@ try {
   for (const name of ["engine-web", "render-gaussian"]) {
     const source = join(root, "packages", name);
     const target = join(staging, name);
-    const { types, exports, scripts, ...manifest } = JSON.parse(
+    const { types: _types, exports, scripts, ...manifest } = JSON.parse(
       await readFile(join(source, "package.json"), "utf8"),
     );
+    const entries = Object.entries(exports);
     await mkdir(target);
     execFileSync(process.execPath, [
       tsc,
@@ -28,18 +29,21 @@ try {
       "--declaration",
       "--rewriteRelativeImportExtensions",
       "--outDir", join(target, "dist"),
-      join(source, types),
+      ...entries.map(([, entry]) => join(source, entry.types)),
     ], { cwd: root, stdio: "inherit" });
     await writeFile(join(target, "package.json"), JSON.stringify({
       ...manifest,
-      files: ["dist"],
+      files: name === "engine-web" ? ["dist", "LICENSE-PETALWAKE"] : ["dist"],
       types: "./dist/index.d.ts",
-      exports: {
-        ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
-      },
+      exports: Object.fromEntries(entries.map(([path, entry]) => {
+        const name = basename(entry.types, ".ts");
+        return [path, { types: `./dist/${name}.d.ts`, import: `./dist/${name}.js` }];
+      })),
     }, null, 2) + "\n");
     await copyFile(join(source, "README.md"), join(target, "README.md"));
     await copyFile(join(root, "LICENSE"), join(target, "LICENSE"));
+    if (name === "engine-web")
+      await copyFile(join(root, "LICENSE-PETALWAKE"), join(target, "LICENSE-PETALWAKE"));
     execFileSync(process.execPath, [
       npm, "pack", target, "--pack-destination", output, "--ignore-scripts",
     ], { cwd: target, stdio: "inherit" });

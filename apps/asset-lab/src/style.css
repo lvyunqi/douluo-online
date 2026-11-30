@@ -39,7 +39,7 @@ h2 { font-size: 1.05rem; font-weight: 700; }
 .copy { justify-self: end; }
 .workbench { display: grid; grid-template-columns: minmax(0, 1fr) 326px; height: calc(100dvh - var(--header)); }
 .stage { min-height: 0; position: relative; overflow: clip; background: #31453e; }
-.stage canvas, #runtime { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage canvas, #runtime, #flight, .flight-stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage canvas { touch-action: none; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: clip; }
 .labels span {
@@ -88,6 +88,22 @@ h2 { font-size: 1.05rem; font-weight: 700; }
 .property output, .diagnostics { font-variant-numeric: tabular-nums; }
 .diagnostics { display: flex; justify-content: space-between; gap: 7px; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .80rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.flight-readout {
+  position: absolute; top: 58px; left: 12px; padding: 5px 9px; border-radius: 5px;
+  background: #1a2725e8; color: #eace91; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.flight-throttle {
+  position: absolute; display: flex; gap: 7px; right: max(13px, env(safe-area-inset-right)); bottom: 15px;
+}
+.flight-throttle button { min-height: 44px; background: #202d28e8; touch-action: none; }
+.flight-stick {
+  position: absolute; width: 94px; height: 94px; transform: translate(-50%, -50%);
+  border: 1px solid #eace91ad; border-radius: 50%; background: #22342d99; pointer-events: none;
+}
+.flight-stick span {
+  position: absolute; inset: 31px; border: 1px solid #f5dc9e; border-radius: 50%;
+  background: #bc9c61ba; transform: translate(var(--stick-x, 0), var(--stick-y, 0));
+}
 @media (max-width: 900px) {
   .workbench { grid-template-columns: minmax(0, 1fr) 278px; }
   .library, .properties { padding: 12px; }
@@ -108,4 +124,10 @@ h2 { font-size: 1.05rem; font-weight: 700; }
   .asset-list button, .view-tools button { min-height: 44px; }
   .timeline input, .property select, .trials a { min-height: 44px; }
   .labels span:not(.current) { display: none; }
+  .flight-readout { top: 64px; font-size: .79rem; }
+}
+@media (max-width: 405px) {
+  .brand svg { display: none; }
+  .masthead { gap: 3px; }
+  .masthead button { padding-inline: 4px; font-size: .76rem; }
 }
