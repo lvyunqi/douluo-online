@@ -86,9 +86,11 @@ try {
       const t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y+(p[2]-a[2])*z)/(x*x+y*y+z*z)));
       return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y,p[2]-a[2]-t*z);
     };
-    const result={frames:0,vertices:0,triangleSamples:0,vertexPenetration:0,trianglePenetration:0,worst:null};
+    const result={frames:0,vertices:0,triangleSamples:0,vertexPenetration:0,trianglePenetration:0,worst:null,outfits:{}};
     const clips=["Run","Sprint","Walk","Jump_Loop","Jump_Start","Walk_Bwd"];
     for(const outfit of ["hanfu","ginkgo","academy"]) {
+      const garment={vertexPenetration:0,trianglePenetration:0,worst:null};
+      result.outfits[outfit]=garment;
       assetLab.configure("avatar-valley",{outfit,gaussian:false});
       for(const clip of clips) {
         assetLab.configure("avatar-valley",{clip});
@@ -106,6 +108,10 @@ try {
               for(const [a,b,radius] of capsules) {
                 const penetration=Math.max(0,radius-distance(p,legs[a],legs[b]));
                 const key=triangle ? "trianglePenetration" : "vertexPenetration";
+                if(penetration>garment[key]) {
+                  garment[key]=penetration;
+                  garment.worst={clip,wind,seconds,triangle,point:p,capsule:a};
+                }
                 if(penetration>result[key]) {
                   result[key]=penetration;
                   result.worst={outfit,clip,wind,seconds,triangle,point:p,capsule:a};

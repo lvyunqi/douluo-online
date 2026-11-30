@@ -201,7 +201,7 @@ vec3 drape(vec3 p, vec3 resting){
     float theta=clothPin.y*6.2831853;
     float breeze=clothWind*flex*flex*(.095*sin(theta+1.75*clothTime)+.045*sin(3.*theta-2.2*clothTime));
     p+=radial*(delta.x+breeze)+up*(delta.y+.4*breeze);
-    return clearCloth(p,radial,0.);
+    return clearCloth(p,radial,${contactSmoothing.toFixed(6)});
   }
   vec3 outward=front*(clothPin.y>.5 ? 1. : -1.);
   float wave=sin(clothTime*2.094395+resting.x*.83-flex*2.)

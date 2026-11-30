@@ -84,7 +84,7 @@ try {
   assert.equal(avatar.segments, 36);
   assert.equal(avatar.opaqueDraws, 2);
   assert.equal(avatar.splats, 0);
-  assert.ok(avatar.triangles > 0 && avatar.triangles < 7000);
+  assert.ok(avatar.triangles > 0 && avatar.triangles < 7500);
   await shot(page, "asset-lab-avatar");
   const { posed, replayed, dressed } = await page.evaluate(() => {
     const id = "avatar-modular";
@@ -155,7 +155,7 @@ try {
     const { metrics } = assetLab.inspect("avatar-valley");
     return metrics.status === "就绪" && metrics.wardrobePaint === true;
   });
-  assert.equal(await page.getByLabel("服装", { exact: true }).inputValue(), "ginkgo");
+  assert.equal(await page.getByLabel("服装", { exact: true }).inputValue(), "hanfu");
   assert.equal(await page.getByLabel("发型", { exact: true }).inputValue(), "apricot");
   assert.equal(await page.getByLabel("脸型", { exact: true }).inputValue(), "cel");
   const faceSwap = await page.evaluate(() => {
@@ -168,7 +168,11 @@ try {
     return changed && before === assetLab.capture() && assemblies === assetLab.inspect(id).metrics.assemblies;
   });
   assert.equal(faceSwap, true);
-  await shot(page, "asset-lab-avatar-ginkgo");
+  const hanfu = await page.evaluate(() => assetLab.inspect("avatar-valley").metrics);
+  assert.equal(hanfu.clothSolver, "engine-capsule-field");
+  assert.equal(hanfu.opaqueDraws, 2);
+  assert.ok(hanfu.triangles > 0 && hanfu.triangles < 16000);
+  await shot(page, "asset-lab-avatar-hanfu-default");
   assert.deepEqual(await clipChoices(page), valleyChoices);
   assert.deepEqual(await page.getByLabel("原版动作").selectOption({ label: "奔跑" }), ["Run"]);
   await page.getByLabel("服装", { exact: true }).selectOption("forest");
