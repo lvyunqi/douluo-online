@@ -41,7 +41,9 @@ export class HeroSplats {
         skinColor +
         `varying vec2 radius;
     void main(){vec4 p=pigment();float a=min(1.,1.75*gaussian(radius))*p.a;
-      if(a<.2)discard;gl_FragColor=vec4(p.rgb,a);}`,
+      if(a<.2)discard;gl_FragColor=sRGBTransferEOTF(vec4(p.rgb,a));
+      #include <colorspace_fragment>
+      }`,
     }),
   );
   constructor() {

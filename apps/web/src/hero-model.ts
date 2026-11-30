@@ -63,7 +63,10 @@ export class HeroFigures {
       void main(){mat4 bone=skin();coord=uv;light=skinLight(bone,normal);gl_Position=projectionMatrix*modelViewMatrix*bone*vec4(position,1.);}`,
         fragmentShader:
           skinColor +
-          `void main(){vec4 p=pigment();if(p.a<.5)discard;gl_FragColor=vec4(p.rgb,1.);}`,
+          `void main(){vec4 p=pigment();if(p.a<.5)discard;
+            gl_FragColor=sRGBTransferEOTF(vec4(p.rgb,1.));
+            #include <colorspace_fragment>
+          }`,
       }),
     );
     return Object.assign(mesh, { motion });

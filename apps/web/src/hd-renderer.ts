@@ -25,12 +25,14 @@ import { onBridge } from "./stream";
 import { springRibbon } from "./creek-art";
 import { GaussianBatch } from "./gaussian";
 import { WorldEnvironment } from "./environment";
+import { InkOutline } from "./ink-outline";
 import { shaftDaylight, type WorldClock } from "./world-clock";
 import { casterLayer } from "./environment-shadows";
 import { Effects } from "./demo-controls";
 import { CrownLibrary } from "./leaf-brushes";
 import { sunShafts } from "./sun-shafts";
 import { PlantWind } from "./plant-wind";
+import { MeadowGrass } from "./meadow-grass";
 import { FlameSprites } from "./flame-sprites";
 import { burstScale } from "./flame";
 import type { TreeCamera } from "./tree-camera";
@@ -84,6 +86,7 @@ export class HDRenderer {
   private scene = new Stage();
   private camera = new PerspectiveCamera(41, 1, 1, 1150);
   private environment = new WorldEnvironment();
+  private outline = new InkOutline();
   get waterMotion() {
     return this.environment.creek.motion;
   }
@@ -92,6 +95,7 @@ export class HDRenderer {
   private wood = brushMaterial(undefined, this.environment.uniforms, true);
   private wind = new PlantWind();
   private plantMaterial = brushMaterial(this.wind, this.environment.uniforms);
+  private meadow = new MeadowGrass(this.wind, this.environment.uniforms);
   private world = new Group();
   private map = -1;
   private session?: State;
@@ -361,7 +365,8 @@ export class HDRenderer {
         if (
           obj.material !== this.matte &&
           obj.material !== this.plantMaterial &&
-          obj.material !== this.wood
+          obj.material !== this.wood &&
+          obj.material !== this.meadow.material
         )
           obj.material.dispose();
       }
@@ -389,6 +394,7 @@ export class HDRenderer {
     cast(art.props.mesh(this.matte));
     for (const tree of art.trees) cast(tree.mesh(this.wood));
     this.world.add(art.grasses.mesh(this.plantMaterial));
+    this.world.add(...this.meadow.build(index));
     this.wind.uniform.value.set(0, 0);
     this.world.add(
       ...this.crowns.build(
@@ -573,6 +579,7 @@ export class HDRenderer {
     );
     this.frustum.setFromProjectionMatrix(this.viewProjection);
     this.crowns.cull(this.frustum, this.camera.position);
+    this.meadow.update(this.camera.position, fx.meadow);
     this.nearFlame = false;
     this.flameArt.sample(clock.seconds);
     for (const sprite of this.campfires) {
@@ -751,7 +758,7 @@ export class HDRenderer {
       localZ,
       this.crowns.cullCasters,
     );
-    this.gl.render(this.scene, this.camera);
+    this.outline.render(this.gl, this.scene, this.camera, fx.ink);
     if (dt > 0.035) this.slow += dt;
     else this.slow = Math.max(0, this.slow - dt * 2);
     if (dt > 0 && dt < 0.019) this.fast += dt;

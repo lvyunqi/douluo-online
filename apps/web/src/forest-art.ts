@@ -17,6 +17,7 @@ import { groveArt, plantPatch } from "./vegetation";
 import { treeSpecies, treeSites } from "./botany";
 import { stream, trail, bridgeX, bridgeZ } from "./stream";
 import { springRock } from "./creek-art";
+import { paintGrassFloor } from "./meadow-grass";
 
 const WOOD = "#815140",
   EAVE = "#354354",
@@ -508,45 +509,7 @@ export function meadow(map: number) {
   const g = canvas.getContext("2d")!,
     r = random(742 + map);
   g.translate(128, 96);
-  g.fillStyle = map ? "#678273" : "#91a374";
-  g.fillRect(-128, -96, 896, 576);
-  // Moss islands give the ground a large-scale value pattern even when individual blades shrink away.
-  for (let i = 0; i < 440; i++) {
-    const x = r() * 896 - 128,
-      z = r() * 576 - 96,
-      size = 5 + r() * 22;
-    g.fillStyle = i % 3 ? "#456c532e" : "#c6c6853a";
-    for (let j = 0; j < 5; j++) {
-      g.beginPath();
-      g.ellipse(
-        x + (r() - 0.5) * size,
-        z + (r() - 0.5) * size,
-        size * (0.28 + r() * 0.5),
-        size * (0.22 + r() * 0.45),
-        r() * 3,
-        0,
-        Math.PI * 2,
-      );
-      g.fill();
-    }
-  }
-  for (let i = 0; i < 5300; i++) {
-    const x = r() * 896 - 128,
-      z = r() * 576 - 96,
-      rad = 1 + r() * 7;
-    g.fillStyle = map
-      ? i % 2
-        ? "#637f6d2c"
-        : "#acc1a332"
-      : i % 2
-        ? "#79936635"
-        : "#d4cb992f";
-    const px = Math.round(x),
-      py = Math.round(z),
-      span = Math.ceil(rad * 1.4);
-    g.fillRect(px - span / 2, py, span, Math.ceil(rad * 0.34));
-    g.fillRect(px, py - 1, 2 + span / 3, 1);
-  }
+  paintGrassFloor(g, map);
   function ribbon(
     fn: (n: number) => number,
     vertical: boolean,

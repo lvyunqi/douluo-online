@@ -19,15 +19,18 @@ import {
 
 import { crownWind } from "./plant-wind";
 
-const resolution = 384;
-const nearHalfSize = 112;
-const nearTexel = (2 * nearHalfSize) / resolution;
+const farResolution = 384;
+const nearResolution = 448;
+const nearHalfSize = 192;
+const nearTexel = (2 * nearHalfSize) / nearResolution;
+const nearFadeStart = 108;
+const nearFadeEnd = 164;
 const nearInterval = 125;
 const nearTransition = 110;
 const mapCenter = new Vector3(320, 36, 192);
 export const casterLayer = 1;
 
-function shadowSample() {
+function shadowSample(resolution: number) {
   const depth = new DepthTexture(resolution, resolution, UnsignedShortType);
   depth.minFilter = depth.magFilter = LinearFilter;
   depth.compareFunction = GreaterCompare;
@@ -62,9 +65,9 @@ function windChanged(
 type ShadowSample = ReturnType<typeof shadowSample>;
 
 export class ForestShadow {
-  private near = shadowSample();
-  private outgoing = shadowSample();
-  private readonly far = shadowSample();
+  private near = shadowSample(nearResolution);
+  private outgoing = shadowSample(nearResolution);
+  private readonly far = shadowSample(farResolution);
   private readonly nearCamera = lightCamera(nearHalfSize, nearHalfSize);
   private readonly farCamera = lightCamera(530, 392);
   private readonly frustum = new Frustum();
@@ -94,6 +97,7 @@ export class ForestShadow {
   readonly uniforms = {
     uForestDepth: { value: this.far.depth },
     uShadowMatrix: { value: this.far.matrix },
+    uFarShadowShift: { value: new Vector2() },
     uNearForestDepth: { value: this.near.depth },
     uNearShadowMatrix: { value: this.near.matrix },
     uNearShadowSlope: { value: new Vector2() },
@@ -141,6 +145,12 @@ export class ForestShadow {
     const distance = (x - this.anchor.x) ** 2 + (z - this.anchor.z) ** 2;
     const nearAngle = this.nearLight.distanceToSquared(key);
     const farAngle = this.farLight.distanceToSquared(key);
+    const elevation = Math.max(0.16, key.y);
+    const farElevation = Math.max(0.16, this.farLight.y);
+    u.uFarShadowShift.value.set(
+      key.x / elevation - this.farLight.x / farElevation,
+      key.z / elevation - this.farLight.z / farElevation,
+    );
     const nearSnap =
       this.nearAt === -Infinity || distance >= 48 ** 2 || nearAngle >= 0.04 ** 2;
     const farSnap = this.farAt === -Infinity || farAngle >= 0.07 ** 2;
@@ -178,6 +188,7 @@ export class ForestShadow {
           selectCasters,
         );
         this.farLight.copy(key);
+        u.uFarShadowShift.value.set(0, 0);
         this.farWind.copy(wind);
         this.farAt = now;
         this.farCaptures++;
@@ -203,7 +214,6 @@ export class ForestShadow {
         u.uOutgoingShadowMatrix.value = outgoing.matrix;
         const slope = u.uNearShadowSlope.value;
         u.uOutgoingShadowSlope.value.copy(slope);
-        const elevation = Math.max(0.16, key.y);
         slope.set(key.x / elevation, key.z / elevation);
         if (nearSnap) u.uOutgoingShadowSlope.value.copy(slope);
         u.uShadowBlend.value = nearSnap ? 1 : 0;
@@ -262,7 +272,7 @@ export class ForestShadow {
 export const forestOcclusionGLSL = `
 uniform sampler2DShadow uForestDepth,uNearForestDepth,uOutgoingForestDepth;
 uniform mat4 uShadowMatrix,uNearShadowMatrix,uOutgoingShadowMatrix;
-uniform vec2 uNearShadowFocus,uNearShadowSlope,uOutgoingShadowSlope;
+uniform vec2 uNearShadowFocus,uNearShadowSlope,uOutgoingShadowSlope,uFarShadowShift;
 uniform float uShadowBlend;
 vec3 shadowCoord(mat4 light,vec3 world){
   return (light*vec4(world,1.)).xyz*.5+.5;
@@ -277,13 +287,13 @@ float movingShadow(sampler2DShadow depth,mat4 light,vec3 uv,vec3 travel,float bi
   uv.z-=bias;
   vec2 sigma=(light*vec4(travel,0.)).xy*(1.4*uShadowBlend*(1.-uShadowBlend));
   float size=dot(sigma,sigma);
-  if(size<.12*.12/(${resolution}.*${resolution}.))return texture(depth,uv);
-  sigma*=min(1.,(.7/${resolution}.)*inversesqrt(size));
+  if(size<.12*.12/(${nearResolution}.*${nearResolution}.))return texture(depth,uv);
+  sigma*=min(1.,(.7/${nearResolution}.)*inversesqrt(size));
   return .5*(texture(depth,uv+vec3(sigma,0.))+texture(depth,uv-vec3(sigma,0.)));
 }
 float forestOcclusion(vec3 world,float bias){
   vec2 offset=world.xz-uNearShadowFocus;
-  float local=1.-smoothstep(60.*60.,96.*96.,dot(offset,offset));
+  float local=1.-smoothstep(${nearFadeStart ** 2}.,${nearFadeEnd ** 2}.,dot(offset,offset));
   float depthBias=bias/1379.;
   float weighted=0., covered=0.;
   if(local>0.){
@@ -308,7 +318,11 @@ float forestOcclusion(vec3 world,float bias){
     }
   }
   if(covered>=.999)return weighted;
-  vec3 uv=shadowCoord(uShadowMatrix,world);
+  // Reuse the far depth map at the current light direction. The clamped
+  // shift limits stretching on low sun angles and tall receivers.
+  vec2 shift=uFarShadowShift*max(0.,24.-world.y);
+  shift*=min(1.,4.2*inversesqrt(max(.00001,dot(shift,shift))));
+  vec3 uv=shadowCoord(uShadowMatrix,world+vec3(shift.x,0.,shift.y));
   if(any(lessThan(uv,vec3(0.)))||any(greaterThanEqual(uv,vec3(1.))))return weighted;
   return weighted+(1.-covered)*texture(uForestDepth,vec3(uv.xy,uv.z-depthBias));
 }`;
