@@ -390,8 +390,12 @@ async function enter() {
   });
   map = await import("./world/majo-region.js");
   arrival = lab ? undefined : map.destinations.get(params.get("region"));
+  const initialSurvey = lab ? params.get("asset") || "gate"
+    : arrival?.id === "meadow" ? "meadow" : `world-${arrival?.id}`;
+  const view = Object.hasOwn(map.surveys, initialSurvey) ? map.surveys[initialSurvey] : map.surveys.gate;
+  const start = arrival ? [arrival.x, arrival.z, ...view.slice(2)] : view;
   [region] = await Promise.all([
-    map.createMajoRegion({ scene, camera, renderer, mobile: touchDevice, lab, progress: (label) => {
+    map.createMajoRegion({ scene, camera, renderer, mobile: touchDevice, lab, start, progress: (label) => {
       if (packageStates.scene === "loading") loadMessage.textContent = label;
     } }),
     avatar,
@@ -401,10 +405,17 @@ async function enter() {
   if (lab) {
     localId = 10000000;
     await addTraveler(localId).ready;
-    select(params.get("asset") || "gate");
+    select(initialSurvey);
     window.assetLab = {
       list: () => Object.keys(map.surveys),
       select,
+      setView: ({ yaw = controls.yaw, pitch = controls.pitch, distance = controls.distance }) => {
+        if (![yaw, pitch, distance].every(Number.isFinite)) throw new RangeError("无效的地图取景参数");
+        controls.yaw = yaw;
+        controls.pitch = T.MathUtils.clamp(pitch, 0.10, 1.32);
+        controls.distance = T.MathUtils.clamp(distance, 3.8, 16);
+        cameraDistance = 0;
+      },
       snapshot,
       sample: (x, z) => region.inspect(x, z),
       navigationWalls: () => region.navigationWalls(),
@@ -443,9 +454,9 @@ async function enter() {
     scheduleTypeface();
     showControls();
   } else {
-    const [, , yaw, distance, pitch] = map.surveys[`world-${arrival?.id}`] ?? map.surveys.gate;
+    const [x, z, yaw, distance, pitch] = start;
     Object.assign(controls, { yaw, distance, pitch });
-    map.mapPosition(focus, 0, 0).y += 1.25;
+    map.mapPosition(focus, z - map.ORIGIN_Z, map.ORIGIN_X - x).y += 1.25;
     const onTerrain = (event) => {
       region.craters.synchronize(event && {
         ...event, x: map.ORIGIN_X - event.z, z: map.ORIGIN_Z + event.x,

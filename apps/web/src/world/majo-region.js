@@ -48,7 +48,7 @@ export function placeAt(x, z) {
 }
 
 const surveys = {
-  gate: [ORIGIN_X, ORIGIN_Z, 0.16, 6.4, 0.14],
+  gate: [ORIGIN_X, ORIGIN_Z, 1.36, 9, 0.22],
   village: [2200, 59, 0.2, 8, 0.22],
   forest: [2077, -20, 1.48, 7, 0.24],
   meadow: [1906, -202, 1.4, 9, 0.24],
@@ -155,7 +155,7 @@ async function loadMapAssets() {
 const desktop = { name: "med", shadowSize: 1536, density: 0.75, viewDist: 1600 };
 const handheld = { name: "low", mobile: true, shadowSize: 1024, density: 0.35, viewDist: 850, bloom: false };
 
-export async function createMajoRegion({ scene, camera, renderer, mobile, progress, lab }) {
+export async function createMajoRegion({ scene, camera, renderer, mobile, progress, lab, start }) {
   changeTrialLake(true);
   Object.assign(G, {
     scene, camera, renderer, world, mode: "play",
@@ -164,10 +164,15 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     params: {}, settings: {}, state: { flags: {}, playTime: 0 },
     player: { pos: new T.Vector3(), vel: new T.Vector3(), speed: 0 },
   });
-  mapPosition(G.player.pos, 0, 0);
+  const [x, z, yaw, distance, pitch] = start;
+  mapPosition(G.player.pos, z - ORIGIN_Z, ORIGIN_X - x);
+  G.player.pos.y = Math.max(G.player.pos.y, harborFooting(x - dongyang.x, z - dongyang.z));
+  const initialTerrainFocus = G.player.pos.toArray();
   G.env.focus.copy(G.player.pos);
-  camera.position.copy(G.player.pos).add(new T.Vector3(8, 4, 2));
-  camera.lookAt(G.player.pos);
+  const radius = Math.cos(pitch) * distance;
+  camera.position.set(x + Math.sin(yaw) * radius, G.player.pos.y + 1.25 + Math.sin(pitch) * distance,
+    z + Math.cos(yaw) * radius);
+  camera.lookAt(x, G.player.pos.y + 1.25, z);
   world.onDeform((event) => G.events.emit("terrain:deformed", event));
   progress("正在读取地貌与素材");
   G.assets = await loadMapAssets();
@@ -235,6 +240,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     },
     stats() {
       return {
+        initialTerrainFocus,
         terrainFieldSource: G.terrainFieldSource,
         terrain: G.terrain.stats(),
         flora: G.flora.stats?.(),

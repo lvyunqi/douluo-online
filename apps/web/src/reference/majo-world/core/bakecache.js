@@ -1,6 +1,6 @@
 // Bake cache (docs/api/perf.md "Boot and loading"): keeps deterministic, expensive boot products (typed arrays) in
-// IndexedDB between runs, keyed by the BUILD HASH, so a cached bake can never be stale: any code change makes a new
-// hash, and entries of other builds are deleted on open. Every failure (no IndexedDB, private mode, quota, a slow or
+// IndexedDB between runs, keyed by the baked field's revision. Entries of other revisions are deleted on open.
+// Every failure (no IndexedDB, private mode, quota, a slow or
 // blocked open) degrades to "not cached": callers always have the compute path. ?nocache=1 turns it off.
 //   const buf = await bakeGet('terrain-data');            // ArrayBuffer | null
 //   bakePut('terrain-data', typedArray.buffer);           // fire and forget

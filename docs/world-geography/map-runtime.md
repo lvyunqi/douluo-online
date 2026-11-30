@@ -6,6 +6,8 @@
 
 地面按 5,120 m 四叉树根块流送。父块保留到四个子块齐备，再一次替换。角色脚下先细化到 80 m 叶块、2 m 顶点间距，切场景首帧就优先保住落脚处，周围按距离与帧预算补齐。相邻块采样同一高度函数，沿边以裙边遮住不同 LOD 的网格误差。外部风草使用随相机移动的高度纹理，移动时重用重叠的行。树林由整数格索引播种，使用原画风的树型、材质、风动与阴影。
 
+通过舆图和展台直达时，地形首先围绕目的地细化。浏览器首次进入时用 Worker 烘焙原地图的高度和道路距离纹理，并存入 IndexedDB。生产构建对纹理字节计算 SHA-256，纹理内容相同的发布共用缓存。首访仍在浏览器计算，发布包只携带采样算法和结果摘要。
+
 十条陆路合计 168.1 km，从史莱克东驿道接往星斗大森林，再分向各城镇。打包前在 128 m 高程网格上用 A* 选线，绕开水域和陡坡。道路折角只有通过坡度和底土检查才切圆，沿线每隔最多 16 m 校核一次地表。成品存整数米坐标和分米高程，约 30 KB。地形按 192 m 分桶查询附近路段，用平滑权重接起路基和肩坡。地表和风草共用随相机移动的道路距离纹理，留出同一条驿道，城镇广场沿用石铺材质。旧地图的河道与小径也按线段影响半径分桶，以加快首载地形场的生成。
 
 各地共用《魔女之旅》参考项目的建筑和市集工厂。四座都城保留各自的屋瓦和摊棚配色，路侧住宅向后让出广场，石灯、花槽、摊棚和喷泉沿广场布置。建筑和街具先量脚下高程再补地基，按 28 m 合批。手机最多保留最近两个街区的合批网格。浏览器和 Rust 从同一份街区布置生成墙体和街具的落脚碰撞。修改布置后执行 `node apps/web/scripts/bake-districts.mjs`，流水线检查结果。服务端只接受目录中的到达点。
@@ -19,7 +21,7 @@
 ## 展台及验收
 
 - [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo) · [星罗广场](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo-square)
-- `assetLab.select(id)` 选择取景点，`assetLab.snapshot()` 返回当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
+- `assetLab.select(id)` 选择取景点，`assetLab.setView({ yaw, pitch, distance })` 调整弧度和距离，`assetLab.snapshot()` 返回入场地形中心、当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
 - `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。
 - 设 `DOULUO_VERIFY_LANDMARKS=1` 回归新地标、重复进入和街区缓存。可直接打开[白虎公爵府展台](https://douluo.mryunqi.com/?view=assets&asset=world-white-tiger)。
 - 设 `DOULUO_VERIFY_ROADS=1` 检查舆图路线及[史莱克至星斗驿道展台](https://douluo.mryunqi.com/?view=assets&asset=east-trunk-road)。

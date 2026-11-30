@@ -1,21 +1,30 @@
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
 
-const mapDir = fileURLToPath(new URL("./src/reference/majo-world", import.meta.url));
-const revision = createHash("sha256");
-for (const path of readdirSync(mapDir, { recursive: true }).map(String).sort())
-  if (path.endsWith(".js")) revision.update(path.replaceAll("\\", "/")).update(readFileSync(join(mapDir, path)));
-revision.update(readFileSync(new URL("./src/world/terrain-bake.worker.js", import.meta.url)));
-revision.update(readFileSync(new URL("./src/world/polyline-field.js", import.meta.url)));
-for (const file of ["ground-chart.js", "continent.js", "coordinates.js", "massifs.js", "district-layout.js", "landmark-layout.js", "harbor-layout.js", "cascade-layout.js",
-  "roads.js", "roads.json"])
-  revision.update(readFileSync(new URL(`./src/world/planet/${file}`, import.meta.url)));
+function fieldRevision(command) {
+  if (command === "build") {
+    const script = fileURLToPath(new URL("./scripts/field-revision.mjs", import.meta.url));
+    const hash = execFileSync(process.execPath, [script], { encoding: "utf8" }).trim();
+    if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("Invalid terrain field digest.");
+    return hash.slice(0, 20);
+  }
+  const mapDir = fileURLToPath(new URL("./src/reference/majo-world", import.meta.url));
+  const revision = createHash("sha256");
+  for (const path of readdirSync(mapDir, { recursive: true }).map(String).sort())
+    if (path.endsWith(".js")) revision.update(path.replaceAll("\\", "/")).update(readFileSync(join(mapDir, path)));
+  for (const file of ["terrain-field.js", "polyline-field.js", "planet/ground-chart.js", "planet/continent.js",
+    "planet/coordinates.js", "planet/massifs.js", "planet/district-layout.js", "planet/landmark-layout.js",
+    "planet/harbor-layout.js", "planet/cascade-layout.js", "planet/roads.js", "planet/roads.json"])
+    revision.update(readFileSync(new URL(`./src/world/${file}`, import.meta.url)));
+  return `dev-${revision.digest("hex").slice(0, 20)}`;
+}
 
-export default defineConfig({
-  define: { __DOULUO_FIELD_REVISION__: JSON.stringify(revision.digest("hex").slice(0, 20)) },
+export default defineConfig(({ command }) => ({
+  define: { __DOULUO_FIELD_REVISION__: JSON.stringify(fieldRevision(command)) },
   build: {
     rollupOptions: {
       input: {
@@ -41,4 +50,4 @@ export default defineConfig({
       },
     ],
   },
-});
+}));

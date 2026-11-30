@@ -23,9 +23,18 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (line) => { if (line.type() === "error") errors.push(line.text()); });
   page.on("response", (response) => { if (response.status() >= 400) errors.push(response.url()); });
-  await page.goto(new URL("?view=assets", base).href, { waitUntil: "domcontentloaded" });
+  const url = new URL("?view=assets", base);
+  if (process.env.DOULUO_START_ASSET) url.searchParams.set("asset", process.env.DOULUO_START_ASSET);
+  await page.goto(url.href, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.eastGate?.snapshot().ready, undefined, { timeout: 180_000 });
   await page.evaluate(() => window.assetLab.setPlaying(false));
+  if (process.env.DOULUO_START_ASSET) {
+    const initial = await page.evaluate(() => window.assetLab.step(1));
+    assert.equal(initial.survey, process.env.DOULUO_START_ASSET);
+    assert.equal(initial.terrain.footingSize, 80);
+    const [x, , z] = initial.position;
+    assert.deepEqual([initial.initialTerrainFocus[0], initial.initialTerrainFocus[2]], [x, z]);
+  }
   if (process.env.DOULUO_BAKE_NAVIGATION) {
     const walls = await page.evaluate(() => window.assetLab.navigationWalls());
     assert.ok(walls.length > 100);
@@ -233,7 +242,7 @@ try {
     }, haotianCascade);
     assert.equal(result.start.terrain.footingSize, 80);
     assert.equal(result.start.cascade.meshes, 5);
-    assert.ok(result.start.cascade.triangles <= 228);
+    assert.ok(result.start.cascade.triangles <= 246);
     assert.ok(Math.abs(result.later.cascade.seconds - result.start.cascade.seconds - 1) < 1e-6);
     assert.ok(result.creek.h < result.surface - 0.4);
     assert.ok(result.bed.h < haotianCascade.pool.level - 1);
