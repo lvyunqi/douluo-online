@@ -161,13 +161,27 @@ def dist_manifest(dist: Path) -> tuple[dict, list[tuple[Path, str]]]:
     )
 
 
-def make_archive(dist: Path, release_id: str) -> tuple[Path, dict]:
+def make_archive(dist: Path, release_id: str, server: Path | None) -> tuple[Path, dict]:
     manifest, files = dist_manifest(dist)
     manifest["release_id"] = release_id
+    if server is not None:
+        if server.is_symlink() or not server.is_file() or server.stat().st_size > 64 * 1024 * 1024:
+            fail("The server artifact must be a regular Linux executable")
+        with server.open("rb") as stream:
+            header = stream.read(20)
+        if header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\x3e\x00":
+            fail("The server artifact must be an x86-64 Linux executable")
+        manifest["kind"] = "web-and-server"
+        manifest["server_sha256"] = hashlib.sha256(server.read_bytes()).hexdigest()
     handle = tempfile.NamedTemporaryFile(prefix="douluo-web-", suffix=".tgz", delete=False)
     archive_path = Path(handle.name)
     handle.close()
     with tarfile.open(archive_path, "w:gz") as archive:
+        if server is not None:
+            info = archive.gettarinfo(str(server), arcname="demo-server")
+            info.mode = 0o755
+            with server.open("rb") as stream:
+                archive.addfile(info, stream)
         for path, relative in files:
             info = tarfile.TarInfo(f"dist/{relative}")
             data = path.read_bytes()
@@ -218,7 +232,8 @@ def upload_and_switch(client, root: str, service: str, archive: Path, release_id
         f"test ! -e {qrelease}; install -d -m 0755 {qrelease}; "
         f"tar -xzf {qstage} -C {qrelease}; "
         f"test -f {qrelease}/dist/index.html; "
-        f"test -x {qroot_current}/demo-server; install -m 0755 {qroot_current}/demo-server {qrelease}/demo-server; "
+        f"if test ! -e {qrelease}/demo-server; then install -m 0755 {qroot_current}/demo-server {qrelease}/demo-server; fi; "
+        f"test -x {qrelease}/demo-server; "
         f"printf '%s\\n' {shlex.quote(release_id)} > {qrelease}/RELEASE; "
         f"ln -s releases/{shlex.quote(release_id)} {qnext}; mv -Tf {qnext} {qroot_current}"
     )
@@ -279,7 +294,8 @@ def main() -> int:
             if release_id is None:
                 stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
                 release_id = f"local-web-{stamp}"
-            archive, manifest = make_archive(dist, release_id)
+            server_path = payload.get("server_path")
+            archive, manifest = make_archive(dist, release_id, Path(server_path) if server_path else None)
             result = upload_and_switch(client, root, service, archive, release_id)
             result["manifest"] = manifest
             print(json.dumps({"ok": True, "action": action, **result}, ensure_ascii=False))

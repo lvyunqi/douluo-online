@@ -1,3 +1,4 @@
+mod navigation;
 mod store;
 
 use axum::{
@@ -20,6 +21,7 @@ use tokio::sync::{watch, Semaphore};
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 const LIMIT: usize = 32;
+use navigation::Navigation;
 
 #[derive(Default)]
 struct Player {
@@ -30,7 +32,7 @@ struct Player {
 }
 
 impl Player {
-    fn advance(&mut self) -> bool {
+    fn advance(&mut self, nav: &Navigation) -> bool {
         if self
             .last_input
             .is_none_or(|t| t.elapsed() > Duration::from_millis(450))
@@ -38,9 +40,16 @@ impl Player {
             self.axes = [0, 0];
         }
         let [x, z] = self.axes.map(f64::from);
+        if x == 0.0 && z == 0.0 {
+            return false;
+        }
         let scale = (500.0 / 30.0) / x.hypot(z).max(127.0);
-        let next_x = (self.x + (x * scale).round() as i32).clamp(-5500, 5500);
-        let next_z = (self.z + (z * scale).round() as i32).clamp(-2200, 41200);
+        let (next_x, next_z) = nav.advance(
+            self.x,
+            self.z,
+            (x * scale).round() as i32,
+            (z * scale).round() as i32,
+        );
         let changed = (self.x, self.z) != (next_x, next_z);
         (self.x, self.z) = (next_x, next_z);
         changed
@@ -71,6 +80,7 @@ struct Realm {
     room: Arc<Mutex<Room>>,
     db: Arc<store::Store>,
     frames: watch::Receiver<Bytes>,
+    navigation: Arc<Navigation>,
     slots: Arc<Semaphore>,
     // Serialize admission with final saving so a refresh sees the last position.
     admission: Arc<tokio::sync::Mutex<()>>,
@@ -80,6 +90,8 @@ pub fn router() -> Router {
     let room = Arc::new(Mutex::new(Room::default()));
     let (publish, frames) = watch::channel(Bytes::new());
     let world = Arc::clone(&room);
+    let navigation = Arc::new(Navigation::load());
+    let nav = Arc::clone(&navigation);
     tokio::spawn(async move {
         let mut clock = interval(Duration::from_nanos(1_000_000_000 / 30));
         clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -89,7 +101,7 @@ pub fn router() -> Router {
             let mut room = world.lock().unwrap();
             let mut moved = false;
             for p in room.players.values_mut() {
-                moved |= p.advance();
+                moved |= p.advance(&nav);
             }
             room.dirty |= moved;
             phase = (phase + 1) % 3;
@@ -105,6 +117,7 @@ pub fn router() -> Router {
             room,
             db: Arc::default(),
             frames,
+            navigation,
             slots: Arc::new(Semaphore::new(LIMIT)),
             admission: Arc::default(),
         })
@@ -147,6 +160,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let first = {
         let mut room = realm.room.lock().unwrap();
         if let std::collections::btree_map::Entry::Vacant(slot) = room.players.entry(id) {
+            let (x, z) = realm.navigation.recover(x, z);
             slot.insert(Player {
                 x,
                 z,

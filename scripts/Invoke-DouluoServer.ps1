@@ -4,6 +4,7 @@ param(
     [ValidateSet('inventory', 'status', 'health', 'diagnose', 'deploy-web', 'rollback')]
     [string]$Action,
     [string]$DistPath = (Join-Path $PSScriptRoot '..\apps\web\dist'),
+    [string]$ServerPath,
     [string]$ReleaseId,
     [string]$TargetRelease,
     [switch]$BuildWeb
@@ -51,6 +52,12 @@ if ($Action -eq 'deploy-web') {
     if (-not (Test-Path -LiteralPath (Join-Path $DistPath 'index.html') -PathType Leaf)) {
         throw 'The web dist directory does not contain index.html.'
     }
+    if ($ServerPath) {
+        $ServerPath = (Resolve-Path -LiteralPath $ServerPath -ErrorAction Stop).ProviderPath
+        if (-not (Test-Path -LiteralPath $ServerPath -PathType Leaf)) {
+            throw 'The CI server artifact is missing.'
+        }
+    }
 }
 
 if ($TargetRelease -and $TargetRelease -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$') {
@@ -72,6 +79,7 @@ $payload = @{
     known_hosts = [string]$profile.known_hosts
     paramiko_path = $pythonPath
     dist_path = if ($DistPath) { [string]$DistPath } else { $null }
+    server_path = if ($ServerPath) { [string]$ServerPath } else { $null }
     release_id = if ($ReleaseId) { $ReleaseId } else { $null }
     target_release = if ($TargetRelease) { $TargetRelease } else { $null }
 } | ConvertTo-Json -Compress -Depth 5

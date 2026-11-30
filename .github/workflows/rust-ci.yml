@@ -58,7 +58,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Run tests
-        run: cargo test --workspace --locked
+        run: |
+          cargo test --workspace --locked
+          cargo test --manifest-path ../crates/east-gate/Cargo.toml
 
       - name: Build release artifacts
         run: cargo build --workspace --release --locked

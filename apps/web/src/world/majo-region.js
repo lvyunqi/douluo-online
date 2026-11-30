@@ -147,6 +147,17 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     },
     inspect(x, z) { return world.sample(x, z); },
     cameraClearance,
+    navigationWalls() {
+      return world.colliders.filter((wall) => {
+        if (wall.dead || wall.tag === "flora") return false;
+        const ground = world.heightAt(wall.x, wall.z);
+        return wall.y1 > ground + 0.65 && wall.y0 < ground + 1.74;
+      }).map(({ x, z, box, hw, hd, rot, r }) => ({
+        x: z - ORIGIN_Z, z: ORIGIN_X - x,
+        halfX: box ? hw : r, halfZ: box ? hd : 0,
+        yaw: box ? (rot || 0) + Math.PI / 2 : 0,
+      }));
+    },
     stats() {
       return {
         terrain: G.terrain.stats(),

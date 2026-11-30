@@ -227,6 +227,7 @@ async function enter() {
       if (!actor) {
         actor = addTraveler(p.id);
         actor.name.classList.toggle("mine", p.id === id);
+        actor.body.rotation.y = controls.yaw + Math.PI;
         map.mapPosition(actor.body.position, p.x, p.z);
       }
       actor.x = p.x;
@@ -289,7 +290,8 @@ async function enter() {
     region.draw(dt, elapsed, own?.body.position ?? focus);
     frameCount++;
     if (now - meter >= 650) {
-      fps = Math.round(frameCount * 1000 / Math.max(1, now - meter));
+      const rate = frameCount * 1000 / Math.max(1, now - meter);
+      fps = rate < 5 ? Math.round(rate * 10) / 10 : Math.round(rate);
       el("fps-value").textContent = String(fps);
       el("rtt-value").textContent = transport?.rtt ? String(transport.rtt) : "—";
       el("metrics").dataset.state = transport?.ready ? "online" : "waiting";
@@ -377,6 +379,7 @@ async function enter() {
       select,
       snapshot,
       sample: (x, z) => region.inspect(x, z),
+      navigationWalls: () => region.navigationWalls(),
       probeMove: (x, z, dx, dz) => {
         const point = new T.Vector3();
         map.mapPosition(point, z - map.ORIGIN_Z, map.ORIGIN_X - x);
