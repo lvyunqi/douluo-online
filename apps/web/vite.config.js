@@ -2,6 +2,14 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      input: {
+        game: fileURLToPath(new URL("./index.html", import.meta.url)),
+        planet: fileURLToPath(new URL("./planet.html", import.meta.url)),
+      },
+    },
+  },
   server: {
     proxy: {
       "/alpha/play": { target: "wss://dapi.mryunqi.com", ws: true },

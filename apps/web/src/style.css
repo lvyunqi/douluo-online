@@ -63,6 +63,23 @@ canvas,
   z-index: 3;
 }
 
+#planet-link {
+  position: fixed;
+  z-index: 3;
+  right: max(24px, calc(env(safe-area-inset-right) + 24px));
+  bottom: max(26px, calc(env(safe-area-inset-bottom) + 26px));
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  color: var(--brass2);
+  background: radial-gradient(circle at 50% 34%, #304472, #111a32 72%);
+  border: 1px solid var(--hair2);
+  border-radius: 50%;
+  box-shadow: 0 2px 10px #0005, inset 0 0 0 4px #151d38;
+  font-size: 22px;
+}
+
 #map-hud .hud-tracker {
   width: calc(var(--u) * 206);
   margin-top: 0;

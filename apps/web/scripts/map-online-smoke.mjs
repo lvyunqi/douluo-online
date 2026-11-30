@@ -47,10 +47,17 @@ try {
   assert.notEqual(player.id, peerId);
   assert.ok(peerFrames.has(player.id));
   const start = peerFrames.get(peerId);
-  const advance = setInterval(() => peer.send(Uint8Array.of(2, 127, 0)), 120);
+  const bearing = start[0] <= 0 ? 255 : start[0] === 130 ? 300 : 285;
+  const angle = bearing * Math.PI / 180;
+  const move = process.env.DOULUO_EXTENDED_MAP
+    ? Uint8Array.of(2, Math.round(Math.cos(angle) * 127), Math.round(Math.sin(angle) * 127))
+    : Uint8Array.of(2, 127, 0);
+  const advance = setInterval(() => peer.send(move), 120);
   try {
-    await page.waitForFunction(({ id, x }) => window.eastGate.snapshot().players.some((p) => p.id === id && p.x > x),
-      { id: peerId, x: start[0] / 100 + 0.3 }, { timeout: 45_000 });
+    const expanded = Boolean(process.env.DOULUO_EXTENDED_MAP);
+    await page.waitForFunction(({ id, x, expanded }) => window.eastGate.snapshot().players.some(
+      (p) => p.id === id && (expanded ? p.z < -22.5 : p.x > x),
+    ), { id: peerId, x: start[0] / 100 + 0.3, expanded }, { timeout: 45_000 });
   } finally {
     clearInterval(advance);
     peer.send(Uint8Array.of(2, 0, 0));

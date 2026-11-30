@@ -1,6 +1,7 @@
 import { registerLocale } from "../reference/majo-world/core/i18n.js";
 import { createCompass } from "../reference/majo-world/ui/compass.js";
 import { UI, el, setText } from "../reference/majo-world/ui/dom.js";
+import { icon } from "../reference/majo-world/ui/icons.js";
 import { applyScale, installStyle } from "../reference/majo-world/ui/style.js";
 
 const headingFont = '"Douluo WenKai", "Songti SC", "STKaiti", "SimSun", serif';
@@ -12,6 +13,7 @@ registerLocale("zh-CN", "ui", { compass: { n: "北", e: "东", s: "南", w: "西
 
 export function createMapHud(root, touch) {
   const compass = createCompass(root);
+  icon("map", "", document.getElementById("planet-link"));
   el("div", "base", document.getElementById("stick"));
   el("i", "knob", document.getElementById("stick"));
   const card = el("header", "hud-tr", root);

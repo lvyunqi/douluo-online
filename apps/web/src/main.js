@@ -72,6 +72,7 @@ function enterWorld() {
 }
 
 function showControls() {
+  el("planet-link").hidden = false;
   el("hint").textContent = touchDevice ? "左侧移动 · 右侧环视" : "WASD 移动 · 拖动环视";
   el("hint").hidden = false;
   setTimeout(() => (el("hint").hidden = true), 7000);

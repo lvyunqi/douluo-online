@@ -1,0 +1,98 @@
+#atlas {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #111b30;
+}
+
+#planet, #city-markers {
+  position: absolute;
+  inset: 0;
+}
+
+#city-markers { pointer-events: none; }
+.atlas-title, .atlas-place, .atlas-actions { position: absolute; margin: 0; }
+
+.atlas-title {
+  left: max(17px, calc(env(safe-area-inset-left) + 17px));
+  top: max(12px, calc(env(safe-area-inset-top) + 12px));
+  width: 116px;
+  color: var(--brass2);
+  text-shadow: 0 2px 5px #111b30;
+}
+
+.atlas-title h1 { color: var(--star); font: 600 28px/1.25 var(--ft); letter-spacing: .14em; }
+.atlas-title p { margin: 6px 0 0; font-size: 12px; letter-spacing: .28em; }
+.atlas-title .rule { margin-top: 6px; }
+
+.atlas-place.mv-paper {
+  position: absolute;
+  right: max(16px, calc(env(safe-area-inset-right) + 16px));
+  top: max(12px, calc(env(safe-area-inset-top) + 12px));
+  min-width: 138px;
+  max-width: 36vw;
+  padding: 10px 15px;
+}
+
+.atlas-place h2 { margin: 0; font: 600 17px/1.4 var(--ft); }
+.atlas-place p { margin: 3px 0 0; color: var(--ink2); font-size: 12px; line-height: 1.4; }
+
+.atlas-actions {
+  bottom: max(13px, calc(env(safe-area-inset-bottom) + 13px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  width: max-content;
+  max-width: 96vw;
+  overflow: hidden;
+  border: 1px solid var(--hair2);
+  border-radius: 8px;
+  background: rgba(15, 21, 40, .9);
+  box-shadow: 0 3px 16px #111b3066;
+}
+
+.atlas-actions > :is(button, a) {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 6px clamp(10px, 2.6vw, 22px);
+  border: 0;
+  color: var(--star);
+  background: none;
+  font: 600 14px/1.3 var(--ft);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.atlas-actions > a { color: var(--brass2); }
+.atlas-actions > * + * { border-left: 1px solid var(--hair); }
+.atlas-actions > :is(button, a):hover { background: var(--glass2); }
+
+.atlas-marker {
+  pointer-events: auto;
+  position: absolute;
+  padding: 12px 5px;
+  border: 0;
+  color: #fff7e8;
+  background: none;
+  font: 600 14px/1.25 var(--ft);
+  text-shadow: 0 1px 2px #142526, 0 0 4px #142526, 0 1px 8px #142526;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.atlas-marker::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border: 1px solid var(--brass2);
+  border-radius: 50%;
+  background: var(--night2);
+  box-shadow: 0 0 0 2px #24253188;
+  vertical-align: .15em;
+}
+
+.atlas-marker[aria-current]::before { background: #fff1ca; }
+.atlas-marker:hover { color: #ffeab9; }

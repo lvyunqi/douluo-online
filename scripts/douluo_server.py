@@ -92,6 +92,18 @@ def status_command(root: str, service: str) -> str:
     )
 
 
+def wait_for_health(client, root: str, service: str) -> str:
+    deadline = time.monotonic() + 18
+    while True:
+        health = remote(client, status_command(root, service))
+        fields = set(health.splitlines())
+        if {"service=active", "web=200", "api=200"} <= fields:
+            return health
+        if time.monotonic() >= deadline:
+            fail("Release health checks timed out: " + " ".join(health.splitlines()))
+        time.sleep(0.5)
+
+
 def diagnose_command(root: str, service: str) -> str:
     qroot = shlex.quote(root)
     qservice = shlex.quote(service)
@@ -239,9 +251,7 @@ def upload_and_switch(client, root: str, service: str, archive: Path, release_id
     )
     try:
         remote(client, f"systemctl restart {shlex.quote(service)}", timeout=45)
-        health = remote(client, status_command(root, service))
-        if "service=active" not in health or "web=200" not in health or "api=200" not in health:
-            fail("The new release did not pass the remote health check: " + health.replace("\\n", "; "))
+        health = wait_for_health(client, root, service)
     except Exception:
         rollback_link = root_path(root, f"current.rollback.{release_id}")
         remote(
@@ -262,9 +272,7 @@ def rollback(client, root: str, service: str, target: str) -> dict:
     current = root_path(root, "current")
     link = root_path(root, f"current.rollback.{target}")
     remote(client, f"set -eu; test -d {shlex.quote(release)}; ln -s releases/{shlex.quote(target)} {shlex.quote(link)}; mv -Tf {shlex.quote(link)} {shlex.quote(current)}; systemctl restart {shlex.quote(service)}")
-    health = remote(client, status_command(root, service))
-    if "service=active" not in health or "web=200" not in health or "api=200" not in health:
-        fail("The rollback did not pass the remote health check")
+    health = wait_for_health(client, root, service)
     return {"release": target, "health": health}
 
 

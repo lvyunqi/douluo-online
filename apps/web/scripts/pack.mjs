@@ -6,8 +6,8 @@ import { promisify } from "node:util";
 const br = promisify(brotliCompress);
 const gz = promisify(gzip);
 const html = await readFile("dist/index.html", "utf8");
-const entry = /src="\/(assets\/[^\"]+\.js)"/.exec(html)?.[1];
-if (!entry) throw new Error("The map must load from the origin root.");
+const scripts = [...new Set([...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((match) => match[1]))];
+if (!scripts.length) throw new Error("The map must load from the origin root.");
 let total = 0;
 for (const file of await readdir("dist", { recursive: true, withFileTypes: true })) {
   if (!file.isFile()) continue;
@@ -23,6 +23,7 @@ for (const file of await readdir("dist", { recursive: true, withFileTypes: true 
   await writeFile(`${path}.br`, encoded);
   await writeFile(`${path}.gz`, await gz(data, { level: 8 }));
 }
-const initial = (await readFile(join("dist", `${entry}.br`))).length;
-console.log(`Entry JS: ${initial} bytes Brotli. Total web payload: ${total} bytes.`);
+const initial = (await Promise.all(scripts.map((script) => readFile(join("dist", `${script}.br`)))))
+  .reduce((size, script) => size + script.length, 0);
+console.log(`Entry JS and module preloads: ${initial} bytes Brotli. Total web payload: ${total} bytes.`);
 if (initial > 320 * 1024 || total > 12 * 1024 * 1024) throw new Error("The world package exceeds its transfer budget.");
