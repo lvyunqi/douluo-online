@@ -758,7 +758,14 @@ export class HDRenderer {
       localZ,
       this.crowns.cullCasters,
     );
-    this.outline.render(this.gl, this.scene, this.camera, fx.ink);
+    this.outline.render(
+      this.gl,
+      this.scene,
+      this.camera,
+      fx.ink,
+      sun,
+      clock.sun.y > 0 ? clock.daylight * clock.directVisibility : 0,
+    );
     if (dt > 0.035) this.slow += dt;
     else this.slow = Math.max(0, this.slow - dt * 2);
     if (dt > 0 && dt < 0.019) this.fast += dt;

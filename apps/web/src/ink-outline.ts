@@ -10,6 +10,7 @@ import {
   SRGBColorSpace,
   UnsignedIntType,
   Vector2,
+  Vector3,
   WebGLRenderTarget,
   type PerspectiveCamera,
   type WebGLRenderer,
@@ -20,7 +21,8 @@ import {
 const fragment = `
 uniform sampler2D sceneColor,sceneDepth;
 uniform vec2 clipPlanes,rayScale;
-uniform float inkGain;
+uniform vec3 viewLight;
+uniform float inkGain,sunGain;
 float viewDepth(float depth){
   return clipPlanes.x*clipPlanes.y/(clipPlanes.y-depth*(clipPlanes.y-clipPlanes.x));
 }
@@ -48,14 +50,26 @@ void main(){
       *smoothstep(vec2(.002*z+.35),vec2(.008*z+.72),bend);
     float silhouette=max(edge.x,edge.y);
     float crease=0.;
-    if(silhouette<.8 && max(bend.x,bend.y)>.016){
+    float sunWash=0.;
+    if(silhouette>0. || max(bend.x,bend.y)>.016){
       vec2 stepSize=2.*rayScale/vec2(dimensions);
       vec2 ray=(2.*gl_FragCoord.xy/vec2(dimensions)-1.)*rayScale;
-      vec3 a=slopeNormal(ray,vec2(z-l,z-d),vec2(l,d)*stepSize);
-      vec3 b=slopeNormal(ray,vec2(r-z,u-z),vec2(r,u)*stepSize);
-      crease=.36*smoothstep(.23,.74,1.-dot(a,b));
+      vec2 a=vec2(z-l,z-d),b=vec2(r-z,u-z);
+      vec2 pixelA=vec2(l,d)*stepSize,pixelB=vec2(r,u)*stepSize;
+      if(silhouette<.8){
+        vec3 nA=slopeNormal(ray,a,pixelA),nB=slopeNormal(ray,b,pixelB);
+        crease=.36*smoothstep(.23,.74,1.-dot(nA,nB));
+      }
+      if(sunGain>0. && max(silhouette,crease)>0.){
+        // At a silhouette, use the neighbor closest in depth on each axis.
+        vec2 chooseA=step(abs(a),abs(b));
+        vec3 n=slopeNormal(ray,mix(b,a,chooseA),mix(pixelB,pixelA,chooseA));
+        float luminance=dot(color.rgb,vec3(.2126,.7152,.0722));
+        sunWash=.52*sunGain*smoothstep(.12,.86,dot(n,viewLight))
+          *smoothstep(.045,.22,luminance);
+      }
     }
-    float ink=max(silhouette,crease)*detail*inkGain;
+    float ink=max(silhouette,crease)*detail*inkGain*(1.-sunWash);
     // Green-black ink follows the pigment and stays readable at night.
     color.rgb=mix(color.rgb,color.rgb*vec3(.29,.36,.37),ink);
   }
@@ -77,7 +91,9 @@ export class InkOutline {
     sceneDepth: { value: this.target.depthTexture },
     clipPlanes: { value: new Vector2() },
     rayScale: { value: new Vector2() },
+    viewLight: { value: new Vector3() },
     inkGain: { value: 0 },
+    sunGain: { value: 0 },
   };
 
   constructor() {
@@ -105,6 +121,8 @@ export class InkOutline {
     world: Scene,
     camera: PerspectiveCamera,
     gain: number,
+    light: Vector3,
+    sunGain: number,
   ) {
     if (gain <= 0) {
       renderer.render(world, camera);
@@ -116,6 +134,10 @@ export class InkOutline {
     this.uniforms.clipPlanes.value.set(camera.near, camera.far);
     this.uniforms.rayScale.value.set(1 / projection[0], 1 / projection[5]);
     this.uniforms.inkGain.value = Math.min(1, gain * 0.82);
+    this.uniforms.viewLight.value
+      .copy(light)
+      .transformDirection(camera.matrixWorldInverse);
+    this.uniforms.sunGain.value = sunGain;
     renderer.setRenderTarget(this.target);
     renderer.render(world, camera);
     renderer.setRenderTarget(null);
