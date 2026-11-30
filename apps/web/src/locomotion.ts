@@ -11,7 +11,7 @@ const styles = {
     lift: 10,
     elbow: 1.04,
     arm: 0.92,
-    lean: 0.19,
+    lean: 0.08,
     walkStride: 16.5,
     runStride: 62,
     roll: 0.065,

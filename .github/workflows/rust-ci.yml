@@ -132,6 +132,8 @@ jobs:
           npm run build:example
           npm run build:lab
           npm run pack:sdk
+          node scripts/avatar-motion-smoke.mjs
+          node scripts/avatar-posture-smoke.mjs
           node scripts/motion-smoke.mjs
           node scripts/root-smoke.mjs
           node scripts/shadow-smoke.mjs

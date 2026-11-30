@@ -26,15 +26,30 @@ interface Joint {
   outgoing: Quaternion;
   relaxed?: Quaternion;
   relaxWeight: number;
+  flexion?: {
+    inverseRest: Quaternion;
+    axis: Vector3;
+    gain: number;
+    limit: number;
+    jumpGain: number;
+    jumpLimit: number;
+  };
 }
 
-// Retain the source rhythm while bringing selected joints toward the female
-// bind alignment. Feet, fingers and deliberately expressive idles keep their tracks.
+// Limb relaxation and sagittal posture are separate operations. Limit angles
+// are degrees in the adapted bind frame, with more range for takeoff/landing.
 const idleWeight: Readonly<Record<string,number>> = {
-  pelvis:.72, spine_01:.71, spine_02:.68, spine_03:.74, neck_01:.72, Head:.65,
   clavicle_l:.56, clavicle_r:.52, upperarm_l:.46, upperarm_r:.50,
   lowerarm_l:.30, lowerarm_r:.34, thigh_l:.60, thigh_r:.55,
   calf_l:.54, calf_r:.48, foot_l:.40, foot_r:.40,
+};
+const flexionProfiles: Readonly<Record<string, { gain: number; limit: number; jumpGain: number; jumpLimit: number }>> = {
+  pelvis:   { gain: .40, limit: 7,   jumpGain: .85, jumpLimit: 24 },
+  spine_01: { gain: .24, limit: 4,   jumpGain: .70, jumpLimit: 18 },
+  spine_02: { gain: .22, limit: 3.5, jumpGain: .65, jumpLimit: 12 },
+  spine_03: { gain: .22, limit: 3,   jumpGain: .60, jumpLimit: 10 },
+  neck_01:  { gain: .25, limit: 3,   jumpGain: .40, jumpLimit: 8 },
+  Head:     { gain: .35, limit: 7,   jumpGain: .50, jumpLimit: 10 },
 };
 
 /** Retargets the source hierarchy and local clip axes to the female bind dimensions. */
@@ -46,6 +61,7 @@ export class ValleyAvatarRig {
   private readonly actions = new Map<string, AnimationClip>();
   private readonly p = new Vector3();
   private readonly q = new Quaternion();
+  private readonly flexionDelta = new Quaternion();
   private readonly correction = new Matrix4();
   private readonly outgoingHip = new Vector3();
   private readonly hairSway = new AvatarHairSway(femaleHeadOffsetY);
@@ -144,6 +160,16 @@ export class ValleyAvatarRig {
         .applyQuaternion(this.q.copy(parent.orientation).invert());
       else joint.node.position.copy(joint.authored);
       if (joint.relaxWeight && parent) joint.relaxed=parent.orientation.clone().invert().multiply(joint.orientation);
+      const profile = flexionProfiles[joint.source.name];
+      if (profile && parent) {
+        joint.flexion = {
+          ...profile,
+          inverseRest: joint.orientation.clone().invert().multiply(parent.orientation),
+          axis: new Vector3(1, 0, 0).applyQuaternion(joint.orientation.clone().invert()),
+          limit: profile.limit * Math.PI / 180,
+          jumpLimit: profile.jumpLimit * Math.PI / 180,
+        };
+      }
     }
     tPose.stop();
   }
@@ -187,10 +213,24 @@ export class ValleyAvatarRig {
     this.fadeTime = Math.min(transition, this.fadeTime + dt);
     const fade = smooth(0, transition, this.fadeTime);
 
-    const relaxedIdle=clip==="Idle" || clip==="AM_Idle";
-    for (const { source, node, outgoing, relaxed, relaxWeight } of this.joints.values()) {
+    const relaxedIdle = clip === "Idle" || clip === "AM_Idle";
+    const jumping = clip.startsWith("Jump_");
+    for (const { source, node, outgoing, relaxed, relaxWeight, flexion } of this.joints.values()) {
       node.quaternion.copy(source.quaternion);
       if (relaxedIdle && relaxed) node.quaternion.slerp(relaxed,relaxWeight);
+      if (flexion) {
+        const delta = this.flexionDelta.copy(flexion.inverseRest).multiply(node.quaternion);
+        // q = swing * twist. Shorten only bind-relative sagittal twist, so
+        // turning and lateral balance retain their authored rotations.
+        const projection = delta.x * flexion.axis.x + delta.y * flexion.axis.y + delta.z * flexion.axis.z;
+        const hemisphere = delta.w < 0 ? -1 : 1;
+        const angle = Math.hypot(projection, delta.w) > 1e-8
+          ? 2 * Math.atan2(projection * hemisphere, delta.w * hemisphere) : 0;
+        const gain = jumping ? flexion.jumpGain : flexion.gain;
+        const limit = jumping ? flexion.jumpLimit : flexion.limit;
+        const target = limit * Math.tanh(angle * gain / limit);
+        node.quaternion.multiply(this.q.setFromAxisAngle(flexion.axis, target - angle));
+      }
       if (fade < 1) node.quaternion.slerp(outgoing, 1 - fade);
     }
     // Root travel stays in place on the stand. The hips retain the clip's

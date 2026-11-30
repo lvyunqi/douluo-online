@@ -68,7 +68,9 @@ await assetLab.replaceAvatarAtlas(id, "hanfu", null); // 恢复内置纹理
 
 ### 生活待机
 
-采样 Unity-Chan 的 WAIT00 可以观察到约 2.92 秒内骨盆微微升降，胸部随动，颈和头维持接近垂直的相对位置。斗罗素体在普通待机和直立待机中沿用原片段的节奏，把胸椎、颈、锁骨及四肢按关节权重向本体的放松绑定姿态混合。疲惫、环顾、跑跳保留独立表演。跨动作 淡入沿用原来的 180 毫秒过渡。 [Unity-Chan WAIT00](https://github.com/sonicviz/UnityChan/blob/master/Assets/UnityChan/Animations/unitychan_WAIT00.fbx) · [Godot TPS 的生活与战斗待机](https://github.com/godotengine/tps-demo/blob/master/player/player.tscn)
+采样 Unity-Chan 的 WAIT00 可以观察到约 2.92 秒内骨盆微微升降，胸部随动，颈和头维持接近垂直的相对位置。斗罗素体在普通待机和直立待机中沿用原片段的节奏，锁骨及四肢按关节权重向本体的放松绑定姿态混合。 [Unity-Chan WAIT00](https://github.com/sonicviz/UnityChan/blob/master/Assets/UnityChan/Animations/unitychan_WAIT00.fbx) · [Godot TPS 的生活与战斗待机](https://github.com/godotengine/tps-demo/blob/master/player/player.tscn)
+
+女性姿态层在骨盆、三节脊柱、颈和头的绑定坐标中执行 swing–twist 分解，提取绕身体横轴的前后弯曲分量。角度按 `limit × tanh(angle × gain / limit)` 连续收束。普通动作的三节脊柱分别保留原弯曲的 24%、22%、22%，每节平滑限制在 4°、3.5°、3° 内，颈部和头部同步调整。待机、环顾、走跑、冲刺、疲惫和起停片段共用该姿态层。跳跃使用单独的弯曲范围，保留起跳蓄力和落地缓冲。姿态修正在 180 毫秒跨动作插值之前完成，过渡从已修正的上一帧姿态开始。绑定逆旋转与解剖轴在载入时预计算，逐帧复用两个四元数。程序化女角色同样降低胸部前倾与呼吸摆幅。
 
 当前装配入口读取仓库中的配方和内置网格，外部蒙皮 GLB 导入、固定 UV 投绘模板与跨体型服装适配仍在设计范围。 [展台 API](asset-lab.md)
 

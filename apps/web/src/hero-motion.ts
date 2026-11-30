@@ -315,13 +315,14 @@ export class HeroMotion {
     j[1].position.y = bind[1].elements[13] - bind[0].elements[13] + chestOffset;
     const bodyRoll = -Math.sin(this.phase) * weight * run * style.roll * 0.35;
     j[1].rotation.set(
-      weight * (0.045 + run * style.lean) + crouch * 0.12,
+      weight * ((profile === "female" ? 0.025 : 0.045) + run * style.lean) +
+        crouch * (profile === "female" ? 0.07 : 0.12),
       stride * (0.08 + 0.08 * run) - swing * 0.34,
       bodyRoll + stride * (0.006 + run * 0.004),
     );
     const look = clamp(turn * 0.4, 0.53) - stride * (0.06 + run * 0.08);
     const breath = (1 - weight) * (1 - crouch) * Math.sin(time * 1.9);
-    j[1].rotation.x += breath * 0.018;
+    j[1].rotation.x += breath * (profile === "female" ? 0.008 : 0.018);
     j[25].rotation.set(-j[1].rotation.x * 0.43, look * 0.4, 0);
     j[2].rotation.set(
       -j[1].rotation.x * 0.37,
