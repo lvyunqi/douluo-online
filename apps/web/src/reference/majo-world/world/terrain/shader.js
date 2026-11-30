@@ -168,6 +168,11 @@ trDistG = trDist;
 vec2 trUV = (trP.xz + ${DATA_HALF.toFixed(1)}) / ${(DATA_HALF * 2).toFixed(1)};
 vec4 trD = texture2D(trData, trUV);
 vec4 trS = texture2D(trScorch, trUV);
+if (any(lessThan(trUV, vec2(0.0))) || any(greaterThan(trUV, vec2(1.0)))) {
+  float lane = (trP.x > 2280.0 && trP.x < 3560.0) ? abs(trP.z - 62.0) : 30.0;
+  trD = vec4(trH, lane, 120.0, 0.0);
+  trS = vec4(0.0);
+}
 float trRoad = trD.g, trRiver = trD.b;
 float n0 = texture2D(trNoise, trP.xz / 1300.0).r;
 float n1 = texture2D(trNoise, trP.xz / 270.0 + 0.31).g;

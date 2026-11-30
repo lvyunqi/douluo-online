@@ -23,6 +23,7 @@ import { BELL } from '../../data/bellcrown.js';
 import { createSlipstream } from './slipstream.js';
 import { plantWake, plantWakeGLSL } from './wake-field.js';
 import { meadowPattern } from './meadowPattern.js';
+import { createLocalGroundField } from '../../../../world/local-ground-field.js';
 
 const lin = (hex, k = 1) => { const c = new THREE.Color().setHex(hex); return `vec3(${(c.r * k).toFixed(4)}, ${(c.g * k).toFixed(4)}, ${(c.b * k).toFixed(4)})`; };
 const MAXC = 24;      // grass-free discs: transient clears (≤ MAXT) + the persistent scars nearest the camera
@@ -75,6 +76,7 @@ function patchGeometry(B, segs, rng) {
 }
 const GROUND_U = /* glsl */`
 uniform sampler2D gData;
+uniform vec4 gDataBox;
 uniform sampler2D gNoise;
 uniform sampler2D gScorch;
 uniform vec4 gVeil;
@@ -88,16 +90,21 @@ const GROUND_F = GROUND_TINT_GLSL + plotGLSL + meadowPattern + /* glsl */`
 float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float trHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec4 gTex(sampler2D t, vec2 p) { return textureLod(t, (p + ${ATLAS_HALF.toFixed(1)}) / ${(ATLAS_HALF*2).toFixed(1)}, 0.0); }
+vec4 gReadHeight(vec2 p) {
+  vec4 d = textureLod(gData, (p - gDataBox.xy) * gDataBox.z, 0.0);
+  d.r += gDataBox.w;
+  return d;
+}
 vec4 gN(vec2 uv) { return textureLod(gNoise, uv, 0.0); }
 
 // everything the ground decides at a root: colour, where grass grows, land weights, crops
 struct GG { vec3 col; float amt; float h; float hgt; vec3 land; float hill; float crop; float cropK; vec3 tn; vec4 sc; vec4 n; float litter; };
 GG gGround(vec2 root, bool flower) {
   GG o;
-  vec4 D = gTex(gData, root);
+  vec4 D = gReadHeight(root);
   float h = D.r, road = D.g, river = D.b;
-  float hx = gTex(gData, root + vec2(2.0, 0.0)).r - h;
-  float hz = gTex(gData, root + vec2(0.0, 2.0)).r - h;
+  float hx = gReadHeight(root + vec2(2.0, 0.0)).r - h;
+  float hz = gReadHeight(root + vec2(0.0, 2.0)).r - h;
   vec3 tn = normalize(vec3(-hx, 2.0, -hz));
   float slope = 1.0 - tn.y;
   float n0 = gN(root / 1300.0).r;
@@ -126,8 +133,8 @@ GG gGround(vec2 root, bool flower) {
   col = mix(col, ${MEADOW.hill}, hillW * 0.5 * smoothstep(0.35, 0.6, n2 + 0.2));
   col *= 0.9 + 0.12 * n3 + 0.08 * n4;
   // the terrain's large-scale tint (dry / lush, hollows, knolls, alpine): same inputs, so blades match the soil
-  float curv = (gTex(gData, root + vec2(8.0, 0.0)).r + gTex(gData, root - vec2(8.0, 0.0)).r
-    + gTex(gData, root + vec2(0.0, 8.0)).r + gTex(gData, root - vec2(0.0, 8.0)).r) * 0.25 - h;
+  float curv = (gReadHeight(root + vec2(8.0, 0.0)).r + gReadHeight(root - vec2(8.0, 0.0)).r
+    + gReadHeight(root + vec2(0.0, 8.0)).r + gReadHeight(root - vec2(0.0, 8.0)).r) * 0.25 - h;
   {
     vec2 md0 = (root - gMount.xy) / gMount.zw;
     col = trGroundTint(col, h, curv, n0, n1, n2, n3, vec3(wSun, wDusk, wNight), exp(-dot(md0, md0)));
@@ -365,7 +372,7 @@ vec3 gPos; vec3 gNrm; float gKill = 0.0;
     g.land = vec3(max(0.0, 1.0 - F1.b - F1.a), F1.b, F1.a);
     g.tn = vec3(F2.x, sqrt(max(0.0, 1.0 - F2.x * F2.x - F2.y * F2.y)), F2.y);
     g.sc.b = F2.z; g.n.x = F2.w;
-    g.h = gTex(gData, root).r;
+    g.h = gReadHeight(root).r;
   }
   vec3 col = g.col;
   float wSun = g.land.x, wDusk = g.land.y, wNight = g.land.z;
@@ -509,11 +516,14 @@ export function createGrass(G) {
   const qn = q.name || 'high';
   const dens = Math.max(0.3, q.density ?? 1);
   const wake = createSlipstream(G);
+  const authoredBox = new THREE.Vector4(-ATLAS_HALF, -ATLAS_HALF, 1 / (2 * ATLAS_HALF), 0);
+  let exterior, exteriorActive = false;
   plantWake.gMeadowMemory.value = wake.field.texture;
   plantWake.gMeadowBounds.value = wake.field.bounds;
   const shared = {
     ...plantWake, gAerial: { value: 1 },
-    gData: { value: TR.dataTexture }, gNoise: { value: TR.noiseTexture }, gScorch: TU.trScorch || { value: TR.scorchLayer?.tex },
+    gData: { value: TR.dataTexture }, gDataBox: { value: authoredBox },
+    gNoise: { value: TR.noiseTexture }, gScorch: TU.trScorch || { value: TR.scorchLayer?.tex },
     gTime: { value: 0 }, gWind: { value: new THREE.Vector3(2, 0, 0) }, gPush: { value: new THREE.Vector4(0, 0, 1.6, 0) },
     gCenter: { value: new THREE.Vector2() }, gCam: { value: new THREE.Vector3() }, gHeightK: { value: 1 },
     gVeil: TU.trVeil, gMount: TU.trMount, gSettle: TU.trSettle, gFarm: TU.trFarm, gHill: TU.trHill,
@@ -527,7 +537,7 @@ export function createGrass(G) {
   const fieldRT = new THREE.WebGLRenderTarget(FN, FN, { count: 3, type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false });
   for (const t of fieldRT.textures) { t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; }
   const fieldU = {
-    gData: shared.gData, gNoise: shared.gNoise, gScorch: shared.gScorch, gVeil: shared.gVeil, gMount: shared.gMount,
+    gData: shared.gData, gDataBox: shared.gDataBox, gNoise: shared.gNoise, gScorch: shared.gScorch, gVeil: shared.gVeil, gMount: shared.gMount,
     gSettle: shared.gSettle, gFarm: shared.gFarm, gHill: shared.gHill, gCraters: shared.gCraters,
     gField: { value: new THREE.Vector3(0, 0, FS) }, gFieldN: { value: FN },
   };
@@ -703,6 +713,16 @@ export function createGrass(G) {
       shared.gCenter.value.set(cam.position.x, cam.position.z);
       // the terrain paints the same wind sheen on the ground under / beyond the blades
       if (TU.trGust) { const w = shared.gWind.value, ws = Math.hypot(w.x, w.z); TU.trGust.value.set(ws > 1e-3 ? w.x / ws : 1, ws > 1e-3 ? w.z / ws : 0, Math.min(1.6, Math.max(0.15, ws / 6)), shared.gTime.value); }
+      const edge = Math.max(Math.abs(cam.position.x), Math.abs(cam.position.z));
+      const outside = edge > ATLAS_HALF - FS / 2 - (exteriorActive ? 64 : 16);
+      if (outside !== exteriorActive) {
+        if (outside) exterior ??= createLocalGroundField();
+        shared.gData.value = outside ? exterior.texture : TR.dataTexture;
+        shared.gDataBox.value = outside ? exterior.bounds : authoredBox;
+        exteriorActive = outside;
+        fieldAge = Infinity;
+      }
+      if (outside) exterior.update(cam.position.x, cam.position.z);
       try { renderField(cam.position.x, cam.position.z, dt); } catch (e) { G.reportError?.('grass:field', e); }
       // sun direction (view space) and colour for the translucency
       const sun = G.lights?.sun;

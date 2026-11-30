@@ -65,6 +65,10 @@ export class TerrainLOD {
       this.slotGeo.push(gid); this.slotInst.push(iid); this.slotNode.push(null); this.free.push(slots - 1 - i);
     }
     this.root = new Node(0, -ROOT / 2, -ROOT / 2, ROOT, null);
+    this.roots = new Map([['0,0', this.root]]);
+    this.nearRoots = [];
+    this.rootCellX = Infinity;
+    this.rootCellZ = Infinity;
     this.frame = 0; this.tag = 0;
     this.cam = new THREE.Vector3();
     this.drawn = [];
@@ -82,7 +86,7 @@ export class TerrainLOD {
     let best = -1, bestUsed = Infinity;
     for (let s = 0; s < this.slots; s++) {
       const n = this.slotNode[s];
-      if (!n || n.level === 0 || n.used >= protectFrame) continue;
+      if (!n || n === this.root || n.used >= protectFrame) continue;
       if (n.children && n.children.some((c) => c.built)) continue;
       if (n.used < bestUsed) { bestUsed = n.used; best = s; }
     }
@@ -174,6 +178,12 @@ export class TerrainLOD {
   _select(n) {
     n.used = this.frame;
     const d = this._boxDist(n);
+    if (!n.built) {
+      this.want.push(n);
+      n._d = d;
+      return;
+    }
+    if (d > 4000) return;
     const wantSplit = n.level < LEAF && d < this.K * n.size * (n.split ? 1.1 : 1);
     n.split = wantSplit;
     if (wantSplit) {
@@ -194,11 +204,36 @@ export class TerrainLOD {
   update(camPos, budgetMs = 3) {
     this.frame++;
     this.cam.copy(camPos);
+    const cellX = Math.floor((camPos.x + ROOT / 2) / (ROOT / 2));
+    const cellZ = Math.floor((camPos.z + ROOT / 2) / (ROOT / 2));
+    if (cellX !== this.rootCellX || cellZ !== this.rootCellZ) {
+      this.rootCellX = cellX;
+      this.rootCellZ = cellZ;
+      this.nearRoots.length = 0;
+      for (let j = Math.floor(cellZ / 2) - 1; j <= Math.floor(cellZ / 2) + 1; j++)
+        for (let i = Math.floor(cellX / 2) - 1; i <= Math.floor(cellX / 2) + 1; i++) {
+          const key = `${i},${j}`;
+          let root = this.roots.get(key);
+          if (!root) {
+            root = new Node(0, (i - 0.5) * ROOT, (j - 0.5) * ROOT, ROOT, null);
+            this.roots.set(key, root);
+          }
+          this.nearRoots.push(root);
+        }
+      for (const [key, root] of this.roots) {
+        if (root !== this.root && !root.built && !this.nearRoots.includes(root))
+          this.roots.delete(key);
+      }
+    }
     const t0 = performance.now();
     for (let pass = 0; pass < 14; pass++) {
       this.tag++;
       this.drawn.length = 0; this.want.length = 0;
-      this._select(this.root);
+      for (const root of this.nearRoots) {
+        const dx = Math.max(root.x0 - this.cam.x, this.cam.x - root.x0 - ROOT, 0);
+        const dz = Math.max(root.z0 - this.cam.z, this.cam.z - root.z0 - ROOT, 0);
+        if (dx * dx + dz * dz < 4000 ** 2) this._select(root);
+      }
       if (!this.want.length || performance.now() - t0 > budgetMs) break;
       // coarse levels first, then nearest
       this.want.sort((a, b) => a.level - b.level || a._d - b._d);

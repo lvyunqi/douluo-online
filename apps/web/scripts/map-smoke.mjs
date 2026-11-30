@@ -87,6 +87,34 @@ try {
   const cold = await page.evaluate(() => window.eastGate.snapshot().terrainFieldSource);
   assert.ok(["worker", "cache"].includes(cold), `Unexpected terrain source: ${cold}`);
   console.log("field", cold);
+  if (process.env.DOULUO_VERIFY_CONTINENT) {
+    const seam = await page.evaluate(() => {
+      const lab = window.assetLab;
+      return { above: lab.sample(2560.1, 62).h, below: lab.sample(2559.9, 62).h,
+        crossing: lab.probeMove(2448, 62, 240, 0), gate: lab.select("gate").geography };
+    });
+    assert.ok(Math.abs(seam.above - seam.below) < 0.1);
+    assert.ok(seam.crossing.to[0] > 2560);
+    assert.ok(seam.crossing.to[1] > 0);
+    assert.deepEqual([seam.gate.east, seam.gate.north], [14100, 2250]);
+    for (const id of ["causeway", "world-forest", "world-xingluo", "world-mingdu"]) {
+      const region = await page.evaluate((id) => {
+        const lab = window.assetLab;
+        lab.select(id);
+        for (let frame = 0; frame < 8; frame++) lab.step(1);
+        return lab.snapshot();
+      }, id);
+      assert.ok(region.position[1] > 0);
+      assert.ok(region.terrain.drawn > 0);
+      assert.ok(region.flora.grassTriangles > 0);
+      if (id === "world-forest") assert.ok(region.woodland.trees > 30);
+      assert.equal(region.geography.tile.level, 9);
+      assert.deepEqual(region.errors, []);
+      await page.screenshot({ path: `${output}/${id}.jpg`, type: "jpeg", quality: 85, timeout: 45000 });
+      console.log(id, JSON.stringify({ position: region.position, geography: region.geography, terrain: region.terrain.drawn }));
+    }
+    assert.deepEqual(errors, []);
+  }
   if (handheld) {
     const proof = await page.evaluate(() => {
       const lab = window.assetLab;

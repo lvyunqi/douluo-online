@@ -356,6 +356,7 @@ async function enter() {
     return {
       ready: readyAt > 0, readyAt, online: !!transport?.ready, id: localId, fps, rtt: transport?.rtt,
       position: p?.toArray(), camera: camera.position.toArray(), survey: activeSurvey,
+      geography: p && map.chartLocation(p.x, p.z),
       quality: quality.snapshot(),
       players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z })),
       ...(region?.stats() ?? {}),

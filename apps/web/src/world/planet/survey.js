@@ -5,6 +5,7 @@ import "../map-hud.js";
 import { CIRCUMFERENCE, RADIUS, places, toSphere, tileAddress } from "./coordinates.js";
 import { continentalHeight } from "./continent.js";
 import { PlanetTerrain } from "./terrain.js";
+import { destinations } from "./ground-chart.js";
 
 const el = (id) => document.getElementById(id);
 const root = el("atlas"), canvas = el("planet");
@@ -76,6 +77,11 @@ function select(id, animate = true) {
   for (const place of markers) place.node.toggleAttribute("aria-current", place.id === id);
   el("city-name").textContent = marker?.name ?? (id === "globe" ? "斗罗星" : "斗罗大陆");
   el("city-area").textContent = marker?.detail ?? (id === "globe" ? "周长 1,048.576 千米" : "天魂、斗灵、星罗、日月");
+  const entry = el("enter-region");
+  const destination = destinations.get(id);
+  const forestReady = destination?.id === "forest";
+  entry.href = forestReady ? "./?view=assets&asset=world-forest" : "./";
+  entry.textContent = forestReady ? "勘察星斗大森林" : "进入史莱克";
   viewTo.copy(marker?.unit ?? center);
   const distance = id === "globe" ? 3.35 : marker ? 1.062 :
     1 + Math.max(0.57, 0.38 * height / width);

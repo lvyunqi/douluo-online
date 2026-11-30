@@ -10,12 +10,13 @@ import { structuresSystem } from "../reference/majo-world/world/structures.js";
 import { changeTrialLake } from "../reference/majo-world/world/trial-lake.js";
 import { prepareTerrainField } from "./terrain-bake.js";
 import { createCraterEvents } from "./crater-events.js";
+import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground-chart.js";
+import { createWoodland } from "./planet/woodland.js";
 import manifest from "../reference/majo-world/manifest.json";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
 // authored map uses a different origin and points west along its main route.
-export const ORIGIN_X = 2224;
-export const ORIGIN_Z = 62;
+export { ORIGIN_X, ORIGIN_Z, chartLocation };
 
 export function mapPosition(out, x, z, feet = -Infinity) {
   const px = ORIGIN_X - z;
@@ -30,12 +31,19 @@ const surveys = {
   meadow: [1906, -202, 1.4, 9, 0.24],
   lake: [1874, -174, 2.1, 9, 0.2],
   city: [-2160, -460, 0.02, 6.8, 0.15],
+  causeway: [2525, ORIGIN_Z, -1.59, 9, 0.25],
 };
 export { surveys };
 export const surveyNames = {
   gate: "史莱克东门", village: "东门村舍", forest: "林间小径",
   meadow: "猎魂草场", lake: "西风湖", city: "远钟城街区",
+  causeway: "史莱克东驿道",
 };
+for (const { route, id, name, x, z } of destinations.values()) {
+  if (route === 0) continue;
+  surveys[`world-${id}`] = [x, z, 0.22, 9, 0.25];
+  surveyNames[`world-${id}`] = name;
+}
 
 function cameraClearance(origin, direction, distance) {
   const skin = 0.16;
@@ -135,6 +143,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     await system.init(G);
   }
   terrainSystem.start();
+  const woodland = createWoodland(G);
   const craters = lab ? createCraterEvents(world) : undefined;
   let detail = 0, scale = 1;
   return {
@@ -162,6 +171,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       for (const [system] of loads) system.update?.(dt, dt);
       camera.updateMatrixWorld();
       for (const [system] of loads) system.lateUpdate?.(dt, dt);
+      woodland.update(camera);
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
@@ -185,6 +195,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         terrain: G.terrain.stats(),
         flora: G.flora.stats?.(),
         water: G.water.stats?.(),
+        woodland: woodland.stats(),
         renderSize: G.post.renderSize.toArray(),
         structures: Object.keys(G.structures.places),
         colliders: world.colliders.length,

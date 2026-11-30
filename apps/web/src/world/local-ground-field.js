@@ -1,0 +1,67 @@
+import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector4 } from "three";
+import { heightAt, riverDist, roadDist } from "../reference/majo-world/world/ground.js";
+
+// 576 m of source height for the existing 448 m GPU grass field. The origin
+// moves on a 64 m lattice and overlapping rows are reused. Heights are relative
+// to a local datum so half floats retain centimetre precision on plateaus.
+const STEP = 4;
+const SHIFT = 64;
+const N = 144;
+const SIZE = N * STEP;
+const toHalf = DataUtils.toHalfFloat;
+const farRiver = toHalf(120);
+
+export function createLocalGroundField() {
+  let pixels = new Uint16Array(N * N * 4);
+  let scratch = new Uint16Array(pixels.length);
+  const texture = new DataTexture(pixels, N, N, RGBAFormat, HalfFloatType);
+  texture.minFilter = texture.magFilter = LinearFilter;
+  const bounds = new Vector4();
+  let left = Infinity, top = Infinity, datum = 0;
+
+  return {
+    texture,
+    bounds,
+    update(x, z) {
+      const nextLeft = Math.round(x / SHIFT) * SHIFT - SIZE / 2;
+      const nextTop = Math.round(z / SHIFT) * SHIFT - SIZE / 2;
+      if (nextLeft === left && nextTop === top) return;
+      const dx = (nextLeft - left) / STEP;
+      const dz = (nextTop - top) / STEP;
+      const center = heightAt(x, z);
+      const reuse = Math.abs(dx) < N && Math.abs(dz) < N && Math.abs(center - datum) < 96;
+      if (!reuse) datum = Math.round(center);
+      for (let j = 0; j < N; j++) {
+        const row = j * N * 4;
+        const reuseRow = reuse && j + dz >= 0 && j + dz < N;
+        const from = reuseRow ? Math.max(0, -dx) : N;
+        const to = reuseRow ? Math.min(N, N - dx) : N;
+        if (reuseRow) {
+          const source = ((j + dz) * N + from + dx) * 4;
+          scratch.set(pixels.subarray(source, source + (to - from) * 4), row + from * 4);
+        }
+        const pz = nextTop + (j + 0.5) * STEP;
+        for (let i = 0; i < N; i++) {
+          if (i >= from && i < to) {
+            i = to - 1;
+            continue;
+          }
+          const px = nextLeft + (i + 0.5) * STEP;
+          const at = row + i * 4;
+          scratch[at] = toHalf(heightAt(px, pz) - datum);
+          scratch[at + 1] = toHalf(Math.min(30, roadDist(px, pz)));
+          scratch[at + 2] = Math.max(Math.abs(px), Math.abs(pz)) < 2700
+            ? toHalf(Math.min(120, riverDist(px, pz))) : farRiver;
+        }
+      }
+      const prev = pixels;
+      pixels = scratch;
+      scratch = prev;
+      texture.image.data = pixels;
+      texture.needsUpdate = true;
+      left = nextLeft;
+      top = nextTop;
+      bounds.set(left, top, 1 / SIZE, datum);
+    },
+  };
+}

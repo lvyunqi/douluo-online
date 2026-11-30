@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep, noise2, fbm, ridged, distToPolyline } from '../core/util.js';
 import { WORLD, VEIL, POI, MOUNTAIN, MOAT, RIVERS, ROADS, FLATTEN, ANCHORS, SKY_ISLES, BRIDGES, ROUTE_RELIEF, STONE_LANTERNS, GREAT_LANTERNS } from '../data/world.js';
 import { veilAt, veilDist, moonDirAt, daylightAt, SUN_DIR } from './veil.js';
+import { AUTHORED_CORE, causeway, extensionWeight, outerGround, ORIGIN_Z } from '../../../world/planet/ground-chart.js';
 
 export const SEA_LEVEL = WORLD.seaLevel;
 
@@ -52,6 +53,8 @@ export function riverDist(x, z) {
 /** Distance to the nearest footpath centreline (metres). Paths are ~3 m wide. */
 export function roadDist(x, z) {
   let d = Infinity;
+  if (x > 2280 && x < 3560) d = Math.abs(z - ORIGIN_Z);
+  if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return d;
   for (const r of ROADS) d = Math.min(d, distToPolyline(x, z, r.pts));
   return d;
 }
@@ -301,7 +304,19 @@ export function setTrialLake(on) {
 }
 
 /** The untouched, analytic terrain height at (x,z) (pool beds included). Deterministic, no state. Sea floor is about -16. */
-export function baseHeightAt(x, z) { return poolBed(x, z, naturalHeightAt(x, z)); }
+export function baseHeightAt(x, z) {
+  const edge = Math.max(Math.abs(x), Math.abs(z));
+  if (edge <= AUTHORED_CORE) {
+    const h = poolBed(x, z, naturalHeightAt(x, z));
+    return lerp(h, Math.max(h, 17), causeway(x, z));
+  }
+  const weight = extensionWeight(x, z);
+  const outer = outerGround(x, z);
+  if (weight >= 1) return outer;
+  const h = poolBed(x, z, naturalHeightAt(x, z));
+  const joined = lerp(h, outer, weight);
+  return lerp(joined, Math.max(joined, 17 + (x - 2370) * 0.014), causeway(x, z));
+}
 
 // Rock-held pools (landforms/pools.js) lie on a hillside with their water at the lowest point of their rim. The slope
 // above that is cut down to POOL_DEPTH under the water across the disc and a step beyond it, then rises back to the
@@ -536,10 +551,7 @@ export function slabAt(x, z, yLo, yHi) {
  * Mutates pos.x / pos.z. Returns true if anything was touched.
  */
 export function resolveCollisions(pos, radius = 0.4, height = 1.6) {
-  const edge=WORLD.half-radius;
-  const x=clamp(pos.x,-edge,edge),z=clamp(pos.z,-edge,edge);
-  let hit=x!==pos.x||z!==pos.z;
-  pos.x=x;pos.z=z;
+  let hit=false;
   for (let pass = 0; pass < 2; pass++) {
     const ix0 = Math.floor((pos.x - radius) / CELL), ix1 = Math.floor((pos.x + radius) / CELL);
     const iz0 = Math.floor((pos.z - radius) / CELL), iz1 = Math.floor((pos.z + radius) / CELL);
