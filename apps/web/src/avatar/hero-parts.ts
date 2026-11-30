@@ -131,11 +131,19 @@ function top(mesh: AvatarMesh, shade: string, trim: string, jacket: boolean, atl
     return atlasTile(atlas, 0, 1, 0.5 + (x - cx) / 21, v + (plain - plain * v) * front);
   };
   mesh.loft([
-    ring([cx, 53.4, 0], 7.5, 4.18, pelvis, trim),
-    ring([cx, 56.7, 0], 7.45, 4.46, pelvis, shade),
-    ring([cx, 64.0, 0.08], 6.25, 4.06, blend(pelvis, chest, 0.48), shade),
-    ring([cx, 70.5, 0.18], 7.18, 4.72, chest, shade),
-    ring([cx, 76.6, 0.14], 11.36, 4.87, chest, shade),
+    // Closely spaced sections give the rib cage, waist and high hip their own
+    // silhouette. The same bind-space surface is used by every fitted top.
+    ring([cx, 53.4, 0.12], 7.50, 4.18, pelvis, trim),
+    ring([cx, 56.7, 0.20], 7.55, 4.46, pelvis, shade),
+    ring([cx, 59.5, 0.30], 7.00, 4.16, blend(pelvis, chest, 0.14), shade),
+    ring([cx, 62.5, 0.34], 6.25, 3.72, blend(pelvis, chest, 0.35), shade),
+    ring([cx, 65.0, 0.35], 6.33, 3.74, blend(pelvis, chest, 0.54), shade),
+    ring([cx, 67.6, 0.42], 6.78, 4.00, blend(pelvis, chest, 0.74), shade),
+    ring([cx, 70.1, 0.54], 7.55, 4.42, blend(pelvis, chest, 0.92), shade),
+    ring([cx, 72.3, 0.56], 8.28, 4.54, chest, shade),
+    ring([cx, 74.3, 0.48], 8.88, 4.58, chest, shade),
+    ring([cx, 76.6, 0.14], 10.75, 4.87, chest, shade),
+    ring([cx, 78.3, 0.04], 9.78, 4.46, chest, shade),
     ring([cx, 79.8, 0.03], 8.40, 3.95, chest, shade),
     ring([cx, 81.5, 0], 4.30, 3.47, neck, trim),
   ], 24);
@@ -297,8 +305,10 @@ export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
   const uniform = cut === "uniform";
   mesh.loft([
     ring([cx, 46.15, 0], 4, 2.61, joints.pelvis, uniform ? sash : pants),
-    ring([cx, 50.12, 0], uniform ? 7.28 : 8.35, uniform ? 3.37 : 4, joints.pelvis, uniform ? sash : pants),
-    ring([cx, 55.5, 0], 7.26, 4.25, joints.pelvis, uniform ? sash : pants),
+    ring([cx, 48.25, -0.12], uniform ? 6.5 : 7.20, uniform ? 3.12 : 3.68, joints.pelvis, uniform ? sash : pants),
+    ring([cx, 50.12, -0.16], uniform ? 7.28 : 8.10, uniform ? 3.37 : 4.16, joints.pelvis, uniform ? sash : pants),
+    ring([cx, 52.6, -0.06], uniform ? 7.33 : 8.02, uniform ? 3.8 : 4.36, joints.pelvis, uniform ? sash : pants),
+    ring([cx, 55.5, 0.12], 7.26, 4.25, joints.pelvis, uniform ? sash : pants),
   ], 18);
   if (cut === "training") {
     sleeves(mesh, coat, trim, false);
@@ -308,6 +318,7 @@ export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
         ring(move(t, 0, shortsCuff), 3.30, 3.49, thigh, trim),
         ring(move(t, 0, shortsCuff + 0.9), 3.36, 3.48, thigh, pants),
         ring(move(t, 0, -2.5), 3.55, 3.66, thigh, pants),
+        ring(move(t, Math.sign(cx - t[0]) * 0.9, 0.8), 3.72, 3.77, blend(thigh, joints.pelvis, 0.22), pants),
         ring(move(t, Math.sign(cx - t[0]) * 2.6, 4.6), 3.62, 3.70, blend(thigh, joints.pelvis, 0.60), pants),
       ]);
     }
