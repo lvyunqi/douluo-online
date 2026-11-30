@@ -9,6 +9,7 @@ import { lowTailRoots } from "./hair-motion";
 import { hairSplat, loftHair } from "./hair-splats";
 import { buildApricotHair } from "./cel-hair";
 import { skirtPoint, skirtSectors } from "./skirt-band";
+import { torsoBinding, torsoPanel, torsoSections } from "./torso";
 
 const cx = -1;
 const shortsCuff = -9;
@@ -123,60 +124,43 @@ function boot(mesh: AvatarMesh, tall: boolean, tint: string) {
 }
 
 function top(mesh: AvatarMesh, shade: string, trim: string, jacket: boolean, atlas?: AvatarAtlasId) {
-  const { pelvis, chest, neck } = joints;
   if (atlas) mesh.paint = ([x, y, z]) => {
     const v = (y - 54) / 27;
     const front = atlas === "academy" ? 0 : Math.min(1, Math.max(0, z / (atlas === "hanfu" ? 1.8 : 3.2)));
     const plain = atlas === "hanfu" ? 0.985 : 0.81;
     return atlasTile(atlas, 0, 1, 0.5 + (x - cx) / 21, v + (plain - plain * v) * front);
   };
-  mesh.loft([
-    // Closely spaced sections give the rib cage, waist and high hip their own
-    // silhouette. The same bind-space surface is used by every fitted top.
-    ring([cx, 53.4, 0.12], 7.50, 4.18, pelvis, trim),
-    ring([cx, 56.7, 0.20], 7.55, 4.46, pelvis, shade),
-    ring([cx, 59.5, 0.30], 7.00, 4.16, blend(pelvis, chest, 0.14), shade),
-    ring([cx, 62.5, 0.34], 6.25, 3.72, blend(pelvis, chest, 0.35), shade),
-    ring([cx, 65.0, 0.35], 6.33, 3.74, blend(pelvis, chest, 0.54), shade),
-    ring([cx, 67.6, 0.42], 6.78, 4.00, blend(pelvis, chest, 0.74), shade),
-    ring([cx, 70.1, 0.54], 7.55, 4.42, blend(pelvis, chest, 0.92), shade),
-    ring([cx, 72.3, 0.56], 8.28, 4.54, chest, shade),
-    ring([cx, 74.3, 0.48], 8.88, 4.58, chest, shade),
-    ring([cx, 76.6, 0.14], 10.75, 4.87, chest, shade),
-    ring([cx, 78.3, 0.04], 9.78, 4.46, chest, shade),
-    ring([cx, 79.8, 0.03], 8.40, 3.95, chest, shade),
-    ring([cx, 81.5, 0], 4.30, 3.47, neck, trim),
-  ], 24);
+  mesh.rings(torsoSections.length, 24, (row, theta) => {
+    const [y, width, depth, forward] = torsoSections[row];
+    const color = row === 0 || row === torsoSections.length - 1 ? trim : shade;
+    return mesh.vertex([cx + width * Math.cos(theta), y, forward + depth * Math.sin(theta)], color, torsoBinding(y));
+  });
   mesh.paint = undefined;
   if (!jacket) return;
-  const lapel = (edge: readonly Point[], side: number) => {
-    const inner = edge.map(([x, y, z]) => mesh.vertex([x, y, z], trim, chest));
-    const outer = edge.map(([x, y, z], i) =>
-      mesh.vertex([x + side * (i === edge.length - 1 ? 0.55 : 1.72), y, z - 0.1], "#d2b280", chest));
+  const lapel = (edge: readonly (readonly [number, number])[], side: number) => {
+    const outer = edge.map(([x, y], i) => [x + side * (i === edge.length - 1 ? 0.55 : 1.72), y] as const);
     for (let i = 1; i < edge.length; i++) {
       if (side > 0) {
-        mesh.triangle(inner[i - 1], inner[i], outer[i - 1]);
-        mesh.triangle(outer[i - 1], inner[i], outer[i]);
+        torsoPanel(mesh, edge[i - 1], edge[i], outer[i - 1], trim);
+        torsoPanel(mesh, outer[i - 1], edge[i], outer[i], "#d2b280");
       } else {
-        mesh.triangle(inner[i - 1], outer[i - 1], inner[i]);
-        mesh.triangle(outer[i - 1], outer[i], inner[i]);
+        torsoPanel(mesh, edge[i - 1], outer[i - 1], edge[i], trim);
+        torsoPanel(mesh, outer[i - 1], outer[i], edge[i], "#d2b280");
       }
     }
   };
-  lapel([[cx + 2.05, 81.12, 3.16], [cx + 1.1, 77.2, 4.97], [cx - 1.25, 72, 4.98], [cx - 4.0, 66.9, 4.45]], -1);
-  lapel([[cx - 3.37, 80.85, 3.4], [cx - 2.5, 77.2, 5.13], [cx - 0.2, 73.4, 5.18], [cx + 4.23, 66.9, 4.72], [cx + 2.25, 59.2, 4.43]], 1);
+  lapel([[cx + 2.05, 81.12], [cx + 1.1, 77.2], [cx - 1.25, 72], [cx - 4.0, 66.9]], -1);
+  lapel([[cx - 3.37, 80.85], [cx - 2.5, 77.2], [cx - 0.2, 73.4], [cx + 4.23, 66.9], [cx + 2.25, 59.2]], 1);
 }
 
 function academyCollar(mesh: AvatarMesh, collar: string, bow: string) {
-  const bone = joints.chest;
-  const v = (x: number, y: number, z: number, color: string) => mesh.vertex([cx + x, y, z], color, bone);
-  const left = v(-4.55, 79.4, 4.16, collar), right = v(4.55, 79.4, 4.16, collar);
-  const neck = v(0, 81.1, 3.42, collar), point = v(0, 72.7, 5.22, collar);
-  mesh.triangle(left, point, neck);
-  mesh.triangle(neck, point, right);
-  const knot = v(0, 74.4, 5.55, bow);
-  mesh.triangle(v(-3.0, 75.4, 5.42, bow), v(-2.9, 72.8, 5.42, bow), knot);
-  mesh.triangle(knot, v(2.9, 72.8, 5.42, bow), v(3.0, 75.4, 5.42, bow));
+  const left = [cx - 4.55, 79.4] as const, right = [cx + 4.55, 79.4] as const;
+  const neck = [cx, 81.1] as const, point = [cx, 72.7] as const;
+  torsoPanel(mesh, left, point, neck, collar);
+  torsoPanel(mesh, neck, point, right, collar);
+  const knot = [cx, 74.4] as const;
+  torsoPanel(mesh, [cx - 3, 75.4], [cx - 2.9, 72.8], knot, bow, 0.28);
+  torsoPanel(mesh, knot, [cx + 2.9, 72.8], [cx + 3, 75.4], bow, 0.28);
 }
 
 function sleeves(mesh: AvatarMesh, shade: string, trim: string, long: boolean, atlas?: AvatarAtlasId) {
@@ -305,9 +289,9 @@ export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
   const uniform = cut === "uniform";
   mesh.loft([
     ring([cx, 46.15, 0], 4, 2.61, joints.pelvis, uniform ? sash : pants),
-    ring([cx, 48.25, -0.12], uniform ? 6.5 : 7.20, uniform ? 3.12 : 3.68, joints.pelvis, uniform ? sash : pants),
-    ring([cx, 50.12, -0.16], uniform ? 7.28 : 8.10, uniform ? 3.37 : 4.16, joints.pelvis, uniform ? sash : pants),
-    ring([cx, 52.6, -0.06], uniform ? 7.33 : 8.02, uniform ? 3.8 : 4.36, joints.pelvis, uniform ? sash : pants),
+    ring([cx, 48.25, -0.12], uniform ? 6.5 : 6.95, uniform ? 3.12 : 3.68, joints.pelvis, uniform ? sash : pants),
+    ring([cx, 50.12, -0.16], uniform ? 7.28 : 7.75, uniform ? 3.37 : 4.16, joints.pelvis, uniform ? sash : pants),
+    ring([cx, 52.6, -0.06], uniform ? 7.33 : 7.72, uniform ? 3.8 : 4.36, joints.pelvis, uniform ? sash : pants),
     ring([cx, 55.5, 0.12], 7.26, 4.25, joints.pelvis, uniform ? sash : pants),
   ], 18);
   if (cut === "training") {
@@ -315,10 +299,10 @@ export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
     for (const [thigh] of joints.legs) {
       const t = heroBindPoint(thigh);
       mesh.loft([
-        ring(move(t, 0, shortsCuff), 3.30, 3.49, thigh, trim),
-        ring(move(t, 0, shortsCuff + 0.9), 3.36, 3.48, thigh, pants),
-        ring(move(t, 0, -2.5), 3.55, 3.66, thigh, pants),
-        ring(move(t, Math.sign(cx - t[0]) * 0.9, 0.8), 3.72, 3.77, blend(thigh, joints.pelvis, 0.22), pants),
+        ring(move(t, 0, shortsCuff), 3.12, 3.49, thigh, trim),
+        ring(move(t, 0, shortsCuff + 0.9), 3.18, 3.48, thigh, pants),
+        ring(move(t, 0, -2.5), 3.32, 3.66, thigh, pants),
+        ring(move(t, Math.sign(cx - t[0]) * 0.9, 0.8), 3.48, 3.77, blend(thigh, joints.pelvis, 0.22), pants),
         ring(move(t, Math.sign(cx - t[0]) * 2.6, 4.6), 3.62, 3.70, blend(thigh, joints.pelvis, 0.60), pants),
       ]);
     }

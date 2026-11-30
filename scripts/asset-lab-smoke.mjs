@@ -185,9 +185,9 @@ try {
   });
   assert.equal(imported.bones, 65);
   assert.equal(imported.bodyProfile, "female");
-  assert.ok(imported.bindHipWidth > 14 && imported.bindHipWidth < 15.5);
+  assert.ok(imported.bindHipWidth > 12 && imported.bindHipWidth < 13.5);
   assert.ok(imported.bindShoulderWidth > 20 && imported.bindShoulderWidth < 23);
-  assert.ok(imported.bindHipWidth / imported.bindShoulderWidth < .75);
+  assert.ok(imported.bindHipWidth / imported.bindShoulderWidth < .65);
   assert.equal(imported.segments, 64);
   assert.equal(imported.clips, 33);
   assert.equal(imported.clip, "Run");

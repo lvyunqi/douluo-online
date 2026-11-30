@@ -18,7 +18,7 @@ function fitJoint(id: number, dx: number, dy: number, dz: number, width: number,
   fits.set(id, { from, to: [from[0] + dx, from[1] + dy, from[2] + dz], width, depth });
 }
 
-fitJoint(joints.pelvis, 0, -0.85, 0, 1.04, 1.13);
+fitJoint(joints.pelvis, 0, -0.85, 0, 0.98, 1.10);
 fitJoint(joints.chest, 0, 0, 0, 0.985, 1.15);
 for (let i = 0; i < 2; i++) {
   const side = 2 * i - 1;
@@ -29,7 +29,7 @@ for (let i = 0; i < 2; i++) {
   fitJoint(elbow, -side * 1.04, 0.58, 0.12, 1.18, 1.15);
   fitJoint(wrist, -side * 0.74, 1.36, 0.18, 1.06, 1.05);
   fits.set(joints.extra.forearms[i], fits.get(elbow)!);
-  fitJoint(hip, side * 0.35, -0.95, 0, 1.14, 1.21);
+  fitJoint(hip, -side * 0.60, -0.95, 0, 1.08, 1.18);
   fitJoint(knee, -side * 0.30, -0.45, 0.35, 1.18, 1.17);
   fitJoint(ankle, -side * 0.35, 0, 0, 1.04, 1.04);
   fits.set(joints.extra.toes[i], fits.get(ankle)!);
