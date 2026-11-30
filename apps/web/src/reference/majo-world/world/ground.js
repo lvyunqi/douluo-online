@@ -10,6 +10,7 @@ import { WORLD, VEIL, POI, MOUNTAIN, MOAT, RIVERS, ROADS, FLATTEN, ANCHORS, SKY_
 import { veilAt, veilDist, moonDirAt, daylightAt, SUN_DIR } from './veil.js';
 import { AUTHORED_CORE, causeway, extensionWeight, outerGround, ORIGIN_Z } from '../../../world/planet/ground-chart.js';
 import { districtRoad } from '../../../world/planet/district-layout.js';
+import { trunkRoadDistance, shapeRoadBed } from '../../../world/planet/roads.js';
 
 export const SEA_LEVEL = WORLD.seaLevel;
 
@@ -55,7 +56,7 @@ export function riverDist(x, z) {
 export function roadDist(x, z) {
   let d = Infinity;
   if (x > 2280 && x < 3560) d = Math.abs(z - ORIGIN_Z);
-  if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return Math.min(d, districtRoad(x, z));
+  if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return Math.min(d, districtRoad(x, z), trunkRoadDistance(x, z));
   for (const r of ROADS) d = Math.min(d, distToPolyline(x, z, r.pts));
   return d;
 }
@@ -312,7 +313,7 @@ export function baseHeightAt(x, z) {
     return lerp(h, Math.max(h, 17), causeway(x, z));
   }
   const weight = extensionWeight(x, z);
-  const outer = outerGround(x, z);
+  const outer = shapeRoadBed(x, z, outerGround(x, z));
   if (weight >= 1) return outer;
   const h = poolBed(x, z, naturalHeightAt(x, z));
   const joined = lerp(h, outer, weight);

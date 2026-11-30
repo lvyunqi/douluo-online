@@ -6,6 +6,8 @@
 
 地面按 5,120 m 四叉树根块流送。父块保留到四个子块齐备，再一次替换。相邻块采样同一高度函数，沿边以裙边遮住不同 LOD 的网格误差。外部风草使用随相机移动的高度纹理，移动时重用重叠的行。树林由整数格索引播种，使用原画风的树型、材质、风动与阴影。
 
+十条陆路合计 168.2 km，从史莱克东驿道接往星斗大森林，再分向各城镇。打包前在 128 m 高程网格上用 A* 选线，绕开水域和陡坡。道路折角只有通过坡度和底土检查才切圆，沿线每隔最多 16 m 校核一次地表。成品存整数米坐标和分米高程，约 30 KB。地形按 192 m 分桶查询附近路段，用平滑权重接起路基和肩坡。草地、地形和舆图读取同一条线，服务端沿用原有移动与碰撞处理。
+
 各地共用《魔女之旅》参考项目的建筑和市集工厂。四座都城保留各自的屋瓦和摊棚配色，路侧住宅向后让出广场，石灯、花槽、摊棚和喷泉沿广场布置。建筑和街具先量脚下高程再补地基，按 28 m 合批。手机最多保留最近两个街区的合批网格。浏览器和 Rust 从同一份街区布置生成墙体和街具的落脚碰撞。修改布置后执行 `node apps/web/scripts/bake-districts.mjs`，流水线检查结果。服务端只接受目录中的到达点。
 
 ## 展台及验收
@@ -14,6 +16,7 @@
 - `assetLab.select(id)` 选择取景点，`assetLab.snapshot()` 返回当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
 - `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。
 - 设 `DOULUO_VERIFY_LANDMARKS=1` 回归新地标、重复进入和街区缓存。可直接打开[白虎公爵府展台](https://douluo.mryunqi.com/?view=assets&asset=world-white-tiger)。
+- 设 `DOULUO_VERIFY_ROADS=1` 检查舆图路线及[史莱克至星斗驿道展台](https://douluo.mryunqi.com/?view=assets&asset=east-trunk-road)。
 
 [猎魂草场联机地形测试](https://douluo.mryunqi.com/?region=meadow&tools=terrain)可在出生点附近触发一次凹坑。服务端检验触发距离，只发 15 字节的事件 ID、厘米坐标和剩余时间。浏览器按位置和 ID 算种子，重建凹坑并在 8 秒后恢复。迟到的游客收到同一事件和剩余时间。运行 `terrain-online-smoke.mjs` 检查传播、迟到重放和恢复。
 

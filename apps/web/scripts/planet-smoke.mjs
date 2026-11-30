@@ -48,6 +48,7 @@ try {
     }, id);
     assert.equal(report.selected, id);
     assert.ok(report.tiles.visible > 0 && report.tiles.level <= 9);
+    if (process.env.DOULUO_VERIFY_ROADS) assert.equal(report.roads, 10);
     await page.screenshot({ path: `${out}/planet-${id}.jpg`, type: "jpeg", quality: 86 });
     console.log(id, report.tiles);
   }

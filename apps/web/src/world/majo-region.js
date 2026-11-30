@@ -14,6 +14,7 @@ import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground
 import { createWoodland } from "./planet/woodland.js";
 import { createDistricts } from "./planet/districts.js";
 import { settlements } from "./planet/district-layout.js";
+import { roads } from "./planet/roads.js";
 import manifest from "../reference/majo-world/manifest.json";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
@@ -52,6 +53,9 @@ export const surveyNames = {
   meadow: "猎魂草场", lake: "西风湖", city: "远钟城街区",
   causeway: "史莱克东驿道",
 };
+const [[roadX, roadZ], [nextX, nextZ]] = roads[0].points.slice(5, 7);
+surveys["east-trunk-road"] = [roadX, roadZ, Math.atan2(roadX - nextX, roadZ - nextZ), 10, 0.26];
+surveyNames["east-trunk-road"] = "史莱克至星斗驿道";
 for (const { route, id, name, x, z } of destinations.values()) {
   if (route === 0 || id === "meadow") continue;
   const wood = id === "forest";

@@ -5,7 +5,8 @@ import "../map-hud.js";
 import { CIRCUMFERENCE, RADIUS, places, toSphere, tileAddress } from "./coordinates.js";
 import { continentalHeight } from "./continent.js";
 import { PlanetTerrain } from "./terrain.js";
-import { destinations } from "./ground-chart.js";
+import { chartLocation, destinations } from "./ground-chart.js";
+import { roads } from "./roads.js";
 
 const el = (id) => document.getElementById(id);
 const root = el("atlas"), canvas = el("planet");
@@ -18,6 +19,23 @@ const sea = new T.Mesh(new T.SphereGeometry(1, 192, 96), new T.MeshPhongMaterial
   color: "#488993", shininess: 30, specular: "#77aeb4",
 }));
 scene.add(sea);
+const routes = new Float32Array(roads.reduce((count, { points }) => count + (points.length - 1) * 6, 0));
+let routeVertex = 0;
+function appendRoutePoint([x, z, y]) {
+  const { east, north } = chartLocation(x, z);
+  const radius = 1 + (y / 10 + 110) / RADIUS;
+  for (const axis of toSphere(east, north)) routes[routeVertex++] = axis * radius;
+}
+for (const { points } of roads) for (let i = 1; i < points.length; i++) {
+  appendRoutePoint(points[i - 1]);
+  appendRoutePoint(points[i]);
+}
+const routeGeometry = new T.BufferGeometry();
+routeGeometry.setAttribute("position", new T.BufferAttribute(routes, 3));
+const roadLines = new T.LineSegments(routeGeometry, new T.LineBasicMaterial({
+  color: "#ffe8aa", transparent: true, opacity: 0.7,
+}));
+scene.add(roadLines);
 const haze = new T.Mesh(sea.geometry, new T.ShaderMaterial({
   transparent: true, depthWrite: false, side: T.BackSide,
   vertexShader: `
@@ -122,6 +140,7 @@ function draw(now) {
     camera.updateProjectionMatrix();
   }
   haze.visible = camera.position.length() > 1.4;
+  roadLines.visible = selected !== "globe";
   camera.updateMatrixWorld();
   terrain.update(camera, height);
   const placed = [];
@@ -165,7 +184,7 @@ void import("../../ui-fonts.css");
 
 function snapshot() {
   return { ready, selected, radius: RADIUS, circumference: CIRCUMFERENCE,
-    camera: camera.position.toArray(), tiles: terrain.stats() };
+    camera: camera.position.toArray(), tiles: terrain.stats(), roads: roads.length };
 }
 
 window.planetLab = {

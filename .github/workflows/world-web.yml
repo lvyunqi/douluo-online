@@ -27,6 +27,7 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: node scripts/bake-districts.mjs --check
+      - run: node scripts/bake-roads.mjs --check
       - run: npm run build
       - name: Verify and compress the web package
         run: |

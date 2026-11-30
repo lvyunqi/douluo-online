@@ -148,6 +148,20 @@ try {
     }
     assert.deepEqual(errors, []);
   }
+  if (process.env.DOULUO_VERIFY_ROADS) {
+    const report = await page.evaluate(() => {
+      const lab = window.assetLab;
+      lab.select("east-trunk-road");
+      const { position: [x, , z], terrain, flora } = lab.step(8);
+      return { road: lab.sample(x, z), verge: lab.sample(x, z + 60), terrain, flora };
+    });
+    assert.ok(report.road.road < 0.05);
+    assert.ok(report.verge.road > 5);
+    assert.ok(report.terrain.drawn > 0 && report.flora.grassTriangles > 0);
+    assert.deepEqual(errors, []);
+    await page.screenshot({ path: `${output}/east-trunk-road.jpg`, type: "jpeg", quality: 86, timeout: 45000 });
+    console.log("trunk road", JSON.stringify(report));
+  }
   if (handheld) {
     const proof = await page.evaluate(() => {
       const lab = window.assetLab;
