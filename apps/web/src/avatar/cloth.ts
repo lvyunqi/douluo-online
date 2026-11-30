@@ -73,6 +73,12 @@ export class AvatarCloth {
       this.frame.fromArray(this.joints,legJoints[i]*16);
       this.legs[i].copy(this.bind[i]).applyMatrix4(this.frame).applyMatrix4(this.root).toArray(this.colliders,i*3);
     }
+    // The rounded thigh cap belongs below the hip crease. Extending a full
+    // capsule to the hip pivot falsely puts the pinned waistband inside it.
+    for (const side of [0,3]) {
+      this.point.subVectors(this.legs[side+1],this.legs[side]);
+      this.legs[side].addScaledVector(this.point,.9/this.point.length()).toArray(this.colliders,side*3);
+    }
     this.acceleration[0] = wind*(2.8+1.1*Math.sin(seconds*1.4));
     this.acceleration[2] = wind*(1.8+.7*Math.sin(seconds*.93));
     const positions = solver.update(dt,this.targets,this.colliders,this.acceleration,reset || this.replaced);

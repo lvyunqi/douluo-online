@@ -108,7 +108,7 @@ export class ClothSurface {
       if (weight === 0) continue;
       const ai = a*3, bi = b*3;
       const dx = p[ai]-p[bi], dy = p[ai+1]-p[bi+1], dz = p[ai+2]-p[bi+2];
-      const length = Math.hypot(dx,dy,dz);
+      const length = Math.sqrt(dx*dx+dy*dy+dz*dz);
       if (length < 1e-8) continue;
       const alpha = compliance * 120 * 120;
       const delta = (this.lengths[i]-length-alpha*this.multipliers[i]) / (weight+alpha);
@@ -130,8 +130,9 @@ export class ClothSurface {
         const x = positions[k]-colliders[ai], y = positions[k+1]-colliders[ai+1], z = positions[k+2]-colliders[ai+2];
         const along = Math.max(0,Math.min(1,(x*sx+y*sy+z*sz)/(sx*sx+sy*sy+sz*sz || 1)));
         let nx = x-along*sx, ny = y-along*sy, nz = z-along*sz;
-        const distance = Math.hypot(nx,ny,nz), support = radius+this.clearance;
-        if (distance >= support) continue;
+        const distance2 = nx*nx+ny*ny+nz*nz, support = radius+this.clearance;
+        if (distance2 >= support*support) continue;
+        const distance = Math.sqrt(distance2);
         // A collapsed contact has a deterministic radial escape direction.
         if (distance < 1e-8) { nx = 0; ny = 0; nz = 1; }
         else { nx /= distance; ny /= distance; nz /= distance; }
@@ -196,7 +197,10 @@ export class ClothSurface {
       for (let i = 0; i < pinned.length; i++) {
         for (let axis = 0; axis < 3; axis++) {
           const k = i*3+axis;
-          this.rendered[k] = pinned[i] ? targets[k] : this.beforeStep[k]+(p[k]-this.beforeStep[k])*frame.alpha;
+          // Predict less than one fixed step to match the current body pose.
+          // A whole-step delayed cloth surface would collide with the next
+          // body pose and create stretched edges during fast limb motion.
+          this.rendered[k] = pinned[i] ? targets[k] : p[k]+(p[k]-this.beforeStep[k])*frame.alpha;
         }
       }
       // Interpolation is also constrained against the current animated body.
