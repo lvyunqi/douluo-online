@@ -8,7 +8,6 @@ import { VEIL, POI, MOUNTAIN } from '../../data/world.js';
 import { DATA_HALF } from './textures.js';
 import { plotGLSL, ROW_SPACE, HILL_SPACE } from './paddyLayout.js';
 import { meadowPattern } from '../flora/meadowPattern.js';
-import { districts } from '../../../../world/planet/district-layout.js';
 
 /** sRGB hex -> GLSL vec3 literal in linear space. */
 export function lin(hex, k = 1) {
@@ -60,7 +59,9 @@ export const GRASS_TOP = 'vec3(1.07, 1.1, 0.98)';
 export const terrainGLSL = GROUND_TINT_GLSL + plotGLSL + /* glsl */`
 uniform vec4 trGust;   // wind direction xz, strength (0.15..1.6), grass time: the grass's travelling sheen
 uniform sampler2D trData;
-uniform vec2 trDistricts[4];
+uniform sampler2D trExterior;
+uniform vec4 trExteriorBounds;
+uniform vec4 trTown;
 uniform sampler2D trScorch;
 uniform sampler2D trNoise;
 uniform float trTime;
@@ -172,9 +173,11 @@ vec4 trD = texture2D(trData, trUV);
 vec4 trS = texture2D(trScorch, trUV);
 if (any(lessThan(trUV, vec2(0.0))) || any(greaterThan(trUV, vec2(1.0)))) {
   float lane = (trP.x > 2280.0 && trP.x < 3560.0) ? abs(trP.z - 62.0) : 30.0;
-  for (int i = 0; i < 4; i++) {
-    vec2 d = abs(trP.xz - trDistricts[i]);
-    if (d.x < 60.0 && d.y < 12.0) lane = min(lane, d.y / 2.8 + smoothstep(54.0, 60.0, d.x) * 8.0);
+  if (trExteriorBounds.z > 0.0) {
+    vec2 extUV = (trP.xz - trExteriorBounds.xy) * trExteriorBounds.z;
+    vec2 edge = 0.5 - abs(extUV - 0.5);
+    float coverage = smoothstep(0.0, 0.085, min(edge.x, edge.y));
+    if (coverage > 0.0) lane = min(lane, mix(30.0, texture2D(trExterior, extUV).g, coverage));
   }
   trD = vec4(trH, lane, 120.0, 0.0);
   trS = vec4(0.0);
@@ -273,6 +276,15 @@ for (int i = 0; i < 8; i++) {
   float pr = fract(s.w) * s.z;
   float pw = 1.0 - smoothstep(pr, pr + 2.5, d + (n3 - 0.5) * 2.0);
   if (pw > plaza) { plaza = pw; setKind = floor(s.w); setD = d; setR = pr; }
+}
+if (trTown.w > 0.0) {
+  vec2 delta = abs(trP.xz - trTown.xy);
+  float pavedTown = 1.0 - smoothstep(52.0, 73.0, max(delta.x, delta.y));
+  if (pavedTown > inSet) { inSet = pavedTown; setKind = 2.0; }
+  vec2 square = abs(trP.xz - trTown.xy - vec2(trTown.z, 0.0));
+  float fringe = max(square.x - 8.5, square.y - 7.8) + (n3 - 0.5) * 0.7;
+  float townPlaza = 1.0 - smoothstep(0.0, 1.8, fringe);
+  if (townPlaza > plaza) { plaza = townPlaza; setKind = 2.0; setD = length(square); setR = 9.0; }
 }
 
 // ---- farm plots around the morning-glory village
@@ -711,13 +723,14 @@ totalEmissiveRadiance += ${C.glowTeal} * trLichen * 0.05 * (1.0 - smoothstep(60.
 totalEmissiveRadiance += vec3(1.0, 0.98, 0.92) * sparkle * sparkle * 0.9 * (1.0 - wNight * 0.7);
 `;
 
-export function createTerrainMaterial({ data, noise, scorch, detail, quality = 'high' }) {
+export function createTerrainMaterial({ data, noise, scorch, detail, exterior, quality = 'high' }) {
   const m = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient() });
   m.name = 'terrain';
   const settle = SETTLE.map(([id, w]) => new THREE.Vector4(POI[id].x, POI[id].z, POI[id].id === 'palace' ? 54 : POI[id].r, w));
   const uniforms = {
     trData: { value: data }, trScorch: { value: scorch }, trNoise: { value: noise }, trTime: { value: 0 },
-    trDistricts: { value: districts.map(({ x, z }) => new THREE.Vector2(x, z)) },
+    trExterior: { value: exterior.texture }, trExteriorBounds: { value: exterior.bounds },
+    trTown: { value: new THREE.Vector4() },
     trVeil: { value: new THREE.Vector4(VEIL.x, VEIL.z, VEIL.inner, VEIL.outer) },
     trMount: { value: new THREE.Vector4(MOUNTAIN.x, MOUNTAIN.z, MOUNTAIN.rx, MOUNTAIN.rz) },
     trSettle: { value: settle },

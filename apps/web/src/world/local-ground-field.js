@@ -49,9 +49,9 @@ export function createLocalGroundField() {
           const px = nextLeft + (i + 0.5) * STEP;
           const at = row + i * 4;
           scratch[at] = toHalf(heightAt(px, pz) - datum);
-          scratch[at + 1] = toHalf(Math.min(30, roadDist(px, pz)));
+          scratch[at + 1] = toHalf(roadDist(px, pz, 30));
           scratch[at + 2] = Math.max(Math.abs(px), Math.abs(pz)) < 2700
-            ? toHalf(Math.min(120, riverDist(px, pz))) : farRiver;
+            ? toHalf(riverDist(px, pz, 120)) : farRiver;
         }
       }
       const prev = pixels;

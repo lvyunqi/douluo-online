@@ -51,6 +51,7 @@ export function streetLamp(g, iron, brass, lite) {
   I.lathe([[0.085, 0.8], [0.068, 3.42]], sg);
   Br.lathe([[0.07, 1.12], [0.12, 1.16], [0.12, 1.26], [0.07, 1.3]], 8);
   Br.lathe([[0.068, 3.38], [0.14, 3.52], [0.2, 3.7], [0.25, 3.78], [0.08, 3.82]], 10);
+  if (lite) Br.lathe([[0.16, 3.8], [0.25, 3.93], [0.25, 4.57]], 4, 0, 0, 0, 0, Math.PI / 4, true);
   for (let k = 0; k < (lite ? 0 : 4); k++) {
     const a = Math.PI / 4 + (k * Math.PI) / 2, px = Math.sin(a) * 0.34, pz = Math.cos(a) * 0.34;
     I.box(px - 0.018, 3.78, pz - 0.018, px + 0.018, 4.58, pz + 0.018, 'nypy');

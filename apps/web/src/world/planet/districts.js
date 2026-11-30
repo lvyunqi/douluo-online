@@ -30,11 +30,11 @@ export function createDistricts(G) {
     for (const { x, z, w, d, yaw, variant } of area.houses) {
       const asset = variant === 3
         ? building({ w, d, base: 0.4, wallH: 4.5, pitch: 2.6,
-          front: ["plaster", "lattice", "lattice", "plaster"], left: "plaster", right: "plaster",
+          front: ["plaster", "lattice", "lattice", "plaster"], left: "plaster", right: "plaster", latticeSpacing: 0.36,
           back: "plaster", plasterMat, postMat: toon(area.hall, { surface: "paint" }),
           roof: { style: "irimoya", h: 3.2, over: 1.15, mat: roofMat } })
         : variant === 4 ? kura({ w, d, roofMat })
-          : townHouse({ w, d, plasterMat, roofMat, roofStyle: variant === 1 ? "irimoya" : "gable" });
+          : townHouse({ w, d, plasterMat, roofMat, latticeSpacing: 0.28, roofStyle: variant === 1 ? "irimoya" : "gable" });
       site.building(asset, x, z, yaw, null, { solid: false, roofPads: false });
     }
     const stone = mat.plaster(area.plaster), iron = mat.paint(0x303647), bronze = mat.paint(0xb99453);
@@ -59,6 +59,9 @@ export function createDistricts(G) {
       if (area === visible) return;
       if (visible) groups.get(visible.id).visible = false;
       visible = area;
+      const paving = G.terrain.uniforms.trTown.value;
+      if (area) paving.set(area.x, area.z, area.square, 1);
+      else paving.w = 0;
       if (!area) return;
       const group = groups.get(area.id) ?? build(area);
       groups.delete(area.id);

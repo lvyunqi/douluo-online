@@ -86,8 +86,8 @@ export function fillDataRow(arr, j) {
       arr[o] = toHalf(h);
       // footpaths / rivers only matter on land; skip the open sea (cheap early-out)
       if (h > -15.5) {
-        arr[o + 1] = toHalf(Math.min(ROAD_CAP, roadDist(x, z)));
-        arr[o + 2] = toHalf(Math.min(RIVER_CAP, riverDist(x, z)));
+        arr[o + 1] = toHalf(roadDist(x, z, ROAD_CAP));
+        arr[o + 2] = toHalf(riverDist(x, z, RIVER_CAP));
       } else { arr[o + 1] = toHalf(ROAD_CAP); arr[o + 2] = toHalf(RIVER_CAP); }
       arr[o + 3] = 0;
     }

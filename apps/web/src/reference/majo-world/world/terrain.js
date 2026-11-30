@@ -12,6 +12,7 @@ import { createWater } from './water.js';
 import { bakeDetail } from './terrain/detail.js';
 import { createClutter } from './terrain/clutter.js';
 import { createPaddies } from './terrain/paddies.js';
+import { createLocalGroundField } from '../../../world/local-ground-field.js';
 
 const _cam = new THREE.Vector3();
 
@@ -31,7 +32,8 @@ export const terrainSystem = {
     let detail = null;
     try { const t0 = performance.now(); detail = bakeDetail(G.renderer, q === 'low' ? 256 : 512); detail.ms = performance.now() - t0; }
     catch (e) { G.reportError('terrain:detail', e); }
-    const material = createTerrainMaterial({ data, noise, scorch: scorch.tex, detail, quality: q });
+    const exterior = createLocalGroundField();
+    const material = createTerrainMaterial({ data, noise, scorch: scorch.tex, detail, exterior, quality: q });
     const U = material.userData.uniforms;
     const K = q === 'low' ? 0.9 : q === 'med' ? 1.1 : 1.25;
     const lod = new TerrainLOD(material, { slots: q === 'low' ? 160 : 220, K });
@@ -44,7 +46,7 @@ export const terrainSystem = {
     const refineAround = (budget) => { lod.update(_cam.copy(G.camera.position), budget); U.trLodCam.value.copy(_cam); };
 
     const api = {
-      mesh: lod.mesh, material, uniforms: U, lod, scorchLayer: scorch, dataTexture: data, noiseTexture: noise, detail,
+      mesh: lod.mesh, material, uniforms: U, lod, exterior, scorchLayer: scorch, dataTexture: data, noiseTexture: noise, detail,
       /** Ground height as the data texture holds it (2 m texels, half floats): what draped fx discs lie on. */
       dataHeightAt: (x, z) => dataHeightAt(data, x, z),
       /** ★ Re-sample the ground inside [x0,x1]×[z0,z1] (world metres): chunks in view are rebuilt now. */
@@ -66,7 +68,7 @@ export const terrainSystem = {
       /** Build every chunk the current camera needs right now (after a teleport or a cut). */
       settle() { refineAround(Infinity); },
       /** { drawn, built, builds, buildMs, triangles, pending } of the land mesh. */
-      stats() { return { ...lod.stats }; },
+      stats() { return { ...lod.stats, exterior: exterior.bounds.toArray() }; },
       /** Debug: show the baked detail layers as a 4×3 sheet in front of the camera (true / false). */
       previewDetail(on = true) {
         if (!detail) return false;

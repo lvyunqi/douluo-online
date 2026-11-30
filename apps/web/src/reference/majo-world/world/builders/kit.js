@@ -1424,8 +1424,9 @@ function panel(g, kind, x0, x1, zf, y0, y1, o) {
     g.add(box(w, 0.07, 0.14, frame, cx, y0 + kick, zf)); g.add(box(w, 0.07, 0.14, frame, cx, y0 + top, zf));
   } else if (kind === 'lattice') {
     g.add(box(w - 0.04, h - 0.3, 0.06, o.winMat || M.paper(), cx, y0 + 0.15 + (h - 0.3) / 2, zf - 0.03));
-    const n = Math.max(3, Math.round(w / 0.12));
-    for (let i = 0; i <= n; i++) g.add(box(0.045, h - 0.3, 0.08, frame, x0 + (w * i) / n, y0 + 0.15 + (h - 0.3) / 2, zf + 0.04));
+    const spacing = o.latticeSpacing ?? 0.12;
+    const n = Math.max(3, Math.round(w / spacing));
+    for (let i = 0; i <= n; i++) g.add(box(spacing * 0.375, h - 0.3, 0.08, frame, x0 + (w * i) / n, y0 + 0.15 + (h - 0.3) / 2, zf + 0.04));
     g.add(box(w, 0.3, 0.18, frame, cx, y0 + 0.15, zf));
   }
 }
@@ -1493,7 +1494,7 @@ export function building(o) {
     }
   }
   // walls
-  const po = { winMat: o.winMat, frameMat: o.frameMat, boardMat: o.boardMat, plasterMat: o.plasterMat, koshi: o.koshi };
+  const po = { winMat: o.winMat, frameMat: o.frameMat, boardMat: o.boardMat, plasterMat: o.plasterMat, koshi: o.koshi, latticeSpacing: o.latticeSpacing };
   wallSide(g, o.front ?? 'shoji', 'front', hw, hd, fy, ty, pitch, po);
   wallSide(g, o.back ?? 'plaster', 'back', hw, hd, fy, ty, pitch, po);
   wallSide(g, o.left ?? 'plaster', 'left', hw, hd, fy, ty, pitch, po);
@@ -1581,7 +1582,7 @@ export function townHouse(o) {
   const g = new THREE.Group();
   const W = o.w ?? 6, D = o.d ?? 6, hw = W / 2, hd = D / 2;
   const winMat = o.winMat || M.paper();
-  const lower = building({ w: W, d: D, wallH: 2.7, base: 0.3, front: ['lattice', 'lattice', 'open', 'lattice'], left: 'wood', right: 'wood', back: 'plaster', winMat, pitch: W / 4, plasterMat: o.plasterMat,
+  const lower = building({ w: W, d: D, wallH: 2.7, base: 0.3, front: ['lattice', 'lattice', 'open', 'lattice'], left: 'wood', right: 'wood', back: 'plaster', winMat, pitch: W / 4, plasterMat: o.plasterMat, latticeSpacing: o.latticeSpacing,
     postMat: M.woodDark(), roof: { style: 'gable', over: 0.1, h: 0.01 } });
   // remove the lower roof (keep posts/walls): rebuild below with a pent roof instead
   lower.group.remove(lower.roof.group);

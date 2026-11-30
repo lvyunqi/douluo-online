@@ -23,7 +23,6 @@ import { BELL } from '../../data/bellcrown.js';
 import { createSlipstream } from './slipstream.js';
 import { plantWake, plantWakeGLSL } from './wake-field.js';
 import { meadowPattern } from './meadowPattern.js';
-import { createLocalGroundField } from '../../../../world/local-ground-field.js';
 
 const lin = (hex, k = 1) => { const c = new THREE.Color().setHex(hex); return `vec3(${(c.r * k).toFixed(4)}, ${(c.g * k).toFixed(4)}, ${(c.b * k).toFixed(4)})`; };
 const MAXC = 24;      // grass-free discs: transient clears (≤ MAXT) + the persistent scars nearest the camera
@@ -517,7 +516,8 @@ export function createGrass(G) {
   const dens = Math.max(0.3, q.density ?? 1);
   const wake = createSlipstream(G);
   const authoredBox = new THREE.Vector4(-ATLAS_HALF, -ATLAS_HALF, 1 / (2 * ATLAS_HALF), 0);
-  let exterior, exteriorActive = false;
+  const exterior = TR.exterior;
+  let exteriorActive = false;
   plantWake.gMeadowMemory.value = wake.field.texture;
   plantWake.gMeadowBounds.value = wake.field.bounds;
   const shared = {
@@ -716,7 +716,6 @@ export function createGrass(G) {
       const edge = Math.max(Math.abs(cam.position.x), Math.abs(cam.position.z));
       const outside = edge > ATLAS_HALF - FS / 2 - (exteriorActive ? 64 : 16);
       if (outside !== exteriorActive) {
-        if (outside) exterior ??= createLocalGroundField();
         shared.gData.value = outside ? exterior.texture : TR.dataTexture;
         shared.gDataBox.value = outside ? exterior.bounds : authoredBox;
         exteriorActive = outside;

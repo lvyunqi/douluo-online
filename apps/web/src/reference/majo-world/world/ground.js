@@ -11,10 +11,13 @@ import { veilAt, veilDist, moonDirAt, daylightAt, SUN_DIR } from './veil.js';
 import { AUTHORED_CORE, causeway, extensionWeight, outerGround, ORIGIN_Z } from '../../../world/planet/ground-chart.js';
 import { districtRoad } from '../../../world/planet/district-layout.js';
 import { trunkRoadDistance, shapeRoadBed } from '../../../world/planet/roads.js';
+import { createPolylineField } from '../../../world/polyline-field.js';
 
 export const SEA_LEVEL = WORLD.seaLevel;
 
 const gauss = (x, z, cx, cz, s) => Math.exp(-(((x - cx) ** 2 + (z - cz) ** 2) / (s * s)));
+const riverField = createPolylineField(RIVERS, 120);
+const roadField = createPolylineField(ROADS, 30);
 
 // Height sampling is also used by collision, foliage, fields and terrain deformation.
 const ridgeBins = new Map();
@@ -42,21 +45,23 @@ function routeHeight(x,z) {
   }
   // A footpath traverses the saddle. Roll the banks in outside its shoulders
   // instead of tipping the whole road sideways on the steep face of the knoll.
-  if (shoulder>0) shoulder*=.14+.86*smoothstep(4,19,roadDist(x,z));
+  if (shoulder>0) shoulder*=.14+.86*smoothstep(4,19,roadDist(x,z,19));
   return crown+shoulder;
 }
 
 /** Distance to the nearest river centreline (metres). */
-export function riverDist(x, z) {
-  let d = Infinity;
+export function riverDist(x, z, cap = Infinity) {
+  if (cap <= 120) return riverField(x, z, cap);
+  let d = cap;
   for (const r of RIVERS) d = Math.min(d, distToPolyline(x, z, r.pts));
   return d;
 }
 /** Distance to the nearest footpath centreline (metres). Paths are ~3 m wide. */
-export function roadDist(x, z) {
-  let d = Infinity;
-  if (x > 2280 && x < 3560) d = Math.abs(z - ORIGIN_Z);
+export function roadDist(x, z, cap = Infinity) {
+  let d = cap;
+  if (x > 2280 && x < 3560) d = Math.min(d, Math.abs(z - ORIGIN_Z));
   if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return Math.min(d, districtRoad(x, z), trunkRoadDistance(x, z));
+  if (d <= 30) return roadField(x, z, d);
   for (const r of ROADS) d = Math.min(d, distToPolyline(x, z, r.pts));
   return d;
 }
@@ -379,7 +384,7 @@ export function naturalHeightAt(x, z) {
     const rise = Math.max(0,h-72);
     h += rise*(.10*noise2(x*.021,z*.025)+.050*noise2(x*.050,z*.046));
   }
-  const dr=riverDist(x,z);
+  const dr=riverDist(x,z,55);
   if(dr<55)h=lerp(h,-2.4,smoothstep(54,5,dr));
   h=lerp(-17,h,smoothstep(-42,46,coast));
   for(const f of FLATTEN){
