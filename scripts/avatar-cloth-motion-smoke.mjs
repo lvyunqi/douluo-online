@@ -41,7 +41,22 @@ try {
           rig.sample(clip,seconds,reset ? 0 : step,1,heading,true,reset,1.2);
           cloth.sample(seconds,1.2,reset ? 0 : step,reset,rig.yaw);
           const metrics = cloth.inspect();
-          if (metrics.maxStretch > maxStretch) { maxStretch = metrics.maxStretch; worstFrame = { frame, clip, seconds }; }
+          if (metrics.maxStretch > maxStretch) {
+            maxStretch = metrics.maxStretch;
+            const solver = cloth.current.solver;
+            let ratio = 1, edge;
+            solver.options.edges.forEach((candidate,i) => {
+              if (candidate.compliance > 1e-7 || candidate.restLength !== undefined) return;
+              const a = candidate.a*3, b = candidate.b*3, p = solver.rendered;
+              const stretch = Math.hypot(p[a]-p[b],p[a+1]-p[b+1],p[a+2]-p[b+2])/solver.lengths[i];
+              if (stretch > ratio) {
+                ratio = stretch;
+                edge = { a: candidate.a, b: candidate.b, length: solver.lengths[i],
+                  positionA: Array.from(p.subarray(a,a+3)), positionB: Array.from(p.subarray(b,b+3)) };
+              }
+            });
+            worstFrame = { frame, clip, seconds, edge };
+          }
           for (let at = 0; at < positions.length; at += 4) {
             const p = positions.subarray(at,at+3);
             assert.ok(p.every(Number.isFinite),`${outfit} ${clip} finite at ${hz} Hz`);

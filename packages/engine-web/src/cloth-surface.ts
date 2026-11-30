@@ -41,7 +41,7 @@ export function clothGridEdges(columns: number, rows: number, wrap = false): Clo
   const edges: ClothEdge[] = [];
   const add = (a: number, column: number, row: number, compliance: number, contact: boolean) => {
     if (row < rows && (wrap || column < columns))
-      edges.push({ a, b: row * columns + column % columns, compliance, contact, maxLengthOnly: compliance > 0 });
+      edges.push({ a, b: row * columns + column % columns, compliance, contact, maxLengthOnly: true });
   };
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
@@ -178,8 +178,8 @@ export class ClothSurface {
       const dx = p[ai]-p[bi], dy = p[ai+1]-p[bi+1], dz = p[ai+2]-p[bi+2];
       const length = Math.sqrt(dx*dx+dy*dy+dz*dz);
       if (length < 1e-8) continue;
-      // Cloth buckles under compression. Holding both diagonals and long
-      // bending chords at their full lengths fights folding around a knee.
+      // A coarse edge represents fabric that can buckle below grid resolution.
+      // Forcing a compressed edge apart wedges the sheet against moving legs.
       if (maxLengthOnly && length < this.lengths[i]) { this.multipliers[i] = 0; continue; }
       const alpha = compliance * this.stepHz * this.stepHz;
       const delta = (this.lengths[i]-length-alpha*this.multipliers[i]) / (weight+alpha);
@@ -329,8 +329,8 @@ export class ClothSurface {
   get maxStretch() {
     let result = 1;
     const p = this.rendered;
-    this.options.edges.forEach(({ a, b, compliance, maxLengthOnly }, i) => {
-      if (compliance > 1e-7 || maxLengthOnly) return;
+    this.options.edges.forEach(({ a, b, compliance, restLength }, i) => {
+      if (compliance > 1e-7 || restLength !== undefined) return;
       const length = Math.hypot(p[a*3]-p[b*3],p[a*3+1]-p[b*3+1],p[a*3+2]-p[b*3+2]);
       result = Math.max(result,length/this.lengths[i]);
     });
