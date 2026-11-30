@@ -28,6 +28,15 @@ const tileSize = 72;
 const stampSize = 32;
 const stampCount = 4;
 
+// Render low plants after opaque geometry. Their fine contours do not need
+// their own depth or ink, but walls, trees and actors can still occlude them.
+export const groundPlantMaterial = {
+  transparent: true,
+  forceSinglePass: true,
+  depthWrite: false,
+  blending: NoBlending,
+};
+
 function pigmentCorner(x: number, z: number, map: number) {
   let hash = Math.imul(x + 31 * map, 0x1f123bb5) ^ Math.imul(z, 0x5f356495);
   hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
@@ -161,10 +170,7 @@ export class MeadowGrass {
   constructor(wind: PlantWind, environment: EnvironmentUniforms) {
     this.material = new ShaderMaterial({
       side: DoubleSide,
-      forceSinglePass: true,
-      transparent: true,
-      depthWrite: false,
-      blending: NoBlending,
+      ...groundPlantMaterial,
       uniforms: {
         ...environment,
         brushStamps: { value: grassStamps() },

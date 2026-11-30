@@ -17,7 +17,7 @@ import { groveArt, plantPatch } from "./vegetation";
 import { treeSpecies, treeSites } from "./botany";
 import { stream, trail, bridgeX, bridgeZ } from "./stream";
 import { springRock } from "./creek-art";
-import { paintGrassFloor } from "./meadow-grass";
+import { groundPlantMaterial, paintGrassFloor } from "./meadow-grass";
 
 const WOOD = "#815140",
   EAVE = "#354354",
@@ -33,6 +33,7 @@ export const brushMaterial = (
   new ShaderMaterial({
     side: DoubleSide,
     vertexColors: true,
+    ...(wind && groundPlantMaterial),
     uniforms: {
       ...environment,
       ...(tree && { uRootPigment: { value: 1 } }),
