@@ -4,6 +4,7 @@
 
 ## 已核对的公开信息
 
+- 2026-11-30 核对 Petalwake 提交 `25443cef0eba802052d9ef24c94ba3c4157b6f2e` 的 README、MIT 许可及飞行、相机、降落、尾流、植被、地形、城镇打包和渲染源码。上游采用 Three.js r187 / WebGL2，README 声明桌面浏览器首次加载约 95 MB。算法分析与本项目 SDK 复用提案见 [Petalwake 研究记录](engine/petalwake-research.md)，手感和性能等待试玩测量。移植代码或实质性片段时保留 Copyright (c) 2026 Jacob Miller 与 MIT 许可文本。[固定版本](https://github.com/jjcm/petalwake/tree/25443cef0eba802052d9ef24c94ba3c4157b6f2e) · [README](https://github.com/jjcm/petalwake/blob/25443cef0eba802052d9ef24c94ba3c4157b6f2e/README.md) · [LICENSE](https://github.com/jjcm/petalwake/blob/25443cef0eba802052d9ef24c94ba3c4157b6f2e/LICENSE)
 - Pixelfx 版本 `5294518` 提供 244 个像素特效。源码采用 MIT，NOTICE 列出来自 Sprite Fusion 和 Hollow Crown 的改编来源，并注明展示站字体 Patch Pixel 的独立条款。本次核对了 skill 文件，实际导出符文环图集并通过上游效果检查。[Pixelfx 源码](https://github.com/patch-gg/pixelfx/tree/5294518ce7c72e48b6100a744596e0acf57f2826) · [许可证](https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/LICENSE) · [NOTICE](https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/NOTICE.md)
 - Sprite Fusion 的特效库 FAQ 明示 25 个效果采用 MIT，可修改并用于商业游戏。Impact 下载包内为 TypeScript 源文件。项目可以复用这些效果并保留许可文本。[特效库与 FAQ](https://www.spritefusion.com/pixel-art-vfx) · [Impact 下载入口](https://www.spritefusion.com/pixel-art-vfx/impact)
 - [Ink Studio 主仓库](https://github.com/siliconjungle/shapeshift-labs-ink-studio)及其[程序化场景文档](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/main/docs/procedural.md)、[浏览器渲染文档](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/main/docs/browser-renderer.md)、[Gaussian glTF 文档](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/main/docs/gaussian-gltf.md)和[压缩场景文档](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/main/docs/compressed-scenery.md)用于研究程序化环境、稳定对象 ID、浏览器高斯泼溅和资源压缩。它们是技术参考，不代表斗罗项目自动取得其中第三方素材的再分发权。
@@ -47,4 +48,4 @@
 
 ## 参考资料使用日期
 
-公开页面核对日期为 2026-11-29。网络页面可能更新；正式内容制作前应重新核验官方资料及授权文件。
+题材资料与早期技术来源核对日期为 2026-11-29，Petalwake 源码核对日期为 2026-11-30。网络页面可能更新，引用代码时按记录的固定提交追溯。

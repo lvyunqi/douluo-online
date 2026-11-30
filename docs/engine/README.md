@@ -100,5 +100,6 @@ flowchart TB
 - [算法、物理与资源压缩](algorithms-and-assets.md)整理通用算法和数据生命周期。
 - [SDK 与开发调试接口](sdk-and-debugging.md)定义应用装配、游戏扩展点和 AI 可调用诊断。
 - [引擎演进路线与验收](roadmap.md)给出迁移步骤、性能测量和发布验收。
+- [Petalwake 源码研究](petalwake-research.md)记录飞行控制、追逐镜头、共享尾流场、植被 LOD 与内容量化的扩展提案。
 
 斗罗专属成长规则、多人玩法、地图和 UI 继续由现有[游戏设计文档](../game-design.md)维护。环境算法、高斯泼溅、动作系统和手机性能预算分别见[昼夜与环境算法](../world-environment.md)、[程序化场景与高斯泼溅](../procedural-scene-and-gaussian-rendering.md)、[动作系统](../secondary-motion.md)和[手机性能预算](../mobile-rendering-budgets.md)。
