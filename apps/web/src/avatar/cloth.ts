@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { heroBindPoint, heroJoints, unit } from "../hero-motion";
-import type { Point } from "./mesh";
+import type { Point, SkinFit } from "./mesh";
+import { SkirtBand, skirtSectors } from "./skirt-band";
 
 type BindPoint = (joint: number) => Point;
 const legJoints = heroJoints.legs.flat();
@@ -9,16 +10,22 @@ const legJoints = heroJoints.legs.flat();
 export class AvatarCloth {
   private readonly legs = legJoints.map(() => new Vector3());
   private readonly bind: Vector3[];
+  private readonly band: SkirtBand;
   readonly uniforms = {
     clothLegs: { value: this.legs }, clothTime: { value: 0 }, clothWind: { value: 0 },
+    skirtField: { value: [] as SkirtBand["field"] },
   };
   active = false;
+  closed = false;
 
-  constructor(private readonly joints: Float32Array, bindPoint: BindPoint = heroBindPoint) {
+  constructor(private readonly joints: Float32Array, bindPoint: BindPoint = heroBindPoint, fit?: SkinFit) {
     this.bind = legJoints.map(id => new Vector3(...bindPoint(id)).multiplyScalar(unit));
+    this.band = new SkirtBand(fit);
+    this.uniforms.skirtField.value=this.band.field;
   }
 
-  sample(seconds: number, wind: number) {
+  sample(seconds: number, wind: number, dt: number, reset: boolean) {
+    if (!this.closed) this.band.reset();
     if (!this.active) return;
     this.uniforms.clothTime.value = seconds;
     this.uniforms.clothWind.value = wind;
@@ -32,6 +39,7 @@ export class AvatarCloth {
         m[j + 2] * x + m[j + 6] * y + m[j + 10] * z + m[j + 14],
       );
     }
+    if (this.closed) this.band.sample(m,this.legs,dt,reset);
   }
 }
 
@@ -39,6 +47,7 @@ export const clothVertex = `
 attribute vec3 clothPin;
 uniform vec3 clothLegs[6];
 uniform float clothTime, clothWind;
+uniform vec4 skirtField[${skirtSectors}];
 
 vec3 clearLeg(vec3 p, vec3 a, vec3 b, vec3 outward, float radius){
   vec3 span=b-a;
@@ -54,40 +63,26 @@ vec3 clearLeg(vec3 p, vec3 a, vec3 b, vec3 outward, float radius){
   return p;
 }
 
-// Support of a capsule clipped to the skirt vertex's height slab. This also
-// catches a fast lifted thigh that has crossed completely outside a skirt.
-float skirtSupport(vec3 p, vec3 a, vec3 b, vec3 outward, vec3 up, float r){
-  float h=dot(a-p,up), dh=dot(b-a,up);
-  if(min(h,h+dh)>r || max(h,h+dh)<-r) return 0.;
-  float lo=0., hi=1.;
-  if(abs(dh)>.0001){
-    vec2 t=(vec2(-r,r)-h)/dh;
-    lo=clamp(min(t.x,t.y),0.,1.);
-    hi=clamp(max(t.x,t.y),0.,1.);
-  }
-  vec3 span=b-a;
-  return max(dot(mix(a,b,lo)-p,outward),dot(mix(a,b,hi)-p,outward))+r;
-}
-
 vec3 drape(vec3 p, vec3 resting){
   float flex=clothPin.x;
   if(flex<=0.) return p;
   vec3 right=normalize(joints[0][0].xyz);
   vec3 front=normalize(joints[0][2].xyz);
-  vec3 outward=clothPin.z>.5
-    ? normalize(right*(resting.x+.165)+front*resting.z*1.65)
-    : front*(clothPin.y>.5 ? 1. : -1.);
+  if(clothPin.z>.5){
+    float sector=clothPin.y*${skirtSectors}.;
+    int a=int(floor(sector))%${skirtSectors}, b=(a+1)%${skirtSectors};
+    vec4 field=mix(skirtField[a],skirtField[b],fract(sector));
+    vec2 delta=flex<.5 ? field.xy*(2.*flex) : mix(field.xy,field.zw,2.*flex-1.);
+    vec3 radial=normalize(right*(resting.x+.165)+front*resting.z);
+    vec3 up=normalize(joints[0][1].xyz);
+    float theta=clothPin.y*6.2831853;
+    float breeze=clothWind*flex*flex*(.095*sin(theta+1.75*clothTime)+.045*sin(3.*theta-2.2*clothTime));
+    return p+radial*(delta.x+breeze)+up*(delta.y+.4*breeze);
+  }
+  vec3 outward=front*(clothPin.y>.5 ? 1. : -1.);
   float wave=(sin(clothTime*2.094395+resting.x*.83-flex*2.)
     +.36*sin(clothTime*4.123340-resting.x*1.2-flex*3.));
   p+=(front*wave+right*.26*sin(clothTime*2.585268+flex*3.))*clothWind*flex*flex*.48;
-  if(clothPin.z>.5){
-    vec3 up=normalize(joints[0][1].xyz);
-    float push=max(skirtSupport(p,clothLegs[0],clothLegs[1],outward,up,.92),
-      skirtSupport(p,clothLegs[3],clothLegs[4],outward,up,.92));
-    push=max(push,skirtSupport(p,clothLegs[1],clothLegs[2],outward,up,.74));
-    push=max(push,skirtSupport(p,clothLegs[4],clothLegs[5],outward,up,.74));
-    return p+outward*max(0.,push)*smoothstep(0.,.19,flex);
-  }
   vec3 clear=clearLeg(p,clothLegs[0],clothLegs[1],outward,.86);
   clear=clearLeg(clear,clothLegs[3],clothLegs[4],outward,.86);
   clear=clearLeg(clear,clothLegs[1],clothLegs[2],outward,.68);

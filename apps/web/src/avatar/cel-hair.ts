@@ -17,12 +17,15 @@ function petal(mesh: AvatarMesh, tips: Tip[], path: readonly [Point, Point, Poin
   const center = new Vector3(), tangent = new Vector3(), right = new Vector3(), normal = new Vector3();
   const surface = new Vector3();
   const rows = 11, sides = 12;
-  const rear = a.z < -3 && d.z < 0;
   for (let row = 0; row <= rows; row++) {
     const t = row / rows, s = 1 - t;
     center.copy(a).multiplyScalar(s*s*s).addScaledVector(b,3*s*s*t).addScaledVector(c,3*s*t*t).addScaledVector(d,t*t*t);
     tangent.copy(ab).multiplyScalar(s*s).addScaledVector(bc,2*s*t).addScaledVector(cd,t*t).normalize();
-    right.set(-tangent.y, tangent.x, 0).normalize();
+    // The broad face lies against the scalp, including at the temples and nape.
+    normal.set(center.x / 235, (center.y-104) / 318, (center.z+2.05) / 258).normalize();
+    right.crossVectors(normal, tangent);
+    if (right.lengthSq() < .0001) right.set(-tangent.y,tangent.x,0);
+    right.normalize();
     normal.crossVectors(tangent, right).normalize();
     const radius = Math.max(.012, Math.pow(s, broadEnd ? .43 : .76) * (.64 + 1.02 * Math.sin(Math.PI*t)));
     const binding: Binding = tipBone === head ? head : [head, tipBone, t*t*.78];
@@ -30,7 +33,7 @@ function petal(mesh: AvatarMesh, tips: Tip[], path: readonly [Point, Point, Poin
       const angle = col * 2 * Math.PI / sides;
       surface.copy(center).addScaledVector(right,width*radius*Math.cos(angle)).addScaledVector(normal,thickness*radius*Math.sin(angle));
       const point: Point = [surface.x + cx, surface.y, surface.z];
-      const z = (rear ? -1 : 1) * Math.sin(angle);
+      const z = Math.sin(angle);
       const color = z > -.01 ? shade : z < -.48 ? under : dark;
       const v = mesh.vertex(point, color, binding);
       if (row > 0) {
@@ -38,7 +41,7 @@ function petal(mesh: AvatarMesh, tips: Tip[], path: readonly [Point, Point, Poin
         mesh.triangle(v - sides, next - sides, v);
         mesh.triangle(next - sides, next, v);
       }
-      if (row % 3 === 0 && row > 0 && row < rows && col === (rear ? 9 : 3)) {
+      if (row % 3 === 0 && row > 0 && row < rows && col === 3) {
         tips.push(hairSplat(point,[tangent.x,tangent.y,tangent.z],binding,shade,.36,1.35,.18));
       }
     }
@@ -48,20 +51,31 @@ function petal(mesh: AvatarMesh, tips: Tip[], path: readonly [Point, Point, Poin
 export function buildApricotHair(feathered: boolean): AvatarPart {
   const mesh = new AvatarMesh(unit,false,avatarHeadFit);
   const tips: Tip[] = [];
-  const dome = (phi: number, theta: number, lift = 0): Point => [
-    cx+(15.1+lift)*Math.sin(phi)*Math.cos(theta), 104+(18.6+lift)*Math.cos(phi),
-    -1.45+(14.5+lift)*Math.sin(phi)*Math.sin(theta),
-  ];
-  mesh.rings(12,36,(row,theta) => {
+  // A continuous crown with sweeping, shallow ridges. All sectors share the
+  // same vertices at the sides, including the brushed surface under the locks.
+  const dome = (phi: number, theta: number, lift = 0): Point => {
+    const sin = Math.sin(phi);
+    const part = 10*theta + 1.9*Math.cos(phi) + .42*Math.sin(2*theta);
+    const ridge = sin*sin*(.45*Math.cos(part)+.13*Math.cos(2*part));
+    return [cx+(15.3+ridge+lift)*sin*Math.cos(theta), 104.6+(17.45+ridge+lift)*Math.cos(phi),
+      -2.05+(16.35+ridge+lift)*sin*Math.sin(theta)];
+  };
+  mesh.rings(19,80,(row,theta) => {
     const front=Math.max(0,Math.sin(theta));
-    const nape = (1-front) * (.065*Math.cos(5*theta+.4)+.045*Math.sin(8*theta)) * (1-row/11)**3;
-    const phi=.012+(2.45-1.21*front-.012)*(1-row/11)+nape;
-    return mesh.vertex(dome(phi,theta),row===0 ? dark : peach,head);
+    const v=1-row/18;
+    const nape = (1-front)*(.085*Math.cos(5*theta+.4)+.055*Math.sin(8*theta))*v**3;
+    const phi=.012+(2.51-1.20*front-.012)*v+nape;
+    const groove=Math.cos(10*theta+1.9*Math.cos(phi)+.42*Math.sin(2*theta))*Math.sin(phi);
+    const color = row===0 ? dark : groove < -.86 ? "#d9916d" : groove > .70 ? "#eda77a" : peach;
+    return mesh.vertex(dome(phi,theta),color,head);
   });
   const lock = (path: readonly [Point,Point,Point,Point], w: number, h: number,
     joint: number = head, color=peach, under=berry, round=false) => petal(mesh,tips,path,w,h,joint,color,under,round);
   for (const [i,k] of [-1,1].entries()) {
     const ear = hair[i][0], fringe = extra.fringe[i];
+    // An overlapping temple layer starts inside the crown and wraps behind
+    // the ear, so the side silhouette stays filled as the fringe moves.
+    lock([[5.7*k,120.2,-3.4],[13.1*k,116.0,-5.9],[16.6*k,102.4,-5.5],[12.5*k,93.9,-4.0]],4.6,2.1,ear,peach,berry,true);
     // Back and nape locks stay visible from behind and turn away from the collar.
     lock([[6*k,113,-11],[12*k,108,-13],[15*k,94,-10],[10*k,89,-7]],4.2,2.6,ear,peach,berry,true);
     lock([[6*k,106,-12],[12*k,101,-12],[7*k,88,-6],[13*k,87,-3]],3.45,1.8,fringe,dark,berry);

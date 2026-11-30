@@ -85,7 +85,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
     let imported: ValleyAvatarRig | undefined;
     let status = "未加载", disposed = false;
     let lastSample: Sample = { seconds: 0, dt: 0, reset: true };
-    const cloth = new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined);
+    const cloth = new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined,fit);
     const avatar = scope.own(new AvatarSurface(matrices, valley ? faces.cel : faces.classic, ink, atlases.uniforms, cloth, unit));
     const bonePoints = new Float32Array(segments * 6);
     const attribute = new BufferAttribute(bonePoints, 3).setUsage(DynamicDrawUsage);
@@ -127,7 +127,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         avatar.group.rotation.y = motion.yaw;
         avatar.group.position.y = preview.lift;
       }
-      if (imported || pose) cloth.sample(seconds, wind);
+      if (imported || pose) cloth.sample(seconds, wind, dt, reset || paused === true);
       if (skeleton.visible) {
         (imported ?? pose)?.writeBoneSegments(bonePoints);
         attribute.needsUpdate = true;
@@ -178,6 +178,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
           }
           avatar.setParts(wardrobe.assemble(key, garment, wig), [...(garment.tips ?? []), ...(wig.tips ?? [])]);
           cloth.active = garment.drapes === true;
+          cloth.closed = outfit === "academy";
           appearance = key;
           paintPacks = [...new Set([outfitAtlas[outfit], hairAtlas[hair]].filter((id): id is AvatarAtlasId => id !== undefined))];
           if (selected) requestPaint();

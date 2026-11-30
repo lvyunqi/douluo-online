@@ -8,6 +8,7 @@ import { atlasTile, type AvatarAtlasId } from "./wardrobe-atlas";
 import { lowTailRoots } from "./hair-motion";
 import { hairSplat, loftHair } from "./hair-splats";
 import { buildApricotHair } from "./cel-hair";
+import { skirtPoint, skirtSectors } from "./skirt-band";
 
 const cx = -1;
 const shortsCuff = -9;
@@ -212,8 +213,38 @@ function belt(mesh: AvatarMesh, shade: string, light: string) {
   ], 8);
 }
 
+function closedSkirt(mesh: AvatarMesh, front: string, lining: string) {
+  const columns = skirtSectors*3, rows = 9;
+  for (const inside of [false,true]) {
+    for (let row=0;row<rows;row++) {
+      const v=row/(rows-1);
+      for (let col=0;col<columns;col++) {
+        const phase=col/columns, theta=2*Math.PI*phase;
+        // Mirror each repeat of the weave so the circumference can be welded.
+        const u=1-Math.abs(2*((phase*2)%1)-1);
+        const i=mesh.vertex(skirtPoint(theta,v,inside ? .17 : 0),inside ? lining : front,joints.pelvis,{
+          paintUv:inside ? undefined : atlasTile("academy",1,1,u,1-v), cloth:[v,phase,1],
+        });
+        if (row===0) continue;
+        const j=col===columns-1 ? i-col : i+1;
+        if (inside) {
+          mesh.triangle(i-columns,i,j-columns);
+          mesh.triangle(j-columns,i,j);
+        } else {
+          mesh.triangle(i-columns,j-columns,i);
+          mesh.triangle(j-columns,j,i);
+        }
+      }
+    }
+  }
+}
+
 function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, length: number, atlas?: AvatarAtlasId, fit?: SkinFit) {
   const tips: Tip[] = [];
+  if (atlas === "academy") {
+    closedSkirt(mesh,front,back);
+    return tips;
+  }
   for (let side = 0; side < 2; side++) {
     const sign = 1 - 2 * side;
     const chain = 1 - side;
@@ -223,19 +254,13 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
       v < 0.8 ? blend(root, tip, (v - 0.5) / 0.3) : blend(tip, edge, (v - 0.8) * 5);
     for (const face of [-1, 1]) {
       const point = (u: number, v: number, offset: number): Point => {
-        if (atlas === "academy") {
-          const theta = u * Math.PI / 2;
-          const pleat = Math.cos(u * Math.PI * 8) * v * 0.41 + offset;
-          return [cx + sign * (8.12 + v * 4.7 + pleat) * Math.sin(theta), 55 - v * length,
-            face * (5.08 + 2.4 * v + pleat) * Math.cos(theta)];
-        }
         return [cx + sign * ((0.38 + u * (atlas === "hanfu" ? 7.12 : 6.5)) * (1 + 0.47 * v) + v * 0.58),
           54.4 - v * (length + u * 1.3 - 6 * Math.max(0, u - 0.70)),
           face * (4.96 + v * (atlas === "hanfu" ? 1.64 : .52) + Math.sin(u * Math.PI) * 0.44 - 1.58 * u * u + offset)];
       };
       for (const reverse of [false, true]) {
         const vertices: number[] = [];
-        const rows = atlas === "hanfu" ? 9 : 6, cols = atlas === "academy" ? 17 : 8;
+        const rows = atlas === "hanfu" ? 9 : 6, cols = 8;
         for (let row = 0; row < rows; row++) {
           const v = row / (rows - 1);
           const bone = bind(v);
@@ -243,7 +268,7 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
             const u = col / (cols - 1);
             const shade = reverse ? back : col === cols - 1 ? trim : face > 0 ? front : back;
             const paintUv = atlas && !reverse ? atlasTile(atlas, 1, 1, sign * face > 0 ? u : 1 - u, 1 - v) : undefined;
-            const cloth = [v, face > 0 ? 1 : 0, atlas === "academy" ? 1 : 0] as const;
+            const cloth = [v, face > 0 ? 1 : 0, 0] as const;
             vertices.push(mesh.vertex(point(u, v, reverse ? -0.12 : 0), shade, bone, { paintUv, cloth }));
             if (row === 0 || col === 0) continue;
             const d = vertices.length - 1, a = d - cols - 1;
@@ -260,7 +285,7 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
       }
       const at = point(0.81, 1, 0.05), bone = bind(1);
       tips.push({ at: fit?.(at, bone) ?? at, bone, width: 0.65, length: 1.5, color: face > 0 ? front : back,
-        cloth: [1, face > 0 ? 1 : 0, atlas === "academy" ? 1 : 0] });
+        cloth: [1, face > 0 ? 1 : 0, 0] });
     }
   }
   return tips;

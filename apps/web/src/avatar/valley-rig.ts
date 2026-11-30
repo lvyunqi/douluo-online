@@ -24,7 +24,18 @@ interface Joint {
   orientation: Quaternion;
   inverseBind: Matrix4;
   outgoing: Quaternion;
+  relaxed?: Quaternion;
+  relaxWeight: number;
 }
+
+// Retain the source rhythm while bringing selected joints toward the female
+// bind alignment. Feet, fingers and deliberately expressive idles keep their tracks.
+const idleWeight: Readonly<Record<string,number>> = {
+  pelvis:.72, spine_01:.71, spine_02:.68, spine_03:.74, neck_01:.72, Head:.65,
+  clavicle_l:.56, clavicle_r:.52, upperarm_l:.46, upperarm_r:.50,
+  lowerarm_l:.30, lowerarm_r:.34, thigh_l:.60, thigh_r:.55,
+  calf_l:.54, calf_r:.48, foot_l:.40, foot_r:.40,
+};
 
 /** Retargets the source hierarchy and local clip axes to the female bind dimensions. */
 export class ValleyAvatarRig {
@@ -66,6 +77,7 @@ export class ValleyAvatarRig {
       this.joints.set(source.name, {
         source, node, local: source.position.clone(), authored: worldPoint(source),
         orientation: source.getWorldQuaternion(new Quaternion()), inverseBind: new Matrix4(), outgoing: new Quaternion(),
+        relaxWeight: idleWeight[source.name] ?? 0,
       });
     });
     this.root = this.joint("root");
@@ -131,6 +143,7 @@ export class ValleyAvatarRig {
       if (parent) joint.node.position.copy(joint.authored).sub(parent.authored)
         .applyQuaternion(this.q.copy(parent.orientation).invert());
       else joint.node.position.copy(joint.authored);
+      if (joint.relaxWeight && parent) joint.relaxed=parent.orientation.clone().invert().multiply(joint.orientation);
     }
     tPose.stop();
   }
@@ -174,8 +187,10 @@ export class ValleyAvatarRig {
     this.fadeTime = Math.min(transition, this.fadeTime + dt);
     const fade = smooth(0, transition, this.fadeTime);
 
-    for (const { source, node, outgoing } of this.joints.values()) {
+    const relaxedIdle=clip==="Idle" || clip==="AM_Idle";
+    for (const { source, node, outgoing, relaxed, relaxWeight } of this.joints.values()) {
       node.quaternion.copy(source.quaternion);
+      if (relaxedIdle && relaxed) node.quaternion.slerp(relaxed,relaxWeight);
       if (fade < 1) node.quaternion.slerp(outgoing, 1 - fade);
     }
     // Root travel stays in place on the stand. The hips retain the clip's

@@ -21,11 +21,11 @@ type Pixel = readonly [x: number, y: number];
 type FaceRow = readonly [height: number, width: number, radius: number, offset: number, color: string];
 export type FaceStyle = "classic" | "cel";
 const celRows: readonly FaceRow[] = [
-  [89.0, 2.2, 2.7, 2.2, "#f1bd99"], [89.75, 4.55, 4.55, 2.0, "#f6c9a6"],
-  [91.5, 7.45, 6.72, 1.55, "#f9cfad"], [94.0, 9.9, 8.9, 0.82, "#fbd3b3"],
-  [97.3, 11.86, 10.35, 0.22, "#fbd4b5"], [101.0, 12.87, 11.21, -0.12, "#fbd5b7"],
-  [105.0, 13.05, 11.55, -0.5, "#fbd5b7"], [110, 12.48, 11.35, -1.0, "#fad0ae"],
-  [114.5, 10.3, 9.4, -1.2, "#f8caa6"], [118, 6.8, 6.0, -1.2, "#f5c29f"],
+  [90.3, 2.7, 3.2, 4.1, "#f1bd99"], [91.0, 4.7, 5.6, 3.4, "#f6c9a6"],
+  [92.5, 7.95, 8.15, 2.15, "#f9cfad"], [94.6, 10.65, 9.8, 1.34, "#fbd3b3"],
+  [97.3, 12.38, 11.3, .50, "#fbd4b5"], [101.0, 12.90, 12.3, -.37, "#fbd5b7"],
+  [105.0, 12.85, 12.9, -.94, "#fbd5b7"], [110, 12.5, 12.85, -1.55, "#fad0ae"],
+  [114.5, 10.9, 11.4, -1.75, "#f8caa6"], [118, 6.8, 7.15, -1.7, "#f5c29f"],
   [120, 0.35, 0.35, -1.1, "#f5c29f"],
 ];
 
@@ -143,8 +143,13 @@ export function buildFace(style: FaceStyle = "classic") {
 
   const grin = (x: number, y: number): Pixel => [center + (x - center) * 1.29, 95.10 + (y - 95.10) * 1.9 + Math.abs(x - center) * 0.29];
   if (style === "cel") {
-    mesh.ellipsoid([center, 98.68, depth(center,98.68,-.19)], [.40,.62,.49], "#f8caab", head, 10, 6);
-    patch(oval(center+.10,98.46,.17,.20), "#bd8775", .54);
+    mesh.loft([
+      {at:[center,100.9,depth(center,100.9,-.27)],radius:[.40,.39],bone:head,color:"#fbd4b5"},
+      {at:[center,99.2,depth(center,99.2,.27)],radius:[.50,.65],bone:head,color:"#fbd1af"},
+      {at:[center,98.62,depth(center,98.62,.55)],radius:[.60,.76],bone:head,color:"#f8caab"},
+      {at:[center,98.25,depth(center,98.25,.20)],radius:[.31,.40],bone:head,color:"#efb997"},
+    ], 12);
+    patch(oval(center+.13,98.51,.16,.15), "#be917c", 1.30);
     patch([[center-1.12,94.99],[center-.27,94.85],[center+.42,94.87],[center+1.0,94.96],[center+.36,94.69],[center-.33,94.68]], "#a57168", .30, { grin });
     return mesh.finish();
   }
