@@ -1,3 +1,5 @@
+import { decayFactor } from "@game-engine/web";
+
 // The server runs at 30 Hz and only sends changed snapshots. Extrapolate from
 // their receipt time so an idle player sees the same sky as a late joiner.
 export const daySeconds = 900;
@@ -101,7 +103,7 @@ export class WorldClock {
       // Exact step of two cascaded exponential filters. A change in packet
       // arrival time changes the correction gradually, including across slow frames.
       const step = dt / syncTimeMs;
-      const decay = Math.exp(-step);
+      const decay = decayFactor(step, 1);
       const error = this.filteredOriginMs - target;
       const next = target + ((this.originMs - target) + error * step) * decay;
       const limit = dt * maxSyncRate;

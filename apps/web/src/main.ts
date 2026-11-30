@@ -1,5 +1,5 @@
 import "./style.css";
-import { Scene, Samples, nearby, field } from "./state";
+import { Scene, nearby, field } from "./state";
 import { WorldClock } from "./world-clock";
 import {
   mountDemoControls,
@@ -29,6 +29,7 @@ import { Controls } from "./input";
 import type { HeroSocket } from "./hero-motion";
 import { jumpProgress } from "./locomotion";
 import { tickSeconds } from "./physics";
+import { FixedStepAccumulator, FrameSamples } from "@game-engine/web";
 import { connect, type Mode, type Transport } from "./transport";
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -118,7 +119,7 @@ world.addEventListener(
   },
   { passive: false },
 );
-const samples = new Samples(),
+const samples = new FrameSamples(),
   fps = el("fps"),
   network = el("network"),
   latency = el("rtt"),
@@ -580,13 +581,14 @@ layoutRotation.addEventListener("change", resize);
 resize();
 const needle = compass.querySelector("span")!;
 let lastHeading = Infinity;
-let prev = 0,
-  acc = 0;
-const step = 1000 * tickSeconds;
+let prev = 0;
+const fixedStep = new FixedStepAccumulator(1000 * tickSeconds, 4);
+const frameStep = { steps: 0, alpha: 0, droppedSteps: 0 };
 document.addEventListener("visibilitychange", () => {
   controls.clear();
   pointers.clear();
-  prev = acc = 0;
+  prev = 0;
+  fixedStep.reset();
   samples.resetRate();
   updatePerformance();
 });
@@ -612,17 +614,12 @@ function frame(now: number) {
   const delta = prev ? now - prev : 0;
   prev = now;
   if (!document.hidden) {
-    acc += delta;
-    if (acc > step * 4) {
-      samples.dropped += Math.floor((acc - step * 4) / step);
-      acc = step * 4;
-    }
-    while (acc >= step) {
+    fixedStep.advance(delta, frameStep);
+    for (let i = 0; i < frameStep.steps; i++) {
       sendInput(controls.consume());
-      acc -= step;
     }
     const since = performance.now();
-    scene.sampleLocal(now, acc / step, Math.min(0.15, delta / 1000));
+    scene.sampleLocal(now, frameStep.alpha, Math.min(0.15, delta / 1000));
     clock.sample(now, scene.prediction?.tick, scene.last);
     if (refreshControls && now - lastControlRefresh >= 200) {
       refreshControls();
@@ -649,7 +646,10 @@ function frame(now: number) {
         if (!firstReady) firstReady = performance.now();
       }
     }
-    if (delta > 0 && samples.push(delta, performance.now() - since, rendered))
+    if (
+      delta > 0 &&
+      samples.push(delta, performance.now() - since, rendered, frameStep.droppedSteps)
+    )
       updatePerformance();
   }
   requestAnimationFrame(frame);

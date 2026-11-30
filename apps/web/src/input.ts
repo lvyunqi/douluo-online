@@ -1,3 +1,4 @@
+import { radialStick } from "@game-engine/web";
 import { gamePoint } from "./landscape";
 export class Controls {
   private keys = new Set<string>();
@@ -12,6 +13,7 @@ export class Controls {
   private baseX = 0;
   private baseY = 0;
   private travel = 1;
+  private readonly stickValue = { x: 0, y: 0, offsetX: 0, offsetY: 0 };
   constructor(
     private world: HTMLCanvasElement,
     stick: HTMLElement,
@@ -112,21 +114,16 @@ export class Controls {
   private moveStick(e: PointerEvent) {
     if (e.pointerId !== this.stickId || !this.bounds) return;
     const [x, y] = gamePoint(e.clientX, e.clientY, this.bounds);
-    let dx = x - this.baseX,
-      dy = y - this.baseY;
-    const distance = Math.hypot(dx, dy);
-    if (distance > this.travel) {
-      const scale = this.travel / distance;
-      dx *= scale;
-      dy *= scale;
-    }
-    const length = Math.min(distance, this.travel);
-    const dead = this.travel * 0.13;
-    const gain =
-      length > dead ? (length - dead) / (length * (this.travel - dead)) : 0;
-    this.sx = dx * gain;
-    this.sy = dy * gain;
-    this.thumb.style.transform = `translate(${dx}px,${dy}px)`;
+    const stick = radialStick(
+      x - this.baseX,
+      y - this.baseY,
+      this.travel,
+      0.13,
+      this.stickValue,
+    );
+    this.sx = stick.x;
+    this.sy = stick.y;
+    this.thumb.style.transform = `translate(${stick.offsetX}px,${stick.offsetY}px)`;
   }
   private clearStick() {
     this.stickId = -1;

@@ -143,7 +143,7 @@ NPC 的买卖能力由独立服务标签和商品目录配置。购买与出售�
 
 ### 6.1 客户端
 
-- TypeScript、Vite 和 PixiJS 负责可降级的 2.5D 场景、动画、图集、特效与世界内浮动提示；HTML/CSS 负责 HUD 面板、菜单、对话和可访问文本。程序化环境、高斯泼溅和像素角色的边界见[程序化场景与高斯泼溅渲染管线](procedural-scene-and-gaussian-rendering.md)，Pixelfx 接入约定见[像素特效管线](pixel-vfx-pipeline.md)。
+- TypeScript 与 Vite 组织浏览器端，Three.js / WebGL2 负责当前 2.5D 场景、动画、材质与世界空间特效，HTML/CSS 负责 HUD 面板、菜单、对话和可访问文本。Canvas 2D 提供固定视角降级路径。程序化环境、高斯泼溅和像素角色的边界见[程序化场景与高斯泼溅渲染管线](procedural-scene-and-gaussian-rendering.md)，Pixelfx 接入约定见[像素特效管线](pixel-vfx-pipeline.md)。
 - WebGL2 为主要兼容路径。设备支持且压力测试证明有收益时才启用 WebGPU。渲染器通过统一场景接口切换。
 - Web Worker 处理大型地图数据解码、静态程序化装饰、寻路辅助和资源清单解析，不把频繁的小任务都搬到 Worker。
 - IndexedDB 可缓存带内容哈希的静态地图和贴图；缓存损坏或版本变化时可重新获取。
@@ -366,6 +366,6 @@ AI 自动化接口使用版本化 REST/JSON，并生成 OpenAPI。只在 develop
 
 ## 15. 首轮决策与待验证项
 
-当前设计选择自适应桌面/平板/手机的 TypeScript/PixiJS 客户端、Rust/Axum/Tokio 服务端、PostgreSQL 持久层、WebSocket 首发、Protobuf 二进制协议、30 Hz 权威模拟、32×32 地图素材块和 AOI 网格广播。每张地图整体配置 safe、pve 或 open_pvp 规则，空间网格不切分安全边界。角色数值、魂环倍率和魂骨成长以[统一数值总案](character-growth-and-balance.md)为首轮实现基线，仍须通过模拟与试玩调校。此路线减少浏览器兼容与初期部署风险，同时保留 WebGPU、WebTransport 和多节点场景分片的演进路径。
+当前 demo 使用自适应桌面/平板/手机的 TypeScript、Three.js / WebGL2 客户端，Rust/Axum/Tokio 联机原型、WebSocket、30 Hz 权威模拟，快照按地图过滤。PostgreSQL 账号与正式持久层、生成式 Protobuf 协议、地图内 AOI 及多地图实例属于后续阶段。每张地图整体配置 safe、pve 或 open_pvp 规则，空间索引不切分安全边界。引擎提取目标、SDK 边界与阶段验收见[引擎规划](engine/README.md)。角色数值、魂环倍率和魂骨成长以[统一数值总案](character-growth-and-balance.md)为首轮实现基线，仍须通过模拟与试玩调校。WebGPU、WebTransport 和多节点场景分片保留为经测量后评估的演进方向。
 
 开始编码前仍需验证目标设备区间与手机浏览器版本、具体画布比例、地图块视觉尺寸、武魂原型数量、账号登录方式、首发同屏规模、正式内容授权范围和部署地区。这些问题不阻止先完成客户端单机纵切和服务端协议原型。

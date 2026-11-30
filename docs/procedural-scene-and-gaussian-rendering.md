@@ -16,11 +16,11 @@
 | 角色层 | 像素精灵或低面数网格 | 客户端角色资源包 | 玩家、魂兽、NPC、武魂附体和武魂真身 |
 | 环境层 | 程序化地形、实例化装饰和高斯泼溅 | 静态场景包 | 森林、村镇、遗迹、洞穴、远景和氛围层 |
 | 特效层 | Pixelfx 代码特效或像素图集 | 特效定义与客户端事件 | 命中、魂环吸收、掉落、天气、复活和 UI 提示 |
-| 界面层 | HTML/CSS 与少量 PixiJS 浮动元素 | UI 状态 store | HUD、背包、任务、对话、商店和开发覆盖层 |
+| 界面层 | HTML/CSS 屏幕空间组件与 Three.js 世界空间对象 | UI 状态 store | HUD、背包、任务、对话、商店和开发覆盖层 |
 
-首个候选场景是魂兽森林的树冠和薄雾。固定俯视斜角可以先烘焙出地面与前景两层，运行时使用 PixiJS 绘制。需要镜头视差时，用同一场景源与相机轨迹试验实时高斯层。对比入林下载字节、真机 P95 帧时间、角色经过树冠时的遮挡和预警轮廓，再决定在哪些设备启用。首发默认走烘焙路径。
+首个候选场景是魂兽森林的树冠和薄雾。固定俯视斜角可以先烘焙地面与远景层，运行时沿用当前 Three.js / WebGL2 渲染器。需要镜头视差时，用同一场景源与相机轨迹试验实时高斯层。对比地图首载字节、真机 P95 帧时间、角色经过树冠时的遮挡和预警轮廓，再决定各设备档位使用的资源层级。
 
-Ink Studio 在创作侧有三项可直接验证的能力。高度场与 `KIT.procedural.supportSkirt` 能沿地形生成建筑底座，`readGaussianGltf` 能读取同一场景中的三角面与椭圆高斯，WebGL2 渲染器能让不透明网格遮挡后方高斯。它的 `.inkscenery` 格式打包索引网格、材质和贴图。高斯数据另有原生行编码器，GLB 导入路径支持未压缩的高斯扩展。原型可以先在素材制作阶段用这些功能，发布时提供烘焙图层。实时版须验证与 PixiJS 的共用渲染目标、透明混合和遮挡，两个独立 WebGL 上下文之间无法直接共享 GPU 纹理。[程序化接口](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/8e4b878322fce7d377a208d7ca31574eac72cea9/docs/procedural.md) · [Gaussian glTF](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/8e4b878322fce7d377a208d7ca31574eac72cea9/docs/gaussian-gltf.md) · [压缩网格](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/8e4b878322fce7d377a208d7ca31574eac72cea9/docs/compressed-scenery.md)
+Ink Studio 在创作侧有三项可直接验证的能力。高度场与 `KIT.procedural.supportSkirt` 能沿地形生成建筑底座，`readGaussianGltf` 能读取同一场景中的三角面与椭圆高斯，WebGL2 渲染器能让不透明网格遮挡后方高斯。它的 `.inkscenery` 格式打包索引网格、材质和贴图。高斯数据另有原生行编码器，GLB 导入路径支持未压缩的高斯扩展。原型可在素材制作阶段导入这些场景源，再以本项目的场景资源管线生成发布块。实时运行时继续复用 Three.js 渲染器和统一 WebGL 上下文。[程序化接口](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/8e4b878322fce7d377a208d7ca31574eac72cea9/docs/procedural.md) · [Gaussian glTF](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/8e4b878322fce7d377a208d7ca31574eac72cea9/docs/gaussian-gltf.md) · [压缩网格](https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/8e4b878322fce7d377a208d7ca31574eac72cea9/docs/compressed-scenery.md)
 
 ## 2. 场景资产生命周期
 

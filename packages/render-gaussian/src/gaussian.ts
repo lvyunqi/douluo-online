@@ -4,12 +4,12 @@ import {
   InstancedBufferAttribute,
   Mesh,
   NormalBlending,
-  PerspectiveCamera,
+  type PerspectiveCamera,
   ShaderMaterial,
   type ShaderMaterialParameters,
   Vector3,
 } from "three";
-import { gaussianKernel, instancedQuad } from "./splat-geometry";
+import { gaussianKernel, instancedQuad } from "./geometry.ts";
 
 type Triple = readonly [number, number, number];
 export interface GaussianSplat {
@@ -134,11 +134,10 @@ export class GaussianBatch {
     source: ArrayLike<number>;
   }[] = [];
   private readonly centers: Float32Array;
+  private readonly style: GaussianStyle;
 
-  constructor(
-    points: readonly GaussianSplat[],
-    private readonly style: GaussianStyle,
-  ) {
+  constructor(points: readonly GaussianSplat[], style: GaussianStyle) {
+    this.style = style;
     this.count = points.length;
     this.ids = style.blend === "alpha" ? points.map((_, i) => i) : [];
     this.depth = new Float32Array(this.ids.length);

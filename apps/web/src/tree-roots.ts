@@ -1,6 +1,6 @@
 import { PaintMesh, type Point } from "./painted-mesh";
 import { rootShoulder, type TreeSpecies } from "./botany";
-import { gaussianWeight } from "./splat-geometry";
+import { gaussianWeight } from "@game-engine/render-gaussian";
 
 // All rings use the same angular samples. The first is below the terrain and
 // the last converges to one tip. No intersecting cylinders or coplanar decals.

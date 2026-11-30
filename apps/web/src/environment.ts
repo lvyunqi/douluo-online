@@ -15,7 +15,7 @@ import type { Effects } from "./demo-controls";
 import { cloudField, cloudShader, cloudStrip } from "./sky-clouds";
 import { streamMask } from "./stream";
 import { Creek, waterShader } from "./creek-art";
-import type { GaussianSplat } from "./gaussian";
+import type { GaussianSplat } from "@game-engine/render-gaussian";
 
 type ShadowUniforms = ForestShadow["uniforms"];
 export interface EnvironmentUniforms extends ShadowUniforms {

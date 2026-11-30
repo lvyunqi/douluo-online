@@ -1,4 +1,4 @@
-//! Fixed-tick kinematics shared by the authority and the client WASM.
+//! Fixed-tick kinematics shared by native authorities and WebAssembly clients.
 
 /// Limit diagonal steering, then round once to the caller's fixed-point unit.
 pub fn steering(axis_x: i8, axis_z: i8, max_step: f32) -> (i32, i32) {
@@ -23,6 +23,7 @@ pub fn slide(
 pub struct GroundContact(u8);
 
 impl GroundContact {
+    /// Advance the contact timer and start a jump only while grounded.
     pub fn step(&mut self, launch: bool, hang_ticks: u8) {
         self.0 = self.0.saturating_sub(1);
         if launch && self.0 == 0 {
@@ -38,6 +39,14 @@ impl GroundContact {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steering_limits_diagonal_speed() {
+        assert_eq!(steering(127, 0, 84.0), (84, 0));
+        let diagonal = steering(127, 127, 84.0);
+        assert_eq!(diagonal, (59, 59));
+        assert!(f32::hypot(diagonal.0 as f32, diagonal.1 as f32) <= 84.0);
+    }
 
     #[test]
     fn slides_along_a_blocked_axis() {

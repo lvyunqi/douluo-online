@@ -7,6 +7,7 @@ import {
   Vector3,
   Color,
 } from "three";
+import { createVisualRandom } from "@game-engine/web";
 
 export type Point = [number, number, number];
 export type Palette = string;
@@ -14,13 +15,7 @@ const a = new Vector3(),
   b = new Vector3(),
   normal = new Vector3();
 const ink = new Color();
-export function random(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
+export const random = createVisualRandom;
 
 /** Append triangles into one static draw buffer. Colors are authored in sRGB. */
 export class PaintMesh {

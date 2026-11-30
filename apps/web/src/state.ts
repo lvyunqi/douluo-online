@@ -1,5 +1,6 @@
 import type { Prediction } from "./prediction";
 import { jumpMs } from "./locomotion";
+import { decayFactor } from "@game-engine/web";
 import type { MountainRange } from "./mountains";
 import content from "../../../content/field.json";
 type Prop = [string, number, number, number, number];
@@ -89,7 +90,7 @@ export class Scene {
     const q = this.prediction,
       p = this.player;
     if (q) {
-      const decay = Math.exp(-dt * 18);
+      const decay = decayFactor(dt, 18);
       q.offsetX *= decay;
       q.offsetY *= decay;
       this.displayX =
@@ -177,46 +178,4 @@ export class Scene {
 }
 export function nearby(a: Actor, point: number[] | undefined, r: number) {
   return !!point && (a.x - point[0]) ** 2 + (a.y - point[1]) ** 2 <= r * r;
-}
-export class Samples {
-  readonly ms = new Float32Array(240);
-  readonly draw = new Float32Array(240);
-  cursor = 0;
-  n = 0;
-  dropped = 0;
-  fps: number | null = null;
-  private renderedFrames = 0;
-  private elapsed = 0;
-
-  resetRate() {
-    this.fps = null;
-    this.renderedFrames = this.elapsed = 0;
-  }
-
-  push(frame: number, draw: number, rendered: boolean) {
-    this.ms[this.cursor] = frame;
-    this.draw[this.cursor] = draw;
-    this.cursor = (this.cursor + 1) % 240;
-    this.n = Math.min(240, this.n + 1);
-    this.elapsed += frame;
-    this.renderedFrames += Number(rendered);
-    if (this.elapsed < 500) return false;
-    this.fps = Math.round((this.renderedFrames * 1000) / this.elapsed);
-    this.renderedFrames = this.elapsed = 0;
-    return true;
-  }
-  report() {
-    const p = (a: Float32Array) => {
-      if (!this.n) return 0;
-      const sorted = a.slice(0, this.n).sort();
-      return +sorted[Math.ceil(this.n * 0.95) - 1].toFixed(2);
-    };
-    return {
-      samples: this.n,
-      fps: this.fps,
-      frameP95Ms: p(this.ms),
-      drawP95Ms: p(this.draw),
-      discardedSteps: this.dropped,
-    };
-  }
 }

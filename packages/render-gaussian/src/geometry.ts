@@ -1,5 +1,6 @@
 import { BufferAttribute, InstancedBufferGeometry } from "three";
 
+/** Create an indexed quad for an instanced Gaussian material. */
 export function instancedQuad() {
   const geometry = new InstancedBufferGeometry();
   geometry.setAttribute(

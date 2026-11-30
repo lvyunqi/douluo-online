@@ -1,4 +1,4 @@
-import type { GaussianSplat } from "./gaussian";
+import type { GaussianSplat } from "@game-engine/render-gaussian";
 import { random } from "./painted-mesh";
 
 // Anchor swarms to the grass and stream. The fallback uses the same habitats.

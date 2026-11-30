@@ -11,7 +11,7 @@ import { field } from "./state";
 import { treeClip } from "./leaf-brushes";
 import { windShader, type PlantWind } from "./plant-wind";
 import { lampLight, type EnvironmentUniforms } from "./environment";
-import type { GaussianSplat } from "./gaussian";
+import type { GaussianSplat } from "@game-engine/render-gaussian";
 import { fireflySwarm } from "./fireflies";
 import { groveArt, plantPatch } from "./vegetation";
 import { treeSpecies, treeSites } from "./botany";

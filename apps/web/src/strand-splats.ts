@@ -5,8 +5,7 @@ import {
   prepareChain,
   type ChainShape,
 } from "./secondary-motion";
-import { gaussianMaterial } from "./gaussian";
-import { instancedQuad, orientedFootprint } from "./splat-geometry";
+import { gaussianMaterial, instancedQuad, orientedFootprint } from "@game-engine/render-gaussian";
 
 export interface StrandPart extends ChainShape {
   radius: number;

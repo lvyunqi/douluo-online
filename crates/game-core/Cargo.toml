@@ -6,6 +6,9 @@ edition = "2021"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[dependencies]
+engine-core = { path = "../engine-core" }
+
 [build-dependencies]
 serde_json = "1"
 

@@ -7,8 +7,7 @@ import {
 import { HeroFigures, skinColor, skinning, lighting } from "./hero-model";
 import { sampleSurface } from "./hero-surface";
 import { localSkin } from "./hero";
-import { gaussianMaterial } from "./gaussian";
-import { instancedQuad, orientedFootprint } from "./splat-geometry";
+import { gaussianMaterial, instancedQuad, orientedFootprint } from "@game-engine/render-gaussian";
 
 // A depth-tested anisotropic Gaussian per sampled surface texel. The orientation of its
 // long axis and its centre follow the same two weighted bone matrices as the mesh.

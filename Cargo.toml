@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/game-core", "crates/demo-server"]
+members = ["crates/engine-core", "crates/game-core", "crates/demo-server"]
 
 [profile.release]
 lto = true

@@ -23,7 +23,7 @@ import { field, Scene as State, SLOT_COUNT } from "./state";
 import { brushMaterial, figure, meadow, scenery } from "./forest-art";
 import { onBridge, springSite } from "./stream";
 import { waterDropMesh } from "./waterfall";
-import { GaussianBatch } from "./gaussian";
+import { GaussianBatch } from "@game-engine/render-gaussian";
 import { WorldEnvironment } from "./environment";
 import { mountainMesh } from "./mountains";
 import { InkOutline } from "./ink-outline";
@@ -45,6 +45,7 @@ import type { HeroSocket } from "./hero-motion";
 import { HeroFigures } from "./hero-model";
 import { HeroSplats } from "./hero-splats";
 import { Atlas, surface } from "./art";
+import { OrbitCamera } from "@game-engine/web";
 
 function label(text: string) {
   const c = surface(176, 40),
@@ -217,11 +218,7 @@ export class HDRenderer {
   private groundTexture: CanvasTexture | null = null;
   private aim = new Vector3();
   private temp = new Vector3();
-  private cameraYaw = 0;
-  private targetYaw = 0;
-  private pitch = 0.31;
-  private targetPitch = this.pitch;
-  private zoom = 1;
+  private readonly cameraRig = new OrbitCamera({ initialPitch: 0.31 });
   private cap = 1;
   private slow = 0;
   private fast = 0;
@@ -249,10 +246,10 @@ export class HDRenderer {
       .toArray();
   }
   get yaw() {
-    return this.cameraYaw;
+    return this.cameraRig.yaw;
   }
   get viewPitch() {
-    return this.pitch;
+    return this.cameraRig.pitch;
   }
   get cachedChunks() {
     return this.map >= 0 ? 1 : 0;
@@ -340,21 +337,13 @@ export class HDRenderer {
     this.camera.updateProjectionMatrix();
   }
   orbit(delta: number, tilt = 0) {
-    this.targetYaw += delta;
-    this.targetPitch = Math.max(
-      -Math.PI / 2,
-      Math.min(Math.PI / 2, this.targetPitch + tilt),
-    );
+    this.cameraRig.orbit(delta, tilt);
   }
   north() {
-    this.targetPitch = 0.31;
-    this.targetYaw += Math.atan2(
-      -Math.sin(this.targetYaw),
-      Math.cos(this.targetYaw),
-    );
+    this.cameraRig.resetOrientation();
   }
   magnify(delta: number) {
-    this.zoom = Math.min(1.65, Math.max(0.78, this.zoom * Math.exp(delta)));
+    this.cameraRig.magnify(delta);
     this.invalidate = true;
   }
   private changeMap(index: number) {
@@ -512,8 +501,7 @@ export class HDRenderer {
       this.lastSkin === skinRevision &&
       s.count === this.lastVisible &&
       s.own === this.lastOwn &&
-      Math.abs(this.targetYaw - this.cameraYaw) < 0.00008 &&
-      Math.abs(this.targetPitch - this.pitch) < 0.00008 &&
+      this.cameraRig.settled() &&
       Math.abs(this.aim.x - localX) + Math.abs(this.aim.z - localZ) < 0.015;
     if (
       settled &&
@@ -559,27 +547,24 @@ export class HDRenderer {
     this.invalidate = false;
     this.lastVisible = s.count;
     this.lastOwn = s.own;
-    const orbitBlend = -Math.expm1(-dt * 14);
-    this.cameraYaw += (this.targetYaw - this.cameraYaw) * orbitBlend;
-    this.pitch += (this.targetPitch - this.pitch) * orbitBlend;
-    if (Math.abs(this.targetPitch - this.pitch) < 0.00008)
-      this.pitch = this.targetPitch;
+    this.cameraRig.update(dt);
+    const { yaw, pitch, zoom } = this.cameraRig;
     this.temp.set(localX, 6.3, localZ);
     if (reset) this.aim.copy(this.temp);
     else this.aim.lerp(this.temp, -Math.expm1(-dt * 10));
     // Ease from the exploration radius into a low shoulder shot as the finger rises.
     // Both poles retain an explicit yaw basis, also when the player pinches mid-swipe.
-    const u = Math.min(1, Math.max(0, (0.31 - this.pitch) / 1.06)),
+    const u = Math.min(1, Math.max(0, (0.31 - pitch) / 1.06)),
       approach = u * u * (3 - 2 * u),
-      early = Math.min(1, Math.max(0, (0.31 - this.pitch) / 0.5)),
+      early = Math.min(1, Math.max(0, (0.31 - pitch) / 0.5)),
       shoulder = early * early * (3 - 2 * early),
-      distance = (149 - 78 * shoulder - 47 * approach) / this.zoom,
-      armAngle = Math.max(0, this.pitch),
+      distance = (149 - 78 * shoulder - 47 * approach) / zoom,
+      armAngle = Math.max(0, pitch),
       horizontal = distance * Math.cos(armAngle);
     this.camera.position.set(
-      this.aim.x + Math.sin(this.yaw) * horizontal,
+      this.aim.x + Math.sin(yaw) * horizontal,
       this.aim.y - 3.8 * shoulder + Math.sin(armAngle) * distance,
-      this.aim.z + Math.cos(this.yaw) * horizontal,
+      this.aim.z + Math.cos(yaw) * horizontal,
     );
     this.cameraTrees.resolve(
       this.aim,
@@ -587,7 +572,7 @@ export class HDRenderer {
       fx.treeClearance,
       dt,
     );
-    this.camera.rotation.set(-this.pitch, this.yaw, 0, "YXZ");
+    this.camera.rotation.set(-pitch, yaw, 0, "YXZ");
     this.camera.updateMatrixWorld();
     this.environment.sky.position.copy(this.camera.position);
     this.cameraDistance = this.camera.position.distanceTo(this.aim);

@@ -1,5 +1,8 @@
 import { jumpMs } from "./physics";
+import { smoothstep } from "@game-engine/web";
 export { jumpLift, jumpMs } from "./physics";
+
+export const smooth = smoothstep;
 
 export type BodyProfile = "female" | "male";
 const styles = {
@@ -34,14 +37,10 @@ export function cycleDistance(
   run: number,
 ) {
   const style = styles[profile];
-  const walk = 6 + (style.walkStride - 6) * smooth(0, 0.49, speed);
+  const walk = 6 + (style.walkStride - 6) * smoothstep(0, 0.49, speed);
   return walk + (style.runStride - walk) * run;
 }
 export const maxGaitDelta = 14;
-export function smooth(lo: number, hi: number, value: number) {
-  const t = Math.max(0, Math.min(1, (value - lo) / (hi - lo)));
-  return t * t * (3 - 2 * t);
-}
 export const jumpProgress = (now: number, started: number) =>
   Math.max(0, Math.min(1, (now - started) / jumpMs));
 

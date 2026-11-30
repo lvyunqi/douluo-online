@@ -1,3 +1,5 @@
+import { decayFactor } from "@game-engine/web";
+
 // Exact step of a critically damped angular spring with a constant target.
 export class DampedSpring {
   value = 0;
@@ -5,7 +7,7 @@ export class DampedSpring {
   step(target: number, frequency: number, dt: number) {
     const x = this.value - target,
       v = this.velocity + frequency * x;
-    const decay = Math.exp(-frequency * dt);
+    const decay = decayFactor(dt, frequency);
     this.value = target + (x + v * dt) * decay;
     this.velocity = (this.velocity - frequency * v * dt) * decay;
     return this.value;
@@ -40,7 +42,7 @@ export function prepareChain(shape: ChainShape) {
   return {
     rest,
     lengths,
-    retention: Math.exp(-shape.damping * step),
+    retention: decayFactor(step, shape.damping),
     stiffness: shape.stiffness,
   };
 }

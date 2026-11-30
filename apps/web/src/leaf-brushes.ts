@@ -18,7 +18,7 @@ import {
   type Frustum,
 } from "three";
 import { random } from "./painted-mesh";
-import { gaussianWeight } from "./splat-geometry";
+import { gaussianWeight } from "@game-engine/render-gaussian";
 import { treeSpecies, type TreeId, type TreeSpecies } from "./botany";
 import { crownWind, type PlantWind } from "./plant-wind";
 import type { EnvironmentUniforms } from "./environment";

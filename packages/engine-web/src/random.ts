@@ -1,0 +1,8 @@
+/** Create a deterministic 32-bit linear-congruential random stream. */
+export function createVisualRandom(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
