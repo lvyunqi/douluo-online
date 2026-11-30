@@ -1,7 +1,7 @@
 //! One fixed-tick simulation shared by the native authority and browser training mode.
-use std::cell::RefCell;
 pub use engine_core::physics;
 use engine_core::physics::{slide, steering, GroundContact};
+use std::cell::RefCell;
 include!(concat!(env!("OUT_DIR"), "/field.rs"));
 
 pub const SLOTS: usize = 16;
