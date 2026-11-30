@@ -106,7 +106,7 @@ jobs:
         run: cargo build --workspace --release --locked
 
       - name: Build shared offline simulation
-        run: cargo build -p soul-field --target wasm32-unknown-unknown --release --locked
+        run: cargo build -p soul-field -p engine-flight-web --target wasm32-unknown-unknown --release --locked
 
       - uses: actions/upload-artifact@v4
         with:
@@ -118,6 +118,11 @@ jobs:
           name: demo-server-linux
           path: target/release/demo-server
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-flight-wasm
+          path: target/wasm32-unknown-unknown/release/engine_flight_web.wasm
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -126,6 +131,8 @@ jobs:
       - name: Build and measure playable web entry
         run: |
           cp target/wasm32-unknown-unknown/release/soul_field.wasm apps/web/src/
+          mkdir -p apps/asset-lab/public
+          cp target/wasm32-unknown-unknown/release/engine_flight_web.wasm apps/asset-lab/public/engine-flight.wasm
           npm ci --no-audit --no-fund
           npm run test:engine
           npm run build

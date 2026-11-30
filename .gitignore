@@ -6,6 +6,7 @@
 /node_modules/
 /dist/
 /apps/web/src/soul_field.wasm
+/apps/asset-lab/public/engine-flight.wasm
 /coverage/
 .vite/
 
