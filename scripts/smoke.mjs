@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { checkMist } from "./check-mist.mjs";
 const base = process.env.DEMO_URL ?? "http://127.0.0.1:8080";
-const mode = process.env.DEMO_MODE ?? "online";
+const startupOnly = process.argv.includes("--startup");
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
@@ -14,7 +14,7 @@ const browser = await chromium.launch({
     "--enable-unsafe-swiftshader",
   ],
 });
-try {
+async function play(mode, screenshot) {
   const context = await browser.newContext({
     viewport:
       mode === "online"
@@ -39,7 +39,7 @@ try {
   const p = await enter(),
     read = () => p.evaluate(() => window.soulDemo.snapshot());
   let second;
-  if (mode === "online") {
+  if (mode === "online" && !startupOnly) {
     second = await enter();
     await p.waitForFunction(() => window.soulDemo.snapshot().visible === 2);
   }
@@ -64,16 +64,18 @@ try {
     await p.waitForFunction(() =>
       /^\d+$/.test(document.querySelector("#rtt").textContent),
     );
+  await p.waitForFunction(() => window.soulDemo.snapshot().firstReadyMs > 0);
   const visual = await read();
-  await p.waitForFunction(() => window.soulDemo.snapshot().heroReady);
   assert.match(visual.renderer, /WebGL2/);
   assert.ok(visual.splats >= 20 && visual.resolution[0] > 470);
-  await p.keyboard.press("KeyR");
-  await p.waitForFunction(() => window.soulDemo.snapshot().heading > 0.2);
-  await p.getByRole("button", { name: "镜头朝北" }).click();
-  await p.waitForFunction(
-    () => Math.abs(window.soulDemo.snapshot().heading) < 0.005,
-  );
+  if (!startupOnly) {
+    await p.keyboard.press("KeyR");
+    await p.waitForFunction(() => window.soulDemo.snapshot().heading > 0.2);
+    await p.getByRole("button", { name: "镜头朝北" }).click();
+    await p.waitForFunction(
+      () => Math.abs(window.soulDemo.snapshot().heading) < 0.005,
+    );
+  }
   const image = await p.locator("#world").screenshot();
   const rendered = await p.evaluate(async (encoded) => {
     const frame = new Image();
@@ -94,8 +96,15 @@ try {
     return visible > pixels.length * 0.2 && cyan / visible < 0.02;
   }, image.toString("base64"));
   assert.ok(rendered, "world missing or clipped to cyan");
-  if (process.env.DEMO_SCREENSHOT)
-    await p.screenshot({ path: process.env.DEMO_SCREENSHOT });
+  if (screenshot) await p.screenshot({ path: screenshot });
+  if (startupOnly) {
+    await context.close();
+    assert.deepEqual(errors, []);
+    console.log(mode, visual.renderer, `ready in ${visual.firstReadyMs} ms`, {
+      rttMs: visual.rttMs,
+    });
+    return;
+  }
   if (mode === "training") {
     const frozen = await p.evaluate(async () => {
       const { effects } = soulDemo.snapshot();
@@ -344,6 +353,14 @@ try {
   await p.getByRole("button", { name: "返回林地" }).click();
   assert.deepEqual(errors, []);
   console.log(mode, JSON.stringify(await read()));
+}
+try {
+  if (startupOnly) {
+    await play("training", process.env.DEMO_SCREENSHOT);
+    await play("online");
+  } else {
+    await play(process.env.DEMO_MODE ?? "online", process.env.DEMO_SCREENSHOT);
+  }
 } finally {
   await browser.close();
 }

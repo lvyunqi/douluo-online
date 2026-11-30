@@ -22,19 +22,21 @@ npm run dev
 
 `npm run build` 校验 TypeScript、生成带内容哈希的静态资源，写出 Brotli 和 gzip 版本并检查 800 KiB 预算。单人玩法也需要匹配版本的 WASM。Rust 格式、编译、测试和联机浏览器验证均由流水线执行。[工作流](../.github/workflows/rust-ci.yml)
 
+推送和 PR 默认用 Chrome 检查单人 WASM 首帧、联机 v2 快照和往返延迟，以及两种模式的 WebGL2 画面和着色器错误。需要覆盖完整试炼、双客户端、动作、移动预测和手机触控时，在 GitHub Actions 的 **Rust CI → Run workflow** 勾选 `full_browser_regression`，也可运行 `gh workflow run rust-ci.yml --ref main -f full_browser_regression=true`。[Rust CI](https://github.com/lvyunqi/douluo-online/actions/workflows/rust-ci.yml)
+
 ## 性能与架构
 
 | 边界 | 本版实现 | 验证方式 |
 |---|---|---|
 | 规则 | Rust `Field` 拥有固定 16 槽。定点坐标精度 1/64 单位，移动按向量长度限速，碰撞分轴滑动。安全地图没有生怪和攻击结算 | 同一 Rust crate 编译成 native 和 WASM，两种模式走相同试玩路线 |
-| 地图内容 | 两张 640×384 有界地图。NPC、入口、出生点及阻挡脚印在同一 JSON 中维护。Rust 构建时提取常量，浏览器打包时读取布景 | CI 在 NPC 接取、换图、战斗与吸收各步断言 |
+| 地图内容 | 两张 640×384 有界地图。NPC、入口、出生点及阻挡脚印在同一 JSON 中维护。Rust 构建时提取常量，浏览器打包时读取布景 | 完整浏览器回归在 NPC 接取、换图、战斗与吸收各步断言 |
 | 服务与网络 | 30 Hz 权威模拟。联机客户端在本地执行同一 Rust WASM 移动函数，发送带序号的 7 字节指令。按地图过滤，最高 10 Hz 返回确认和快照。满图 16 人时 v2 快照为 205 字节 | 双浏览器加入、换图隔离和试炼交互。延迟回包时核对画面先行，放行后核对服务端和画面终点 |
 | 显示 | Three.js / WebGL2 透视镜头、立体布景、手绘叶簇和像素插片。每次换图生成地表、几何体与局部高斯。静止林驿按变化重绘。RAF 跟随浏览器刷新，快照插值，最多补 4 步。Canvas 2D 回退使用固定视角与 128×128 地块缓存 | 「观测台」显示后端、绘制尺寸、高斯数量与最近 240 帧的 P95。绘制提交耗时只覆盖 CPU 侧 |
 | 主角 | HD 画面从可替换 PNG 生成带厚度的像素曲面。22 个三维关节连续转向并带动膝、腕、发梢和衣摆。默认高斯点覆盖本机发梢、裙边，观测台支持全身试绘 | 检查镜头绕行时朝向独立，松手时弹簧收敛，换装兼容原图集。[骨骼与皮肤规格](hero-rig-and-skins.md) |
-| 高斯 | 薄雾、灯晕与森林夜间萤火分批绘制。薄雾按深度混合，灯晕与萤火叠加发光。雾团朝相机方向的 2.8σ 边界接近角色焦平面时平滑淡出。灯晕仅在接近镜头时淡出；两者都在求投影雅可比前剔除穿过近端边界的实例，并限制画面外的投影斜率 | CI 在两张地图曾出现整屏泛白的角度取样，对比同一帧在高斯混合前后的亮度。[环视雾层回归](../scripts/check-mist.mjs) |
+| 高斯 | 薄雾、灯晕与森林夜间萤火分批绘制。薄雾按深度混合，灯晕与萤火叠加发光。雾团朝相机方向的 2.8σ 边界接近角色焦平面时平滑淡出。灯晕仅在接近镜头时淡出；两者都在求投影雅可比前剔除穿过近端边界的实例，并限制画面外的投影斜率 | 完整浏览器回归在两张地图曾出现整屏泛白的角度取样，对比同一帧在高斯混合前后的亮度。[环视雾层回归](../scripts/check-mist.mjs) |
 | 发布 | 首载为 HTML、JS、CSS 和单人模式使用的 WASM。主角 PNG 嵌入 JS。联机入口也加载同一 WASM 执行移动预测 | CI 对发布文件施加 Brotli 体积预算，服务器按 Accept-Encoding 选择预压缩副本 |
 
-在普通试玩入口打开观测台可设置精确时分、昼夜倍率、环境强度和单人试炼状态。`window.soulDemo.snapshot()` 返回位置、试炼阶段、环境配置、同图人数及性能采样，`window.soulDemo.inspect()` 打开观测台。桌面 CI 检查单人和多人入口、真实键盘操作、快照隔离、颜色通道和完整试炼。[调控 API 与示例](world-environment.md) · [内容配置](../content/field.json) · [浏览器验收](../scripts/smoke.mjs)
+在普通试玩入口打开观测台可设置精确时分、昼夜倍率、环境强度和单人试炼状态。`window.soulDemo.snapshot()` 返回位置、试炼阶段、环境配置、同图人数及性能采样，`window.soulDemo.inspect()` 打开观测台。[调控 API 与示例](world-environment.md) · [内容配置](../content/field.json) · [浏览器验收](../scripts/smoke.mjs)
 
 ## 业务机布局
 
@@ -52,4 +54,4 @@ v2 快照使用 6 字节头与每角色 12 字节记录，末尾是本机已消�
 
 左上角每约 500 毫秒更新一次 FPS，按窗口内实际绘制的主画面帧计数。联机时另显示 WebSocket 往返延迟。客户端每两秒在现有连接上发送一个三字节探针，由消息类型 u8 和序号 u16 组成。连接任务直接回显探针，复用连接限流，无需等待地图 tick 或推动角色。没有新样本超过六秒时显示占位。开发快照可读取 `fps` 与 `rttMs`。
 
-这部分采用 Source 的本机移动预测、指令确认与重放思路。战斗命中仍按当前服务器 tick 判定。开发入口的 `displayX/Y` 表示本机画面坐标，`x/y` 是最近的权威坐标，`pending`、`ack`、`serverTick` 用于定位积压与校准。CI 用真实 WebSocket 暂扣下行快照，检查本机先起步、松手后收敛及独立转动镜头。[Valve Source SDK](https://github.com/ValveSoftware/source-sdk-2013/blob/3e957b70b167929f120360115d359d1ecb4c1699/src/game/client/prediction.cpp) · [延迟回包回归](../scripts/prediction-smoke.mjs)
+这部分采用 Source 的本机移动预测、指令确认与重放思路。战斗命中仍按当前服务器 tick 判定。开发入口的 `displayX/Y` 表示本机画面坐标，`x/y` 是最近的权威坐标，`pending`、`ack`、`serverTick` 用于定位积压与校准。完整浏览器回归用真实 WebSocket 暂扣下行快照，检查本机先起步、松手后收敛及独立转动镜头。[Valve Source SDK](https://github.com/ValveSoftware/source-sdk-2013/blob/3e957b70b167929f120360115d359d1ecb4c1699/src/game/client/prediction.cpp) · [延迟回包回归](../scripts/prediction-smoke.mjs)
