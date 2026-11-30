@@ -1,13 +1,24 @@
 import { BufferAttribute, BufferGeometry, Color, Vector3 } from "three";
 
 export type Point = readonly [number, number, number];
+type UV = readonly [number, number];
+type Fit = { anchor: Point; scale: Point };
+const identity: Point = [1, 1, 1];
+const unpainted: UV = [0, 0];
+
+export const avatarHeadFit: Fit = { anchor: [-1, 87.3, 1], scale: [0.88, 0.90, 0.91] };
+export function fitPoint([x, y, z]: Point, { anchor: [a, b, c], scale: [sx, sy, sz] }: Fit): Point {
+  return [a + (x - a) * sx, b + (y - b) * sy, c + (z - c) * sz];
+}
+
 export type Binding = number | readonly [number, number, number];
 export type Deformation = {
   jaw?: number;
   eyeSpacing?: number;
   blink?: Point;
   smile?: Point;
-  inkUv?: readonly [number, number];
+  inkUv?: UV;
+  paintUv?: UV;
 };
 export type Ring = {
   at: Point;
@@ -26,13 +37,19 @@ export class AvatarMesh {
   private readonly blinks: number[] = [];
   private readonly smiles: number[] = [];
   private readonly inkUvs: number[] = [];
+  private readonly paintUvs: number[] = [];
   private readonly palette = new Map<string, Color>();
+  private readonly scale: Point;
+  paint?: (point: Point) => UV;
 
-  constructor(private readonly units: number, private readonly face = false) {}
+  constructor(private readonly units: number, private readonly face = false, private readonly fit?: Fit) {
+    this.scale = fit?.scale ?? identity;
+  }
 
   vertex(at: Point, shade: string, bone: Binding, deformation?: Deformation) {
     const index = this.positions.length / 3;
-    this.positions.push(at[0] * this.units, at[1] * this.units, at[2] * this.units);
+    const [x, y, z] = this.fit ? fitPoint(at, this.fit) : at;
+    this.positions.push(x * this.units, y * this.units, z * this.units);
     let color = this.palette.get(shade);
     if (!color) this.palette.set(shade, color = new Color(shade));
     this.colors.push(Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255));
@@ -40,11 +57,15 @@ export class AvatarMesh {
     else this.bindings.push(bone[0], bone[1], Math.round(bone[2] * 255));
     if (this.face) {
       this.inkUvs.push(...(deformation?.inkUv ?? [-1, 0]));
-      this.shape.push((deformation?.jaw ?? 0) * this.units, (deformation?.eyeSpacing ?? 0) * this.units);
+      this.shape.push((deformation?.jaw ?? 0) * this.units * this.scale[0], (deformation?.eyeSpacing ?? 0) * this.units * this.scale[0]);
       for (let axis = 0; axis < 3; axis++) {
-        this.blinks.push((deformation?.blink?.[axis] ?? 0) * this.units);
-        this.smiles.push((deformation?.smile?.[axis] ?? 0) * this.units);
+        const scale = this.units * this.scale[axis];
+        this.blinks.push((deformation?.blink?.[axis] ?? 0) * scale);
+        this.smiles.push((deformation?.smile?.[axis] ?? 0) * scale);
       }
+    } else {
+      const [u, v] = deformation?.paintUv ?? this.paint?.(at) ?? unpainted;
+      this.paintUvs.push(Math.round(u * 65535), Math.round(v * 65535));
     }
     return index;
   }
@@ -126,6 +147,8 @@ export class AvatarMesh {
       normal.setAttribute("blinkDelta", new BufferAttribute(Float32Array.from(this.blinks), 3));
       normal.setAttribute("smileDelta", new BufferAttribute(Float32Array.from(this.smiles), 3));
       normal.setAttribute("inkUv", new BufferAttribute(Float32Array.from(this.inkUvs), 2));
+    } else {
+      normal.setAttribute("paintUv", new BufferAttribute(Uint16Array.from(this.paintUvs), 2, true));
     }
     normal.computeVertexNormals();
     return normal;

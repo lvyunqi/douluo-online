@@ -6,6 +6,7 @@ import { type Binding, type Point } from "./mesh";
 
 export type Tip = { at: Point; bone: Binding; width: number; length: number; color: string };
 export type AvatarPart = { geometry: BufferGeometry; covers?: readonly string[]; tips?: readonly Tip[] };
+export type WardrobePaint = { wardrobeMap: { value: Texture | null }; wardrobeReady: { value: boolean } };
 
 const toonVertex = `
 attribute vec3 pigment;
@@ -17,6 +18,9 @@ varying float sun;
   attribute vec3 blinkDelta, smileDelta;
   varying vec2 vInkUv;
   uniform vec2 shape, expression;
+#else
+  attribute vec2 paintUv;
+  varying vec2 vPaintUv;
 #endif
 void main(){
   vec3 p=position;
@@ -24,6 +28,8 @@ void main(){
     p.x+=dot(shapeX,shape);
     p+=blinkDelta*expression.x+smileDelta*expression.y;
     vInkUv=inkUv;
+  #else
+    vPaintUv=paintUv;
   #endif
   mat4 bone=skin();
   vec3 n=normalize(mat3(modelMatrix)*mat3(bone)*normal);
@@ -37,6 +43,10 @@ varying float sun;
 #ifdef AVATAR_FACE
   uniform sampler2D faceInk;
   varying vec2 vInkUv;
+#else
+  uniform sampler2D wardrobeMap;
+  uniform bool wardrobeReady;
+  varying vec2 vPaintUv;
 #endif
 void main(){
   vec3 albedo=color;
@@ -51,6 +61,7 @@ void main(){
       shade=mix(shade,vec3(.96),.62);
     }
   #else
+    if(wardrobeReady && vPaintUv.x>0.) albedo=mix(color,texture2D(wardrobeMap,vPaintUv).rgb,.84);
     float key=smoothstep(-.18,.055,sun);
     vec3 shade=mix(vec3(.62,.64,.73),vec3(1.06,1.015,.95),key);
     shade+=.085*smoothstep(.58,.92,sun);
@@ -95,11 +106,14 @@ export class AvatarSurface {
   readonly face: Mesh<BufferGeometry, ShaderMaterial>;
   readonly accents;
 
-  constructor(joints: Float32Array, face: BufferGeometry, faceInk: Texture, private readonly units: number) {
+  constructor(joints: Float32Array, face: BufferGeometry, faceInk: Texture, paint: WardrobePaint, private readonly units: number) {
     const skinning = skinningFor(joints.length / 16);
     const material = (withFace: boolean) => new ShaderMaterial({
       defines: { BYTE_WEIGHTS: 1, ...(withFace ? { AVATAR_FACE: 1 } : {}) },
-      uniforms: { joints: { value: joints }, shape: { value: this.shape }, expression: { value: this.expression }, faceInk: { value: faceInk } },
+      uniforms: {
+        joints: { value: joints }, shape: { value: this.shape }, expression: { value: this.expression }, faceInk: { value: faceInk },
+        ...paint,
+      },
       vertexShader: skinning + toonVertex,
       fragmentShader: toonFragment,
     });

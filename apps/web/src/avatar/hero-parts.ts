@@ -1,7 +1,7 @@
 import wardrobe from "../../../../content/avatar-wardrobe.json";
 import { heroBindPoint, unit } from "../hero-motion";
 import { faceSkin } from "./face";
-import { AvatarMesh, type Binding, type Point, type Ring } from "./mesh";
+import { AvatarMesh, avatarHeadFit, fitPoint, type Binding, type Point, type Ring } from "./mesh";
 import { avatarJoints as joints } from "./motion";
 import { type AvatarPart, type Tip } from "./render";
 
@@ -19,6 +19,14 @@ const pigment = {
 };
 export const outfitLabels = Object.fromEntries(Object.entries(wardrobe).map(([id, recipe]) => [id, recipe.name]));
 export type OutfitId = keyof typeof wardrobe;
+export const hairLabels = { pony: "束马尾", short: "短发", ginkgo: "栗色低发髻" };
+export type HairId = keyof typeof hairLabels;
+
+function paintTile(column: number, row: number, u: number, v: number) {
+  const inset = 3 / 128;
+  const inside = (value: number) => inset + Math.min(1, Math.max(0, value)) * (1 - 2 * inset);
+  return [(column + inside(u)) / 2, (row + inside(v)) / 2] as const;
+}
 
 function ring(at: Point, x: number, z: number, bone: Binding, color: string): Ring {
   return { at, radius: [x, z], bone, color };
@@ -95,8 +103,9 @@ function boot(mesh: AvatarMesh, tall: boolean, tint: string) {
   }
 }
 
-function top(mesh: AvatarMesh, shade: string, trim: string, jacket: boolean) {
+function top(mesh: AvatarMesh, shade: string, trim: string, jacket: boolean, painted = false) {
   const { pelvis, chest, neck } = joints;
+  if (painted) mesh.paint = ([x, y]) => paintTile(0, 1, 0.5 + (x - cx) / 21, (y - 54) / 27);
   mesh.loft([
     ring([cx, 53.4, 0], 7.5, 4.18, pelvis, trim),
     ring([cx, 56.7, 0], 7.45, 4.46, pelvis, shade),
@@ -106,6 +115,7 @@ function top(mesh: AvatarMesh, shade: string, trim: string, jacket: boolean) {
     ring([cx, 79.8, 0.03], 8.40, 3.95, chest, shade),
     ring([cx, 81.5, 0], 3.78, 3.08, neck, trim),
   ], 24);
+  mesh.paint = undefined;
   if (!jacket) return;
   const lapel = (edge: readonly Point[], side: number) => {
     const inner = edge.map(([x, y, z]) => mesh.vertex([x, y, z], trim, chest));
@@ -163,7 +173,7 @@ function belt(mesh: AvatarMesh, shade: string, light: string) {
   ], 8);
 }
 
-function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, long: boolean) {
+function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, long: boolean, painted: boolean) {
   const tips: Tip[] = [];
   for (let side = 0; side < 2; side++) {
     const sign = 1 - 2 * side;
@@ -188,7 +198,8 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, long
           for (let col = 0; col < cols; col++) {
             const u = col / (cols - 1);
             const shade = reverse ? back : col === cols - 1 ? trim : face > 0 ? front : back;
-            vertices.push(mesh.vertex(point(u, v, reverse ? -0.12 : 0), shade, bone));
+            const paintUv = painted && !reverse ? paintTile(1, 1, sign * face > 0 ? u : 1 - u, 1 - v) : undefined;
+            vertices.push(mesh.vertex(point(u, v, reverse ? -0.12 : 0), shade, bone, { paintUv }));
             if (row === 0 || col === 0) continue;
             const d = vertices.length - 1, a = d - cols - 1;
             const b = a + 1, c = d - 1;
@@ -231,22 +242,27 @@ export function buildOutfit(id: OutfitId): AvatarPart {
     return { geometry: mesh.finish() };
   }
 
-  top(mesh, coat, trim, true);
+  const painted = id === "ginkgo";
+  top(mesh, coat, trim, true, painted);
+  if (painted) mesh.paint = ([, y, z]) => paintTile(1, 0, 0.5 + z * 0.10, (y - 43) / 37);
   sleeves(mesh, coat, trim, true);
+  mesh.paint = undefined;
   leg(mesh, true, pants, pants);
-  const tips = skirt(mesh, panel, coat, trim, cut === "long-coat");
+  const tips = skirt(mesh, panel, coat, trim, cut === "long-coat", painted);
   belt(mesh, sash, sashLight);
   boot(mesh, true, pigment.boots);
   return { geometry: mesh.finish(), covers: ["torso", "arms", "legs"], tips };
 }
 
-export function buildHair(style: "pony" | "short"): AvatarPart {
-  const mesh = new AvatarMesh(unit);
+export function buildHair(style: HairId): AvatarPart {
+  const mesh = new AvatarMesh(unit, false, avatarHeadFit);
   const { head, hair } = joints;
   const short = style === "short";
+  const ginkgo = style === "ginkgo";
+  if (ginkgo) mesh.paint = ([x, y, z]) => paintTile(0, 0, 0.5 + (x - cx) / 32 + z * 0.004, (y - 95) / 28);
   mesh.rings(9, 28, (row, theta) => {
     const front = Math.max(0, Math.sin(theta));
-    const edge = (short ? 1.95 : 2.22) - 1.12 * front + 0.09 * Math.sin(theta * 7 + 0.4);
+    const edge = (short ? 1.95 : ginkgo ? 2.04 : 2.22) - 1.12 * front + 0.09 * Math.sin(theta * 7 + 0.4);
     const phi = 0.02 + (edge - 0.02) * (1 - row / 8);
     const width = 14.75 * Math.sin(phi);
     const y = 104.3 + 18.35 * Math.cos(phi);
@@ -260,7 +276,7 @@ export function buildHair(style: "pony" | "short"): AvatarPart {
     const tip = joints.extra.fringe[index];
     for (let lock = 0; lock < 2; lock++) {
       const x = cx + (side * (8.9 + lock * 3.0));
-      const end: Point = [x + side * (lock ? 2.75 : 0.55), (short ? 101.8 : 97.0) - lock * 1.6, 6.1 - lock * 3.25];
+      const end: Point = [x + side * (lock ? 2.75 : 0.55), (short ? 101.8 : ginkgo ? 99.4 + side * 1.5 : 97) - lock * 1.6, 6.1 - lock * 3.25];
       mesh.loft([
         ring([cx + side * (2.8 + lock * 5.5), 117.9 - lock * 1.2, 6.8 - lock], 2.05, 1.25, head, pigment.hair),
         ring([x - side * 2.15, 114.9 - lock * 0.9, 9.45 - lock], 3.35 - lock * 0.8, 2.07, head, lock ? pigment.hair : pigment.hairLight),
@@ -268,7 +284,7 @@ export function buildHair(style: "pony" | "short"): AvatarPart {
         ring([end[0] - side * 0.68, end[1] + 3.75, end[2] + 0.75], 1.27, 0.91, blend(head, root, 0.4), pigment.hair),
         ring(end, 0.10, 0.12, blend(head, tip, 0.57), pigment.hairDark),
       ], 12);
-      tips.push({ at: end, bone: blend(head, tip, 0.57), width: 0.57, length: 1.65, color: pigment.hairDark });
+      tips.push({ at: fitPoint(end, avatarHeadFit), bone: blend(head, tip, 0.57), width: 0.50, length: 1.50, color: pigment.hairDark });
     }
   }
   mesh.loft([
@@ -287,6 +303,11 @@ export function buildHair(style: "pony" | "short"): AvatarPart {
       ring([cx + 0.55, 125, -2.8], 1.52, 0.93, head, pigment.hair),
       ring([cx - 2.75, 124.55, -1.7], 0.11, 0.15, head, pigment.hair),
     ], 12);
+  } else if (ginkgo) {
+    mesh.ellipsoid([cx + 0.7, 107.7, -14.3], [5.3, 4.8, 4.45], pigment.hair, head, 16, 10);
+    mesh.paint = undefined;
+    mesh.ellipsoid([cx + 0.7, 109.4, -13.55], [5.12, 1.23, 3.48], "#71896a", head, 14, 8);
+    mesh.ellipsoid([cx + 10.7, 109.7, 5.15], [0.63, 1.58, 0.47], pigment.gold, head, 8, 5);
   } else {
     mesh.ellipsoid([cx + 4.8, 118.0, -11.0], [3.1, 3.6, 2.65], pigment.copper, head, 12, 8);
     const end: Point = [cx + 10.5, 81.0, -12.8];
@@ -298,7 +319,7 @@ export function buildHair(style: "pony" | "short"): AvatarPart {
       ring([cx + 8.61, 91, -15.28], 2.37, 1.90, blend(tail, tip, 0.56), pigment.hair),
       ring(end, 0.12, 0.08, joints.extra.tail, pigment.hairDark),
     ], 16);
-    tips.push({ at: end, bone: joints.extra.tail, width: 1.03, length: 2.38, color: pigment.hairDark });
+    tips.push({ at: fitPoint(end, avatarHeadFit), bone: joints.extra.tail, width: 0.91, length: 2.16, color: pigment.hairDark });
   }
   return { geometry: mesh.finish(), tips };
 }

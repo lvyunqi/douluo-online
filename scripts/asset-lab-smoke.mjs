@@ -37,6 +37,7 @@ try {
   assert.equal(initial.state.version, 1);
   assert.equal(initial.state.view, "gallery");
   assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some((entry) => /\.glb$/.test(entry.name))), false);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some((entry) => /\/avatar-ginkgo[^/]*\.png/.test(entry.name))), false);
   assert.ok(initial.state.gallery.triangles > 100);
   assert.equal(new Set(initial.catalog.map(({ id }) => id)).size, initial.catalog.length);
   for (const id of ["avatar-modular", "hero-female", "hero-male", "hero-rig", "sprite-flame", "sprite-atlas", "tree-oak", "terrain-waterfall", "fx-gaussian", "physics-jump"])
@@ -150,10 +151,17 @@ try {
     await shot(page, id);
   }
   await page.locator('[data-id="avatar-valley"]').click();
-  await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.status === "就绪");
+  await page.waitForFunction(() => {
+    const { metrics } = assetLab.inspect("avatar-valley");
+    return metrics.status === "就绪" && metrics.wardrobePaint === true;
+  });
+  assert.equal(await page.getByLabel("服装", { exact: true }).inputValue(), "ginkgo");
+  assert.equal(await page.getByLabel("发型", { exact: true }).inputValue(), "ginkgo");
+  await shot(page, "asset-lab-avatar-ginkgo");
   assert.deepEqual(await clipChoices(page), valleyChoices);
   assert.deepEqual(await page.getByLabel("原版动作").selectOption({ label: "奔跑" }), ["Run"]);
   await page.getByLabel("服装", { exact: true }).selectOption("forest");
+  await page.getByLabel("发型", { exact: true }).selectOption("pony");
   await page.getByLabel("显示关节").check();
   const imported = await page.evaluate(() => {
     const id = "avatar-valley";
@@ -169,6 +177,7 @@ try {
   assert.equal(imported.clips, 33);
   assert.equal(imported.clip, "Run");
   assert.equal(imported.appearance, "forest/pony");
+  assert.equal(imported.wardrobePaint, false);
   assert.equal(imported.moving, true);
   assert.equal(imported.repeatable, true);
   await shot(page, "asset-lab-avatar-valley");
