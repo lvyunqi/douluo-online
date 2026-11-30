@@ -20,9 +20,29 @@ npm ci
 npm run dev
 ```
 
-`npm run build` 校验 TypeScript、生成带内容哈希的静态资源，写出 Brotli 和 gzip 版本并检查 800 KiB 预算。单人玩法也需要匹配版本的 WASM。Rust 格式、编译、测试和联机浏览器验证均由流水线执行。[工作流](../.github/workflows/rust-ci.yml)
+`npm run build` 校验 TypeScript、生成带内容哈希的静态资源，写出 Brotli 和 gzip 版本并检查 800 KiB 预算。单人玩法也需要匹配版本的 WASM。Rust 格式检查、编译和测试由流水线执行，流水线同时运行前端构建和纯 Node 检查并上传发布包。[工作流](../.github/workflows/rust-ci.yml)
 
-推送和 PR 默认用 Chrome 检查单人 WASM 首帧、联机 v2 快照和往返延迟，以及两种模式的 WebGL2 画面和着色器错误。需要覆盖完整试炼、双客户端、动作、移动预测和手机触控时，在 GitHub Actions 的 **Rust CI → Run workflow** 勾选 `full_browser_regression`，也可运行 `gh workflow run rust-ci.yml --ref main -f full_browser_regression=true`。[Rust CI](https://github.com/lvyunqi/douluo-online/actions/workflows/rust-ci.yml)
+## 本地 Chrome 验证
+
+在装有 Chrome 的开发机上从仓库根目录运行。脚本默认访问 `http://127.0.0.1:8080`，也可通过 `DEMO_URL` 指向运行对应 CI 成品的试玩实例。以下是 PowerShell 命令。
+
+```powershell
+# 可选，单独指定试玩服务地址
+$env:DEMO_URL = 'http://127.0.0.1:8080'
+
+# 检查单人 WASM 首帧、联机快照与延迟，以及 WebGL2 画面
+node scripts/smoke.mjs --startup
+
+# 完整试炼、动作、移动预测和手机触控回归
+$env:DEMO_MODE = 'training'
+node scripts/smoke.mjs
+node scripts/locomotion-smoke.mjs
+$env:DEMO_MODE = 'online'
+node scripts/smoke.mjs
+node scripts/locomotion-smoke.mjs
+node scripts/prediction-smoke.mjs
+node scripts/landscape-smoke.mjs
+```
 
 ## 性能与架构
 
