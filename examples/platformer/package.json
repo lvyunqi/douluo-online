@@ -1,0 +1,9 @@
+{
+  "name": "@game-engine/platformer-example",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@game-engine/web": "0.1.0"
+  }
+}

@@ -25,3 +25,5 @@ fog.dispose();
 - `gaussianMaterial`、`instancedQuad`、`orientedFootprint` 与 `gaussianKernel` 可组合着色器，`gaussianWeight` 用于生成阶段的 CPU 采样。自建几何和材质由创建者释放。
 
 当前版本支持程序化高斯的宿主内集成。训练场景导入、场景分块以及实例 LOD 仍是待实现的接口。
+
+运行 `npm run pack:sdk` 可生成 `game-engine-render-gaussian-0.1.0.tgz`。其他 Three.js 0.181.x 项目可以通过 `npm install` 安装该文件，并使用同一个导入路径。

@@ -23,7 +23,7 @@
 | 基础数学与调度 | 首次已提取 | `packages/engine-web/src/` | smoothstep、指数衰减、弹道公式、视觉随机数、定步累加器 | `@game-engine/web` | 持续保持零 Three.js/DOM 依赖，按第二款游戏验证 API |
 | 可移植模拟 | 可提取 | `crates/game-core/src/lib.rs` | 固定步长 Field、角色槽位、输入与快照 | `engine-core::simulation` | 将 Field 的地图和战斗专名抽象为 World、Entity、Command 与规则回调 |
 | 运动和接触 | 首批已提取 | `crates/engine-core/src/physics.rs`、`apps/web/src/physics.ts` | Rust 通用 steering/slide/ground contact，Web 弹道和跳跃轨迹 | `engine-core::physics` 与 `@game-engine/web` 数学模块 | 地图碰撞查询留在游戏规则层，增加跨 native/WASM 黄金轨迹 |
-| 时间与帧调度 | 部分已提取 | `apps/web/src/world-clock.ts`、`main.ts`、`packages/engine-web/src/fixed-step.ts` | 昼夜时钟、服务器 tick 对时、浏览器帧循环 | `engine-core::clock` 与 `engine-web::frame` | 将玩法 tick、视觉世界时钟、UI 时间源分开注入 |
+| 时间与帧调度 | Web 显示循环已提取 | `world-clock.ts`、`packages/engine-web/src/frame-loop.ts` | 固定步调度、绘制插值、后台暂停与恢复，视觉昼夜时钟 | `@game-engine/web` 与后续 Rust 时间模块 | 日历配方及服务器 tick 对时待验证其他游戏需求 |
 | 空间与地图数据 | 混合应用与游戏数据 | `apps/web/src/state.ts`、`content/field.json`、`crates/game-core/build.rs` | 地图、NPC、出生点、山体和物理参数 | `engine-world` 加游戏 manifest | 拆分地图规则、静态场景、模拟配方与构建期内容编译 |
 | 输入 | 摇杆数学已提取 | `packages/engine-web/src/input.ts`、`input.ts` | 径向限幅、死区重映射、触点捕获和按键命令 | `@game-engine/web` 与可插拔设备映射 | 将设备事件映射到通用 action，玩法控件由游戏包绑定 |
 | 预测和网络 | 可提取的 demo 原型 | `apps/web/src/transport.ts`、`prediction.ts`、`crates/demo-server/src/main.rs` | WebSocket 输入、确认、快照插值和单地图同步 | `engine-net` 与 `server-runtime` | 生成协议绑定，拆传输、序号、同步策略和游戏命令 |
@@ -34,6 +34,7 @@
 | 环境动态与着色 | 已实现/未 SDK 化 | `world-clock.ts`、`environment.ts`、`sky-clouds.ts`、`environment-shadows.ts`、`sun-shafts.ts`、`fireflies.ts`、`flame.ts`、`flame-sprites.ts`、`ink-outline.ts` | 昼夜、云、方向光、阴影、丁达尔光束、萤火、火焰与深度/法线描边 | `engine-environment` 与 `engine-render-effects` 插件 | 将世界时钟、确定性风场、色彩主题与客户端表现更新隔离 |
 | 角色与生物动作 | 可提取求解器，角色定义专属 | `hero-rig.ts`、`hero-motion.ts`、`hero-model.ts`、`hero-surface.ts`、`hero-splats.ts`、`locomotion.ts`、`secondary-motion.ts` | 角色表面、骨骼姿态、步态、发梢/衣摆/触须弹簧 | `engine-animation` 与游戏角色资源包 | 运动求解保持通用，骨骼拓扑、皮肤图集和性别化动作属于角色包 |
 | 素材与构建 | 部分可提取 | `art.ts`、`painted-mesh.ts`、`hero.ts`、`skin-layout.ts`、`scripts/size.mjs` | 程序绘制、手绘网格、皮肤解析、产物 Brotli/gzip 统计 | `engine-content-tools` | 增加 manifest 校验、内容哈希、资源版本和按需块打包 |
+| 加载与场景生命周期 | 两个游戏已接入 | `packages/engine-web/src/resources.ts`、`transport.ts`、`examples/platformer` | 静态资源并发去重，场景挂载与回收，WASM 模块复用 | `@game-engine/web` | 扩展资源清单、地图分块流送与部署缓存策略 |
 | 游戏规则 | 游戏专属 | `state.ts`、演示逻辑和 `content/field.json` 中的地图字段 | 试炼阶段、魂兽、NPC、任务和互动 | `games/douluo` | 将规则代码、内容 ID、世界设置和渲染配方拆成单一所有者 |
 | 账号和持久层 | 待实现 | 当前没有 PostgreSQL 实现 | 账号、角色和经济存档规划 | `server-auth` 与 `storage-postgres` 适配器 | 采用迁移、revision、幂等经济事件和有界保存队列 |
 | 开发和 AI 接口 | 帧统计已提取 | `packages/engine-web/src/diagnostics.ts`、`window.soulDemo`、观测台 | 帧间隔、FPS、P95、环境快照与调控 | `@game-engine/web` 与后续游戏调试 API | 快照 schema 版本化、固定 seed 回放及开发命令注册 |

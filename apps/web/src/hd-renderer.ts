@@ -7,7 +7,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  InstancedMesh,
   PerspectiveCamera,
   PlaneGeometry,
   RingGeometry,
@@ -18,6 +17,8 @@ import {
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
+  type BufferGeometry,
+  type Material,
 } from "three";
 import { field, Scene as State, SLOT_COUNT } from "./state";
 import { brushMaterial, figure, meadow, scenery } from "./forest-art";
@@ -45,7 +46,7 @@ import type { HeroSocket } from "./hero-motion";
 import { HeroFigures } from "./hero-model";
 import { HeroSplats } from "./hero-splats";
 import { Atlas, surface } from "./art";
-import { OrbitCamera } from "@game-engine/web";
+import { OrbitCamera, SceneSlot, type ResourceScope } from "@game-engine/web";
 
 function label(text: string) {
   const c = surface(176, 40),
@@ -100,7 +101,7 @@ export class HDRenderer {
   private plantMaterial = brushMaterial(this.wind, this.environment.uniforms);
   private meadow = new MeadowGrass(this.wind, this.environment.uniforms);
   private world = new Group();
-  private map = -1;
+  private readonly mapScene = new SceneSlot<number>();
   private session?: State;
   private heroArt = new HeroFigures(this.environment.uniforms);
   private pointHero = new HeroSplats();
@@ -215,7 +216,6 @@ export class HDRenderer {
       shaftGain: this.shafts?.material.uniforms.uShaftGain.value ?? 0,
     };
   }
-  private groundTexture: CanvasTexture | null = null;
   private aim = new Vector3();
   private temp = new Vector3();
   private readonly cameraRig = new OrbitCamera({ initialPitch: 0.31 });
@@ -252,7 +252,11 @@ export class HDRenderer {
     return this.cameraRig.pitch;
   }
   get cachedChunks() {
-    return this.map >= 0 ? 1 : 0;
+    return this.mapScene.key === undefined ? 0 : 1;
+  }
+  get gpuResources() {
+    const { memory, programs } = this.gl.info;
+    return { ...memory, programs: programs?.length ?? 0 };
   }
   get mountainTriangles() {
     return this.mountains?.visible ? this.mountains.geometry.index!.count / 3 : 0;
@@ -346,31 +350,18 @@ export class HDRenderer {
     this.cameraRig.magnify(delta);
     this.invalidate = true;
   }
-  private changeMap(index: number) {
-    for (const obj of this.world.children) {
-      if (obj instanceof Mesh) {
-        if (obj instanceof InstancedMesh) {
-          obj.dispose();
-          // Both LODs and the shadow proxy share a material owned by the group.
-          if (obj.layers.mask === 1 << casterLayer) obj.material.dispose();
-          continue;
-        }
-        obj.geometry.dispose();
-        if (
-          obj.material !== this.matte &&
-          obj.material !== this.plantMaterial &&
-          obj.material !== this.wood &&
-          obj.material !== this.meadow.material
-        )
-          obj.material.dispose();
-      }
-    }
-    this.world.clear();
-    this.groundTexture?.dispose();
-    this.mist?.dispose();
-    this.lamps?.dispose();
-    this.fireflies?.dispose();
-    this.map = index;
+  private mountMap(index: number, scope: ResourceScope) {
+    scope.defer(() => {
+      this.world.clear();
+      this.campfires.length = 0;
+      this.mountains = this.shafts = this.spring = undefined;
+      this.mist = this.lamps = this.fireflies = undefined;
+    });
+    const add = (mesh: Mesh<BufferGeometry, Material>, ownMaterial = false) => {
+      scope.own(mesh.geometry);
+      if (ownMaterial) scope.own(mesh.material);
+      this.world.add(mesh);
+    };
     const art = scenery(index),
       def = field.maps[index];
     this.mountains = def.mountains
@@ -381,24 +372,26 @@ export class HDRenderer {
           this.environment.uniforms,
         )
       : undefined;
-    if (this.mountains) this.world.add(this.mountains);
+    if (this.mountains) add(this.mountains, true);
     this.cameraTrees = art.cameraTrees;
     this.shafts = sunShafts(
       art.crowns,
       this.environment.uniforms,
       this.environment.cloudUniforms,
     );
-    this.world.add(this.shafts);
+    add(this.shafts, true);
     this.bearings.fill(0);
-    const cast = (mesh: Mesh) => {
+    const cast = (mesh: Mesh<BufferGeometry, Material>) => {
       mesh.layers.enable(casterLayer);
-      this.world.add(mesh);
+      add(mesh);
     };
     cast(art.props.mesh(this.matte));
     for (const tree of art.trees) cast(tree.mesh(this.wood));
-    this.world.add(art.grasses.mesh(this.plantMaterial));
+    add(art.grasses.mesh(this.plantMaterial));
+    scope.defer(() => this.meadow.clear());
     this.world.add(...this.meadow.build(index));
     this.wind.uniform.value.set(0, 0);
+    scope.defer(() => this.crowns.clear());
     this.world.add(
       ...this.crowns.build(
         art.crowns,
@@ -407,14 +400,14 @@ export class HDRenderer {
         this.environment.uniforms,
       ),
     );
-    this.groundTexture = meadow(index);
+    const groundTexture = scope.own(meadow(index));
     const terrain = new Mesh(
       new PlaneGeometry(896, 576, 64, 40),
-      this.environment.terrainMaterial(this.groundTexture),
+      this.environment.terrainMaterial(groundTexture),
     );
     terrain.rotation.x = -Math.PI / 2;
     terrain.position.set(320, -0.02, 192);
-    this.world.add(terrain);
+    add(terrain, true);
     this.environment.setMap(index, art.lamps, art.fireLights);
     this.spring = waterDropMesh(
       springSite(index),
@@ -422,24 +415,24 @@ export class HDRenderer {
       this.environment.uniforms.uDaylight,
       this.environment.creek.uniforms.uInflow,
     );
-    this.world.add(this.spring);
+    add(this.spring, true);
     this.campfires = art.fireLights.map((light) => {
       const sprite = this.flameArt.create();
       sprite.position.set(light.p[0], 1.4, light.p[2]);
       this.world.add(sprite);
       return sprite;
     });
-    this.mist = new GaussianBatch(art.mist, {
+    this.mist = scope.own(new GaussianBatch(art.mist, {
       blend: "alpha",
       behindFocus: true,
-    });
-    this.lamps = new GaussianBatch(art.lamps, { blend: "add", animated: true });
+    }));
+    this.lamps = scope.own(new GaussianBatch(art.lamps, { blend: "add", animated: true }));
     this.fireflies = art.fireflies.length
-      ? new GaussianBatch(art.fireflies, {
+      ? scope.own(new GaussianBatch(art.fireflies, {
           blend: "add",
           animated: true,
           lightPoint: true,
-        })
+        }))
       : undefined;
     this.scene.add(this.mist.mesh, this.lamps.mesh);
     if (this.fireflies) this.scene.add(this.fireflies.mesh);
@@ -465,8 +458,8 @@ export class HDRenderer {
   draw(s: State, now: number, dt: number, clock: WorldClock) {
     // Resizing clears the WebGL buffer. Always paint the replacement in this same frame.
     if (this.sizePending) this.applySize();
-    const changed = this.map !== s.map;
-    if (changed) this.changeMap(s.map);
+    const changed = this.mapScene.key !== s.map;
+    if (changed) this.mapScene.enter(s.map, (scope) => this.mountMap(s.map, scope));
     const reset = changed || this.session !== s;
     if (reset) {
       this.waterMotion.clear();

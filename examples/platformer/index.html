@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#102024" />
+    <link rel="icon" href="data:," />
+    <title>山灯 · 横版引擎样例</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div><h1>山灯</h1><p id="stage">读取关卡</p></div>
+        <button id="restart" type="button">重开</button>
+      </header>
+      <div class="viewport">
+        <canvas id="view" width="384" height="216" aria-label="山灯横版游戏场景"></canvas>
+        <div id="shards" aria-label="灯火进度"></div>
+        <output id="fps" aria-label="实时帧率">— FPS</output>
+      </div>
+      <div class="controls" aria-label="游戏控制">
+        <div>
+          <button type="button" data-action="left" aria-label="向左">←</button>
+          <button type="button" data-action="right" aria-label="向右">→</button>
+        </div>
+        <button type="button" data-action="jump" aria-label="跳跃">跳跃</button>
+      </div>
+      <p id="status" role="status">方向键移动，空格跳跃。收集灯火后前往出口。</p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

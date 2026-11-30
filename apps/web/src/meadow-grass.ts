@@ -221,8 +221,9 @@ export class MeadowGrass {
   }
 
   build(map: number) {
+    this.clear();
     const r = random(field.seed + map * 151 + 4079);
-    const tiles: typeof this.tiles = [];
+    const tiles = this.tiles;
     const { positions, uv, indices } = this.template;
     for (let z = -24; z < field.height + 24; z += tileSize)
       for (let x = -24; x < field.width + 24; x += tileSize) {
@@ -271,8 +272,15 @@ export class MeadowGrass {
         tile.renderOrder = -1;
         tiles.push(tile);
       }
-    this.tiles = tiles;
     return tiles;
+  }
+
+  clear() {
+    for (const tile of this.tiles) {
+      tile.removeFromParent();
+      tile.geometry.dispose();
+    }
+    this.tiles.length = 0;
   }
 
   update(camera: Vector3, gain: number) {

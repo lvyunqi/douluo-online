@@ -10,3 +10,5 @@ export { createVisualRandom } from "./random.ts";
 export { OrbitCamera, type OrbitCameraOptions } from "./camera.ts";
 export { radialStick, type RadialStickValue } from "./input.ts";
 export { FrameSamples, type FrameReport } from "./diagnostics.ts";
+export { startFixedLoop, type FixedLoopOptions, type FrameSource } from "./frame-loop.ts";
+export { ResourceCache, ResourceScope, SceneSlot } from "./resources.ts";

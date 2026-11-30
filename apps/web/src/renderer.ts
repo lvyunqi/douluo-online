@@ -1,3 +1,4 @@
+import { SceneSlot, type ResourceScope } from "@game-engine/web";
 import { shaftDaylight, type WorldClock } from "./world-clock";
 import { Effects } from "./demo-controls";
 import { Atlas, groundChunk } from "./art";
@@ -38,7 +39,7 @@ export class Renderer {
   private chunks = new Map<number, HTMLCanvasElement>();
   private items: Item[] = [];
   private order: Actor[] = [];
-  private map = -1;
+  private readonly mapScene = new SceneSlot<number>();
   readonly waterMotion = new WaterMotion(SLOT_COUNT);
   private session?: Scene;
   private tracks = Array.from({ length: SLOT_COUNT }, () => ({
@@ -80,12 +81,13 @@ export class Renderer {
     this.canvas.height = Math.max(1, Math.round(h / scale));
     this.g.imageSmoothingEnabled = false;
   }
-  private prepare(map: number) {
-    this.map = map;
+  private prepare(map: number, scope: ResourceScope) {
+    scope.defer(() => {
+      this.chunks.clear();
+      this.items.length = this.swarm.length = 0;
+    });
     this.swarm = fireflySwarm(map);
     this.previewAt = -Infinity;
-    this.chunks.clear();
-    this.items = [];
     const def = field.maps[map],
       items = this.items;
     for (const [key, x, y] of def.props)
@@ -182,7 +184,7 @@ export class Renderer {
       (t -
         Math.max(
           own ? this.previewAt : -Infinity,
-          this.map && p.phase === 3 ? p.swingAt : -Infinity,
+          this.mapScene.key && p.phase === 3 ? p.swingAt : -Infinity,
         )) /
       1000;
     if (!p.down)
@@ -218,8 +220,8 @@ export class Renderer {
   draw(s: Scene, t: number, dt: number, clock: WorldClock) {
     const map = s.map,
       def = field.maps[map],
-      switched = map !== this.map;
-    if (switched) this.prepare(map);
+      switched = map !== this.mapScene.key;
+    if (switched) this.mapScene.enter(map, (scope) => this.prepare(map, scope));
     if (switched || this.session !== s) {
       this.waterMotion.clear();
       for (const track of this.tracks) track.x = NaN;

@@ -8,7 +8,7 @@
 
 第一阶段面向浏览器里的 2D、2.5D 与 3D 实时游戏。单机模式不强制启用服务器、账号或 PostgreSQL，多人模式可以选择接入权威模拟和网络同步。横版动作、俯视动作与 RPG 通过输入、相机、物理、渲染和游戏规则模块组合，不要求复用相同的玩法系统。原生移动应用和主机支持属于独立平台工作，不在当前 Web SDK 承诺范围。
 
-引擎的通用性通过第二个独立游戏验证。建议样例采用横版单机动作或平台玩法，不导入斗罗规则、使用斗罗内容 ID 或读取斗罗数据库表。只保留该项目确实也需要的公共接口。
+通用浏览器能力已用第二个独立游戏验证。[山灯](../../examples/platformer/README.md)使用 Canvas 2D、XY 玩法平面和两张平台关卡。它的唯一运行时依赖是 Web SDK，可静态托管。
 
 ## 当前状态基线
 
@@ -21,6 +21,8 @@ Rust workspace 包含 `engine-core`、`soul-field` 与 `demo-server`。浏览器
 该包包含独立 Node 测试和源码导出。Rust workspace 也已新增无外部依赖的 `crates/engine-core`，首批抽出方向输入限速、静态碰撞后的分轴滑动和跳跃接触计时。`soul-field` 现依赖该 crate，并通过兼容 re-export 保留原 `soul_field::physics` 路径。地图占用测试、角色状态、战斗和任务仍属于 `soul-field`。
 
 `@game-engine/render-gaussian` 是独立的 Three.js 插件，提供协方差投影、透明实例排序、量化 GPU 属性、着色器片段和批次释放。角色皮肤、树冠笔刷、次级动作、环境参数及灯光配方由游戏定义。[高斯插件接入说明](../../packages/render-gaussian/README.md)
+
+两个 Web 游戏共用 SDK 的定步显示循环、资源缓存和场景作用域。斗罗共享编译后的 WASM 模块，每次进入试炼单独实例化模拟。WebGL2 地图切换会释放独占几何、纹理及高斯批次，树冠模板、通用材质与火焰图集由渲染器跨地图复用。Canvas 回退会清理地表块与场景记录。浏览器调试快照通过 `gpuResources` 给出 WebGL2 几何、纹理和着色器程序计数。
 
 现有环境、动作、程序化地形、高斯泼溅、阴影、水流和角色模块提供了可提取的算法样本。`apps/web/src/main.ts`、`hd-renderer.ts`、`content/field.json` 和 `window.soulDemo` 仍混有应用装配、游戏规则、资源和调试入口，适合作为逐步划边界的对象。具体归属见[模块分类与提取边界](module-catalog.md)和[Web SDK 包说明](../../packages/engine-web/README.md)。
 

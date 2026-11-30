@@ -13,6 +13,7 @@ on:
       - "**/Cargo.lock"
       - "content/**"
       - "apps/web/**"
+      - "examples/platformer/**"
       - "packages/**"
       - "deploy/**"
       - "scripts/**"
@@ -30,6 +31,7 @@ on:
       - "**/Cargo.lock"
       - "content/**"
       - "apps/web/**"
+      - "examples/platformer/**"
       - "packages/**"
       - "deploy/**"
       - "scripts/**"
@@ -125,6 +127,8 @@ jobs:
           npm ci --no-audit --no-fund
           npm run test:engine
           npm run build
+          npm run build:example
+          npm run pack:sdk
           node scripts/motion-smoke.mjs
           node scripts/root-smoke.mjs
           node scripts/shadow-smoke.mjs
@@ -136,6 +140,16 @@ jobs:
           cp -r dist target/release/demo-server deploy/douluo-online.service /tmp/field-release/
           echo "$GITHUB_SHA" > /tmp/field-release/COMMIT
           tar -C /tmp/field-release -czf /tmp/douluo-demo.tgz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-platformer-example
+          path: artifacts/platformer/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-web-sdk
+          path: artifacts/engine-sdk/*.tgz
 
       - uses: actions/upload-artifact@v4
         with:

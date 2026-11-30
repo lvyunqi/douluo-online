@@ -43,6 +43,7 @@ type CrownBatch = {
   near: InstancedMesh;
   far: InstancedMesh;
   caster: InstancedMesh;
+  material: ShaderMaterial;
   nearIds: number[];
   farIds: number[];
   casterIds: number[];
@@ -328,14 +329,24 @@ export class CrownLibrary {
     return shape;
   }
   private readonly pigment = leafPigment();
+  clear() {
+    for (const { near, far, caster, material } of this.batches) {
+      for (const mesh of [near, far, caster]) {
+        mesh.removeFromParent();
+        mesh.dispose();
+      }
+      material.dispose();
+    }
+    this.batches.length = 0;
+    this.buckets.length = 0;
+  }
   build(
     crowns: Crown[],
     camera: TreeCamera,
     wind: PlantWind,
     env: EnvironmentUniforms,
   ) {
-    this.batches.length = 0;
-    this.buckets.length = 0;
+    this.clear();
     const groups = new Map<TreeId, Crown[]>();
     for (const c of crowns) {
       let group = groups.get(c.id);
@@ -406,6 +417,7 @@ export class CrownLibrary {
         near,
         far,
         caster,
+        material,
         nearIds: [],
         farIds: [],
         casterIds: [],

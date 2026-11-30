@@ -19,7 +19,9 @@
 
 游戏开发者可在不改服务器主循环的前提下注册领域规则、地图 manifest、客户端视图和设备动作映射。单人模拟、联机权威模拟和 WASM 预测通过同一套核心数据类型通信。
 
-当前 Web SDK 已落地数学、定步、摇杆、轨道相机和帧统计。高斯批次也已由斗罗 Three.js 后端通过独立包调用。使用方式见 [Web SDK](../../packages/engine-web/README.md) 和[高斯插件](../../packages/render-gaussian/README.md)。
+当前 Web SDK 已落地数学、定步、摇杆、轨道相机、帧统计、资源缓存和场景作用域。可从 CI 下载带 ESM 和类型声明的安装包。高斯批次也由斗罗 Three.js 后端通过独立包调用。使用方式见 [Web SDK](../../packages/engine-web/README.md) 和[高斯插件](../../packages/render-gaussian/README.md)。
+
+已实现的快照入口为斗罗 `window.soulDemo.snapshot()` 和山灯的 `window.platformerDemo.snapshot()`。两者共享帧统计字段，前者另有运行后端、联机 RTT 和 WebGL2 资源计数，后者提供关卡、角色位置与收集进度。
 
 Rust `crates/engine-core` 当前只导出可移植运动和接触原语。地图状态与玩法循环尚由 `soul-field` 持有，不能把该 crate 描述为完整模拟器 SDK。
 

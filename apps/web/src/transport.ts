@@ -1,9 +1,19 @@
+import { ResourceCache } from "@game-engine/web";
 import { Prediction } from "./prediction";
 import { jumpMs } from "./locomotion";
 import { tickSeconds } from "./physics";
 import { Scene } from "./state";
 import type { TrialState } from "./demo-controls";
 import coreUrl from "./soul_field.wasm?url";
+
+const coreModules = new ResourceCache(async (url: string) => {
+  const response = await fetch(url);
+  if (!response.ok) throw Error("未找到 CI 生成的试炼核心");
+  const mime = response.headers.get("Content-Type");
+  return mime === "application/wasm" && WebAssembly.compileStreaming
+    ? WebAssembly.compileStreaming(response)
+    : WebAssembly.compile(await response.arrayBuffer());
+});
 export type Mode = "training" | "online";
 export interface Transport {
   mode: Mode;
@@ -37,12 +47,7 @@ export async function connect(
   scene: Scene,
   onClose: () => void,
 ): Promise<Transport> {
-  const response = await fetch(coreUrl);
-  if (!response.ok) throw Error("未找到 CI 生成的试炼核心");
-  const { instance } = await WebAssembly.instantiate(
-    await response.arrayBuffer(),
-    {},
-  );
+  const instance = await WebAssembly.instantiate(await coreModules.get(coreUrl));
   const core = instance.exports as Core;
   if (mode === "training") {
     core.field_init();

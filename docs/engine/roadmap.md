@@ -6,7 +6,7 @@
 
 ## 当前进度
 
-[`@game-engine/web`](../../packages/engine-web/README.md) 的数学、视觉随机数、定步、摇杆、相机和诊断已被斗罗 demo 调用。Rust 的 `crates/engine-core` 承载通用方向限速、分轴滑动和接触计时，`soul-field` 经路径依赖复用。[`@game-engine/render-gaussian`](../../packages/render-gaussian/README.md) 已提供透视高斯实例批次和材质，接入斗罗的环境、植被、角色柔性部位和光束。下一批优先处理独立游戏样例、宿主生命周期和内容加载边界。
+[`@game-engine/web`](../../packages/engine-web/README.md) 的数学、视觉随机数、定步、摇杆、相机和诊断已被斗罗 demo 调用。Rust 的 `crates/engine-core` 承载通用方向限速、分轴滑动和接触计时。[`@game-engine/render-gaussian`](../../packages/render-gaussian/README.md) 提供透视高斯批次及材质。[山灯](../../examples/platformer/README.md)已作为独立横版样例使用同一 SDK。两个游戏的宿主定步循环、静态资源缓存及关卡资源释放已接入正常入口。
 
 ## 阶段 0：建立基线与边界
 
@@ -42,7 +42,7 @@
 
 ### 工作
 
-- 从 `main.ts` 拆出宿主生命周期、输入动作映射、帧循环、资源管理、场景视图和网络桥。
+- 已拆出宿主定步循环、静态资源缓存和场景作用域。统一输入动作映射、视图适配、完整资源清单和网络桥仍待实现。
 - 保持 Three.js/WebGL2 为当前主后端及 Canvas 2D 回退，提供显式 adapter 契约。
 - 将 `window.soulDemo` 拆成版本化 `engine.debug` 与斗罗 scenario adapter，观测台从 diagnostics API 读取数据。
 - 建立按地图块、图集、角色与 VFX 加载的资源 manifest，支持内容哈希缓存和释放。
@@ -89,13 +89,14 @@
 ### 工作
 
 - 为引擎核心、Web SDK、协议、内容工具和开发 API 编写独立 quickstart、版本策略与最小样例。
-- 用不含斗罗实体、内容和存储表的横版单机动作/平台小游戏验证二维坐标配置、输入、碰撞、镜头、关卡资源、UI 与诊断 API。该样例不启用账号、网络和 PostgreSQL，以证明这些模块为可选能力。
+- 已用两关的横版单机样例验证 XY 坐标的玩法步进、键盘和触控、关卡加载、场景切换、Canvas 独立运行及帧诊断。样例碰撞由游戏定义，仍待用第二个项目验证 Rust 核心和可选渲染插件的接入成本。
 - 记录 SDK 启动步骤、运行依赖、首载字节、画面帧时和 native/WASM 差异。
 - 只有跨两个游戏仍稳定的接口才进入首个稳定版本。渲染器、物理后端、网络传输和工具插件分别标注成熟度。
 
 ### 完成条件
 
 - 新样例只依赖 engine API，不依赖 `game-douluo`、斗罗内容目录或斗罗数据库迁移。
+- Web SDK 预览包可生成独立装载的 ESM 与 TypeScript 声明，以 CI 的 `engine-web-sdk` 制品交付。
 - SDK 使用语义版本，内容 schema、网络协议、存档 schema 分别版本化并有升级/回滚说明。
 - 新建独立样例不复制 demo 的核心算法文件。
 

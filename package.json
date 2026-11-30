@@ -4,12 +4,17 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "examples/*"
   ],
   "scripts": {
     "dev": "vite apps/web --host 127.0.0.1",
     "build": "tsc --noEmit && vite build apps/web --outDir ../../dist --emptyOutDir && node scripts/size.mjs",
     "preview": "vite preview apps/web --outDir ../../dist --host 127.0.0.1",
+    "dev:example": "vite examples/platformer --host 127.0.0.1",
+    "build:example": "tsc --noEmit -p examples/platformer/tsconfig.json && vite build examples/platformer --base ./ --outDir ../../artifacts/platformer --emptyOutDir",
+    "preview:example": "vite preview examples/platformer --outDir ../../artifacts/platformer --host 127.0.0.1",
+    "pack:sdk": "node scripts/pack-engine-sdk.mjs",
     "test:engine": "npm run test --workspace @game-engine/web",
     "generate:image": "node --env-file=.env.local scripts/newapi-image.mjs"
   },

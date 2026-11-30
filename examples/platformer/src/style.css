@@ -1,0 +1,59 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #f6e6c9;
+  background: #102024;
+}
+* { box-sizing: border-box; }
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+main { width: min(100%, 768px, calc((100svh - 128px) * 16 / 9)); }
+header, .controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+header { margin-bottom: 8px; }
+h1 { margin: 0; font-size: 1.4rem; letter-spacing: .12em; }
+p { margin: 0; }
+#stage, #status { color: #abc3b8; font-size: .78rem; }
+#status { margin-top: 8px; min-height: 1.3em; }
+.viewport {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #557477;
+  background: #122f36;
+}
+canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+#shards, #fps {
+  position: absolute;
+  top: 6px;
+  padding: 4px 7px;
+  background: #102024e6;
+  font: 700 .75rem ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#shards { left: 6px; color: #ffd57e; }
+#shards:empty { display: none; }
+#fps { right: 6px; color: #abc3b8; }
+.controls { margin-top: 8px; }
+.controls div { display: flex; gap: 8px; }
+button {
+  border: 1px solid #547173;
+  border-radius: 4px;
+  padding: 6px 12px;
+  background: #1b393e;
+  color: #f6e6c9;
+  font: inherit;
+  cursor: pointer;
+}
+.controls button { min-width: 48px; min-height: 42px; touch-action: none; user-select: none; }
+.controls button[data-action="jump"] { background: #654b35; border-color: #a27c4a; }
+button:active, button.held { filter: brightness(1.35); }
+button:focus-visible { outline: 2px solid #ffd57e; outline-offset: 2px; }
+@media (max-height: 340px) and (orientation: landscape) {
+  main { width: min(100%, calc((100svh - 120px) * 16 / 9)); }
+}

@@ -29,7 +29,7 @@ import { Controls } from "./input";
 import type { HeroSocket } from "./hero-motion";
 import { jumpProgress } from "./locomotion";
 import { tickSeconds } from "./physics";
-import { FixedStepAccumulator, FrameSamples } from "@game-engine/web";
+import { FrameSamples, startFixedLoop } from "@game-engine/web";
 import { connect, type Mode, type Transport } from "./transport";
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -330,6 +330,7 @@ const report = () => ({
   down: scene.player.down,
   firstReadyMs: Math.round(firstReady),
   cachedChunks: renderer.cachedChunks,
+  gpuResources: hd?.gpuResources ?? null,
   renderer: hd?.backend ?? "Canvas 2D",
   environment: clock.snapshot(),
   mountainTriangles: hd?.mountainTriangles ?? 0,
@@ -581,17 +582,6 @@ layoutRotation.addEventListener("change", resize);
 resize();
 const needle = compass.querySelector("span")!;
 let lastHeading = Infinity;
-let prev = 0;
-const fixedStep = new FixedStepAccumulator(1000 * tickSeconds, 4);
-const frameStep = { steps: 0, alpha: 0, droppedSteps: 0 };
-document.addEventListener("visibilitychange", () => {
-  controls.clear();
-  pointers.clear();
-  prev = 0;
-  fixedStep.reset();
-  samples.resetRate();
-  updatePerformance();
-});
 function sendInput(buttons: number) {
   const angle = hd?.yaw ?? 0,
     c = Math.cos(angle),
@@ -610,22 +600,28 @@ function sendInput(buttons: number) {
           : 8),
   );
 }
-function frame(now: number) {
-  const delta = prev ? now - prev : 0;
-  prev = now;
-  if (!document.hidden) {
-    fixedStep.advance(delta, frameStep);
-    for (let i = 0; i < frameStep.steps; i++) {
-      sendInput(controls.consume());
-    }
+startFixedLoop({
+  stepMs: 1000 * tickSeconds,
+  maxStepsPerFrame: 4,
+  visibilityChanged() {
+    controls.clear();
+    pointers.clear();
+    samples.resetRate();
+    updatePerformance();
+  },
+  step() {
+    sendInput(controls.consume());
+  },
+  render(now, delta, alpha, droppedSteps) {
     const since = performance.now();
-    scene.sampleLocal(now, frameStep.alpha, Math.min(0.15, delta / 1000));
+    const dt = Math.min(0.15, delta / 1000);
+    scene.sampleLocal(now, alpha, dt);
     clock.sample(now, scene.prediction?.tick, scene.last);
     if (refreshControls && now - lastControlRefresh >= 200) {
       refreshControls();
       lastControlRefresh = now;
     }
-    const rendered = renderer.draw(scene, now, Math.min(0.15, delta / 1000), clock);
+    const rendered = renderer.draw(scene, now, dt, clock);
     const heading = Math.round(((hd?.yaw ?? 0) * 180) / Math.PI);
     if (heading !== lastHeading) {
       needle.style.transform = "rotate(" + heading + "deg)";
@@ -648,13 +644,11 @@ function frame(now: number) {
     }
     if (
       delta > 0 &&
-      samples.push(delta, performance.now() - since, rendered, frameStep.droppedSteps)
+      samples.push(delta, performance.now() - since, rendered, droppedSteps)
     )
       updatePerformance();
-  }
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
+  },
+});
 const entry = new URLSearchParams(location.search);
 if (entry.get("skin") === "ink-sailor")
   void changeSkin("墨樱").catch(() => notice("墨樱皮肤加载失败，可在观测台重试。"));
