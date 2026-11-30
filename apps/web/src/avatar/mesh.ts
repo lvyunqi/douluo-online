@@ -6,7 +6,7 @@ type Fit = { anchor: Point; scale: Point };
 const identity: Point = [1, 1, 1];
 const unpainted: UV = [0, 0];
 
-export const avatarHeadFit: Fit = { anchor: [-1, 87.3, 1], scale: [0.88, 0.90, 0.91] };
+export const avatarHeadFit: Fit = { anchor: [-1, 76, 1], scale: [0.88, 0.90, 0.91] };
 export function fitPoint([x, y, z]: Point, { anchor: [a, b, c], scale: [sx, sy, sz] }: Fit): Point {
   return [a + (x - a) * sx, b + (y - b) * sy, c + (z - c) * sz];
 }

@@ -61,7 +61,10 @@ void main(){
       shade=mix(shade,vec3(.96),.62);
     }
   #else
-    if(wardrobeReady && vPaintUv.x>0.) albedo=mix(color,texture2D(wardrobeMap,vPaintUv).rgb,.84);
+    if(wardrobeReady && vPaintUv.x>0.){
+      float strength=vPaintUv.x<.5 && vPaintUv.y<.5 ? .65 : .84;
+      albedo=mix(color,texture2D(wardrobeMap,vPaintUv).rgb,strength);
+    }
     float key=smoothstep(-.18,.055,sun);
     vec3 shade=mix(vec3(.62,.64,.73),vec3(1.06,1.015,.95),key);
     shade+=.085*smoothstep(.58,.92,sun);

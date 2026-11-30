@@ -105,7 +105,11 @@ function boot(mesh: AvatarMesh, tall: boolean, tint: string) {
 
 function top(mesh: AvatarMesh, shade: string, trim: string, jacket: boolean, painted = false) {
   const { pelvis, chest, neck } = joints;
-  if (painted) mesh.paint = ([x, y]) => paintTile(0, 1, 0.5 + (x - cx) / 21, (y - 54) / 27);
+  if (painted) mesh.paint = ([x, y, z]) => {
+    const v = (y - 54) / 27;
+    const front = Math.min(1, Math.max(0, z / 3.2));
+    return paintTile(0, 1, 0.5 + (x - cx) / 21, v + (0.81 - 0.81 * v) * front);
+  };
   mesh.loft([
     ring([cx, 53.4, 0], 7.5, 4.18, pelvis, trim),
     ring([cx, 56.7, 0], 7.45, 4.46, pelvis, shade),
@@ -135,12 +139,14 @@ function top(mesh: AvatarMesh, shade: string, trim: string, jacket: boolean, pai
   lapel([[cx - 3.37, 80.85, 3.4], [cx - 2.5, 77.2, 5.13], [cx - 0.2, 73.4, 5.18], [cx + 4.23, 66.9, 4.72], [cx + 2.25, 59.2, 4.43]], 1);
 }
 
-function sleeves(mesh: AvatarMesh, shade: string, trim: string, long: boolean) {
+function sleeves(mesh: AvatarMesh, shade: string, trim: string, long: boolean, flared = false) {
   for (const [side, [shoulder, elbow, hand]] of joints.arms.entries()) {
     const s = heroBindPoint(shoulder), e = heroBindPoint(elbow), h = heroBindPoint(hand);
+    const cuff = h[1] + 2.1;
+    if (flared) mesh.paint = ([, y, z]) => paintTile(1, 1, 0.5 + z * 0.105, 0.08 + (y - cuff) / (s[1] - cuff));
     const rings = long ? [
-      ring(move(h, 0, 2.1), 1.53, 1.77, blend(elbow, hand, 0.48), trim),
-      ring(between(h, e, 0.47), 2.33, 2.61, joints.extra.forearms[side], shade),
+      ring(move(h, 0, 2.1), flared ? 3.46 : 1.53, flared ? 3.27 : 1.77, blend(elbow, hand, 0.48), trim),
+      ring(between(h, e, 0.47), flared ? 3.12 : 2.33, flared ? 3.02 : 2.61, joints.extra.forearms[side], shade),
       ring(e, 2.54, 2.66, blend(elbow, shoulder, 0.48), shade),
     ] : [
       ring(between(s, e, 0.51), 2.52, 2.69, shoulder, trim),
@@ -154,6 +160,7 @@ function sleeves(mesh: AvatarMesh, shade: string, trim: string, long: boolean) {
     );
     mesh.loft(rings);
   }
+  mesh.paint = undefined;
 }
 
 function belt(mesh: AvatarMesh, shade: string, light: string) {
@@ -244,9 +251,7 @@ export function buildOutfit(id: OutfitId): AvatarPart {
 
   const painted = id === "ginkgo";
   top(mesh, coat, trim, true, painted);
-  if (painted) mesh.paint = ([, y, z]) => paintTile(1, 0, 0.5 + z * 0.10, (y - 43) / 37);
-  sleeves(mesh, coat, trim, true);
-  mesh.paint = undefined;
+  sleeves(mesh, coat, trim, true, painted);
   leg(mesh, true, pants, pants);
   const tips = skirt(mesh, panel, coat, trim, cut === "long-coat", painted);
   belt(mesh, sash, sashLight);
