@@ -12,3 +12,7 @@ export { radialStick, type RadialStickValue } from "./input.ts";
 export { FrameSamples, type FrameReport } from "./diagnostics.ts";
 export { startFixedLoop, type FixedLoopOptions, type FrameSource } from "./frame-loop.ts";
 export { ResourceCache, ResourceScope, SceneSlot } from "./resources.ts";
+export {
+  capsuleRayExit, capsuleCollisionGLSL, ClothContactField, createClothDeformationShader,
+  type ClothPoint, type ClothCapsule, type ClothFieldSample, type ClothFieldOptions, type ClothShaderOptions,
+} from "./cloth.ts";

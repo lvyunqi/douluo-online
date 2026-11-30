@@ -2,6 +2,30 @@
 
 当前包是零运行时依赖的 TypeScript SDK 预览版，由根目录 npm workspace 管理。提供定步调度、场景资源生命周期、弹道、视觉随机流、摇杆映射、轨道相机状态和帧性能诊断。
 
+## 布料与服装接触
+
+`capsuleRayExit(point, unitDirection, a, b, radius)` 求沿单位方向离开胶囊体的最远非负距离，包含圆柱与两端球冠。调用方对所有身体胶囊的结果取最大值，推动布面保持在身体外侧。位置、端点、半径采用同一坐标系和长度单位。
+
+`ClothContactField` 接收按扇区排列的布面采样点、单位外向方向、灵活度和胶囊描述。每个扇区可包含多层采样，返回预分配的 `Float32Array`，每对分量为径向位移和抬升。`update(points, dt, reset)` 的时间单位为秒，接触进入立即约束，离开时解析求解临界阻尼。暂停定位、切换衣服或跳转时间时传入 `reset=true`，也可调用 `reset()`。固定采样点的灵活度为零。坐标转换和样本生成由宿主提供。
+
+```ts
+import { ClothContactField, createClothDeformationShader } from "@game-engine/web";
+
+const capsules = [{ a: 0, b: 1, radius: 0.88 }];
+const contact = new ClothContactField({
+  sectors: 24, samples: garmentSamples, capsules,
+  clearance: 0.055, damping: 18, liftLimit: 0.55,
+});
+const displacement = contact.update(localBodyPoints, frameSeconds, seeked);
+const vertexSource = createClothDeformationShader({
+  sectors: 24, capsules, clearance: 0.055, frameMatrix: "joints[0]",
+});
+```
+
+着色器工厂包含双支撑环插值、周期风动和最终胶囊约束，用于网格和实例补笔。主顶点着色器先蒙皮，再调用 `drape(posedPosition, bindPosition)`。上传 `clothLegs` 的模型空间胶囊端点、`clothOrigin` 的绑定空间布根、`skirtField` 的每扇区四分量、`clothTime` 秒数和 `clothWind` 强度。`frameMatrix` 是布根蒙皮矩阵的 GLSL 表达式。`clothPin` 三分量分别表示灵活度、闭合布的环向相位或开放布的前后侧、闭合标记。两支撑环分别位于灵活度 0.5 和 1。所有风动之后执行最终碰撞。
+
+贴身衣裤由宿主共用骨骼、体型适配和覆盖分区，飘动层使用上述接触模块。斗罗展台的两套骨架调用相同引擎接口。SDK 打包包含布料类型、纯数学、接触场和 GLSL 工厂。
+
 ## 使用
 
 ```ts

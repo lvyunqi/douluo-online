@@ -18,6 +18,8 @@ Rust workspace 包含 `engine-core`、`soul-field` 与 `demo-server`。浏览器
 
 `@game-engine/web` 提供固定步累加器、数学函数、弹道公式、视觉随机流、摇杆径向死区、轨道相机状态与帧性能统计。斗罗客户端复用这些接口推进模拟、插值角度、采集 FPS 和 P95。摇杆触点归属、镜头构图与树冠遮挡仍由游戏配置和设备层处理。原有 `locomotion.smooth`、`painted-mesh.random` 提供兼容转发。
 
+服装接触已提取到 `packages/engine-web/src/cloth.ts`，包含胶囊射线出口、闭合布面接触场、临界阻尼回弹与 GPU 风动和碰撞着色器工厂。角色层提供身体端点、绑定空间变换、裙形、服装配方和蒙皮权重，资产展台调用同一实现。贴身裤装沿用身体骨架，飘动衣摆叠加引擎接触约束。[布料 API](../../packages/engine-web/README.md)
+
 该包包含独立 Node 测试和源码导出。Rust workspace 也已新增无外部依赖的 `crates/engine-core`，首批抽出方向输入限速、静态碰撞后的分轴滑动和跳跃接触计时。`soul-field` 现依赖该 crate，并通过兼容 re-export 保留原 `soul_field::physics` 路径。地图占用测试、角色状态、战斗和任务仍属于 `soul-field`。
 
 `@game-engine/render-gaussian` 是独立的 Three.js 插件，提供协方差投影、透明实例排序、量化 GPU 属性、着色器片段和批次释放。角色皮肤、树冠笔刷、次级动作、环境参数及灯光配方由游戏定义。[高斯插件接入说明](../../packages/render-gaussian/README.md)

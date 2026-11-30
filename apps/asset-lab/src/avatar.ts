@@ -229,6 +229,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
         faceStyle: String(settings.face), faceVertices: avatar.face.geometry.attributes.position.count,
         wardrobePaint: paintPacks.length > 0 && paintPacks.every(id => atlases.ready(id)),
         cloth: cloth.active,
+        clothSolver: cloth.active ? "engine-capsule-field" : "skinning",
         triangles: ((avatar.shell.geometry.index?.count ?? 0) + (avatar.face.geometry.index?.count ?? 0)) / 3,
         opaqueDraws: 2,
         splats: avatar.accents.visible ? avatar.accents.geometry.instanceCount : 0,
