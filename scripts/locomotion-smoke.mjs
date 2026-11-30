@@ -161,7 +161,7 @@ try {
   const errors = [];
   async function enter() {
     const page = await browser.newPage({
-      viewport: { width: 700, height: 400 },
+      viewport: { width: 480, height: 300 },
     });
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
@@ -174,6 +174,12 @@ try {
         window.soulDemo?.snapshot().heroReady &&
         soulDemo.snapshot().visible > 0,
     );
+    // Keep both Chrome clients within the software GPU budget. The world
+    // lighting passes are exercised at full settings by the main smoke test.
+    await page.evaluate(() => {
+      soulDemo.setEffect("sunShafts", 0);
+      soulDemo.setEffect("treeShadows", 0);
+    });
     return page;
   }
   const p = await enter(),
