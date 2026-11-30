@@ -1,0 +1,141 @@
+const storeKey = "douluo.east-gate.guest.v1";
+
+// Keep the private reconnect key off URLs, labels and diagnostics.
+let transient;
+function guestKey() {
+  let key;
+  try {
+    key = localStorage.getItem(storeKey);
+  } catch {
+    /* storage can be disabled */
+  }
+  if (!/^[0-9a-f]{64}$/.test(key ?? "")) {
+    key = transient ??= Array.from(
+      crypto.getRandomValues(new Uint8Array(32)),
+      (n) => n.toString(16).padStart(2, "0"),
+    ).join("");
+    try {
+      localStorage.setItem(storeKey, key);
+    } catch {
+      /* keep identity for this page */
+    }
+  }
+  return Uint8Array.from(key.match(/../g), (byte) => parseInt(byte, 16));
+}
+
+export class Guests {
+  id = 0;
+  rtt = 0;
+  ready = false;
+  constructor(onFrame, onStatus) {
+    this.onFrame = onFrame;
+    this.onStatus = onStatus;
+    this.backoff = 500;
+    addEventListener("pagehide", () => {
+      this.suspended = true;
+      clearTimeout(this.retry);
+      this.socket?.close();
+    });
+    addEventListener("pageshow", () => {
+      if (this.suspended) {
+        this.suspended = false;
+        this.open();
+      }
+    });
+    this.open();
+  }
+  open() {
+    const host =
+      location.hostname === "douluo.mryunqi.com"
+        ? "dapi.mryunqi.com"
+        : location.host;
+    const socket = new WebSocket(
+      (location.protocol === "https:" ? "wss://" : "ws://") +
+        host +
+        "/alpha/play",
+    );
+    this.socket = socket;
+    this.id = 0;
+    this.ready = false;
+    this.lastSent = -Infinity;
+    this.probeAt = -Infinity;
+    this.rtt = 0;
+    socket.binaryType = "arraybuffer";
+    const deadline = setTimeout(() => socket.close(), 9000);
+    let reason = "连接中断，正在重连";
+    socket.onopen = () => {
+      const data = new Uint8Array(33);
+      data[0] = 1;
+      data.set(guestKey(), 1);
+      socket.send(data);
+    };
+    socket.onmessage = ({ data }) => {
+      if (socket !== this.socket) return;
+      const view = new DataView(data);
+      const type = view.getUint8(0);
+      if (type === 1 && view.byteLength === 5)
+        this.id = view.getUint32(1, true);
+      if (type === 2 && this.id && (view.byteLength - 1) % 12 === 0) {
+        const players = [];
+        for (let at = 1; at < view.byteLength; at += 12)
+          players.push({
+            id: view.getUint32(at, true),
+            x: view.getInt32(at + 4, true) / 100,
+            z: view.getInt32(at + 8, true) / 100,
+          });
+        this.onFrame(players, this.id, !this.ready);
+        if (!this.ready) this.onStatus("");
+        this.ready = true;
+        this.backoff = 500;
+        clearTimeout(deadline);
+      }
+      if (
+        type === 3 &&
+        view.byteLength === 3 &&
+        view.getUint16(1, true) === this.probeId
+      )
+        this.rtt = Math.round(performance.now() - this.probeAt);
+      if (type === 4)
+        reason =
+          view.getUint8(1) === 2
+            ? "此角色已在另一个页面，关闭后将自动进入"
+            : "角色存档暂不可用，正在重连";
+    };
+    socket.onclose = () => {
+      clearTimeout(deadline);
+      if (socket !== this.socket) return;
+      this.ready = false;
+      this.onFrame([], this.id, true);
+      this.onStatus(reason);
+      if (!this.suspended)
+        this.retry = setTimeout(() => this.open(), this.backoff);
+      this.backoff = Math.min(5000, this.backoff * 1.7);
+    };
+  }
+  input(x, z, now) {
+    if (
+      !this.ready ||
+      this.socket.readyState !== WebSocket.OPEN ||
+      this.socket.bufferedAmount > 2048
+    )
+      return;
+    const dx = Math.round(127 * x),
+      dz = Math.round(127 * z);
+    if (
+      dx !== this.dx ||
+      dz !== this.dz ||
+      ((dx || dz) && now - this.lastSent >= 120) ||
+      this.lastSent === -Infinity
+    ) {
+      this.socket.send(Uint8Array.of(2, dx, dz));
+      this.dx = dx;
+      this.dz = dz;
+      this.lastSent = now;
+    }
+    if (now - this.probeAt >= 2000) {
+      this.probeId = ((this.probeId ?? 0) + 1) & 65535;
+      this.probeAt = now;
+      this.socket.send(Uint8Array.of(3, this.probeId, this.probeId >> 8));
+    }
+  }
+}

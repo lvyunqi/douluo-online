@@ -1,0 +1,141 @@
+:root {
+  color-scheme: light;
+  font-family: "Source Sans 3", "Microsoft YaHei", sans-serif;
+  color: #fff9e9;
+  background: #acccc4;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  user-select: none;
+}
+canvas,
+#names {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#names {
+  pointer-events: none;
+  overflow: hidden;
+}
+header,
+#metrics,
+#status,
+footer {
+  position: fixed;
+  pointer-events: none;
+  text-shadow: 0 1px 4px #293b42;
+}
+header {
+  right: max(22px, env(safe-area-inset-right));
+  top: max(17px, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: right;
+}
+h1 {
+  font:
+    600 clamp(18px, 2.5vw, 27px) / 1.15 "STKaiti",
+    "KaiTi",
+    serif;
+  letter-spacing: 0.12em;
+  margin: 0;
+}
+small {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+.leaf {
+  color: #fae5b2;
+  font-size: 29px;
+}
+#metrics {
+  top: max(16px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  background: #1c373b9e;
+  border-radius: 4px;
+  padding: 4px 9px;
+  font: 12px/1.4 monospace;
+}
+#status {
+  left: 50%;
+  top: 17%;
+  transform: translateX(-50%);
+  background: #233a42dd;
+  padding: 8px 17px;
+  border-radius: 5px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+[hidden] {
+  display: none !important;
+}
+.name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: bold 12px/1.35 system-ui;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.065em;
+  text-shadow:
+    0 1px 2px #203538,
+    1px 0 2px #203538,
+    -1px 0 2px #203538;
+  white-space: nowrap;
+}
+.name.mine {
+  color: #fff0b4;
+}
+#stick {
+  display: none;
+  position: fixed;
+  left: max(12vw, 76px);
+  bottom: max(14vh, 50px);
+  width: 88px;
+  height: 88px;
+  margin-left: -44px;
+  border: 1px solid #faf8dc80;
+  border-radius: 50%;
+  background: #37575138;
+  pointer-events: none;
+}
+#stick i {
+  position: absolute;
+  left: 27px;
+  top: 27px;
+  width: 32px;
+  height: 32px;
+  background: #f4f1db9e;
+  border-radius: 50%;
+  box-shadow: 0 1px 6px #314e4a48;
+}
+footer {
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  #stick {
+    display: block;
+  }
+}
+#supply {
+  position: fixed;
+  bottom: max(40px, 12vh);
+  right: max(28px, 7vw);
+  border: 1px solid #dbc796;
+  border-radius: 16px;
+  background: #294949ed;
+  color: #fff5d8;
+  padding: 10px 16px;
+  font: inherit;
+}
