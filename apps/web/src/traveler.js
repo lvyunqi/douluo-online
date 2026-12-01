@@ -41,6 +41,8 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
   body.add(fittedAvatar);
 
   const gait = new ValleyLocomotion();
+  const airStance = { phase: .66, blend: 0, recovery: 0, moving: 0, lead: id % 2 };
+  let wasFlying = false;
   const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
   let specimen, ready;
   function loadModel() {
@@ -61,6 +63,11 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
   }
 
   const advancePose = (dt, distance, reset = false, strength, groundAt, jumpDt) => {
+    reset ||= wasFlying;
+    wasFlying = false;
+    shadow.visible = true;
+    fittedAvatar.rotation.x *= Math.exp(-dt * 10);
+    fittedAvatar.rotation.z *= Math.exp(-dt * 10);
     const motion = gait.update(dt, distance, strength, reset, jumpDt);
     motion.rootX = body.position.x;
     motion.rootY = body.position.y;
@@ -83,6 +90,30 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
     advancePose(dt, distance, reset, strength, groundAt, jumpDt);
     drawPose();
   };
+  function flightPose(dt, flight, immediate = false) {
+    const entering = !wasFlying;
+    wasFlying = true;
+    shadow.visible = false;
+    const motion = gait.update(0, 0, 0, entering);
+    const balance = -Math.expm1(-dt * 8);
+    const drive = Math.min(1, flight.speed / 26);
+    const targetPitch = Math.max(-.26, Math.min(.35, drive * .24 - flight.vy * .018));
+    fittedAvatar.rotation.x += (targetPitch - fittedAvatar.rotation.x) * balance;
+    fittedAvatar.rotation.z += (flight.bank * .64 - fittedAvatar.rotation.z) * balance;
+    airStance.blend += ((flight.mode === 2 ? .25 : .6 + .4 * drive) - airStance.blend) * balance;
+    airStance.moving += ((.22 + .55 * drive) - airStance.moving) * balance;
+    motion.jump = airStance;
+    motion.rootX = body.position.x;
+    motion.rootY = body.position.y;
+    motion.rootZ = body.position.z;
+    motion.yaw = body.rotation.y;
+    motion.scale = avatarScale;
+    motion.groundAt = undefined;
+    sample.reset ||= entering;
+    sample.dt += dt;
+    sample.seconds += dt;
+    if (immediate) drawPose();
+  }
 
   const shadow = new Mesh(shadowShape, shadowInk);
   shadow.position.y = 0.01;
@@ -101,6 +132,7 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
     get ready() { return loadModel(); },
     get hasModel() { return !!specimen; },
     pose,
+    flightPose,
     advancePose,
     drawPose,
     get canJump() { return gait.canJump; },

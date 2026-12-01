@@ -13,6 +13,7 @@ const theme = document.querySelector('meta[name="theme-color"]');
 const game = document.getElementById("game");
 const params = new URLSearchParams(location.search);
 const lab = params.get("view") === "assets";
+const flightLab = lab && params.get("flight") === "1";
 const coarsePointer = matchMedia("(pointer: coarse)").matches;
 const touchStartup = !lab && coarsePointer;
 const touchDevice = coarsePointer || navigator.maxTouchPoints > 0;
@@ -57,7 +58,7 @@ function update() {
 }
 
 function syncDisplayMode() {
-  game.classList.toggle("landscape-fallback", started && touchStartup && !landscape.matches);
+  game.classList.toggle("landscape-fallback", started && (touchStartup || flightLab && touchDevice) && !landscape.matches);
 }
 
 async function requestLandscape() {

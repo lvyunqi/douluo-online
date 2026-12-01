@@ -1,3 +1,4 @@
+mod flight;
 mod navigation;
 mod store;
 mod terrain;
@@ -26,6 +27,7 @@ use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 const LIMIT: usize = 32;
 const TRAVEL: u8 = 9;
 const JUMP: u8 = 11;
+const FLIGHT: u8 = 13;
 // The shortest flight is 520 ms. Leave room for arrival jitter between two
 // ground jumps while rejecting duplicate inputs sent in the same burst.
 const JUMP_INTERVAL: Duration = Duration::from_millis(400);
@@ -33,16 +35,22 @@ const JUMP_INTERVAL: Duration = Duration::from_millis(400);
 const INPUT_BACKLOG: usize = 12;
 use navigation::Navigation;
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Command {
+    Walk([i8; 2]),
+    Fly(flight::Input),
+}
+
 #[derive(Default)]
 struct SequencedInput {
     received: u16,
     acknowledged: u16,
-    queue: VecDeque<(u16, [i8; 2])>,
+    queue: VecDeque<(u16, Command)>,
     last_jump: Option<Instant>,
 }
 
 impl SequencedInput {
-    fn enqueue(&mut self, seq: u16, axes: [i8; 2]) -> bool {
+    fn enqueue(&mut self, seq: u16, command: Command) -> bool {
         if seq != self.received.wrapping_add(1) {
             return false;
         }
@@ -50,14 +58,14 @@ impl SequencedInput {
         if self.queue.len() == INPUT_BACKLOG {
             self.acknowledged = self.queue.pop_front().unwrap().0;
         }
-        self.queue.push_back((seq, axes));
+        self.queue.push_back((seq, command));
         true
     }
 
-    fn take(&mut self) -> Option<[i8; 2]> {
-        let (seq, axes) = self.queue.pop_front()?;
+    fn take(&mut self) -> Option<Command> {
+        let (seq, command) = self.queue.pop_front()?;
         self.acknowledged = seq;
-        Some(axes)
+        Some(command)
     }
 }
 
@@ -68,15 +76,19 @@ struct Player {
     axes: [i8; 2],
     last_input: Option<Instant>,
     sequenced: Option<SequencedInput>,
+    flight: Option<flight::State>,
+    speed: i16,
+    takeoff_point: Option<(i32, i32)>,
 }
 
 impl Player {
-    fn advance(&mut self, nav: &Navigation) -> bool {
-        let (axes, acknowledged) = if let Some(input) = &mut self.sequenced {
-            let Some(axes) = input.take() else {
+    fn advance(&mut self, nav: &Navigation, space: &flight::Space) -> bool {
+        let (command, acknowledged) = if let Some(input) = &mut self.sequenced {
+            let Some(command) = input.take() else {
+                self.speed = 0;
                 return false;
             };
-            (axes, true)
+            (command, true)
         } else {
             if self
                 .last_input
@@ -84,10 +96,32 @@ impl Player {
             {
                 self.axes = [0, 0];
             }
-            (self.axes, false)
+            (Command::Walk(self.axes), false)
         };
+        let axes = match command {
+            Command::Fly(input) => {
+                let mut pos = (self.x, self.z);
+                let was_grounded = self.flight.is_none_or(|state| state.mode == 0);
+                flight::advance(&mut pos, &mut self.flight, space, input, self.speed * 4 / 5);
+                if self.flight.is_some_and(|state| state.mode != 0) {
+                    if was_grounded {
+                        self.takeoff_point = Some((self.x, self.z));
+                    }
+                } else {
+                    self.takeoff_point = None;
+                }
+                self.speed = 0;
+                (self.x, self.z) = pos;
+                return true;
+            }
+            Command::Walk(axes) => axes,
+        };
+        if self.flight.is_some_and(|f| f.mode != 0) {
+            return acknowledged;
+        }
         let [x, z] = axes.map(f64::from);
         if x == 0.0 && z == 0.0 {
+            self.speed = 0;
             return acknowledged;
         }
         let scale = (500.0 / 30.0) / x.hypot(z).max(127.0);
@@ -98,8 +132,16 @@ impl Player {
             (z * scale).round() as i32,
         );
         let changed = (self.x, self.z) != (next_x, next_z);
+        self.speed = (f64::from(next_x - self.x).hypot(f64::from(next_z - self.z)) * 30.0).round() as i16;
+        if changed {
+            self.flight = None;
+        }
         (self.x, self.z) = (next_x, next_z);
         changed || acknowledged
+    }
+
+    fn position_for_save(&self) -> (i32, i32) {
+        self.takeoff_point.unwrap_or((self.x, self.z))
     }
 }
 
@@ -108,10 +150,11 @@ struct Frame {
     legacy: Bytes,
     tick: u32,
     acknowledgments: Vec<(i32, u16)>,
+    flight: Vec<u8>,
 }
 
 impl Frame {
-    fn packet(&self, id: i32, sequenced: bool) -> Bytes {
+    fn packet(&self, id: i32, sequenced: bool, flight: bool) -> Bytes {
         if !sequenced {
             return self.legacy.clone();
         }
@@ -119,11 +162,18 @@ impl Frame {
             .acknowledgments
             .binary_search_by_key(&id, |&(id, _)| id)
             .map_or(0, |i| self.acknowledgments[i].1);
-        let mut bytes = Vec::with_capacity(self.legacy.len() + 6);
-        bytes.push(8);
+        let extended = flight && !self.flight.is_empty();
+        let mut bytes = Vec::with_capacity(self.legacy.len() + if extended { 7 + self.flight.len() } else { 6 });
+        bytes.push(if extended { FLIGHT } else { 8 });
         bytes.extend_from_slice(&self.tick.to_le_bytes());
         bytes.extend_from_slice(&ack.to_le_bytes());
+        if extended {
+            bytes.push(((self.legacy.len() - 1) / 12) as u8);
+        }
         bytes.extend_from_slice(&self.legacy[1..]);
+        if extended {
+            bytes.extend_from_slice(&self.flight);
+        }
         bytes.into()
     }
 }
@@ -137,7 +187,11 @@ struct Room {
 
 impl Room {
     fn jump(&mut self, id: i32, now: Instant) -> Option<Bytes> {
-        let input = self.players.get_mut(&id)?.sequenced.as_mut()?;
+        let player = self.players.get_mut(&id)?;
+        if player.flight.is_some_and(|f| f.mode != 0) {
+            return None;
+        }
+        let input = player.sequenced.as_mut()?;
         if input
             .last_jump
             .is_some_and(|last| now.duration_since(last) < JUMP_INTERVAL)
@@ -156,6 +210,9 @@ impl Room {
         let player = self.players.get_mut(&id)?;
         let input = player.sequenced.as_mut()?;
         (player.x, player.z) = nav.recover(x, z);
+        player.flight = None;
+        player.speed = 0;
+        player.takeoff_point = None;
         input.queue.clear();
         input.acknowledged = input.received;
         self.dirty = true;
@@ -166,10 +223,14 @@ impl Room {
         let mut bytes = Vec::with_capacity(1 + self.players.len() * 12);
         bytes.push(2);
         let mut acknowledgments = Vec::new();
+        let mut flight = Vec::new();
         for (id, player) in &self.players {
             bytes.extend(id.to_le_bytes());
             bytes.extend(player.x.to_le_bytes());
             bytes.extend(player.z.to_le_bytes());
+            if let Some(state) = player.flight {
+                state.pack(*id, &mut flight);
+            }
             if let Some(input) = &player.sequenced {
                 acknowledgments.push((*id, input.acknowledged));
             }
@@ -178,6 +239,7 @@ impl Room {
             legacy: bytes.into(),
             tick: self.tick,
             acknowledgments,
+            flight,
         })
     }
 }
@@ -202,6 +264,7 @@ pub fn router() -> Router {
     let world = Arc::clone(&room);
     let navigation = Arc::new(Navigation::load());
     let nav = Arc::clone(&navigation);
+    let flight_space = flight::Space::load();
     tokio::spawn(async move {
         let mut clock = interval(Duration::from_nanos(1_000_000_000 / 30));
         clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -211,7 +274,7 @@ pub fn router() -> Router {
             let mut room = world.lock().unwrap();
             let mut moved = false;
             for p in room.players.values_mut() {
-                moved |= p.advance(&nav);
+                moved |= p.advance(&nav, &flight_space);
             }
             room.tick = room.tick.wrapping_add(1);
             room.dirty |= moved;
@@ -334,13 +397,15 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         && (!sequenced || send(&mut socket, Bytes::from_static(&[10, 1])).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[JUMP, 1])).await)
         && (!sequenced || send(&mut socket, video::loaded(guest.video_settings)).await)
-        && send(&mut socket, first.packet(id, sequenced)).await
+        && (!sequenced || send(&mut socket, Bytes::from_static(&[FLIGHT, 1])).await)
+        && send(&mut socket, first.packet(id, sequenced, false)).await
     {
         let mut surface = realm.terrain.subscribe();
         surface.mark_changed();
         let mut flush = interval(Duration::from_secs(10));
         let mut window = Instant::now();
         let mut count = 0;
+        let mut wants_flight = false;
         loop {
             tokio::select! {
                 incoming = socket.recv() => {
@@ -359,7 +424,24 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                             let seq = u16::from_le_bytes([lo, hi]);
                             let mut room = realm.room.lock().unwrap();
                             let input = room.players.get_mut(&id).unwrap().sequenced.as_mut().unwrap();
-                            if !input.enqueue(seq, [dx as i8, dz as i8]) {break;}
+                            if !input.enqueue(seq, Command::Walk([dx as i8, dz as i8])) {break;}
+                        }
+                        [FLIGHT] if sequenced && !wants_flight => {
+                            wants_flight = true;
+                            let frame = {
+                                let room = realm.room.lock().unwrap();
+                                realm.frames.borrow_and_update();
+                                room.snapshot()
+                            };
+                            if !send(&mut socket, frame.packet(id, sequenced, true)).await {break}
+                        }
+                        [FLIGHT, lo, hi, turn, throttle, rise, flags, yaw_lo, yaw_hi] if wants_flight && flags <= 7 => {
+                            let seq = u16::from_le_bytes([lo, hi]);
+                            let mut room = realm.room.lock().unwrap();
+                            let input = room.players.get_mut(&id).unwrap().sequenced.as_mut().unwrap();
+                            let command = flight::Input { turn: turn as i8, throttle: throttle as i8, rise: rise as i8,
+                                flags, yaw: i16::from_le_bytes([yaw_lo, yaw_hi]) };
+                            if !input.enqueue(seq, Command::Fly(command)) {break;}
                         }
                         [JUMP] if sequenced => {
                             let packet = realm.room.lock().unwrap().jump(id, Instant::now());
@@ -408,7 +490,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                 result = realm.frames.changed() => {
                     if result.is_err() {break}
                     let frame = realm.frames.borrow_and_update().clone();
-                    if !send(&mut socket,frame.packet(id, sequenced)).await {break}
+                    if !send(&mut socket,frame.packet(id, sequenced, wants_flight)).await {break}
                 }
                 result = jumps.recv(), if sequenced => {
                     match result {
@@ -435,7 +517,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                     }
                 }
                 _ = flush.tick(), if saves.is_empty() => {
-                    let pos = {let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x,p.z)};
+                    let pos = realm.room.lock().unwrap().players[&id].position_for_save();
                     if pos != saved {
                         let db = Arc::clone(&realm.db);
                         saves.spawn(async move { (pos, save_position(&db, id, pos).await) });
@@ -457,7 +539,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         room.dirty = true;
         room.players.remove(&id).unwrap()
     };
-    let final_position = (player.x, player.z);
+    let final_position = player.position_for_save();
     if final_position != saved && !save_position(&realm.db, id, final_position).await {
         eprintln!("east-gate: guest position save unavailable");
     }
@@ -466,6 +548,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
 #[cfg(test)]
 mod movement_tests {
     use super::{
+        flight, Command,
         navigation, travel_reply, Navigation, Player, Room, SequencedInput, INPUT_BACKLOG,
         JUMP_INTERVAL,
     };
@@ -475,10 +558,11 @@ mod movement_tests {
     #[test]
     fn consumes_exactly_one_command_and_confirms_stationary_ticks() {
         let nav = Navigation::load();
+        let space = flight::Space::load();
         let mut input = SequencedInput::default();
-        assert!(!input.enqueue(2, [127, 0]));
-        assert!(input.enqueue(1, [127, 0]));
-        assert!(input.enqueue(2, [0, 0]));
+        assert!(!input.enqueue(2, Command::Walk([127, 0])));
+        assert!(input.enqueue(1, Command::Walk([127, 0])));
+        assert!(input.enqueue(2, Command::Walk([0, 0])));
         let mut player = Player {
             x: 4_612_500,
             z: -1_755_000,
@@ -486,13 +570,13 @@ mod movement_tests {
             ..Player::default()
         };
 
-        assert!(player.advance(&nav));
+        assert!(player.advance(&nav, &space));
         assert_eq!(player.x, 4_612_517);
         assert_eq!(player.sequenced.as_ref().unwrap().acknowledged, 1);
-        assert!(player.advance(&nav));
+        assert!(player.advance(&nav, &space));
         assert_eq!(player.x, 4_612_517);
         assert_eq!(player.sequenced.as_ref().unwrap().acknowledged, 2);
-        assert!(!player.advance(&nav));
+        assert!(!player.advance(&nav, &space));
         assert_eq!(player.x, 4_612_517);
     }
 
@@ -504,11 +588,11 @@ mod movement_tests {
             ..SequencedInput::default()
         };
         for n in 0..=INPUT_BACKLOG {
-            assert!(input.enqueue(u16::MAX.wrapping_add(n as u16), [1, 0]));
+            assert!(input.enqueue(u16::MAX.wrapping_add(n as u16), Command::Walk([1, 0])));
         }
         assert_eq!(input.acknowledged, u16::MAX);
         assert_eq!(input.queue.len(), INPUT_BACKLOG);
-        assert_eq!(input.take(), Some([1, 0]));
+        assert_eq!(input.take(), Some(Command::Walk([1, 0])));
         assert_eq!(input.acknowledged, 0);
     }
 
@@ -566,25 +650,26 @@ mod movement_tests {
             },
         );
         let frame = room.snapshot();
-        let legacy = frame.packet(id, false);
-        let sequenced = frame.packet(id, true);
+        let legacy = frame.packet(id, false, false);
+        let sequenced = frame.packet(id, true, false);
         assert_eq!(legacy[0], 2);
         assert_eq!(sequenced[0], 8);
         assert_eq!(&sequenced[1..5], &tick.to_le_bytes());
         assert_eq!(&sequenced[5..7], &456u16.to_le_bytes());
-        assert_eq!(&frame.packet(id + 1, true)[5..7], &[0, 0]);
+        assert_eq!(&frame.packet(id + 1, true, false)[5..7], &[0, 0]);
         assert_eq!(&sequenced[7..], &legacy[1..]);
     }
 
     #[test]
     fn travel_reuses_the_player_and_discards_queued_movement() {
         let nav = Navigation::load();
+        let space = flight::Space::load();
         let mut input = SequencedInput {
             received: u16::MAX - 1,
             acknowledged: u16::MAX - 1,
             ..SequencedInput::default()
         };
-        assert!(input.enqueue(u16::MAX, [127, 0]));
+        assert!(input.enqueue(u16::MAX, Command::Walk([127, 0])));
         let mut room = Room::default();
         room.players.insert(
             1,
@@ -603,10 +688,10 @@ mod movement_tests {
         assert!(room.dirty);
         assert_eq!(room.players.len(), 2);
         let player = room.players.get_mut(&1).unwrap();
-        assert!(!player.advance(&nav));
+        assert!(!player.advance(&nav, &space));
         assert_eq!((player.x, player.z), point);
-        assert!(player.sequenced.as_mut().unwrap().enqueue(0, [0, 127]));
-        assert!(player.advance(&nav));
+        assert!(player.sequenced.as_mut().unwrap().enqueue(0, Command::Walk([0, 127])));
+        assert!(player.advance(&nav, &space));
         assert_eq!(player.sequenced.as_ref().unwrap().acknowledged, 0);
     }
 

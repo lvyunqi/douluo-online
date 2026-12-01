@@ -9,6 +9,8 @@ import { createGameSettings } from "./settings.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
 import { trackGeometryResidency } from "./world/geometry-residency.js";
+import { createFlightHud } from "./flight-hud.js";
+import { canLand, wrap } from "./world/flight-motion.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -21,6 +23,8 @@ export async function startGame({
   const surfaceTools = !lab && params.get("tools") === "terrain";
   const navigationHud = el("navigation-hud");
   const mapHud = createMapHud(el("map-hud"), navigationHud);
+  const flightLab = lab && params.get("flight") === "1";
+  const flightHud = createFlightHud(el("flight-gauge"), el("action-wheel"), el("stick"), el("flight-notice"));
   mapHud.place("史莱克东门", "学院东门 · 猎魂路");
   let gameStarted = false;
   status.hidden = true;
@@ -32,12 +36,12 @@ export async function startGame({
     el("hud-vitals").hidden = lab;
     el("hud-speed").hidden = lab;
     el("stick").hidden = false;
-    el("action-wheel").hidden = lab || !touchDevice;
+    el("action-wheel").hidden = (lab && !flightLab) || !touchDevice;
     navigationHud.hidden = false;
     if (!lab) settings.show();
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
-    el("hint").textContent = touchDevice ? "左侧摇杆移动 · 右侧上滑抬头 · 双指开合缩放" : "WASD 奔跑 · Z 慢走 · 空格跳跃";
+    el("hint").textContent = touchDevice ? "左侧摇杆移动 · 星键下滑切到飞行" : "WASD 移动 · 空格跳跃 · F 起飞";
     el("hint").hidden = false;
     setTimeout(() => (el("hint").hidden = true), 7000);
   }
@@ -80,6 +84,11 @@ export async function startGame({
   let frameMean = 1 / 60;
   const aim = new T.Vector3(), focus = new T.Vector3(), anchor = new T.Vector3(), boom = new T.Vector3();
   const axes = { x: 0, z: 0, strength: 0 }, motion = { x: 0, z: 0 };
+  const flying = { mode: 0 }, peerFlight = { mode: 0 };
+  const flightInput = { turn: 0, throttle: 0, rise: 0, flags: 0, yaw: 0 };
+  let flightSpaceLoading, labInput, flightClearance = 0, flightLandable = false;
+  let cameraRoll = 0, lensKick = 0, boostStarted = false;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const probe = new T.Vector3();
   const stepper = new FixedStepAccumulator(TICK_MS, 4);
   const snapshotClock = new SnapshotClock();
@@ -134,9 +143,26 @@ export async function startGame({
   function resetLocal(x, z, seq) {
     const actor = actors.get(localId);
     prediction.reset(x, z, seq);
+    flying.mode = controls.flightMode = 0;
+    flightClearance = 0;
+    flightLandable = false;
+    region.resetFlightEffects();
+    flightHud.update(performance.now(), flying, 0, false, false);
     actor.motionDistance = 0;
     actor.motionReset = true;
     stepper.reset();
+  }
+
+  function loadFlightMap() {
+    return flightSpaceLoading ??= import("./world/flight-space.js")
+      .then(({ loadFlightSpace }) => loadFlightSpace())
+      .then((space) => { prediction.flightSpace = space; return space; })
+      .catch((error) => {
+        flightSpaceLoading = undefined;
+        controls.flightRequest = false;
+        flightHud.notice("飞行地图加载失败，请重试");
+        console.error(error);
+      });
   }
 
   async function travelTo(id) {
@@ -177,16 +203,17 @@ export async function startGame({
       actor.x = p.x / 100;
       actor.z = p.z / 100;
       if (p.id !== id) {
-        if (actor.trail.push(p.x, p.z, time)) {
+        if (actor.trail.push(p.x, p.z, time, p.flight)) {
           actor.motionReset = true;
           actor.jumpAt = undefined;
         }
       } else if (reset) {
         resetLocal(p.x, p.z);
+        prediction.flight = p.flight && { ...p.flight };
         map.mapPosition(actor.body.position, actor.x, actor.z);
         focus.copy(actor.body.position).y += 1.25;
         cameraDistance = 0;
-      } else if (prediction.reconcile(p.x, p.z, ack)) {
+      } else if (prediction.reconcile(p.x, p.z, ack, p.flight)) {
         actor.motionReset = true;
         map.mapPosition(actor.body.position, prediction.x / 100, prediction.z / 100);
         focus.copy(actor.body.position).y += 1.25;
@@ -249,6 +276,13 @@ export async function startGame({
     if (own) {
       const feet = own.body.position;
       aim.copy(feet).y += 1.25;
+      if (flying.mode && !controls.orbiting) {
+        const k = -Math.expm1(-dt * 4.5);
+        controls.yaw += wrap(flying.heading + Math.PI / 2 - controls.yaw) * k;
+        controls.pitch += (0.13 + Math.min(.12, Math.max(-.12, -flying.vy * .012)) - controls.pitch) * k;
+        aim.x -= Math.cos(flying.course) * flying.speed * .065;
+        aim.z += Math.sin(flying.course) * flying.speed * .065;
+      }
       focus.lerp(aim, 1 - Math.exp(-dt * 18));
       if (!lab) {
         const place = map.placeAt(feet.x, feet.z);
@@ -264,15 +298,29 @@ export async function startGame({
     const armPitch = Math.max(0, pitch);
     const radius = Math.cos(armPitch);
     const approach = T.MathUtils.smoothstep(-pitch, 0, Math.PI / 2);
+    const drive = flying.mode ? .38 * T.MathUtils.smoothstep(flying.speed, 2, 15) +
+      .62 * T.MathUtils.smoothstep(flying.speed, 15, 26) : 0;
+    const skimming = flying.mode ? 1 - T.MathUtils.smoothstep(flightClearance, .5, 4) : 0;
+    const boosting = Boolean(flying.mode && flying.gust > .2);
+    if (boosting && !boostStarted && !reducedMotion.matches) lensKick = 4;
+    boostStarted = boosting;
+    lensKick *= Math.exp(-dt * 5);
+    const nextFov = T.MathUtils.lerp(camera.fov, 57 + (reducedMotion.matches ? 0 : 13 * drive + lensKick), -Math.expm1(-dt * 7));
+    if (Math.abs(nextFov - camera.fov) > .01) {
+      camera.fov = nextFov;
+      camera.updateProjectionMatrix();
+    }
     boom.set(radius * Math.sin(yaw), Math.sin(armPitch), radius * Math.cos(yaw));
-    const free = region.cameraClearance(focus, boom, distance * (1 - 0.45 * approach));
+    const free = region.cameraClearance(focus, boom, (distance + 2.2 * drive - .55 * skimming) * (1 - 0.45 * approach));
     cameraDistance = cameraDistance === 0 || free < cameraDistance
       ? free
       : T.MathUtils.lerp(cameraDistance, free, 1 - Math.exp(-dt * 5));
     camera.position.copy(focus).addScaledVector(boom, cameraDistance);
-    camera.rotation.set(-pitch, yaw, 0, "YXZ");
+    const targetRoll = flying.mode && !controls.orbiting && !reducedMotion.matches ? -flying.bank * .14 : 0;
+    cameraRoll = T.MathUtils.lerp(cameraRoll, targetRoll, -Math.expm1(-dt * 8));
+    camera.rotation.set(-pitch, yaw, cameraRoll, "YXZ");
     if (own) mapHud.position(own.body.position.x, own.body.position.z, controls.yaw, now);
-    if (!lab) mapHud.speed(own ? prediction.speed : 0);
+    if (!lab || flightLab) mapHud.speed(own ? flying.mode ? flying.speed : prediction.speed : 0);
     camera.updateMatrixWorld();
     for (const actor of actors.values()) {
       if (!actor.body.visible) {
@@ -292,7 +340,7 @@ export async function startGame({
       }
     }
     geometryResidency?.beginFrame(now);
-    region.draw(dt, elapsed, own?.body.position ?? focus);
+    region.draw(dt, elapsed, own?.body.position ?? focus, flying);
     geometryResidency?.sweep();
     frameCount++;
     if (now - meter >= 650) {
@@ -313,7 +361,39 @@ export async function startGame({
 
   function startLocalJump() {
     const own = actors.get(localId);
-    return !own.motionReset && own.canJump && (!transport || transport.jump()) && own.startJump();
+    return !prediction.flight?.mode && !own.motionReset && own.canJump && (!transport || transport.jump()) && own.startJump();
+  }
+
+  function stepFlight(own, now) {
+    const mode = prediction.flight?.mode ?? 0;
+    if (!mode && !controls.flightRequest && !labInput) return false;
+    if (!(flightLab || transport?.canFly)) {
+      controls.flightRequest = false;
+      flightHud.notice("当前连接暂时无法起飞");
+      return false;
+    }
+    const space = prediction.flightSpace;
+    if (!space) {
+      if (!flightSpaceLoading) {
+        flightHud.notice("正在准备飞行地图");
+        void loadFlightMap();
+      }
+      return false;
+    }
+    const heading = prediction.dx || prediction.dz ? Math.atan2(prediction.dx, prediction.dz)
+      : own.body.rotation.y - 1.5 * Math.PI;
+    controls.sampleFlight(flightInput, now, mode, heading);
+    if (labInput) Object.assign(flightInput, labInput);
+    const requested = controls.flightRequest;
+    if (prediction.step(0, 0, transport?.command, flightInput, transport?.flightCommand)) {
+      controls.flightRequest = false;
+      if (requested && !mode && !prediction.flight?.mode)
+        flightHud.notice(space.contains(prediction.x, prediction.z) ? "这里没有足够的起飞净空" : "请到史莱克东门或猎魂草场起飞");
+      else if (requested && mode === 1 && prediction.flight?.mode === 1 && !canLand(prediction, space))
+        flightHud.notice("降低高度并减速后降落");
+    }
+    if (labInput) labInput.flags &= 4;
+    return true;
   }
 
   function tick(dt, now, realDt) {
@@ -325,6 +405,7 @@ export async function startGame({
       controls.sample(axes, own.movementPace);
       const pos = own.body.position;
       for (let n = 0; n < step.steps; n++) {
+        if (stepFlight(own, now)) continue;
         let dx = axes.z, dz = -axes.x;
         if (dx || dz) {
           // Keep local foliage and step-height constraints during input sampling.
@@ -341,13 +422,32 @@ export async function startGame({
         prediction.step(Math.round(dx * 127), Math.round(dz * 127), transport?.command);
       }
       const travelled = prediction.sample(motion, step.alpha, dt);
-      map.mapPosition(pos, motion.x / 100, motion.z / 100, pos.y);
-      if (prediction.dx || prediction.dz) turn(own, prediction.dx, prediction.dz, turnBlend);
-      else turn(own, axes.z, -axes.x, turnBlend);
-      const wasGrounded = own.canJump;
-      controls.tryJump(now, startLocalJump);
-      own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround, realDt);
-      if (!wasGrounded && own.canJump) controls.tryJump(now, startLocalJump);
+      const airHeight = prediction.sampleFlight(flying, step.alpha, dt);
+      if (airHeight) pos.set(map.ORIGIN_X - motion.z / 100, flying.y, map.ORIGIN_Z + motion.x / 100);
+      else map.mapPosition(pos, motion.x / 100, motion.z / 100, pos.y);
+      const wasFlying = controls.flightMode;
+      controls.flightMode = flying.mode;
+      if (wasFlying !== flying.mode) controls.jumpDeadline = undefined;
+      own.airborne = !!flying.mode;
+      if (flying.mode) {
+        own.body.rotation.y += wrap(flying.heading + 1.5 * Math.PI - own.body.rotation.y) * turnBlend;
+        const space = prediction.flightSpace;
+        flightClearance = space?.contains(prediction.x, prediction.z)
+          ? flying.y - space.surface(prediction.x, prediction.z, prediction.flight.y) / 100 : 0;
+        flightLandable = !!space && canLand(prediction, space);
+        own.flightPose(dt, flying, true);
+      } else {
+        if (wasFlying) own.body.rotation.y += wrap(flying.heading + 1.5 * Math.PI - own.body.rotation.y) * turnBlend;
+        else if (prediction.dx || prediction.dz) turn(own, prediction.dx, prediction.dz, turnBlend);
+        else turn(own, axes.z, -axes.x, turnBlend);
+        const wasGrounded = own.canJump;
+        controls.tryJump(now, startLocalJump);
+        own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround, realDt);
+        if (!wasGrounded && own.canJump) controls.tryJump(now, startLocalJump);
+        flightClearance = 0;
+        flightLandable = false;
+      }
+      flightHud.update(now, flying, flightClearance, flightLandable, !!flying.mode && controls.flightBoost);
       own.motionDistance = travelled;
       own.motionReset = false;
     }
@@ -367,7 +467,7 @@ export async function startGame({
       const x = (pos.z - map.ORIGIN_Z) * 100;
       const z = (map.ORIGIN_X - pos.x) * 100;
       // Snapshot time advances on the wall clock even when a render frame is slow.
-      actor.trail.sample(motion, renderTime, realDt * 1000);
+      actor.trail.sample(motion, renderTime, realDt * 1000, peerFlight);
       const nextX = map.ORIGIN_X - motion.z / 100, nextZ = map.ORIGIN_Z + motion.x / 100;
       const limit = actor.body.visible ? visualLimit + 8 : visualLimit;
       const rangeSquared = (nextX - focusX) ** 2 + (nextZ - focusZ) ** 2;
@@ -380,20 +480,29 @@ export async function startGame({
       }
       const dx = motion.x - x, dz = motion.z - z;
       const distance = Math.hypot(dx, dz) / 100;
-      const relocated = actor.motionReset || distance > Math.max(1, realDt * 10);
-      if (relocated || distance > .0001) map.mapPosition(pos, motion.x / 100, motion.z / 100, relocated ? -Infinity : pos.y);
+      const relocated = actor.motionReset || distance > Math.max(1, realDt * (peerFlight.mode ? 40 : 10));
+      if (peerFlight.hasHeight) pos.set(nextX, peerFlight.y, nextZ);
+      else if (relocated || distance > .0001 || actor.airborne)
+        map.mapPosition(pos, motion.x / 100, motion.z / 100, relocated ? -Infinity : pos.y);
+      actor.airborne = !!peerFlight.mode;
       peerBounds.center.copy(pos).y += 1.25;
       const reset = relocated || !actor.body.visible;
       actor.body.visible = peerView.intersectsSphere(peerBounds);
       actor.motionReset = false;
       if (!actor.body.visible) continue;
       peerAnimation.visible++;
-      if (distance > .0001 && !relocated) turn(actor, dx, dz, turnBlend);
-      if (!reset && actor.canJump && actor.jumpAt !== undefined && renderTime >= actor.jumpAt) {
-        actor.startJump((renderTime - actor.jumpAt) / 1000);
+      if (peerFlight.mode) {
+        actor.body.rotation.y += wrap(peerFlight.heading + 1.5 * Math.PI - actor.body.rotation.y) * turnBlend;
         actor.jumpAt = undefined;
+        actor.flightPose(dt, peerFlight);
+      } else {
+        if (distance > .0001 && !relocated) turn(actor, dx, dz, turnBlend);
+        if (!reset && actor.canJump && actor.jumpAt !== undefined && renderTime >= actor.jumpAt) {
+          actor.startJump((renderTime - actor.jumpAt) / 1000);
+          actor.jumpAt = undefined;
+        }
+        actor.advancePose(dt, reset ? 0 : distance, reset, undefined, rangeSquared < 22 ** 2 ? region.footGround : undefined, realDt);
       }
-      actor.advancePose(dt, reset ? 0 : distance, reset, undefined, rangeSquared < 22 ** 2 ? region.footGround : undefined, realDt);
       const interval = rangeSquared > 22 ** 2 ? 90 : constrained ? 50 : 1000 / 60;
       const age = now - actor.lastPoseAt;
       if (reset || age >= interval - 1) {
@@ -426,13 +535,14 @@ export async function startGame({
       ready: readyAt > 0, readyAt, online: !!(readyAt && transport?.ready), id: localId, fps, rtt: transport?.rtt,
       position: p?.toArray(), camera: camera.position.toArray(), cameraPitch: -camera.rotation.x, survey: activeSurvey,
       geography: p && map.chartLocation(p.x, p.z),
+      flight: { ...flying, clearance: flightClearance, landable: flightLandable, fov: camera.fov, roll: cameraRoll },
       quality: quality.snapshot(),
       gpu,
       geometryResidency: geometryResidency?.stats(),
       snapshotBufferMs: snapshotClock.delay,
       peerAnimation: { ...peerAnimation },
       players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray(), lift: a.lift,
-        visible: a.body.visible, lastPoseAt: Number.isFinite(a.lastPoseAt) ? a.lastPoseAt : null })),
+        airborne: !!a.airborne, visible: a.body.visible, lastPoseAt: Number.isFinite(a.lastPoseAt) ? a.lastPoseAt : null })),
       movement: prediction && { pending: prediction.pending, distance: prediction.distance,
         correction: Math.hypot(prediction.offsetX, prediction.offsetZ) / 100,
         gait: actors.get(localId)?.locomotion() },
@@ -508,6 +618,10 @@ export async function startGame({
     localId = 10000000;
     await addTraveler(localId).ready;
     select(initialSurvey);
+    if (flightLab) {
+      el("hud-speed").hidden = false;
+      await loadFlightMap();
+    }
     window.assetLab = {
       list: () => Object.keys(map.surveys),
       select,
@@ -521,6 +635,17 @@ export async function startGame({
       snapshot,
       sample: (x, z) => region.inspect(x, z),
       navigationWalls: () => region.navigationWalls(),
+      flightGeometry: (grid) => region.flightGeometry(grid),
+      ...(flightLab && { flight(input, ticks = 1) {
+        labInput = { ...flightInput, turn: 0, throttle: 0, rise: 0, flags: 0, ...input };
+        for (let n = 0; n < Math.min(600, Math.max(1, ticks | 0)); n++) {
+          elapsed += TICK_MS / 1000;
+          tick(TICK_MS / 1000, elapsed * 1000, TICK_MS / 1000);
+          draw(TICK_MS / 1000, elapsed * 1000);
+        }
+        labInput = undefined;
+        return snapshot();
+      } }),
       crater: (event) => region.craters.add(event),
       craterState: () => region.craters.snapshot(),
       deformation: (x, z) => region.deformation(x, z),
@@ -584,6 +709,7 @@ export async function startGame({
     previous = now;
     if (!gameStarted || !playing) return;
     if (atlas.open) {
+      if (prediction.flight?.mode) tick(dt, now, realDt);
       transport?.ping();
       return;
     }

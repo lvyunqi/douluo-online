@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="./src/style.css" />
     <link rel="stylesheet" href="./src/startup.css" />
     <link rel="stylesheet" href="./src/settings.css" />
+    <link rel="stylesheet" href="./src/flight.css" />
   </head>
   <body>
     <main id="game" aria-label="史莱克东门多人场景" inert>
@@ -41,6 +42,10 @@
           <canvas id="local-minimap" aria-hidden="true"></canvas>
         </a>
         <div id="hud-speed" role="group" aria-label="移动速度"><b id="speed-value">0.0</b> <span>m/s</span></div>
+        <div id="flight-gauge" role="group" aria-label="飞行仪表" hidden>
+          <span class="flight-altitude"><span>离地</span> <b id="flight-altitude">0</b> <span>m</span></span>
+          <span id="flight-phase"></span>
+        </div>
       </div>
       <nav id="game-menu" aria-label="游戏菜单" hidden>
         <button id="game-menu-toggle" type="button" aria-label="展开游戏菜单" aria-controls="game-menu-actions" aria-expanded="false">
@@ -101,6 +106,9 @@
                     <rect x="10.2" y="13" width="11.6" height="9.6" rx="2.3" fill="#253745" fill-opacity=".88"/>
                     <path d="M16 16.5v2.6"/>
                   </g>
+                  <g class="action-flight-land" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 6v13m-5-5 5 5 5-5M7 24h18"/>
+                  </g>
                 </svg>
               </span>
               <span class="action-face action-jump">
@@ -115,6 +123,9 @@
           </span>
         </button>
         <span class="action-indicator" aria-hidden="true"></span>
+        <span class="flight-action-guide" aria-hidden="true">
+          <svg viewBox="0 0 20 36" fill="none" focusable="false"><path d="m6 9 4-4 4 4m-8 18 4 4 4-4"/></svg>
+        </span>
       </div>
 
       <div
@@ -135,6 +146,7 @@
       <div id="stick" aria-hidden="true" hidden><canvas id="touch-trail"></canvas></div>
 
       <footer id="hint" hidden></footer>
+      <output id="flight-notice" role="status" hidden></output>
 
       <section id="game-atlas" role="dialog" aria-modal="true" aria-label="斗罗星地图" hidden>
         <button id="close-atlas" type="button" aria-label="返回游戏">

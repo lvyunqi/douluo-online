@@ -67,6 +67,7 @@ export class Guests {
     this.ready = false;
     this.canTravel = false;
     this.canJump = false;
+    this.canFly = false;
     this.videoSupported = false;
     this.probeAt = -Infinity;
     this.rtt = 0;
@@ -85,6 +86,11 @@ export class Guests {
       if (!(data instanceof ArrayBuffer) || !data.byteLength) return;
       const view = new DataView(data);
       const type = view.getUint8(0);
+      if (type === 13 && view.byteLength === 2) {
+        this.canFly = view.getUint8(1) === 1;
+        if (this.canFly) socket.send(Uint8Array.of(13));
+        return;
+      }
       if (type === VIDEO_SETTINGS) {
         if (view.byteLength === 1 + videoSettingsCount) {
           const preferences = decodeVideoSettings(new Uint8Array(data, 1));
@@ -120,14 +126,26 @@ export class Guests {
         }
         return;
       }
-      if (type === 8 && this.id && view.byteLength >= 7 && (view.byteLength - 7) % 12 === 0) {
+      if ((type === 8 || type === 13) && this.id && view.byteLength >= 7) {
+        const start = type === 13 ? 8 : 7;
+        if (view.byteLength < start) return;
+        const end = type === 13 ? start + 12 * view.getUint8(7) : view.byteLength;
+        if (end > view.byteLength || (end - start) % 12 || (view.byteLength - end) % 21) return;
         const players = [];
-        for (let at = 7; at < view.byteLength; at += 12)
+        for (let at = start; at < end; at += 12)
           players.push({
             id: view.getUint32(at, true),
             x: view.getInt32(at + 4, true),
             z: view.getInt32(at + 8, true),
           });
+        for (let at = end; at < view.byteLength; at += 21) {
+          const id = view.getUint32(at, true);
+          const p = players.find((player) => player.id === id);
+          if (p) p.flight = { mode: view.getUint8(at + 4), y: view.getInt32(at + 5, true),
+            heading: view.getInt16(at + 9, true), course: view.getInt16(at + 11, true),
+            bank: view.getInt16(at + 13, true), speed: view.getInt16(at + 15, true),
+            vy: view.getInt16(at + 17, true), gust: view.getUint16(at + 19, true) };
+        }
         this.onFrame(players, this.id, !this.ready, view.getUint32(1, true),
           view.getUint16(5, true), performance.now());
         this.arrival = undefined;
@@ -256,6 +274,12 @@ export class Guests {
       this.socket.bufferedAmount > 2048
     ) return false;
     this.socket.send(Uint8Array.of(8, seq, seq >> 8, dx, dz));
+    return true;
+  };
+  flightCommand = (seq, turn, throttle, rise, flags, yaw) => {
+    if (!this.ready || !this.canFly || this.travelRequest || this.socket.readyState !== WebSocket.OPEN ||
+      this.socket.bufferedAmount > 2048) return false;
+    this.socket.send(Uint8Array.of(13, seq, seq >> 8, turn, throttle, rise, flags, yaw, yaw >> 8));
     return true;
   };
   ping() {

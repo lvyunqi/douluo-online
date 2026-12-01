@@ -36,6 +36,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   server: {
+    fs: { allow: [fileURLToPath(new URL("../..", import.meta.url))] },
     proxy: {
       "/alpha/play": { target: "wss://dapi.mryunqi.com", ws: true, changeOrigin: true },
     },

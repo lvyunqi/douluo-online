@@ -1,10 +1,13 @@
+import { advanceFlight } from "./flight-motion.js";
+
 export const TICK_MS = 1000 / 30;
 export const COMMAND_LIMIT = 64;
 const WALK_SPEED = 5;
 const STEP_CM = WALK_SPEED * 100 * TICK_MS / 1000;
 
 export class GuestPrediction {
-  #commands = new Int8Array(COMMAND_LIMIT * 2);
+  #commands = new Int16Array(COMMAND_LIMIT * 6);
+  #speeds = new Int16Array(COMMAND_LIMIT);
   sent = 0;
   ack = 0;
   x = 0;
@@ -17,6 +20,11 @@ export class GuestPrediction {
   previousDistance = 0;
   dx = 0;
   dz = 0;
+  flight = null;
+  previousFlight = null;
+  offsetY = 0;
+  walkSpeed = 0;
+  #previousPose = {};
 
   constructor(navigation) {
     this.navigation = navigation;
@@ -39,62 +47,118 @@ export class GuestPrediction {
     this.offsetX = this.offsetZ = 0;
     this.distance = this.previousDistance = 0;
     this.dx = this.dz = 0;
+    this.flight = this.previousFlight = null;
+    this.authoritativeFlight = null;
+    this.offsetY = this.walkSpeed = 0;
+    this.#speeds.fill(0);
   }
 
   #advance(dx, dz) {
+    this.walkSpeed = 0;
+    if (this.flight?.mode) return;
     if (!dx && !dz) return;
     const scale = STEP_CM / Math.max(127, Math.hypot(dx, dz));
     // Rust rounds half away from zero; convert inputs before doing collision.
     const stepX = Math.sign(dx) * Math.round(Math.abs(dx) * scale);
     const stepZ = Math.sign(dz) * Math.round(Math.abs(dz) * scale);
+    const x = this.x, z = this.z;
     this.navigation.advance(this, stepX, stepZ);
+    this.walkSpeed = Math.round(Math.hypot(this.x - x, this.z - z) * 30);
+    if (this.walkSpeed) this.flight = null;
   }
 
-  step(dx, dz, send) {
+  step(dx, dz, send, flightInput, sendFlight) {
     this.previousX = this.x;
     this.previousZ = this.z;
     this.previousDistance = this.distance;
-    if (!send) {
+    this.previousFlight = this.flight && Object.assign(this.#previousPose, this.flight);
+    if (flightInput) {
+      const { turn, throttle, rise, flags, yaw } = flightInput;
+      const seq = (this.sent + 1) & 65535;
+      if (!sendFlight || (this.pending < COMMAND_LIMIT && sendFlight(seq, turn, throttle, rise, flags, yaw))) {
+        if (sendFlight) {
+          this.sent = seq;
+          const slot = (seq % COMMAND_LIMIT) * 6;
+          this.#commands[slot] = 1;
+          this.#commands[slot + 1] = turn;
+          this.#commands[slot + 2] = throttle;
+          this.#commands[slot + 3] = rise;
+          this.#commands[slot + 4] = flags;
+          this.#commands[slot + 5] = yaw;
+        }
+        advanceFlight(this, this.flightSpace, turn, throttle, rise, flags, yaw, Math.trunc(this.walkSpeed * .8));
+        this.walkSpeed = 0;
+        this.#speeds[seq % COMMAND_LIMIT] = 0;
+        this.dx = this.x - this.previousX;
+        this.dz = this.z - this.previousZ;
+        return true;
+      }
+    } else if (!send) {
       this.#advance(dx, dz);
     } else if ((dx || dz) && this.pending < COMMAND_LIMIT) {
       const seq = (this.sent + 1) & 65535;
       if (send(seq, dx, dz)) {
         this.sent = seq;
-        const slot = (seq % COMMAND_LIMIT) * 2;
-        this.#commands[slot] = dx;
-        this.#commands[slot + 1] = dz;
+        const slot = (seq % COMMAND_LIMIT) * 6;
+        this.#commands[slot] = 0;
+        this.#commands[slot + 1] = dx;
+        this.#commands[slot + 2] = dz;
         this.#advance(dx, dz);
+        this.#speeds[seq % COMMAND_LIMIT] = this.walkSpeed;
       }
+    } else if (!(dx || dz)) {
+      this.walkSpeed = 0;
     }
     this.dx = this.x - this.previousX;
     this.dz = this.z - this.previousZ;
     if (this.dx || this.dz) this.distance += Math.hypot(this.dx, this.dz) * .01;
   }
 
-  reconcile(x, z, ack) {
+  reconcile(x, z, ack, flight = null) {
     if (((ack - this.ack) & 65535) > this.pending) return false;
     // A peer moving publishes the whole room, including our unchanged base.
     // The pending commands have already been predicted from exactly that base.
-    if (ack === this.ack && x === this.authoritativeX && z === this.authoritativeZ) return false;
+    if (ack === this.ack && x === this.authoritativeX && z === this.authoritativeZ &&
+        sameFlight(flight, this.authoritativeFlight)) return false;
     this.authoritativeX = x;
     this.authoritativeZ = z;
+    this.authoritativeFlight = flight;
     const oldX = this.x, oldZ = this.z;
+    const oldY = this.flight?.y;
     this.x = x;
     this.z = z;
+    this.flight = flight && { ...flight };
+    this.walkSpeed = flight ? 0 : this.#speeds[ack % COMMAND_LIMIT];
     this.ack = ack;
     for (let n = 1; n <= this.pending; n++) {
-      const slot = ((ack + n) % COMMAND_LIMIT) * 2;
-      this.#advance(this.#commands[slot], this.#commands[slot + 1]);
+      const slot = ((ack + n) % COMMAND_LIMIT) * 6;
+      const c = this.#commands;
+      if (c[slot]) {
+        advanceFlight(this, this.flightSpace, c[slot + 1], c[slot + 2], c[slot + 3],
+          c[slot + 4], c[slot + 5], Math.trunc(this.walkSpeed * .8));
+        this.walkSpeed = 0;
+      } else {
+        this.#advance(c[slot + 1], c[slot + 2]);
+        this.#speeds[(ack + n) % COMMAND_LIMIT] = this.walkSpeed;
+      }
     }
     const dx = this.x - oldX, dz = this.z - oldZ;
     this.previousX += dx;
     this.previousZ += dz;
     this.offsetX -= dx;
     this.offsetZ -= dz;
+    if (oldY !== undefined && this.flight && this.previousFlight) {
+      const dy = this.flight.y - oldY;
+      this.previousFlight.y += dy;
+      this.offsetY = Math.max(-150, Math.min(150, this.offsetY - dy));
+    } else {
+      this.offsetY = 0;
+      if (!this.flight) this.previousFlight = null;
+    }
     if (this.offsetX ** 2 + this.offsetZ ** 2 > 200 ** 2) {
       this.previousX = this.x;
       this.previousZ = this.z;
-      this.offsetX = this.offsetZ = 0;
+      this.offsetX = this.offsetY = this.offsetZ = 0;
       return true;
     }
     return false;
@@ -110,7 +174,7 @@ export class GuestPrediction {
     const z = this.previousZ + (this.z - this.previousZ) * alpha;
     out.x = x + this.offsetX;
     out.z = z + this.offsetZ;
-    if ((this.offsetX || this.offsetZ) &&
+    if (!this.flight && (this.offsetX || this.offsetZ) &&
         !this.navigation.free(Math.round(out.x), Math.round(out.z))) {
       this.offsetX = this.offsetZ = 0;
       out.x = x;
@@ -118,7 +182,42 @@ export class GuestPrediction {
     }
     return this.previousDistance + (this.distance - this.previousDistance) * alpha;
   }
+
+  sampleFlight(out, alpha, dt) {
+    const f = this.flight;
+    if (!f) {
+      out.mode = 0;
+      return false;
+    }
+    const p = this.previousFlight ?? f;
+    this.offsetY *= Math.exp(-dt * 14);
+    sampleFlight(out, p, f, alpha);
+    out.mode = f.mode;
+    out.y += this.offsetY / 100;
+    return true;
+  }
 }
+
+function sameFlight(a, b) {
+  return a === b || !!(a && b && a.mode === b.mode && a.y === b.y && a.heading === b.heading &&
+    a.course === b.course && a.bank === b.bank && a.speed === b.speed && a.vy === b.vy && a.gust === b.gust);
+}
+
+function sampleFlight(out, from, to, alpha) {
+  const f = from ?? to;
+  const p = to ?? f;
+  out.mode = f?.mode ?? 0;
+  if (!f) return;
+  out.y = (f.y + (p.y - f.y) * alpha) / 100;
+  out.heading = lerpAngle(f.heading / 10000, p.heading / 10000, alpha);
+  out.course = lerpAngle(f.course / 10000, p.course / 10000, alpha);
+  out.bank = (f.bank + (p.bank - f.bank) * alpha) / 10000;
+  out.speed = (f.speed + (p.speed - f.speed) * alpha) / 100;
+  out.vy = (f.vy + (p.vy - f.vy) * alpha) / 100;
+  out.gust = (f.gust + (p.gust - f.gust) * alpha) / 1000;
+}
+
+const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 const BASE_BUFFER_MS = 180;
 const MAX_JITTER_MS = 200;
@@ -179,30 +278,31 @@ export class GuestTrail {
   #points = [];
   #cursor = -Infinity;
 
-  push(x, z, time) {
+  push(x, z, time, flight = null) {
     const last = this.#points.at(-1);
     if (last) {
       const gap = time - last.time;
       if (gap <= 0) return false;
       const distance = Math.hypot(x - last.x, z - last.z);
-      if (distance > (gap / TICK_MS + 2) * Math.ceil(STEP_CM)) {
+      const stepCm = flight?.mode || last.flight?.mode ? 97 : Math.ceil(STEP_CM);
+      if (distance > (gap / TICK_MS + 2) * stepCm) {
         this.#points.length = 0;
         this.#cursor = -Infinity;
-        this.#points.push({ x, z, time });
+        this.#points.push({ x, z, time, flight });
         return true;
       }
       // When an idle room stopped sending frames, hold the last pose until
       // motion could have started instead of blending across the idle period.
-      const travelMs = Math.max(3, Math.ceil(distance / Math.ceil(STEP_CM))) * TICK_MS;
-      if (distance && gap > travelMs + 3 * TICK_MS)
+      const travelMs = Math.max(3, Math.ceil(distance / stepCm)) * TICK_MS;
+      if (!flight && !last.flight && distance && gap > travelMs + 3 * TICK_MS)
         this.#points.push({ x: last.x, z: last.z, time: time - travelMs });
     }
-    this.#points.push({ x, z, time });
+    this.#points.push({ x, z, time, flight });
     while (this.#points.length > 16) this.#points.shift();
     return false;
   }
 
-  sample(out, time, frameMs) {
+  sample(out, time, frameMs, flight) {
     const points = this.#points;
     let cursor = Math.max(this.#cursor, points[0].time);
     const target = Math.min(time, points.at(-1).time);
@@ -212,7 +312,7 @@ export class GuestTrail {
     while (points.length > 1 && cursor < target) {
       const from = points[0], to = points[1];
       const end = Math.min(target, to.time);
-      if (from.x === to.x && from.z === to.z) cursor = end;
+      if (from.x === to.x && from.z === to.z && !from.flight?.mode && !to.flight?.mode) cursor = end;
       else {
         const advance = Math.min(budget, end - cursor);
         cursor += advance;
@@ -226,5 +326,10 @@ export class GuestTrail {
     const alpha = next ? (cursor - first.time) / (next.time - first.time) : 0;
     out.x = first.x + (next ? (next.x - first.x) * alpha : 0);
     out.z = first.z + (next ? (next.z - first.z) * alpha : 0);
+    if (flight) {
+      sampleFlight(flight, first.flight, next?.flight, alpha);
+      flight.mode = first.flight?.mode ?? 0;
+      flight.hasHeight = !!first.flight;
+    }
   }
 }

@@ -20,6 +20,7 @@ import { roads } from "./planet/roads.js";
 import { cascadeArrival, haotianCascade } from "./planet/cascade-layout.js";
 import { createCascadeLayer } from "./planet/cascade.js";
 import { loadMapAssets } from "./majo-map-assets.js";
+import { createFlightEffects } from "./flight-effects.js";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
 // authored map uses a different origin and points west along its main route.
@@ -177,6 +178,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const districts = createDistricts(G);
   const cascades = createCascadeLayer(scene, mobile);
   const craters = createCraterEvents(world);
+  const flightEffects = createFlightEffects(scene, world, mobile);
   const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile, G.sky.setLocalDusk);
   return {
     setEastGateLighting: eastGateAmbient.setLighting,
@@ -204,13 +206,14 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       }
       G.events.emit("video:quality", profile);
     },
-    draw(dt, seconds, feet) {
+    draw(dt, seconds, feet, flight) {
       assets.startDecorations();
       G.time.t = G.state.playTime = seconds;
       G.time.dt = G.time.rdt = dt;
       G.time.frame++;
       craters.advance(lab ? seconds : performance.now() / 1000);
       G.player.pos.copy(feet);
+      flightEffects.update(dt, seconds, G.player, feet, flight);
       G.env.focus.copy(feet);
       for (const [system] of loads) system.update?.(dt, dt);
       camera.updateMatrixWorld();
@@ -224,7 +227,39 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     inspect(x, z) { return world.sample(x, z); },
     footGround(x, z, referenceY) { return world.groundAt(x, z, referenceY, .30); },
     craters,
+    resetFlightEffects: flightEffects.clear,
     deformation(x, z) { return world.deformOffsetAt(x, z); },
+    flightGeometry({ minX, minZ, cols, rows, step }) {
+      const heights = [];
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const x = ORIGIN_X - (minZ + j * step) / 100;
+          const z = ORIGIN_Z + (minX + i * step) / 100;
+          heights.push(Math.round(world.baseHeightAt(x, z) * 100));
+        }
+      }
+      const solids = [];
+      for (const shapes of [world.colliders, world.platforms]) {
+        for (const shape of shapes) {
+          const { x, z, box, hw, hd, r, rot, y0, y1, top, thick } = shape;
+          if (shape.dead) continue;
+          if (shape.tag === "flora") continue;
+          const nx = Math.round((z - ORIGIN_Z) * 100), nz = Math.round((ORIGIN_X - x) * 100);
+          const extent = Math.ceil(100 * (box ? Math.hypot(hw, hd) : r));
+          if (nx + extent < minX || nx - extent > minX + (cols - 1) * step ||
+            nz + extent < minZ || nz - extent > minZ + (rows - 1) * step) continue;
+          const slab = shapes === world.platforms;
+          const low = slab ? top - thick : y0;
+          const high = slab ? top : y1;
+          const terrain = world.baseHeightAt(x, z);
+          solids.push([nx, nz, Math.ceil((box ? hw : r) * 100), box ? Math.ceil(hd * 100) : 0,
+            box ? Math.fround((rot || 0) + Math.PI / 2) : 0,
+            Math.floor((Number.isFinite(low) ? low : terrain - 10) * 100),
+            Math.ceil((Number.isFinite(high) ? high : terrain + 30) * 100), Number(slab)]);
+        }
+      }
+      return { heights, solids, sea: Math.round(world.seaLevel * 100) };
+    },
     cameraClearance,
     navigationWalls() {
       return world.colliders.filter((wall) => {
@@ -240,6 +275,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     stats() {
       return {
         initialTerrainFocus,
+        flightEffects: { ...flightEffects.stats(), water: G.water?.flightWakeStats() },
         mapAssets: assets.stats(),
         terrainFieldSource: G.terrainFieldSource,
         terrain: G.terrain.stats(),

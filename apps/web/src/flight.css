@@ -1,0 +1,64 @@
+#flight-gauge {
+  grid-column: 2;
+  justify-self: center;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-weight: 500;
+  line-height: 1.25;
+  font-size: var(--hud-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#flight-gauge[hidden], #flight-notice[hidden] { display: none; }
+.flight-altitude b { font-size: 1.12em; padding-inline: 1px; }
+#flight-phase { min-height: 1.25em; color: #fff1c8; }
+#flight-phase:empty { visibility: hidden; }
+
+#flight-notice {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(var(--hud-bottom) + 42px);
+  left: 50%;
+  max-width: calc(100% - 40px);
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #233c48d9;
+  color: #fffdf4;
+  pointer-events: none;
+  font-size: 12px;
+  text-align: center;
+}
+
+.flight-action-guide, .action-flight-land { display: none; }
+#action-wheel[data-airborne] { --action-offset: 0px; --flight-rest: 0px; }
+#action-wheel[data-airborne] .action-track { transition: none; }
+#action-wheel[data-airborne] :is(.action-indicator, .action-lock-guide, .action-flight-seal),
+#action-wheel[data-airborne="land"] .action-flight-thrust,
+#action-wheel[data-airborne="landing"] .action-flight-thrust { display: none; }
+#action-wheel[data-airborne]:not([data-airborne="land"], [data-airborne="landing"]) .action-flight-thrust { display: inline; }
+#action-wheel:is([data-airborne="land"], [data-airborne="landing"]) .action-flight-land { display: inline; }
+#action-wheel[data-airborne] .action-flight { background: #31495560; }
+#action-wheel[data-flight-vertical] .action-flight { background: #688993a6; }
+#action-wheel[data-airborne] .flight-action-guide {
+  display: block;
+  position: absolute;
+  height: 37px;
+  top: 50%;
+  left: calc(100% + 2px);
+  transform: translateY(-50%);
+  color: #fffdf4;
+  pointer-events: none;
+  opacity: .8;
+  filter: drop-shadow(0 1px 2px #263e4b);
+}
+.flight-action-guide svg { display: block; height: 100%; stroke: currentColor; stroke-width: 1.5; }
+#stick.flight-boost #touch-trail { filter: drop-shadow(0 0 4px #ffe5a9); }
+#game:has(:is(#game-settings, #game-atlas):not([hidden])) :is(#action-wheel, #flight-notice) { visibility: hidden; }
+
+@media (max-height: 460px), (orientation: portrait) and (pointer: coarse) {
+  #flight-gauge { gap: 2px; }
+  #flight-notice { bottom: calc(var(--hud-bottom) + 19px); font-size: 11px; }
+}
