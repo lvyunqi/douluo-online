@@ -70,14 +70,37 @@
       </nav>
       <button id="terrain-tool" type="button" hidden>检验地形</button>
       <div id="action-wheel" data-action="jump" hidden>
-        <button id="player-action" type="button" aria-label="跳跃" aria-description="向下滑切换飞行" aria-keyshortcuts="Space ArrowUp ArrowDown">
+        <span class="action-lock-guide" aria-hidden="true">
+          <svg class="action-lock-target" viewBox="0 0 24 24" fill="none" focusable="false">
+            <rect x="6" y="10.5" width="12" height="9" rx="2" fill="currentColor" fill-opacity=".16"/>
+            <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14v2.5"/>
+          </svg>
+          <span class="action-lock-lane">
+            <span class="action-lock-flow">
+              <svg viewBox="0 0 38 18" fill="none" focusable="false">
+                <path d="m29 3.5 6 5.5-6 5.5m-6-5.5h12" stroke-width="1.6"/>
+                <path d="m20 5.5 4 3.5-4 3.5" stroke-width="1.3" opacity=".63"/>
+                <path d="m13 6.5 2.7 2.5-2.7 2.5" opacity=".39"/>
+                <path d="m7.5 7.4 1.8 1.6-1.8 1.6" opacity=".21"/>
+              </svg>
+            </span>
+          </span>
+        </span>
+        <button id="player-action" type="button" aria-label="跳跃" aria-description="向下滑切换飞行" aria-keyshortcuts="Space Enter ArrowUp">
           <span class="action-window" aria-hidden="true">
             <span class="action-track">
               <span class="action-face action-flight">
                 <svg viewBox="0 0 32 32" fill="none" focusable="false">
                   <path fill="currentColor" fill-opacity=".33" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" d="M11.5 11.8C8.1 11 5.6 9.5 2.8 7c1.2 6.4 4.4 11.3 10 13.5l-1.3-4.4M20.5 11.8c3.4-.8 5.9-2.3 8.7-4.8-1.2 6.4-4.4 11.3-10 13.5l1.3-4.4"/>
-                  <path fill="currentColor" d="m16 4 5.2 12.7-5.2-2.6-5.2 2.6L16 4Z"/>
-                  <path stroke="currentColor" stroke-width="1.2" stroke-linecap="round" d="M16 18.2V27m-3-4.8v2.6m6-2.6v2.6"/>
+                  <g class="action-flight-thrust">
+                    <path fill="currentColor" d="m16 4 5.2 12.7-5.2-2.6-5.2 2.6L16 4Z"/>
+                    <path stroke="currentColor" stroke-width="1.2" stroke-linecap="round" d="M16 18.2V27m-3-4.8v2.6m6-2.6v2.6"/>
+                  </g>
+                  <g class="action-flight-seal" stroke="currentColor" stroke-width="1.45" stroke-linecap="round">
+                    <path d="M12.3 13v-2.5a3.7 3.7 0 0 1 7.4 0V13"/>
+                    <rect x="10.2" y="13" width="11.6" height="9.6" rx="2.3" fill="#253745" fill-opacity=".88"/>
+                    <path d="M16 16.5v2.6"/>
+                  </g>
                 </svg>
               </span>
               <span class="action-face action-jump">
