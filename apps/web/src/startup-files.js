@@ -1,8 +1,7 @@
-export function trackStartupFiles(onChange) {
+export function trackStartupFiles(images, onChange) {
   const { files, worker, compiled } = JSON.parse(document.getElementById("startup-files").textContent);
-  const poster = document.querySelector(".journey-art img");
   const absolute = (url) => new URL(url, location.href).href;
-  const expected = new Set([...files, poster.src, ...(worker ? [worker] : [])].map(absolute));
+  const expected = new Set([...files, ...images.map((image) => image.src), ...(worker ? [worker] : [])].map(absolute));
   const completed = new Set();
   function report() {
     onChange(completed.size, expected.size);

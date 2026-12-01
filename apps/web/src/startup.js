@@ -1,5 +1,6 @@
 import { trackStartupFiles } from "./startup-files.js";
 
+const orientationPrompt = document.getElementById("startup-orientation");
 const notice = document.getElementById("startup-notice");
 const journey = document.getElementById("startup-journey");
 const loading = document.getElementById("loading");
@@ -12,7 +13,9 @@ const theme = document.querySelector('meta[name="theme-color"]');
 const game = document.getElementById("game");
 const params = new URLSearchParams(location.search);
 const lab = params.get("view") === "assets";
-const touchDevice = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+const coarsePointer = matchMedia("(pointer: coarse)").matches;
+const touchStartup = !lab && coarsePointer;
+const touchDevice = coarsePointer || navigator.maxTouchPoints > 0;
 const landscape = matchMedia("(orientation: landscape)");
 let loadedFiles = 0;
 let totalFiles = 0;
@@ -22,6 +25,13 @@ let connectionMessage = "";
 let failure = "";
 let enter;
 let started = false;
+
+function showNotice() {
+  loading.classList.toggle("landscape-fallback", touchStartup);
+  notice.hidden = false;
+  // Start counting after the notice has had a frame to paint.
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(showJourney, 3000)));
+}
 
 function showJourney() {
   notice.hidden = true;
@@ -47,7 +57,7 @@ function update() {
 }
 
 function syncOrientation() {
-  game.classList.toggle("landscape-fallback", !lab && started && touchDevice && !landscape.matches);
+  game.classList.toggle("landscape-fallback", started && touchStartup && !landscape.matches);
 }
 
 async function requestLandscape() {
@@ -78,18 +88,26 @@ button.addEventListener("click", () => {
   if (failure) {
     location.reload();
   } else if (!started && journey.dataset.state === "ready") {
-    if (touchDevice) void requestLandscape();
     openGame();
     enter();
   }
 });
 landscape.addEventListener("change", syncOrientation);
 
-if (lab) showJourney();
-else {
-  // Start the notice clock before importing the renderer. Let the notice paint
-  // once before game module evaluation and WebGL setup can occupy the main thread.
-  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(showJourney, 3000)));
+if (lab) {
+  showJourney();
+} else if (touchStartup) {
+  const art = orientationPrompt.querySelector("template");
+  art.replaceWith(art.content);
+  orientationPrompt.hidden = false;
+  orientationPrompt.addEventListener("click", (event) => {
+    void requestLandscape();
+    orientationPrompt.hidden = true;
+    showNotice();
+    if (event.detail === 0) notice.querySelector("h1").focus({ preventScroll: true });
+  }, { once: true });
+} else {
+  showNotice();
 }
 
 function fail(text) {
@@ -97,13 +115,14 @@ function fail(text) {
   update();
 }
 
-const files = trackStartupFiles((completed, total) => {
+const images = [...loading.querySelectorAll("img")];
+const files = trackStartupFiles(images, (completed, total) => {
   loadedFiles = completed;
   totalFiles = total;
   update();
 });
 const presentation = Promise.all([
-  document.querySelector(".journey-art img").decode(),
+  ...images.map((image) => image.decode()),
   document.fonts.load('400 16px "Douluo WenKai"'),
 ]).catch((error) => {
   console.error(error);

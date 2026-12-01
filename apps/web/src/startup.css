@@ -1,8 +1,9 @@
 @import "./ui-fonts.css";
 
-body:has(#startup-notice:not([hidden])) { background: #fff; }
+body:has(#startup-orientation:not([hidden]), #startup-notice:not([hidden])) { background: #fff; }
 
 #loading,
+#startup-orientation,
 #startup-notice,
 #startup-journey,
 .journey-art {
@@ -20,6 +21,37 @@ body:has(#startup-notice:not([hidden])) { background: #fff; }
   z-index: 10;
   background: #fff;
 }
+
+#startup-orientation {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: clamp(10px, 3dvh, 24px);
+  width: 100%;
+  padding: max(16px, var(--startup-safe-top)) max(16px, var(--startup-safe-right))
+    max(16px, var(--startup-safe-bottom)) max(16px, var(--startup-safe-left));
+  border: 0;
+  color: #294b47;
+  background: radial-gradient(ellipse at 50% 56%, #f3f8f5, #fff 72%);
+  color-scheme: light;
+  font: 600 clamp(1.15rem, 5vw, 1.4rem) / 1.35 "Douluo WenKai", "STKaiti", "KaiTi", serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#startup-orientation img {
+  display: block;
+  width: min(100%, 19rem, 54dvh);
+  height: auto;
+}
+
+#startup-orientation span {
+  padding: 9px 19px;
+  border-radius: 999px;
+  background: #e8f1ec;
+}
+
+#startup-orientation:focus-visible span { outline: 2px solid #426f62; outline-offset: 4px; }
 
 #startup-notice {
   display: grid;
@@ -296,9 +328,9 @@ body:has(#startup-notice:not([hidden])) { background: #fff; }
 #game.landscape-fallback #status { top: 48px; max-width: calc(100% - 32px); }
 #game.landscape-fallback #hint { top: auto; bottom: 14px; }
 
-/* Rotate the opening layout before the first paint, without a fullscreen request. */
-@media (orientation: portrait) and (pointer: coarse) {
-  #loading {
+/* Keep the notice and loading screen horizontal if native rotation is unavailable. */
+@media (orientation: portrait) {
+  #loading.landscape-fallback {
     --startup-safe-top: env(safe-area-inset-right);
     --startup-safe-right: env(safe-area-inset-bottom);
     --startup-safe-bottom: env(safe-area-inset-left);

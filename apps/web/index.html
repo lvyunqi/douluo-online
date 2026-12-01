@@ -51,7 +51,13 @@
     </main>
 
     <div id="loading">
-      <section id="startup-notice" aria-labelledby="startup-notice-title">
+      <button id="startup-orientation" type="button" hidden>
+        <template>
+          <img src="./src/assets/startup-orientation.webp" width="640" height="520" alt="" fetchpriority="high" />
+        </template>
+        <span>点按屏幕开启横屏</span>
+      </button>
+      <section id="startup-notice" aria-labelledby="startup-notice-title" hidden>
         <svg class="notice-water" viewBox="0 0 1440 460" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
           <defs>
             <linearGradient id="ribbon-water" x1="0" x2="1" y1="1" y2="0">
@@ -74,7 +80,7 @@
           </g>
         </svg>
         <div class="notice-copy">
-          <h1 id="startup-notice-title">《健康游戏忠告》</h1>
+          <h1 id="startup-notice-title" tabindex="-1">《健康游戏忠告》</h1>
           <p>抵制不良游戏，拒绝盗版游戏。</p>
           <p>注意自我保护，谨防受骗上当。</p>
           <p>适度游戏益脑，沉迷游戏伤身。</p>
