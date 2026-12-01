@@ -2,6 +2,7 @@ import { decodeVideoSettings, encodeVideoSettings, videoSettingsCount } from "./
 
 const storeKey = "douluo.east-gate.guest.v1";
 const VIDEO_SETTINGS = 12;
+const FLIGHT = 13;
 
 // Keep the private reconnect key off URLs, labels and diagnostics.
 let transient;
@@ -86,9 +87,9 @@ export class Guests {
       if (!(data instanceof ArrayBuffer) || !data.byteLength) return;
       const view = new DataView(data);
       const type = view.getUint8(0);
-      if (type === 13 && view.byteLength === 2) {
+      if (type === FLIGHT && view.byteLength === 2) {
         this.canFly = view.getUint8(1) === 1;
-        if (this.canFly) socket.send(Uint8Array.of(13));
+        if (this.canFly) socket.send(Uint8Array.of(FLIGHT));
         return;
       }
       if (type === VIDEO_SETTINGS) {
@@ -126,10 +127,10 @@ export class Guests {
         }
         return;
       }
-      if ((type === 8 || type === 13) && this.id && view.byteLength >= 7) {
-        const start = type === 13 ? 8 : 7;
+      if ((type === 8 || type === FLIGHT) && this.id && view.byteLength >= 7) {
+        const start = type === FLIGHT ? 8 : 7;
         if (view.byteLength < start) return;
-        const end = type === 13 ? start + 12 * view.getUint8(7) : view.byteLength;
+        const end = type === FLIGHT ? start + 12 * view.getUint8(7) : view.byteLength;
         if (end > view.byteLength || (end - start) % 12 || (view.byteLength - end) % 21) return;
         const players = [];
         for (let at = start; at < end; at += 12)
@@ -138,10 +139,13 @@ export class Guests {
             x: view.getInt32(at + 4, true),
             z: view.getInt32(at + 8, true),
           });
+        let index = 0;
+        // Both tables use the room's ascending player ID order.
         for (let at = end; at < view.byteLength; at += 21) {
           const id = view.getUint32(at, true);
-          const p = players.find((player) => player.id === id);
-          if (p) p.flight = { mode: view.getUint8(at + 4), y: view.getInt32(at + 5, true),
+          while (index < players.length && players[index].id < id) index++;
+          const p = players[index];
+          if (p?.id === id) p.flight = { mode: view.getUint8(at + 4), y: view.getInt32(at + 5, true),
             heading: view.getInt16(at + 9, true), course: view.getInt16(at + 11, true),
             bank: view.getInt16(at + 13, true), speed: view.getInt16(at + 15, true),
             vy: view.getInt16(at + 17, true), gust: view.getUint16(at + 19, true) };
@@ -279,7 +283,7 @@ export class Guests {
   flightCommand = (seq, turn, throttle, rise, flags, yaw) => {
     if (!this.ready || !this.canFly || this.travelRequest || this.socket.readyState !== WebSocket.OPEN ||
       this.socket.bufferedAmount > 2048) return false;
-    this.socket.send(Uint8Array.of(13, seq, seq >> 8, turn, throttle, rise, flags, yaw, yaw >> 8));
+    this.socket.send(Uint8Array.of(FLIGHT, seq, seq >> 8, turn, throttle, rise, flags, yaw, yaw >> 8));
     return true;
   };
   ping() {

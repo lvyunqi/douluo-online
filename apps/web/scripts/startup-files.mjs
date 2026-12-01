@@ -22,8 +22,10 @@ export function startupFiles() {
         if (bundle) {
           const walk = (name) => {
             if (files.has(base + name)) return;
-            files.add(base + name);
             const output = bundle[name];
+            // Flight downloads on the first takeoff request.
+            if (output.type === "chunk" && output.facadeModuleId?.replaceAll("\\", "/").endsWith("/src/world/flight-space.js")) return;
+            files.add(base + name);
             if (output.type !== "chunk") return;
             for (const child of [...output.imports, ...output.dynamicImports]) walk(child);
             for (const file of output.viteMetadata.importedCss) files.add(base + file);

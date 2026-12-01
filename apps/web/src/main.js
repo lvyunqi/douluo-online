@@ -95,6 +95,7 @@ export async function startGame({
   const flightInput = { turn: 0, throttle: 0, rise: 0, flags: 0, yaw: 0 };
   let flightSpaceLoading, labInput, flightClearance = 0, flightLandable = false;
   let cameraRoll = 0, lensKick = 0, boostStarted = false;
+  let peerWakeAt = 0;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const probe = new T.Vector3();
   const stepper = new FixedStepAccumulator(TICK_MS, 4);
@@ -474,6 +475,8 @@ export async function startGame({
     peerAnimation.visible = 0;
     peerAnimation.frames++;
     if (actors.size <= 1) return;
+    let peerWakeBudget = now >= peerWakeAt ? (touchDevice ? 1 : 2) : 0;
+    if (peerWakeBudget) peerWakeAt = now + 165;
     peerView.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const [id, actor] of actors) {
       if (id === localId) continue;
@@ -506,6 +509,7 @@ export async function startGame({
       if (!actor.body.visible) continue;
       peerAnimation.visible++;
       if (peerFlight.mode) {
+        if (peerWakeBudget && rangeSquared < 52 ** 2 && region.peerSkim(pos.x, pos.z, pos.y, peerFlight.speed)) peerWakeBudget--;
         actor.body.rotation.y += wrap(peerFlight.heading + 1.5 * Math.PI - actor.body.rotation.y) * turnBlend;
         actor.jumpAt = undefined;
         actor.flightPose(dt, peerFlight);

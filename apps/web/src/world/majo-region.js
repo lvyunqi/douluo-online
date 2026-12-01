@@ -228,6 +228,11 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     footGround(x, z, referenceY) { return world.groundAt(x, z, referenceY, .30); },
     craters,
     resetFlightEffects: flightEffects.clear,
+    peerSkim(x, z, y, speed) {
+      const clearance = y - world.seaLevel;
+      if (clearance > 1.45 || clearance < 0 || speed < 5) return false;
+      return G.water.wake(x, z, Math.min(.7, speed * .032) * (1 - clearance / 1.65));
+    },
     deformation(x, z) { return world.deformOffsetAt(x, z); },
     flightGeometry({ minX, minZ, cols, rows, step }) {
       const heights = [];
