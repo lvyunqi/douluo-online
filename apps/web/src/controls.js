@@ -1,4 +1,5 @@
 import { createTouchTrail } from "./world/touch-trail.js";
+import { bindTouchActions } from "./touch-actions.js";
 
 export const clampCameraPitch = (pitch) => Math.max(-Math.PI / 2, Math.min(1.32, pitch));
 export const clampCameraDistance = (distance) => Math.max(3.8, Math.min(16, distance));
@@ -10,46 +11,33 @@ export class Controls {
   stickX = 0;
   stickY = 0;
   keys = new Set();
-  jumpQueuedAt = -Infinity;
-  constructor(canvas, stick, jumpButton, canPlay) {
+  jumpDeadline;
+  constructor(canvas, stick, actionWheel, canPlay) {
     const trail = createTouchTrail(stick.querySelector("#touch-trail"));
     const orbitPointers = new Map();
-    let pressUntil = 0, pressTimer;
+    let pressTimer;
     const resetStick = () => {
       this.stickX = this.stickY = 0;
       this.stickId = null;
       stick.classList.remove("active");
       trail.clear();
     };
+    const tapJump = () => {
+      this.jumpDeadline = null;
+      clearTimeout(pressTimer);
+      actionWheel.classList.add("is-pressed");
+      pressTimer = setTimeout(() => actionWheel.classList.remove("is-pressed"), 150);
+    };
+    const cancelActionGesture = bindTouchActions(actionWheel, canPlay, tapJump);
     const reset = this.reset = () => {
       resetStick();
       orbitPointers.clear();
       this.keys.clear();
-      this.jumpQueuedAt = -Infinity;
+      this.jumpDeadline = undefined;
       clearTimeout(pressTimer);
-      jumpButton.classList.remove("is-pressed");
+      actionWheel.classList.remove("is-pressed");
+      cancelActionGesture();
     };
-    const queueJump = () => {
-      this.jumpQueuedAt = performance.now();
-      pressUntil = this.jumpQueuedAt + 150;
-      clearTimeout(pressTimer);
-      jumpButton.classList.add("is-pressed");
-    };
-    const releaseJump = () => {
-      clearTimeout(pressTimer);
-      pressTimer = setTimeout(() => jumpButton.classList.remove("is-pressed"), Math.max(0, pressUntil - performance.now()));
-    };
-    jumpButton.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || !canPlay()) return;
-      jumpButton.setPointerCapture(event.pointerId);
-      queueJump();
-    });
-    jumpButton.addEventListener("lostpointercapture", releaseJump);
-    const tapJump = () => {
-      queueJump();
-      releaseJump();
-    };
-    jumpButton.addEventListener("click", (event) => { if (event.detail === 0 && canPlay()) tapJump(); });
     const movement = /^(Key[WASDZ]|Arrow(Up|Down|Left|Right))$/;
     addEventListener("keydown", (e) => {
       if (!canPlay()) return;
@@ -136,8 +124,10 @@ export class Controls {
     };
   }
   tryJump(now, start) {
-    if (this.jumpQueuedAt === -Infinity) return;
-    if (now - this.jumpQueuedAt > 160 || start()) this.jumpQueuedAt = -Infinity;
+    if (this.jumpDeadline === undefined) return;
+    // A slow render must not expire the input before simulation first sees it.
+    this.jumpDeadline ??= now + 160;
+    if (now > this.jumpDeadline || start()) this.jumpDeadline = undefined;
   }
   sample(out, movementPace) {
     const down = (a, b) => Number(this.keys.has(a) || this.keys.has(b));

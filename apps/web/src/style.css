@@ -50,8 +50,9 @@ body {
   --hud-text: #fffdf4;
   --hud-small: clamp(11px, 1.9vmin, 13px);
   --hud-bar-width: clamp(110px, 24vmin, 168px);
-  --jump-size: clamp(52px, 15vmin, 68px);
-  --jump-bottom: calc(var(--hud-bottom) + clamp(35px, 12vmin, 62px));
+  --action-size: clamp(52px, 15vmin, 68px);
+  --action-inset-nudge: clamp(6px, 2vmin, 10px);
+  --action-bottom: calc(var(--hud-bottom) + clamp(35px, 12vmin, 62px) + var(--action-inset-nudge));
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -431,15 +432,20 @@ h1 {
 #stick.active { visibility: visible; }
 #touch-trail { display: block; width: 100%; height: 100%; }
 
-#jump-action {
+#action-wheel {
   position: absolute;
   z-index: 5;
-  right: calc(var(--hud-right) + clamp(38px, 12vmin, 72px));
-  bottom: var(--jump-bottom);
-  width: var(--jump-size);
-  height: var(--jump-size);
-  display: grid;
-  place-items: center;
+  right: calc(var(--hud-right) + clamp(38px, 12vmin, 72px) + var(--action-inset-nudge));
+  bottom: var(--action-bottom);
+  width: var(--action-size);
+  height: var(--action-size);
+}
+
+#player-action {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -449,10 +455,63 @@ h1 {
   touch-action: none;
 }
 
-#jump-action:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-#game:has(#game-atlas:not([hidden])) #jump-action { visibility: hidden; }
+#player-action:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#player-action[aria-disabled="true"] { cursor: default; }
+#game:has(#game-atlas:not([hidden])) #action-wheel { visibility: hidden; }
 
-.jump-face {
+.action-window {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(transparent, #000 24%, #000 76%, transparent);
+}
+
+.action-track {
+  display: grid;
+  grid-auto-rows: var(--action-size);
+  place-items: center;
+  transform: translateY(calc(var(--action-offset, 0px) + var(--action-drag, 0px)));
+  transition: transform 230ms cubic-bezier(.16, 1, .3, 1);
+}
+
+#action-wheel[data-action="jump"] { --action-offset: calc(0px - var(--action-size)); }
+#action-wheel[data-dragging] .action-track { transition: none; }
+
+.action-indicator {
+  position: absolute;
+  top: 50%;
+  left: calc(100% - 2px);
+  width: 3px;
+  height: 14px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: #fffdf4d9;
+  filter: drop-shadow(0 1px 1px #1425359c);
+  pointer-events: none;
+}
+
+.action-indicator::before,
+.action-indicator::after {
+  position: absolute;
+  inset-inline: 0;
+  height: 8px;
+  border-radius: inherit;
+}
+
+#action-wheel[data-action="jump"] .action-indicator::before {
+  content: "";
+  bottom: calc(100% + 3px);
+  background: linear-gradient(transparent, #fffdf4a6);
+}
+
+#action-wheel[data-action="flight"] .action-indicator::after {
+  content: "";
+  top: calc(100% + 3px);
+  background: linear-gradient(#fffdf4a6, transparent);
+}
+
+.action-face {
   position: relative;
   display: grid;
   place-items: center;
@@ -461,12 +520,12 @@ h1 {
   overflow: hidden;
   pointer-events: none;
   border: 1px solid transparent;
-  border-radius: inherit;
+  border-radius: 50%;
   background: transparent;
   transition: transform 180ms cubic-bezier(.16, 1, .3, 1), border-color 210ms ease-out, background-color 210ms ease-out;
 }
 
-.jump-face::before {
+.action-jump::before {
   content: "";
   position: absolute;
   inset: 5px;
@@ -477,7 +536,7 @@ h1 {
   transition: opacity 210ms ease-out;
 }
 
-.jump-face svg {
+.action-face svg {
   position: relative;
   width: 60%;
   height: 60%;
@@ -485,21 +544,23 @@ h1 {
   filter: drop-shadow(0 1px 1px #27465163);
   transition: opacity 170ms ease-out;
 }
-#jump-action:is(:active, .is-pressed) .jump-face {
+.action-flight svg { width: 72%; height: 72%; opacity: .9; }
+
+#action-wheel[data-action="jump"]:not([data-dragging]):is(.is-pressed, :has(#player-action:active)) .action-jump {
   transform: scale(.91);
   border-color: #ffffffde;
   background-color: #f5fbff2e;
   transition-duration: 55ms;
 }
 
-#jump-action:is(:active, .is-pressed) .jump-face::before,
-#jump-action:is(:active, .is-pressed) .jump-face svg {
+#action-wheel[data-action="jump"]:not([data-dragging]):is(.is-pressed, :has(#player-action:active)) .action-jump::before,
+#action-wheel[data-action="jump"]:not([data-dragging]):is(.is-pressed, :has(#player-action:active)) .action-jump svg {
   opacity: 1;
   transition-duration: 55ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #jump-action:is(:active, .is-pressed) .jump-face { transform: none; }
+  .action-face { transform: none !important; }
 }
 
 #hint {
@@ -685,6 +746,6 @@ h1 {
   cursor: pointer;
 }
 
-#game:has(#jump-action:not([hidden])) #terrain-tool {
-  bottom: calc(var(--jump-bottom) + var(--jump-size) + 12px);
+#game:has(#action-wheel:not([hidden])) #terrain-tool {
+  bottom: calc(var(--action-bottom) + var(--action-size) + 12px);
 }

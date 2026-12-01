@@ -31,7 +31,7 @@ export async function startGame({
     el("hud-vitals").hidden = lab;
     el("hud-speed").hidden = lab;
     el("stick").hidden = false;
-    el("jump-action").hidden = lab || !touchDevice;
+    el("action-wheel").hidden = lab || !touchDevice;
     navigationHud.hidden = false;
     if (!lab) settings.show();
     mapHud.weather(region.weather());
@@ -52,7 +52,7 @@ export async function startGame({
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
-  const controls = new Controls(canvas, el("stick"), el("jump-action"), () => gameStarted && !atlas.open && !settings.open);
+  const controls = new Controls(canvas, el("stick"), el("action-wheel"), () => gameStarted && !atlas.open && !settings.open);
   let lowQualityLink = params.get("quality") === "low";
   const settings = createGameSettings(el("game"), () => controls.reset(), (preferences) => {
     lowQualityLink = false;
@@ -327,7 +327,7 @@ export async function startGame({
       if (prediction.dx || prediction.dz) turn(own, prediction.dx, prediction.dz, turnBlend);
       else turn(own, axes.z, -axes.x, turnBlend);
       const wasGrounded = own.canJump;
-      if (wasGrounded) controls.tryJump(now, startLocalJump);
+      controls.tryJump(now, startLocalJump);
       own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround, realDt);
       if (!wasGrounded && own.canJump) controls.tryJump(now, startLocalJump);
       own.motionDistance = travelled;
