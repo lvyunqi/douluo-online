@@ -86,9 +86,10 @@ def status_command(root: str, service: str) -> str:
         f"enabled=$(systemctl is-enabled {qservice} 2>/dev/null || true); "
         f"web=$(curl -sS -o /dev/null -w '%{{http_code}}' --max-time 5 http://127.0.0.1:6677/ 2>/dev/null); web=${{web:-000}}; "
         f"web_alpha=$(curl -sS -o /dev/null -w '%{{http_code}}' --max-time 5 http://127.0.0.1:6677/alpha/ 2>/dev/null); web_alpha=${{web_alpha:-000}}; "
+        f"web_asset_lab=$(curl -sS -o /dev/null -w '%{{http_code}}' --max-time 5 http://127.0.0.1:6677/asset-lab/ 2>/dev/null); web_asset_lab=${{web_asset_lab:-000}}; "
         f"api=$(curl -sS -o /dev/null -w '%{{http_code}}' --max-time 5 http://127.0.0.1:7788/health 2>/dev/null); api=${{api:-000}}; "
-        "printf 'current=%s\\nservice=%s\\nenabled=%s\\nweb=%s\\nweb_alpha=%s\\napi=%s\\n' "
-        '"$current" "$active" "$enabled" "$web" "$web_alpha" "$api"'
+        "printf 'current=%s\\nservice=%s\\nenabled=%s\\nweb=%s\\nweb_alpha=%s\\nweb_asset_lab=%s\\napi=%s\\n' "
+        '"$current" "$active" "$enabled" "$web" "$web_alpha" "$web_asset_lab" "$api"'
     )
 
 
@@ -97,7 +98,7 @@ def wait_for_health(client, root: str, service: str) -> str:
     while True:
         health = remote(client, status_command(root, service))
         fields = set(health.splitlines())
-        if {"service=active", "web=200", "api=200"} <= fields:
+        if {"service=active", "web=200", "web_asset_lab=200", "api=200"} <= fields:
             return health
         if time.monotonic() >= deadline:
             fail("Release health checks timed out: " + " ".join(health.splitlines()))

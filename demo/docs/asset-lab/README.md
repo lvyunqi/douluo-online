@@ -18,7 +18,7 @@ npm run dev:lab -- --port 48179
 
 `npm run build:lab` 生成独立静态包 `artifacts/asset-lab/`，支持子路径托管。`npm run preview:lab -- --port 48179` 用于检查生产包。GitHub Actions 将它归档为 `engine-asset-lab`。实验室入口需要 WebGL2，Canvas 2D 精灵由实际游戏的 Canvas 绘图代码生成，再展示到 WebGL2 展台。实验室自身可独立运行。
 
-业务机的稳定目录为 `/www/wwwroot/game/douluo-online/asset-lab/`，版本存放在同一项目下的 `asset-lab-releases/<sha256>/`。本地发布时将网页和脚本的 Brotli 文件一同上传，由斗罗网页服务通过 `current/dist/asset-lab` 的链接提供访问。切换游戏版本时保留这个链接。线上入口为 [斗罗资产实验室](https://douluo.mryunqi.com/asset-lab/)。
+线上入口为 [斗罗资产实验室](https://douluo.mryunqi.com/asset-lab/)。网页工作流会构建资产实验室，并将它放入同一网页发布包的 `dist/asset-lab/`。斗罗网页服务直接从当前版本目录提供静态文件，发布与回滚会同时切换游戏网页和资产实验室。
 
 ## 技术覆盖
 

@@ -38,7 +38,7 @@
 & .\scripts\Invoke-DouluoServer.ps1 -Action rollback -TargetRelease <release-id>
 ```
 
-发布过程先上传到隐藏暂存目录，再解包到 `releases/<release-id>`。网页资源放在版本目录的 `dist/`，域名根路径直接打开游戏。另保留 `/alpha/` 兼容入口。网页单独更新时沿用当前的服务端，联机代码更新时从同一提交取服务端产物。脚本原子切换 `current`，重启服务并检查网页、API `/health` 均返回 `200` 且 systemd active。检查失败自动回滚。
+发布过程先上传到隐藏暂存目录，再解包到 `releases/<release-id>`。网页资源放在版本目录的 `dist/`，域名根路径直接打开游戏，`/alpha/` 保留兼容入口，`/asset-lab/` 提供资产预览平台。资产实验室与游戏网页一同构建和发布。网页单独更新时沿用当前的服务端，联机代码更新时从同一提交取服务端产物。脚本原子切换 `current`，重启服务并检查网页、`/asset-lab/`、API `/health` 均返回 `200` 且 systemd active。检查失败自动回滚。
 
 ## 约束
 

@@ -5,7 +5,10 @@ on:
     paths:
       - "apps/web/**"
       - "crates/east-gate/**"
-      - "demo/apps/asset-lab/src/**"
+      - "demo/apps/asset-lab/**"
+      - "demo/package.json"
+      - "demo/package-lock.json"
+      - "demo/scripts/prepare-engine.mjs"
       - ".github/workflows/world-web.yml"
   workflow_dispatch:
 
@@ -24,11 +27,20 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            demo/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: node scripts/bake-districts.mjs --check
       - run: node scripts/bake-roads.mjs --check
       - run: npm run build
+      - name: Build and stage the online asset lab
+        working-directory: demo
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:lab
+          mkdir -p ../apps/web/dist/asset-lab
+          cp -R artifacts/asset-lab/. ../apps/web/dist/asset-lab/
       - name: Verify and compress the web package
         run: |
           printf '%s\n' "$GITHUB_SHA" > dist/COMMIT

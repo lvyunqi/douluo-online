@@ -47,6 +47,7 @@ try {
     & .\scripts\Invoke-DouluoServer.ps1 @parameters
     $live = Invoke-RestMethod -Uri 'https://douluo.mryunqi.com/COMMIT' -TimeoutSec 10
     if ($live.Trim() -ne $sha) { throw 'Public web endpoint is serving a different commit.' }
+    Invoke-RestMethod -Uri 'https://douluo.mryunqi.com/asset-lab/' -TimeoutSec 10 | Out-Null
     $health = Invoke-RestMethod -Uri 'https://dapi.mryunqi.com/health' -TimeoutSec 10
     if ($health.Trim() -ne 'ok') { throw 'Public API health check failed.' }
     Write-Output "Public deployment verified: $sha"
