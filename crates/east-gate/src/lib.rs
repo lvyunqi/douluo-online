@@ -397,7 +397,9 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
 
 #[cfg(test)]
 mod movement_tests {
-    use super::{navigation, travel_reply, Navigation, Player, Room, SequencedInput, INPUT_BACKLOG};
+    use super::{
+        navigation, travel_reply, Navigation, Player, Room, SequencedInput, INPUT_BACKLOG,
+    };
 
     #[test]
     fn consumes_exactly_one_command_and_confirms_stationary_ticks() {
