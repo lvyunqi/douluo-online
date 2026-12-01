@@ -7,7 +7,7 @@ import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./co
 import type { DouluoShared } from "./douluo-catalog";
 import valleyBody from "./assets/motion/painted-valley-body.glb?url";
 import robot from "./assets/motion/robot-expressive.glb?url";
-import elainaActions from "./assets/motion/majo-elaina-actions.glb?url";
+import { defaultElainaClip, elainaPreviewClipLabels, loadElainaActions } from "./elaina-assets";
 import { loadValleyClips, valleyClipLabels } from "./valley-assets";
 const robotClipLabels = {
   Dance: "跳舞",
@@ -266,14 +266,10 @@ export const raeaRobotRig = referenceExhibit({
 export const elainaReference = referenceExhibit({
   id: "elaina-motion-reference", name: "伊蕾娜 · 魔女旅行装",
   description: "导入上游旅行装 GLB，查看 202 个蒙皮关节和 11 段参考动作。模型由浏览器直接读取。",
-  defaultClip: "Idle_Loop",
-  sourceClips: async () => {
-    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-    return new GLTFLoader().loadAsync(elainaActions);
-  },
+  defaultClip: defaultElainaClip,
+  sourceClips: loadElainaActions,
   clipLabels: {
-    Idle_Loop: "待机", Walk_Loop: "行走", Jog_Fwd_Loop: "慢跑", Sprint_Loop: "冲刺",
-    Jump_Start: "起跳", Jump_Loop: "滞空", Jump_Land: "落地", Cast_Fire: "火魔法施法",
+    ...elainaPreviewClipLabels, Jog_Fwd_Loop: "慢跑",
     Wave: "挥手", Broom_Ride_Loop: "骑扫帚姿势", Glide_Loop: "滑翔姿势",
   },
 });

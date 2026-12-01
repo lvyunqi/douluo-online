@@ -183,6 +183,54 @@ try {
   assert.ok(hanfu.triangles > 0 && hanfu.triangles < 18000);
   await shot(page, "asset-lab-avatar-hanfu-default");
   assert.deepEqual(await clipChoices(page), valleyChoices);
+  const motionSet = page.getByLabel("动作来源", { exact: true });
+  const elainaClip = page.getByLabel("伊蕾娜动作", { exact: true });
+  assert.equal(await motionSet.inputValue(), "valley");
+  assert.equal(await elainaClip.isVisible(), false);
+  const originalCapture = await page.evaluate(() => {
+    assetLab.seek(0.32);
+    return assetLab.capture();
+  });
+  await motionSet.selectOption("elaina");
+  await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.motionSet === "elaina");
+  assert.equal(await elainaClip.isVisible(), true);
+  assert.equal(await page.getByLabel("原版动作", { exact: true }).isVisible(), false);
+  const elainaPreview = await page.evaluate((originalCapture) => {
+    const id = "avatar-valley";
+    const { metrics } = assetLab.inspect(id);
+    assetLab.seek(0.32);
+    const capturesDifferentPose = assetLab.capture() !== originalCapture;
+    const clips = {};
+    for (const name of ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop",
+      "Jump_Start", "Jump_Loop", "Jump_Land", "Cast_Fire"]) {
+      assetLab.configure(id, { elainaClip: name });
+      assetLab.seek(0.22);
+      const first = assetLab.capture();
+      assetLab.seek(0.48);
+      const current = assetLab.inspect(id).metrics;
+      const moving = first !== assetLab.capture();
+      assetLab.seek(0.22);
+      clips[name] = current.clip === name && current.duration > 0 && Number.isFinite(current.groundOffset)
+        && moving && first === assetLab.capture();
+    }
+    return { metrics, capturesDifferentPose, clips };
+  }, originalCapture);
+  assert.equal(elainaPreview.metrics.bones, 65);
+  assert.equal(elainaPreview.metrics.clips, 33);
+  assert.equal(elainaPreview.metrics.elainaClips, 8);
+  assert.equal(elainaPreview.capturesDifferentPose, true);
+  for (const [name, works] of Object.entries(elainaPreview.clips)) assert.equal(works, true, name);
+  await motionSet.selectOption("valley");
+  const restored = await page.evaluate((originalCapture) => {
+    const id = "avatar-valley";
+    assetLab.seek(0.32);
+    return { ...assetLab.inspect(id).metrics, sameFrame: assetLab.capture() === originalCapture };
+  }, originalCapture);
+  assert.equal(restored.sameFrame, true);
+  assert.equal(restored.motionSet, "valley");
+  assert.equal(restored.clip, "Idle");
+  assert.equal(restored.appearance, hanfu.appearance);
+  assert.equal(restored.assemblies, hanfu.assemblies);
   assert.deepEqual(await page.getByLabel("原版动作").selectOption({ label: "奔跑" }), ["Run"]);
   await page.getByLabel("服装", { exact: true }).selectOption("forest");
   await page.getByLabel("发型", { exact: true }).selectOption("pony");

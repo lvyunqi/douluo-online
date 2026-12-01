@@ -25,7 +25,7 @@ npm run dev:lab -- --port 48179
 | 能力 | 在哪里检查 | 配方或运行模块 |
 | --- | --- | --- |
 | 3D 素体、换装、捏脸、动态表情、37 关节和局部高斯补笔 | [手绘卡通角色展品](https://douluo.mryunqi.com/asset-lab/?asset=avatar-modular) | `avatar.ts`、`apps/web/src/avatar/`、`content/avatar-wardrobe.json` |
-| 65 关节驱动斗罗素体及原版动作切换 | [斗罗素体 · Painted Valley 骨架](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley) | `avatar.ts`、`apps/web/src/avatar/valley-rig.ts` |
+| 65 关节驱动斗罗素体，可切换原版与伊蕾娜动作 | [斗罗素体 · Painted Valley 骨架](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley) | `avatar.ts`、`elaina-retarget.ts`、`apps/web/src/avatar/valley-rig.ts` |
 | 女角色慢走到跑步的平滑切换、跳跃和台阶落脚 | [走跑与落脚](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley-gait) | `avatar-gait.ts`、`apps/web/src/avatar/valley-gait.ts`、`apps/web/src/avatar/valley-locomotion.ts` |
 | 原版骨架、动作库和交叉淡入淡出 | [Painted Valley](https://douluo.mryunqi.com/asset-lab/?asset=painted-valley-rig) 的 65 关节与 33 段动作，[Raea 机器人示例](https://douluo.mryunqi.com/asset-lab/?asset=raea-robot-rig) 的 43 关节与 14 段动作 | `reference-motion.ts`、`assets/motion/` |
 | 男女角色、PNG 皮肤、GPU 蒙皮、两段腿部 IK、足底接触、发尾和衣摆 | `hero-female`、`hero-male`，切换待机、行走、奔跑、跳跃、挥击和表面模式 | `hero.ts`、`hero-rig.ts`、`hero-surface.ts`、`hero-motion.ts`、`hero-model.ts`、`hero-splats.ts`、`locomotion.ts` |
@@ -67,6 +67,8 @@ npm run dev:lab -- --port 48179
 原版展品选中后才下载 GLB。可逐条切换动作、调整倍率、显示骨骼，支持暂停与按秒定位。动作菜单显示中文，`configure()` 的 `clip` 仍使用 GLB 原始 ID，例如「奔跑」对应 `Run`。Painted Valley 的「固定地面位置」可切换有无根节点平移，保留转身。资产授权与版本见[第三方素材说明](../../apps/asset-lab/src/assets/motion/README.md)。
 
 伊蕾娜旅行装展品使用 `?asset=elaina-motion-reference`。从展品里的上游链接下载 `elaina.glb`，点击「导入本机 GLB」后可切换 11 段动作。浏览器直接读取本机模型。脚本可用 `assetLab.importModel("elaina-motion-reference", file)` 导入，再用 `configure()` 和 `seek()` 复现姿态。
+
+`?asset=avatar-valley&motionSet=elaina&elainaClip=Cast_Fire` 直接预览斗罗角色的施法动作。切换「动作来源」可回到 Painted Valley 原版动作，上次选择的原版动作和外观会保留。脚本使用 `configure("avatar-valley", { motionSet: "elaina", elainaClip: "Cast_Fire" })`，待 `inspect("avatar-valley").metrics.motionSet` 变为 `"elaina"` 后，用 `seek(0.4)` 检查姿势。走跑在展台原地回放。
 
 `avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。平地可预览原地转身、慢走转跑、移动跳跃、落地再跳及跑步减速至慢走。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。先 `seek(0)`，再 `step(帧数)` 可以复现同一帧。`inspect()` 返回步态相位、领跳脚 `jumpLead`、转身抬起的脚 `footPlacement.turnFoot`、脚相对身体的前后位置 `footPlacement.feet[].ahead` 和骨盆前后偏移 `footPlacement.pelvisForward`。
 

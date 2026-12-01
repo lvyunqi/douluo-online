@@ -86,7 +86,10 @@ function wireField(field: Control, initial: Values[string], apply: (value: Value
     for (const [id, name] of Object.entries(field.options)) select.add(new Option(name, id));
     select.addEventListener("change", () => apply(select.value));
     row.append(label, select);
-    update = (value) => { select.value = String(value); };
+    update = (value) => {
+      select.value = String(value);
+      if (field.key === "motionSet") controls.dataset.motionSet = select.value;
+    };
   } else {
     const input = document.createElement("input");
     input.type = field.type === "toggle" ? "checkbox" : field.type;
@@ -204,6 +207,7 @@ function elainaTools(id: string) {
 
 function renderInspector() {
   controls.replaceChildren();
+  delete controls.dataset.motionSet;
   bindings.clear();
   if (view === "gallery") {
     const item = assets.get(selected)!;
@@ -211,7 +215,16 @@ function renderInspector() {
     kind.textContent = item.id;
     summary.textContent = item.description;
     const { values } = gallery.info(selected);
-    for (const field of item.controls ?? []) wireField(field, values[field.key], (value) => configure(item.id, { [field.key]: value }));
+    for (const field of item.controls ?? []) {
+      wireField(field, values[field.key], (value) => configure(item.id, { [field.key]: value }));
+      if (field.key === "elainaClip") {
+        const status = document.createElement("p");
+        status.className = "motion-status";
+        status.setAttribute("role", "status");
+        status.hidden = true;
+        controls.append(status);
+      }
+    }
     if (isWardrobeExhibit(selected)) controls.append(wardrobeTools(selected));
     if (selected === elainaReference.id) controls.append(elainaTools(selected));
     renderMetrics();
@@ -282,9 +295,26 @@ const metricNames: Record<string, string> = {
   tiles: "可见地形块", terrainTriangles: "地形三角形", heightBytes: "高度纹理 B",
   packedBytes: "静态模型块 B", wakeStations: "尾流截面", interactionBytes: "交互场 B",
   cloudProgress: "云层烘焙进度", renderPixels: "渲染像素数", droppedSteps: "丢弃模拟步", scale: "渲染比例",
+  motionStatus: "伊蕾娜动作状态", elainaClips: "伊蕾娜动作数",
 };
 
+function renderMotionStatus() {
+  const status = controls.querySelector<HTMLElement>(".motion-status");
+  if (!status) return;
+  if (controls.dataset.motionSet !== "elaina") {
+    status.hidden = true;
+    return;
+  }
+  const { metrics: { motionStatus } } = gallery.info(selected);
+  const text = motionStatus === "未加载" || motionStatus === "加载中"
+    ? "正在载入伊蕾娜动作，当前播放原版。"
+    : motionStatus === "就绪" ? "" : String(motionStatus);
+  status.hidden = text === "";
+  if (status.textContent !== text) status.textContent = text;
+}
+
 function renderMetrics() {
+  if (view === "gallery") renderMotionStatus();
   if (!details.open) return;
   const values = view === "gallery" ? (() => {
     const { width, height, triangles, ...gpu } = gallery.stats();
@@ -548,6 +578,7 @@ function frame(now: number) {
   const drawn = view === "gallery" ? gallery.draw(sample)
     : view === "flight" ? flight().draw(wall, playing)
     : runtime!.draw(sample, Math.min(wall, 0.06));
+  if (drawn && !playing && view === "gallery") renderMotionStatus();
   if (playing && frames.push(wall * 1000, performance.now() - start, drawn)) {
     if (document.activeElement !== timeline) timeline.value = seconds.toFixed(1);
     diagnostics.textContent = view === "gallery" ? `${frames.fps} FPS · ${gallery.stats().drawCalls} 绘制` : `${frames.fps} FPS`;
@@ -597,7 +628,7 @@ async function init() {
   if (isWardrobeExhibit(selected)) {
     const look: Values = {};
     for (const field of assets.get(selected)!.controls ?? []) {
-      if (field.type !== "select" || !["outfit", "hair", "face"].includes(field.key)) continue;
+      if (field.type !== "select" || !["outfit", "hair", "face", "motionSet", "elainaClip"].includes(field.key)) continue;
       const id = parameters.get(field.key);
       if (id && Object.hasOwn(field.options, id)) look[field.key] = id;
     }

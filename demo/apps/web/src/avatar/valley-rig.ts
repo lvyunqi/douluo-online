@@ -10,7 +10,7 @@ export type { ValleyLocomotionPose } from "./valley-locomotion";
 
 const transition = 0.18;
 const wrap = (time: number, duration: number) => ((time % duration) + duration) % duration;
-const locomotion = /^(Walk(?:_|$)|Jog(?:_|$)|Run$|Sprint$)/;
+const locomotion = /^(Walk(?:_|$)|Jog(?:_|$)|Run$|Sprint(?:_Loop)?$)/;
 const restPoint = (id: number) => new Vector3(...femaleAvatarBindPoint(id)).multiplyScalar(unit);
 const one = new Vector3(1, 1, 1);
 const skinMatrix = new Matrix4();
@@ -215,14 +215,16 @@ export class ValleyAvatarRig {
   get duration() { return this.playing?.getClip().duration ?? 0; }
   get cycleDistance() { return this.playing && locomotion.test(this.clip) ? rootTravel(this.playing.getClip()) * this.scale : 0; }
 
-  sample(clip: string, seconds: number, dt: number, speed: number, heading: number, loop: boolean, reset: boolean, wind: number,
+  sample(clip: string | AnimationClip, seconds: number, dt: number, speed: number, heading: number, loop: boolean, reset: boolean, wind: number,
     distance?: number, pose?: ValleyLocomotionPose) {
     reset ||= Boolean(pose) !== this.procedural || Boolean(pose?.reset);
     this.procedural = Boolean(pose);
     const previous = this.playing;
-    const next = this.actions.get(clip);
+    const preview = typeof clip !== "string";
+    const next = preview ? clip : this.actions.get(clip);
     if (!next) throw new Error(`Painted Valley clip not found: ${clip}`);
-    const cycle = distance !== undefined && locomotion.test(clip) ? rootTravel(next) * this.scale : 0;
+    const name = next.name;
+    const cycle = distance !== undefined && locomotion.test(name) ? rootTravel(next) * this.scale : 0;
     const changed = previous?.getClip() !== next || reset;
     if (changed) {
       this.fadeTime = previous && !reset ? 0 : transition;
@@ -238,7 +240,7 @@ export class ValleyAvatarRig {
       this.playing = this.mixer.clipAction(next).reset().play();
       this.playing.time = reset || !previous
         ? cycle > 0 ? 0 : loop ? wrap(seconds * speed, next.duration) : Math.min(seconds * speed, next.duration)
-        : locomotion.test(clip) && locomotion.test(previousClip!.name) ? phase * next.duration : 0;
+        : locomotion.test(name) && locomotion.test(previousClip!.name) ? phase * next.duration : 0;
     }
     const playing = this.playing!;
     const advance = cycle > 0 && distance !== undefined ? distance / cycle * next.duration : dt * speed;
@@ -249,12 +251,12 @@ export class ValleyAvatarRig {
     this.fadeTime = Math.min(transition, this.fadeTime + dt);
     const fade = smooth(0, transition, this.fadeTime);
 
-    const relaxedIdle = clip === "Idle" || clip === "AM_Idle";
-    const jumping = clip.startsWith("Jump_");
+    const relaxedIdle = name === "Idle" || name === "AM_Idle";
+    const jumping = name.startsWith("Jump_");
     for (const { source, node, outgoing, relaxed, relaxWeight, flexion } of this.joints.values()) {
       node.quaternion.copy(source.quaternion);
       if (relaxedIdle && relaxed) node.quaternion.slerp(relaxed,relaxWeight);
-      if (flexion) {
+      if (flexion && !preview) {
         const delta = this.flexionDelta.copy(flexion.inverseRest).multiply(node.quaternion);
         // q = swing * twist. Shorten only bind-relative sagittal twist, so
         // turning and lateral balance retain their authored rotations.
@@ -304,7 +306,8 @@ export class ValleyAvatarRig {
       else skinMatrix.multiplyMatrices(correction, joint.node.matrixWorld).multiply(joint.inverseBind);
       skinMatrix.toArray(this.matrices, i * 16);
     }
-    const activity = pose ? Math.min(1, pose.speed / 5) : clip === "Run" || clip === "Sprint" ? 1 : locomotion.test(clip) ? 0.48 : 0;
+    const fast = name === "Run" || name === "Sprint" || name === "Sprint_Loop";
+    const activity = pose ? Math.min(1, pose.speed / 5) : fast ? 1 : locomotion.test(name) ? 0.48 : 0;
     this.hairSway.sample(this.matrices, seconds, wind, 2 * Math.PI * playing.time / next.duration, activity, fade);
   }
 
