@@ -7,6 +7,7 @@ import {
 } from "../../../demo/apps/asset-lab/src/avatar";
 import { defaults } from "../../../demo/apps/asset-lab/src/contracts";
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
+import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
 
 export function prepareAvatar() {
   return Promise.all([
@@ -52,24 +53,20 @@ export function traveler(id, { labelLayer } = {}) {
   );
   specimen.apply(settings);
   const ready = specimen.select();
-  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionDistance: 0 };
-  let gaitSpeed = 0;
-  let travelDistance = 0;
+  const gait = new ValleyLocomotion();
+  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
 
-  const pose = (dt, distance, reset = false) => {
-    if (reset) gaitSpeed = travelDistance = 0;
-    else if (dt > 0) gaitSpeed += (distance / dt - gaitSpeed) * -Math.expm1(-18 * dt);
-    if (!reset) travelDistance += distance;
-    const runThreshold = settings.clip === "Run" ? 1.6 : 1.85;
-    const clip = gaitSpeed < 0.035 ? "Idle" : gaitSpeed < runThreshold ? "Walk" : "Run";
-    if (clip !== settings.clip) {
-      settings.clip = clip;
-      specimen.apply(settings);
-    }
+  const pose = (dt, distance, reset = false, strength, groundAt) => {
+    const motion = gait.update(dt, distance, strength, reset);
+    motion.rootX = body.position.x;
+    motion.rootY = body.position.y;
+    motion.rootZ = body.position.z;
+    motion.yaw = body.rotation.y;
+    motion.scale = avatarScale;
+    motion.groundAt = groundAt;
     sample.dt = dt;
     sample.seconds += dt;
     sample.reset ||= reset;
-    sample.locomotionDistance = reset ? 0 : distance / avatarScale;
     specimen.sample(sample);
     sample.reset = false;
   };
@@ -91,7 +88,11 @@ export function traveler(id, { labelLayer } = {}) {
     name,
     ready,
     pose,
-    locomotion: () => ({ clip: settings.clip, speed: gaitSpeed, distance: travelDistance }),
+    locomotion() {
+      const { clip, footPlacement } = specimen.inspect();
+      return { clip, mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
+        launchLift: gait.pose.lift, launches: gait.launches, distance: gait.distance, footPlacement };
+    },
     inspect: specimen.inspect,
     dispose() {
       name.remove();

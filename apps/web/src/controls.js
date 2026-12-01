@@ -1,4 +1,5 @@
 import { createTouchTrail } from "./world/touch-trail.js";
+import { valleyPace } from "../../../demo/apps/web/src/avatar/valley-gait";
 
 export class Controls {
   yaw = Math.PI + 0.16;
@@ -20,7 +21,7 @@ export class Controls {
       this.orbitId = null;
       this.keys.clear();
     };
-    const movement = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/;
+    const movement = /^(Key[WASDZ]|Shift(Left|Right)|Arrow(Up|Down|Left|Right))$/;
     addEventListener("keydown", (e) => {
       if (canPlay() && movement.test(e.code)) {
         e.preventDefault();
@@ -100,13 +101,16 @@ export class Controls {
   }
   sample(out) {
     const down = (a, b) => Number(this.keys.has(a) || this.keys.has(b));
-    const x =
-      this.stickX + down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
-    const z = this.stickY + down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp");
-    const mag = Math.max(1, Math.hypot(x, z)),
-      s = Math.sin(this.yaw),
-      c = Math.cos(this.yaw);
-    out.x = (x * c + z * s) / mag;
-    out.z = (-x * s + z * c) / mag;
+    const keyX = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
+    const keyZ = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp");
+    const keyboard = keyX !== 0 || keyZ !== 0;
+    const x = keyboard ? keyX : this.stickX, z = keyboard ? keyZ : this.stickY;
+    const mag = Math.hypot(x, z);
+    const keyStrength = down("ShiftLeft", "ShiftRight") ? 1 : this.keys.has("KeyZ") ? .26 : .65;
+    out.strength = keyboard ? keyStrength : Math.min(1, mag);
+    const speed = mag > 0 ? valleyPace(out.strength) / mag : 0;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    out.x = (x * c + z * s) * speed;
+    out.z = (-x * s + z * c) * speed;
   }
 }

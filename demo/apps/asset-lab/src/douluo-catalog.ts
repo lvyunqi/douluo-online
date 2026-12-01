@@ -21,7 +21,7 @@ import { groveArt, plantPatch } from "../../web/src/vegetation";
 import { waterDropMesh } from "../../web/src/waterfall";
 import { WorldClock } from "../../web/src/world-clock";
 import { atlasSprite, fireSprite, hero, heroSprite, mistDeer, prepareCharacters } from "./characters";
-import { modularAvatar, prepareAvatar, valleyAvatar } from "./avatar";
+import { modularAvatar, prepareAvatar, valleyAvatar, valleyGait } from "./avatar";
 import { paintedValleyRig, raeaRobotRig } from "./reference-motion";
 import { choice, range, type Exhibit } from "./contracts";
 
@@ -301,5 +301,5 @@ export const catalog: readonly Exhibit<DouluoShared>[] = [
   mountains, falls, gaussian, physics, tree("cedar", 115),
   tree("birch", 115), tree("maple", 115), tree("camphor", 115),
   ...(Object.keys(herbs) as HerbId[]).map(herb),
-  paintedValleyRig, raeaRobotRig, valleyAvatar,
+  paintedValleyRig, raeaRobotRig, valleyAvatar, valleyGait,
 ];

@@ -1,5 +1,6 @@
 import type { ResourceScope } from "@worldforge/web";
 import type { PerspectiveCamera, Scene } from "three";
+import type { ValleyLocomotionPose } from "../../web/src/avatar/valley-rig";
 
 export type Value = number | string | boolean;
 export type Values = Record<string, Value>;
@@ -47,6 +48,7 @@ export interface Sample {
   paused?: boolean;
   /** Horizontal distance traveled in the avatar's model units. */
   locomotionDistance?: number;
+  locomotionPose?: ValleyLocomotionPose;
 }
 
 export interface Specimen {

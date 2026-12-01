@@ -26,6 +26,7 @@ npm run dev:lab -- --port 48179
 | --- | --- | --- |
 | 3D 素体、换装、捏脸、动态表情、37 关节和局部高斯补笔 | [手绘卡通角色展品](https://douluo.mryunqi.com/asset-lab/?asset=avatar-modular) | `avatar.ts`、`apps/web/src/avatar/`、`content/avatar-wardrobe.json` |
 | 65 关节驱动斗罗素体及原版动作切换 | [斗罗素体 · Painted Valley 骨架](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley) | `avatar.ts`、`apps/web/src/avatar/valley-rig.ts` |
+| 女角色慢走、快走、轻跃起跑和台阶落脚 | [走跑与落脚](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley-gait) | `avatar-gait.ts`、`apps/web/src/avatar/valley-gait.ts`、`apps/web/src/avatar/valley-locomotion.ts` |
 | 原版骨架、动作库和交叉淡入淡出 | [Painted Valley](https://douluo.mryunqi.com/asset-lab/?asset=painted-valley-rig) 的 65 关节与 33 段动作，[Raea 机器人示例](https://douluo.mryunqi.com/asset-lab/?asset=raea-robot-rig) 的 43 关节与 14 段动作 | `reference-motion.ts`、`assets/motion/` |
 | 男女角色、PNG 皮肤、GPU 蒙皮、两段腿部 IK、足底接触、发尾和衣摆 | `hero-female`、`hero-male`，切换待机、行走、奔跑、跳跃、挥击和表面模式 | `hero.ts`、`hero-rig.ts`、`hero-surface.ts`、`hero-motion.ts`、`hero-model.ts`、`hero-splats.ts`、`locomotion.ts` |
 | 骨骼与装备挂点 | `hero-rig`，查看运行时关节线和左右手、头顶、背部、双脚挂点 | `HeroMotion.writeBoneSegments`、`HeroMotion.socketMatrix` |
@@ -54,6 +55,7 @@ npm run dev:lab -- --port 48179
 | `project(id?)` | 获取展品中心在浏览器视口中的 CSS 像素坐标，供触控与点击测试使用。 |
 | `configure(id, patch)`、`setMaterial(id, patch)` | 更新一个展品。材质预设先应用默认值，再应用同次调用给出的覆写字段。 |
 | `setPlaying(boolean)`、`seek(seconds)`、`reset()` | 控制统一回放时钟。固定展品设置后，暂停并重复 seek 可比较同一时刻的展品采样。场景中的阴影和镜头保有各自的时序缓存。 |
+| `step(frames = 1)` | 暂停展台并以每步 1/60 秒推进，显示最后一帧。 |
 | `await setView("gallery" \| "scene")` | 切换视图。第一次进入场景实验时加载游戏渲染入口。 |
 | `sceneControls()`、`setScene({ preset?, hour?, rate? })`、`setEffect(name, strength)` | 在场景实验中枚举观察点和效果，调节时刻、时间倍率和效果强度。 |
 | `trigger("flame" \| "ripple")` | 在当前观察点调用游戏的火焰或溪水冲击路径。水流观察点便于查看涟漪。 |
@@ -62,6 +64,8 @@ npm run dev:lab -- --port 48179
 播放中切换角色动作时，走跑共享位移和相位，跳跃、挥击从当下姿态过渡。暂停后切动作或朝向会预览当前秒数的新姿势，`seek()` 可重复生成同一截帧。
 
 原版展品选中后才下载 GLB。可逐条切换动作、调整倍率、显示骨骼，支持暂停与按秒定位。动作菜单显示中文，`configure()` 的 `clip` 仍使用 GLB 原始 ID，例如「奔跑」对应 `Run`。Painted Valley 的「固定地面位置」可切换有无根节点平移，保留转身。资产授权与版本见[第三方素材说明](../../apps/asset-lab/src/assets/motion/README.md)。
+
+`avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。选平地可以看慢走、快走和起跑。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。对比同一姿态时先 `seek(0)`，再 `step(帧数)`，用 `inspect()` 查看步态、速度、起跑次数和落脚信息。
 
 ```js
 const lab = window.assetLab

@@ -4,6 +4,9 @@ import { avatarBoneCount, avatarJoints } from "./motion";
 import { femaleAvatarBindPoint, femaleHeadOffsetY, femaleSoleY } from "./female-profile";
 import { smooth } from "../locomotion";
 import { AvatarHairSway } from "./hair-motion";
+import { ValleyGaitRig, type ValleyLocomotionPose } from "./valley-locomotion";
+
+export type { ValleyLocomotionPose } from "./valley-locomotion";
 
 const transition = 0.18;
 const wrap = (time: number, duration: number) => ((time % duration) + duration) % duration;
@@ -82,6 +85,7 @@ export class ValleyAvatarRig {
   private readonly correction = new Matrix4();
   private readonly outgoingHip = new Vector3();
   private readonly hairSway = new AvatarHairSway(femaleHeadOffsetY);
+  private readonly footLayer: ValleyGaitRig;
   private readonly hips: Joint;
   private readonly root: Joint;
   private readonly scale: number;
@@ -90,6 +94,7 @@ export class ValleyAvatarRig {
   private height = 0;
   private outgoingHeight = 0;
   private heading = 0;
+  private procedural = false;
   private readonly leftSole: number;
   private readonly rightSole: number;
 
@@ -188,6 +193,12 @@ export class ValleyAvatarRig {
         };
       }
     }
+    const sideJoints = (name: string) => [this.joint(`${name}_r`), this.joint(`${name}_l`)] as const;
+    const leg = (side: string) => [this.joint(`thigh_${side}`), this.joint(`calf_${side}`), this.joint(`foot_${side}`)] as const;
+    const arm = (side: string) => [this.joint(`upperarm_${side}`), this.joint(`lowerarm_${side}`), this.joint(`hand_${side}`)] as const;
+    this.footLayer = new ValleyGaitRig(this.root, this.hips,
+      ["spine_01", "spine_02", "spine_03", "neck_01", "Head"].map(name => this.joint(name)),
+      sideJoints("clavicle"), [leg("r"), leg("l")], [arm("r"), arm("l")], sideJoints("ball"), femaleSoleY * unit, 1.75 * unit);
     tPose.stop();
   }
 
@@ -205,7 +216,9 @@ export class ValleyAvatarRig {
   get cycleDistance() { return this.playing && locomotion.test(this.clip) ? rootTravel(this.playing.getClip()) * this.scale : 0; }
 
   sample(clip: string, seconds: number, dt: number, speed: number, heading: number, loop: boolean, reset: boolean, wind: number,
-    distance?: number) {
+    distance?: number, pose?: ValleyLocomotionPose) {
+    reset ||= Boolean(pose) !== this.procedural || Boolean(pose?.reset);
+    this.procedural = Boolean(pose);
     const previous = this.playing;
     const next = this.actions.get(clip);
     if (!next) throw new Error(`Painted Valley clip not found: ${clip}`);
@@ -229,7 +242,7 @@ export class ValleyAvatarRig {
     }
     const playing = this.playing!;
     const advance = cycle > 0 && distance !== undefined ? distance / cycle * next.duration : dt * speed;
-    const time = playing.time + advance;
+    const time = pose && pose.mode !== "idle" ? pose.phase * next.duration : playing.time + advance;
     playing.time = loop ? wrap(time, next.duration) : Math.min(time, next.duration);
     this.mixer.update(0);
     this.fadeTime = Math.min(transition, this.fadeTime + dt);
@@ -255,38 +268,48 @@ export class ValleyAvatarRig {
       }
       if (fade < 1) node.quaternion.slerp(outgoing, 1 - fade);
     }
-    // Root travel stays in place on the stand. The hips retain the clip's
-    // local displacement, including anticipation, aerial poses and landings.
     this.hips.node.position.copy(this.hips.authored).sub(this.root.authored)
-      .applyQuaternion(this.q.copy(this.root.orientation).invert())
-      .addScaledVector(this.p.copy(this.hips.source.position).sub(this.hips.local), this.scale);
-    if (fade < 1) this.hips.node.position.lerp(this.outgoingHip, 1 - fade);
+      .applyQuaternion(this.q.copy(this.root.orientation).invert());
     const angle = Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading));
     this.heading = reset || !previous ? heading : this.heading + angle * -Math.expm1(-14 * dt);
-    this.root.node.position.set(0, this.root.source.position.y * this.scale, 0);
-    this.root.node.updateMatrixWorld(true);
-
-    let sole = Infinity;
-    for (const id of [this.leftSole, this.rightSole]) {
-      const foot = this.palette[id];
-      skinMatrix.multiplyMatrices(foot.node.matrixWorld, foot.inverseBind);
-      const [x, , z] = femaleAvatarBindPoint(id);
-      sole = Math.min(sole, this.p.set(x * unit, femaleSoleY * unit, (z - 2) * unit).applyMatrix4(skinMatrix).y,
-        this.p.set(x * unit, femaleSoleY * unit, (z + 5.6) * unit).applyMatrix4(skinMatrix).y);
+    if (pose) {
+      this.root.node.position.set(0, -femaleSoleY * unit, 0);
+      this.root.node.quaternion.copy(this.root.orientation);
+      this.root.node.updateWorldMatrix(false, false);
+      this.footLayer.apply(pose, dt, reset);
+      this.root.node.updateMatrixWorld(true);
+      this.height = 0;
+    } else {
+      // On the stand the original clips keep their local hip motion.
+      this.hips.node.position.addScaledVector(this.p.copy(this.hips.source.position).sub(this.hips.local), this.scale);
+      if (fade < 1) this.hips.node.position.lerp(this.outgoingHip, 1 - fade);
+      this.root.node.position.set(0, this.root.source.position.y * this.scale, 0);
+      this.root.node.updateMatrixWorld(true);
+      let sole = Infinity;
+      for (const id of [this.leftSole, this.rightSole]) {
+        const foot = this.palette[id];
+        skinMatrix.multiplyMatrices(foot.node.matrixWorld, foot.inverseBind);
+        const [x, , z] = femaleAvatarBindPoint(id);
+        sole = Math.min(sole, this.p.set(x * unit, femaleSoleY * unit, (z - 2) * unit).applyMatrix4(skinMatrix).y,
+          this.p.set(x * unit, femaleSoleY * unit, (z + 5.6) * unit).applyMatrix4(skinMatrix).y);
+      }
+      const floor = -Math.min(sole, femaleSoleY * unit + 0.52);
+      this.height = floor + (this.outgoingHeight - floor) * (1 - fade);
     }
-    const floor = -Math.min(sole, femaleSoleY * unit + 0.52);
-    this.height = floor + (this.outgoingHeight - floor) * (1 - fade);
     const correction = this.correction.makeTranslation(0, this.height, 0);
     for (let i = 0; i < this.palette.length; i++) {
       const joint = this.palette[i];
-      skinMatrix.multiplyMatrices(correction, joint.node.matrixWorld).multiply(joint.inverseBind).toArray(this.matrices, i * 16);
+      if (pose) skinMatrix.multiplyMatrices(joint.node.matrixWorld, joint.inverseBind);
+      else skinMatrix.multiplyMatrices(correction, joint.node.matrixWorld).multiply(joint.inverseBind);
+      skinMatrix.toArray(this.matrices, i * 16);
     }
-    const activity = clip === "Run" || clip === "Sprint" ? 1 : locomotion.test(clip) ? 0.48 : 0;
+    const activity = pose ? Math.min(1, pose.speed / 5) : clip === "Run" || clip === "Sprint" ? 1 : locomotion.test(clip) ? 0.48 : 0;
     this.hairSway.sample(this.matrices, seconds, wind, 2 * Math.PI * playing.time / next.duration, activity, fade);
   }
 
   get yaw() { return this.heading; }
   get floorCorrection() { return this.height; }
+  locomotionState() { return this.procedural ? this.footLayer.inspect() : undefined; }
 
   writeBoneSegments(out: Float32Array) {
     let at = 0;

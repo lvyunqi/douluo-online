@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { FixedStepAccumulator } from "@worldforge/web";
 import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "../src/world/guest-motion.js";
 import { GuestNavigation } from "../src/world/guest-navigation.js";
+import { ValleyLocomotion, valleyPace } from "../../../demo/apps/web/src/avatar/valley-gait.ts";
 
 const walls = await Promise.all(["majo-walls", "district-walls"].map(async (name) => {
   const bytes = await readFile(new URL(`../../../crates/east-gate/map/${name}.bin`, import.meta.url));
@@ -12,6 +13,42 @@ const navigation = new GuestNavigation(walls);
 const flat = new GuestNavigation([]);
 const out = {};
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
+
+for (const hz of [10, 30, 60, 144]) {
+  const gait = new ValleyLocomotion();
+  const dt = 1 / hz;
+  function hold(strength, seconds, speed = valleyPace(strength) * 5) {
+    let peak = 0;
+    for (let i = 0; i < Math.ceil(hz * seconds); i++)
+      peak = Math.max(peak, gait.update(dt, speed * dt, strength).lift);
+    return peak;
+  }
+  hold(.04, .3);
+  assert.equal(gait.pose.mode, "idle");
+  hold(.26, .6);
+  assert.equal(gait.pose.mode, "walk");
+  assert.ok(gait.pose.speed < .7);
+  hold(.65, .6);
+  assert.equal(gait.pose.mode, "brisk");
+  assert.equal(hold(.83, .6), 0);
+  assert.equal(gait.pose.mode, "brisk");
+  assert.ok(hold(1, 1.2) > .035);
+  assert.equal(gait.pose.mode, "run");
+  assert.equal(gait.launches, 1);
+  hold(.82, .6);
+  assert.equal(gait.pose.mode, "run");
+  assert.equal(gait.launches, 1);
+  hold(1, .4, 0);
+  assert.equal(gait.pose.mode, "idle");
+  assert.equal(gait.launches, 1);
+  assert.ok(gait.pose.blend < .01);
+  assert.ok(hold(1, .8) > .035);
+  assert.equal(gait.launches, 2);
+  gait.update(dt, 0, 0, true);
+  assert.equal(gait.pose.mode, "idle");
+  assert.equal(gait.pose.lift, 0);
+  assert.equal(gait.distance, 0);
+}
 
 for (const hz of [30, 60, 120, 144]) {
   const player = new GuestPrediction(flat);
@@ -144,4 +181,4 @@ for (let n = 0; n < 90; n++) navigation.advance(wall, 17, 0);
 assert.ok(wall.x >= 4_613_200 && wall.x < 4_613_400);
 assert.ok(navigation.free(wall.x, wall.z));
 
-console.log("Guest prediction, packet jitter, distance, sequence wrap and world collision passed.");
+console.log("Guest prediction, packet jitter, gait changes, distance, sequence wrap and world collision passed.");

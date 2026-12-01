@@ -241,6 +241,8 @@ const metricNames: Record<string, string> = {
   frames: "图集帧数", sprites: "图集素材数", bones: "关节", segments: "骨段", phase: "步态相位",
   opaqueDraws: "角色不透明批次", assemblies: "外观装配次数", faceVertices: "脸部顶点", blink: "闭眼权重", smile: "微笑权重",
   contacts: "足底接触位掩码", chains: "柔性链", nodes: "链节点", instances: "实例",
+  gaitMode: "步态", gaitPhase: "步态相位", gaitSpeed: "地面速度 m/s", gaitLift: "起跑提升 m",
+  gaitRootHeight: "所处地面高程 m", gaitLaunches: "本轮起跑次数",
   instanceBytes: "实例属性 B", progress: "跳跃进度", y: "离地高度", lights: "发光点",
   tiles: "可见地形块", terrainTriangles: "地形三角形", heightBytes: "高度纹理 B",
   packedBytes: "静态模型块 B", wakeStations: "尾流截面", interactionBytes: "交互场 B",
@@ -329,6 +331,21 @@ function seek(value: number) {
   if (view === "scene") bindings.get("hour")?.(runtime!.snapshot().clock.hour);
   renderMetrics();
   return seconds;
+}
+
+function step(frames = 1) {
+  if (view !== "gallery") throw new Error("请在资产展台步进。");
+  if (!Number.isInteger(frames) || frames < 1 || frames > 240) throw new RangeError("步进帧数应在 1 到 240 之间。");
+  setPlaying(false);
+  const dt = 1 / 60;
+  for (let index = 0; index < frames; index++) {
+    seconds += dt;
+    gallery.advance({ seconds, dt, reset: false });
+  }
+  timeline.value = String(+seconds.toFixed(2));
+  gallery.draw({ seconds, dt: 0, reset: false }, true);
+  renderMetrics();
+  return snapshot();
 }
 
 function updateView() {
@@ -509,7 +526,7 @@ const api = {
   version: 1,
   catalog: () => catalog.map(metadata),
   inspect: (id = selected) => gallery.info(id),
-  snapshot, select, setView, setPlaying, seek, reset, capture,
+  snapshot, select, setView, setPlaying, seek, step, reset, capture,
   overview: () => gallery.overview(),
   focus: (id = selected, framing: "full" | "portrait" = "full") => gallery.focus(id, framing),
   project: (id = selected) => gallery.project(id),

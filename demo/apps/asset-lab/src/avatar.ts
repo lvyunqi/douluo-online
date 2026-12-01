@@ -16,6 +16,7 @@ import { type DouluoShared } from "./douluo-catalog";
 import { HeroPreview, heroActions, type HeroAction } from "./hero-preview";
 import { loadValleyClips, valleyBoneCount, valleyClipLabels } from "./valley-assets";
 import { AvatarAtlases } from "./avatar-atlas";
+import { AvatarGaitPreview, gaitControls } from "./avatar-gait";
 
 const eyes = new Image();
 eyes.src = eyeArt;
@@ -74,27 +75,28 @@ const viewControls = [
   toggle("bones", "显示关节", false),
 ];
 
-function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
+function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
   const controls = [
     choice("outfit", "服装", valley ? "hanfu" : "river", outfitLabels),
     choice("hair", "发型", valley ? "apricot" : "pony", hairLabels),
     choice("face", "脸型", valley ? "cel" : "classic", { cel: "软圆杏眼", classic: "旅者原貌" }),
-    ...faceControls, ...(valley ? [
+    ...(gait ? gaitControls : []), ...faceControls, ...(valley && !gait ? [
     choice("clip", "原版动作", "Idle", valleyClipLabels),
     range("speed", "播放倍率", 1, 0.25, 2, 0.05),
     toggle("loop", "循环播放", true),
-  ] : [choice("action", "动作", "idle", heroActions)]), ...viewControls, toggle("gaussian", "局部高斯补笔", valley)];
+  ] : valley ? [] : [choice("action", "动作", "idle", heroActions)]), ...viewControls, toggle("gaussian", "局部高斯补笔", valley)];
   const bones = valley ? valleyBoneCount : avatarBoneCount;
   const segments = valley ? valleyBoneCount - 1 : avatarBoneSegmentCount;
   return {
-  id: valley ? "avatar-valley" : "avatar-modular",
-  name: valley ? "斗罗素体 · Painted Valley 骨架" : "手绘卡通 · 模块化角色", category: "角色",
-  description: valley
+  id: gait ? "avatar-valley-gait" : valley ? "avatar-valley" : "avatar-modular",
+  name: gait ? "女角色 · 走跑与落脚" : valley ? "斗罗素体 · Painted Valley 骨架" : "手绘卡通 · 模块化角色", category: "角色",
+  description: gait ? "切换慢走、快走和轻跃起跑。用平地或台阶检查落脚，开启关节显示查看肩肘与髋膝。" : valley
     ? "将 Painted Valley 的 65 关节和 33 段原版动作重定向到斗罗女性素体。可换装、捏脸、暂停检查肩肘与髋膝。"
     : "可旋转的 3D 素体。换衣、换发型，调整下颌和眼距。播放走跑跳，开启高斯补笔对比发梢和衣摆。",
   tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
-  height: 20.4, width: 14.5, viewElevation: valley ? 8 : 19, controls, liveControls: true,
-  mount({ scene, scope, assetScope = scope, redraw }, x, z) {
+  height: 20.4, width: gait ? 20 : 14.5, viewElevation: valley ? 8 : 19, controls, liveControls: true,
+  mount(context, x, z) {
+    const { scene, scope, assetScope = scope, redraw } = context;
     const assets = getAvatarAssets(assetScope);
     const { ink, atlases } = assets;
     const faces = valley ? assets.femaleFaces : assets.faces;
@@ -110,6 +112,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
     const { wardrobe, outfitParts } = kit;
     const motion = valley ? undefined : new HeroMotion();
     const preview = motion && new HeroPreview(motion);
+    const gaitPreview = gait ? new AvatarGaitPreview(context, x, z, 1.94 / 20.4) : undefined;
     const pose = motion && new AvatarMotion(motion);
     const matrices = pose?.matrices ?? new Float32Array(avatarBoneCount * 16);
     let imported: ValleyAvatarRig | undefined;
@@ -147,11 +150,16 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
       const heading = Number(settings.heading) * Math.PI / 180;
       const wind = Number(settings.wind);
       if (imported) {
-        const clip = String(settings.clip);
-        const scrub = paused === true && (clip !== imported.clip || heading !== imported.yaw);
-        imported.sample(clip, seconds, dt, Number(settings.speed), heading, settings.loop === true, reset || scrub, wind,
-          next.locomotionDistance);
-        avatar.group.rotation.y = imported.yaw;
+        const locomotion = gaitPreview?.sample(next) ?? next.locomotionPose;
+        const clip = locomotion ? locomotion.mode === "idle" ? "Idle"
+          : locomotion.mode === "run" || locomotion.mode === "launch" ? "Run" : "Walk" : String(settings.clip);
+        const scrub = !locomotion && paused === true && (clip !== imported.clip || heading !== imported.yaw);
+        imported.sample(clip, seconds, dt, Number(settings.speed ?? 1), locomotion?.yaw ?? heading,
+          locomotion !== undefined || settings.loop === true, reset || scrub || locomotion?.reset === true, wind,
+          next.locomotionDistance, locomotion);
+        avatar.group.rotation.y = gaitPreview && locomotion ? locomotion.yaw : locomotion ? 0 : imported.yaw;
+        if (gaitPreview && locomotion) avatar.group.position.set(
+          locomotion.rootX / locomotion.scale, locomotion.rootY / locomotion.scale, locomotion.rootZ / locomotion.scale);
       } else if (pose && preview && motion) {
         preview.sample(next, "female", settings.action as HeroAction, heading);
         pose.update();
@@ -193,6 +201,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
       },
       apply(values) {
         settings = values;
+        gaitPreview?.apply(values);
         avatar.face.geometry = faces[values.face as FaceStyle];
         const outfit = values.outfit as OutfitId;
         const hair = values.hair as HairId;
@@ -243,6 +252,8 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
           clipTime: imported?.time ?? 0, duration: imported?.duration ?? 0,
           cycleDistance: imported?.cycleDistance ?? 0,
           groundOffset: imported?.floorCorrection ?? 0,
+          ...gaitPreview?.inspect(),
+          footPlacement: imported?.locomotionState(),
         } : { action: motion!.action, pose: motion!.phase, height: preview!.lift }),
         blink: avatar.expression.x, smile: avatar.expression.y,
         faceStyle: String(settings.face), faceVertices: avatar.face.geometry.attributes.position.count,
@@ -263,4 +274,5 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
 
 export const modularAvatar = avatarExhibit(false);
 export const valleyAvatar = avatarExhibit(true);
-export const isWardrobeExhibit = (id: string) => id === modularAvatar.id || id === valleyAvatar.id;
+export const valleyGait = avatarExhibit(true, true);
+export const isWardrobeExhibit = (id: string) => id === modularAvatar.id || id === valleyAvatar.id || id === valleyGait.id;

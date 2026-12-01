@@ -268,6 +268,35 @@ try {
     assert.equal(result.moving, true);
     assert.equal(result.repeatable, true);
   }
+  const gaitId = "avatar-valley-gait";
+  await page.locator(`[data-id="${gaitId}"]`).click();
+  await page.waitForFunction(id => assetLab.inspect(id).metrics.status === "就绪", gaitId);
+  const gait = await page.evaluate(id => {
+    function sample(movement, surface, frames) {
+      assetLab.configure(id, { movement, surface, outfit: "academy" });
+      assetLab.seek(0);
+      assetLab.step(frames);
+      return assetLab.inspect(id).metrics;
+    }
+    return {
+      walk: sample("walk", "flat", 36),
+      brisk: sample("brisk", "flat", 30),
+      launch: sample("run", "flat", 20),
+      run: sample("run", "flat", 31),
+      step: sample("stand", "edge", 45),
+    };
+  }, gaitId);
+  assert.equal(gait.walk.gaitMode, "walk");
+  assert.ok(gait.walk.footPlacement.arms.every(({ abduction }) => abduction < 10));
+  assert.equal(gait.brisk.gaitMode, "brisk");
+  assert.equal(gait.launch.gaitMode, "launch");
+  assert.ok(gait.launch.gaitLift > .04);
+  assert.equal(gait.run.gaitMode, "run");
+  assert.equal(gait.run.gaitLaunches, 1);
+  assert.notEqual(gait.step.footPlacement.stepFoot, null);
+  assert.ok(gait.step.footPlacement.feet.every(({ planted }) => planted));
+  const [low, high] = gait.step.footPlacement.feet.map(({ y }) => y).sort((a, b) => a - b);
+  assert.ok(Math.abs(low) < .01 && Math.abs(high - .14) < .01);
   const frames = await page.evaluate(() => {
     assetLab.configure("sprite-hero", { profile: "male", direction: "4", action: "walk", flip: true });
     assetLab.configure("sprite-atlas", { sprite: "beast" });

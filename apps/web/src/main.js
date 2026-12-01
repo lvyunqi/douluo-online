@@ -33,7 +33,7 @@ export async function startGame({
     navigationHud.hidden = false;
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
-    el("hint").textContent = touchDevice ? "左侧移动 · 右侧环视" : "WASD 移动 · 拖动环视";
+    el("hint").textContent = touchDevice ? "左侧轻推慢走 · 推满奔跑 · 右侧环视" : "WASD 移动 · Z 慢走 · Shift 奔跑";
     el("hint").hidden = false;
     setTimeout(() => (el("hint").hidden = true), 7000);
   }
@@ -59,7 +59,7 @@ export async function startGame({
   }, travelTo);
   const actors = new Map();
   const aim = new T.Vector3(), focus = new T.Vector3(), anchor = new T.Vector3(), boom = new T.Vector3();
-  const axes = { x: 0, z: 0 }, motion = { x: 0, z: 0 };
+  const axes = { x: 0, z: 0, strength: 0 }, motion = { x: 0, z: 0 };
   const probe = new T.Vector3();
   const stepper = new FixedStepAccumulator(TICK_MS, 4);
   const snapshotClock = new SnapshotClock();
@@ -287,7 +287,7 @@ export async function startGame({
       const travelled = prediction.sample(motion, step.alpha, dt);
       map.mapPosition(pos, motion.x / 100, motion.z / 100, pos.y);
       turn(own, prediction.dx, prediction.dz, turnBlend);
-      own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset);
+      own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround);
       own.motionDistance = travelled;
       own.motionReset = false;
     }
@@ -302,8 +302,8 @@ export async function startGame({
       actor.trail.sample(motion, renderTime, dt * 1000);
       const nextX = map.ORIGIN_X - motion.z / 100, nextZ = map.ORIGIN_Z + motion.x / 100;
       const limit = actor.body.visible ? visualLimit + 8 : visualLimit;
-      const hidden = (nextX - focusX) ** 2 + (nextZ - focusZ) ** 2 > limit ** 2;
-      if (hidden) {
+      const rangeSquared = (nextX - focusX) ** 2 + (nextZ - focusZ) ** 2;
+      if (rangeSquared > limit ** 2) {
         actor.body.visible = false;
         actor.motionReset = true;
         pos.x = nextX;
@@ -316,7 +316,7 @@ export async function startGame({
       const reset = actor.motionReset || distance > Math.max(1, dt * 10);
       if (!reset && distance > .0001) turn(actor, dx, dz, turnBlend);
       map.mapPosition(pos, motion.x / 100, motion.z / 100, reset ? -Infinity : pos.y);
-      actor.pose(dt, reset ? 0 : distance, reset);
+      actor.pose(dt, reset ? 0 : distance, reset, undefined, rangeSquared < 22 ** 2 ? region.footGround : undefined);
       actor.motionReset = false;
     }
   }

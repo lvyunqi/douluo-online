@@ -239,6 +239,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
+    footGround(x, z, referenceY) { return world.groundAt(x, z, referenceY, .30); },
     craters,
     deformation(x, z) { return world.deformOffsetAt(x, z); },
     cameraClearance,

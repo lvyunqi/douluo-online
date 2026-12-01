@@ -318,15 +318,17 @@ export class Gallery<Shared> {
     };
   }
 
+  advance(sample: Sample) {
+    this.updateShared(sample.seconds);
+    for (const { instance } of this.samples) instance?.sample?.(sample);
+  }
+
   draw(sample: Sample, force = false) {
     const moved = this.orbit.update();
     if (!force && !this.needsDraw && !moved && sample.dt === 0 && !sample.reset) return false;
     this.needsDraw = false;
     this.camera.updateMatrixWorld();
-    if (sample.dt > 0 || sample.reset) {
-      this.updateShared(sample.seconds);
-      for (const { instance } of this.samples) instance?.sample?.(sample);
-    }
+    if (sample.dt > 0 || sample.reset) this.advance(sample);
     for (const callback of this.beforeDraw) callback(this.camera);
     this.gl.render(this.scene, this.camera);
     if (moved || this.labelsDirty) {
