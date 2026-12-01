@@ -194,7 +194,7 @@ export class ValleyGaitRig {
       } else if (!this.wasIdle || foot.idleGoal.distanceToSquared(foot.goal) > .000225) {
         foot.start.copy(foot.point);
         foot.idleGoal.copy(foot.goal);
-        foot.idleProgress = 0;
+        foot.idleProgress = foot.start.distanceToSquared(foot.idleGoal) > .000001 ? 0 : 1;
       }
       const t = foot.idleProgress = Math.min(1, foot.idleProgress + 4.8 * dt);
       foot.point.lerpVectors(foot.start, foot.idleGoal, ease(t));
