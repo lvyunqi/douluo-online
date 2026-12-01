@@ -4,7 +4,7 @@ import { traveler, prepareAvatar } from "./traveler.js";
 import { Guests } from "./guests.js";
 import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/guest-motion.js";
 import { loadGuestNavigation } from "./world/guest-navigation.js";
-import { Controls } from "./controls.js";
+import { clampCameraDistance, clampCameraPitch, Controls } from "./controls.js";
 import { createGameSettings } from "./settings.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
@@ -36,7 +36,7 @@ export async function startGame({
     if (!lab) settings.show();
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
-    el("hint").textContent = touchDevice ? "轻推慢走 · 推远快走 · 前跳接奔跑" : "WASD 快走 · Z 慢走 · 空格跳跃 · 前跳接奔跑";
+    el("hint").textContent = touchDevice ? "左侧摇杆移动 · 右侧上滑抬头 · 双指开合缩放" : "WASD 快走 · Z 慢走 · 空格跳跃 · 前跳接奔跑";
     el("hint").hidden = false;
     setTimeout(() => (el("hint").hidden = true), 7000);
   }
@@ -249,14 +249,18 @@ export async function startGame({
         }
       }
     }
-    const radius = Math.cos(controls.pitch);
-    boom.set(radius * Math.sin(controls.yaw), Math.sin(controls.pitch), radius * Math.cos(controls.yaw));
-    const free = region.cameraClearance(focus, boom, controls.distance);
+    const { yaw, pitch, distance } = controls;
+    // Looking up changes the view pitch without pushing the camera through the ground.
+    const armPitch = Math.max(0, pitch);
+    const radius = Math.cos(armPitch);
+    const approach = T.MathUtils.smoothstep(-pitch, 0, Math.PI / 2);
+    boom.set(radius * Math.sin(yaw), Math.sin(armPitch), radius * Math.cos(yaw));
+    const free = region.cameraClearance(focus, boom, distance * (1 - 0.45 * approach));
     cameraDistance = cameraDistance === 0 || free < cameraDistance
       ? free
       : T.MathUtils.lerp(cameraDistance, free, 1 - Math.exp(-dt * 5));
     camera.position.copy(focus).addScaledVector(boom, cameraDistance);
-    camera.lookAt(focus);
+    camera.rotation.set(-pitch, yaw, 0, "YXZ");
     if (own) mapHud.position(own.body.position.x, own.body.position.z, controls.yaw, now);
     if (!lab) mapHud.speed(own ? prediction.speed : 0);
     camera.updateMatrixWorld();
@@ -367,7 +371,7 @@ export async function startGame({
     const p = actors.get(localId)?.body.position;
     return {
       ready: readyAt > 0, readyAt, online: !!(readyAt && transport?.ready), id: localId, fps, rtt: transport?.rtt,
-      position: p?.toArray(), camera: camera.position.toArray(), survey: activeSurvey,
+      position: p?.toArray(), camera: camera.position.toArray(), cameraPitch: -camera.rotation.x, survey: activeSurvey,
       geography: p && map.chartLocation(p.x, p.z),
       quality: quality.snapshot(),
       gpu,
@@ -454,8 +458,8 @@ export async function startGame({
       setView: ({ yaw = controls.yaw, pitch = controls.pitch, distance = controls.distance }) => {
         if (![yaw, pitch, distance].every(Number.isFinite)) throw new RangeError("无效的地图取景参数");
         controls.yaw = yaw;
-        controls.pitch = T.MathUtils.clamp(pitch, 0.10, 1.32);
-        controls.distance = T.MathUtils.clamp(distance, 3.8, 16);
+        controls.pitch = clampCameraPitch(pitch);
+        controls.distance = clampCameraDistance(distance);
         cameraDistance = 0;
       },
       snapshot,

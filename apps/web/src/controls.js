@@ -1,5 +1,8 @@
 import { createTouchTrail } from "./world/touch-trail.js";
 
+export const clampCameraPitch = (pitch) => Math.max(-Math.PI / 2, Math.min(1.32, pitch));
+export const clampCameraDistance = (distance) => Math.max(3.8, Math.min(16, distance));
+
 export class Controls {
   yaw = Math.PI + 0.16;
   pitch = 0.39;
@@ -10,6 +13,7 @@ export class Controls {
   jumpQueuedAt = -Infinity;
   constructor(canvas, stick, jumpButton, canPlay) {
     const trail = createTouchTrail(stick.querySelector("#touch-trail"));
+    const orbitPointers = new Map();
     let pressUntil = 0, pressTimer;
     const resetStick = () => {
       this.stickX = this.stickY = 0;
@@ -19,7 +23,7 @@ export class Controls {
     };
     const reset = this.reset = () => {
       resetStick();
-      this.orbitId = null;
+      orbitPointers.clear();
       this.keys.clear();
       this.jumpQueuedAt = -Infinity;
       clearTimeout(pressTimer);
@@ -75,25 +79,24 @@ export class Controls {
     canvas.onpointerdown = (e) => {
       if (!canPlay()) return;
       const [x, y] = point(e);
-      canvas.setPointerCapture(e.pointerId);
-      if (
-        e.pointerType !== "mouse" &&
-        x < canvas.clientWidth * 0.42 &&
-        this.stickId == null
-      ) {
+      const touch = e.pointerType === "touch";
+      if (e.pointerType !== "mouse" && x < canvas.clientWidth * 0.42) {
+        if (this.stickId != null) return;
         this.stickId = e.pointerId;
         this.anchorX = x;
         this.anchorY = y;
         stick.classList.add("active");
         trail.start(x, y);
-      } else if (this.orbitId == null) {
-        this.orbitId = e.pointerId;
-        this.lastX = x;
-        this.lastY = y;
+      } else {
+        const first = orbitPointers.values().next().value;
+        if (first && (orbitPointers.size === 2 || !touch || !first.touch)) return;
+        orbitPointers.set(e.pointerId, { x, y, touch });
       }
+      canvas.setPointerCapture(e.pointerId);
     };
     canvas.onpointermove = (e) => {
-      if (e.pointerId !== this.stickId && e.pointerId !== this.orbitId) return;
+      const orbit = orbitPointers.get(e.pointerId);
+      if (e.pointerId !== this.stickId && !orbit) return;
       const [px, py] = point(e);
       if (e.pointerId === this.stickId) {
         const dx = px - this.anchorX;
@@ -102,19 +105,26 @@ export class Controls {
         this.stickX = dx / magnitude;
         this.stickY = dy / magnitude;
         trail.move(px, py, dx, dy);
-      } else if (e.pointerId === this.orbitId) {
-        this.yaw -= (px - this.lastX) * 0.006;
-        this.pitch = Math.max(
-          0.1,
-          Math.min(1.32, this.pitch + (py - this.lastY) * 0.006),
-        );
-        this.lastX = px;
-        this.lastY = py;
+        return;
       }
+      if (orbitPointers.size === 1) {
+        this.yaw -= (px - orbit.x) * 0.006;
+        const pitchSensitivity = orbit.touch ? Math.PI / Math.max(1, canvas.clientHeight) : 0.006;
+        this.pitch = clampCameraPitch(this.pitch + (py - orbit.y) * pitchSensitivity);
+      } else {
+        for (const other of orbitPointers.values()) {
+          if (other === orbit) continue;
+          const before = Math.hypot(orbit.x - other.x, orbit.y - other.y);
+          const after = Math.hypot(px - other.x, py - other.y);
+          if (before > 1 && after > 1) this.distance = clampCameraDistance(this.distance * before / after);
+        }
+      }
+      orbit.x = px;
+      orbit.y = py;
     };
     const endPointer = (e) => {
       if (e.pointerId === this.stickId) resetStick();
-      if (e.pointerId === this.orbitId) this.orbitId = null;
+      orbitPointers.delete(e.pointerId);
     };
     canvas.onpointerup = endPointer;
     canvas.onpointercancel = endPointer;
@@ -122,10 +132,7 @@ export class Controls {
     canvas.onwheel = (e) => {
       if (!canPlay()) return;
       e.preventDefault();
-      this.distance = Math.max(
-        3.8,
-        Math.min(16, this.distance + Math.sign(e.deltaY) * 0.8),
-      );
+      this.distance = clampCameraDistance(this.distance + Math.sign(e.deltaY) * 0.8);
     };
   }
   tryJump(now, start) {
