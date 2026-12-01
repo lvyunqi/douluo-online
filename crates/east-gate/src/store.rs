@@ -112,7 +112,10 @@ mod tests {
         assert_eq!(guest.video_settings, video::Settings::default());
 
         let preferences = [3, 1, 4, 2, 2, 1, 2, 3, 2, 1, 2, 0, 1, 2];
-        assert_eq!(store.save_video_settings(guest.id, preferences).await, Ok(1));
+        assert_eq!(
+            store.save_video_settings(guest.id, preferences).await,
+            Ok(1)
+        );
 
         let reconnect = Store::default();
         let restored = reconnect.identify(&credential).await.unwrap();
