@@ -34,6 +34,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node scripts/bake-districts.mjs --check
       - run: node scripts/bake-roads.mjs --check
+      - run: node scripts/majo-asset-bounds.mjs --check
       - run: node scripts/guest-motion-smoke.mjs
       - run: node scripts/render-quality-smoke.mjs
       - run: npm run build

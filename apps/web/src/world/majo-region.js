@@ -1,5 +1,4 @@
 import * as T from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { G } from "../reference/majo-world/core/game.js";
 import { world } from "../reference/majo-world/world/ground.js";
 import { skySystem } from "../reference/majo-world/world/sky.js";
@@ -8,8 +7,10 @@ import { floraSystem } from "../reference/majo-world/world/flora.js";
 import { landformsSystem } from "../reference/majo-world/world/landforms.js";
 import { structuresSystem } from "../reference/majo-world/world/structures.js";
 import { changeTrialLake } from "../reference/majo-world/world/trial-lake.js";
+import { SUN_DIR } from "../reference/majo-world/world/veil.js";
 import { prepareTerrainField } from "./terrain-bake.js";
 import { createCraterEvents } from "./crater-events.js";
+import { createEastGateAmbient } from "./east-gate-ambient.js";
 import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground-chart.js";
 import { createWoodland } from "./planet/woodland.js";
 import { createDistricts } from "./planet/districts.js";
@@ -18,7 +19,7 @@ import { harborFooting } from "./planet/harbor-layout.js";
 import { roads } from "./planet/roads.js";
 import { cascadeArrival, haotianCascade } from "./planet/cascade-layout.js";
 import { createCascadeLayer } from "./planet/cascade.js";
-import manifest from "../reference/majo-world/manifest.json";
+import { loadMapAssets } from "./majo-map-assets.js";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
 // authored map uses a different origin and points west along its main route.
@@ -132,34 +133,6 @@ function cameraClearance(origin, direction, distance) {
   return Math.max(0.25, nearest);
 }
 
-async function loadMapAssets() {
-  const loader = new GLTFLoader();
-  const textures = new T.TextureLoader();
-  const models = new Map(), maps = new Map();
-  const queue = Object.entries(manifest);
-  let next = 0;
-  async function worker() {
-    for (let i; (i = next++) < queue.length;) {
-      const [key, entry] = queue[i];
-      const url = `${import.meta.env.BASE_URL}majo-world/${entry.file}`;
-      if (entry.type === "model") models.set(key, (await loader.loadAsync(url)).scene);
-      else if (entry.type === "texture") {
-        const texture = await textures.loadAsync(url);
-        texture.colorSpace = T.SRGBColorSpace;
-        maps.set(key, texture);
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: 6 }, worker));
-  return {
-    raw: (id) => models.get(id),
-    ready: (id) => models.has(id),
-    model: (id) => models.get(id)?.clone(true),
-    texture: (id) => maps.get(id),
-    info: (id) => manifest[id],
-  };
-}
-
 const desktop = { name: "med", shadowSize: 1536, density: 0.75, viewDist: 1600 };
 const handheld = { name: "low", mobile: true, shadowSize: 1024, density: 0.35, viewDist: 850, bloom: false };
 const renderDistance = { low: 1600, medium: 2400, high: 3600 };
@@ -174,7 +147,9 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     player: { pos: new T.Vector3(), vel: new T.Vector3(), speed: 0 },
   });
   progress("正在读取地貌与素材");
-  const [[x, z, yaw, distance, pitch], assets] = await Promise.all([start, loadMapAssets()]);
+  const [[x, z, yaw, distance, pitch], assets] = await Promise.all([
+    start, loadMapAssets(() => progress("连接不稳，正在重新加载地图素材")),
+  ]);
   G.assets = assets;
   mapPosition(G.player.pos, z - ORIGIN_Z, ORIGIN_X - x);
   G.player.pos.y = Math.max(G.player.pos.y, harborFooting(x - dongyang.x, z - dongyang.z));
@@ -202,7 +177,9 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const districts = createDistricts(G);
   const cascades = createCascadeLayer(scene, mobile);
   const craters = createCraterEvents(world);
+  const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile, G.sky.setLocalDusk);
   return {
+    setEastGateLighting: eastGateAmbient.setLighting,
     weather() {
       const weather = G.journeyWeather.state;
       const sky = skySystem.state;
@@ -228,6 +205,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.events.emit("video:quality", profile);
     },
     draw(dt, seconds, feet) {
+      assets.startDecorations();
       G.time.t = G.state.playTime = seconds;
       G.time.dt = G.time.rdt = dt;
       G.time.frame++;
@@ -240,6 +218,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       woodland.update(camera);
       districts.update(camera);
       cascades.update(camera);
+      eastGateAmbient.update(camera, seconds, SUN_DIR.y);
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
@@ -261,6 +240,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     stats() {
       return {
         initialTerrainFocus,
+        mapAssets: assets.stats(),
         terrainFieldSource: G.terrainFieldSource,
         terrain: G.terrain.stats(),
         flora: G.flora.stats?.(),
@@ -269,6 +249,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         woodland: woodland.stats(),
         district: districts.stats(),
         cascade: cascades.stats(),
+        eastGateAmbience: eastGateAmbient.stats(),
         renderDistance: camera.far,
         renderSize: G.post.renderSize.toArray(),
         renderFeatures: G.post.features(),

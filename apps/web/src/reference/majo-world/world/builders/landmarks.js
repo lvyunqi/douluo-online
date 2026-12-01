@@ -13,6 +13,7 @@ import { toon } from '../../core/mats.js';
 import { box, cyl, cone, torus, sphere } from '../../core/geo.js';
 import { mulberry32 } from '../../core/util.js';
 import { Site, mat, M, beam, rod, bevelBox, sculptVcMat } from './kit.js';
+import { placeRowingBoat } from './decor.js';
 import { sculptGroup, sculptAsset } from './sculpt.js';
 import { LANDMARKS } from '../../data/landmarks.js';
 import { siteRock, rockLod, familyParts, siteRockMats, pieces } from '../rock-family.js';
@@ -1054,16 +1055,14 @@ function pier(site, r) {
     for (let k = 0; k < 5; k++) { const rw = box(3.7, 0.05, 0.7, RF.slate, 0, 2.62 - k * 0.09, -1.35 + k * 0.62); rw.rotation.x = 0.15 - 0.03; sh.add(rw); }
     for (let k = 0; k < 4; k++) sh.add(box(0.24, 1.9, 0.05, WD.dark, -0.4 + k * 0.26, 0.95, 1.33));
   } else B(site, 3.6, 0.15, 3.0, RF.slate, -2.8, sy + 2.5, -3, 0.2, 0.15);
-  const boat = G.assets?.model?.('bld_boat_rowing');
-  if (boat) { boat.position.set(2.4, 0.1, 16); boat.rotation.y = 0.3; site.add(boat); }
+  placeRowingBoat(site, 2.4, 0.1, 16, 0.3);
   for (let k = 0; k < 3; k++) barrel(site, -1 + k * 0.6, y + 0.05, 20, 0.25, 0.7);
   if (T < 2) for (const s of [-1, 1]) { site.add(cyl(0.16, 0.18, 0.55, WD.dark, s * 1.05, y + 0.3, 21.0, 8)); site.add(torus(0.17, 0.035, M.rope(), s * 1.05, y + 0.42, 21.0, 4, 12)).rotation.x = Math.PI / 2; }
   if (T < 2) { for (const s of [-1, 1]) site.add(box(0.06, 2.4, 0.06, WD.dark, s * 0.25, y - 1.0, 21.75)); for (let k = 0; k < 6; k++) site.add(box(0.5, 0.05, 0.06, WD.dark, 0, y - 2.0 + k * 0.38, 21.75)); }
 }
 function boathouse(site, r) {
   const gy = house(site, { x: 0, z: 0, w: 5, d: 7, wallH: 2.6, rise: 2.2, walls: WD.old, roof: RF.slate, chimney: false, seed: 31 });
-  const boat = G.assets?.model?.('bld_boat_rowing');
-  if (boat) { boat.position.set(4.5, site.h(4.5, 6) + 0.1, 6); boat.rotation.y = 1.2; site.add(boat); }
+  placeRowingBoat(site, 4.5, site.h(4.5, 6) + 0.1, 6, 1.2);
   for (let k = 0; k < 3; k++) { const x = -4 + k * 2.2, z = 6; site.add(cyl(0.07, 0.08, 2.2, WD.dark, x, site.h(x, z) + 1.1, z, 5)); if (lmTier() < 2) site.add(cyl(0.1, 0.1, 0.06, WD.wood, x, site.h(x, z) + 2.22, z, 6)); }
   // a net hung to dry between the posts: the mesh, a head rope and a row of cork floats
   B(site, 4.6, 1.4, 0.04, mat.cloth(0x6f7f74), -1.8, site.h(-1.8, 6) + 1.2, 6);

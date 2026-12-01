@@ -142,7 +142,7 @@ function awning(g, P, w, f, y, seed) {
 }
 
 /** Build one hometown house and register it on the site (same records as bellcrown.js house()). */
-export function homeHouse(site, x, z, w, d, h, rot, seed, baseY) {
+export function homeHouse(site, x, z, w, d, h, rot, seed, baseY, ambient) {
   // `pick` makes the design choices (the same house on every tier), `rnd` jitters the parts (counts vary by tier)
   const g = new THREE.Group(), pick = mulberry32(seed * 7919 + 13), rnd = mulberry32(seed * 104729 + 7), lv = homeDetail();
   const style = STYLE[seed % STYLE.length], P = palette(seed, pick, style);
@@ -177,11 +177,17 @@ export function homeHouse(site, x, z, w, d, h, rot, seed, baseY) {
     { rot: -Math.PI / 2, len: d, at: [-w / 2, 0] },
   ];
   const canopy = seed % 3 === 0;
-  for (const F of faces) {
+  const panes = ambient && [];
+  for (const [face, F] of faces.entries()) {
     const fg = new THREE.Group();
     fg.rotation.y = F.rot; fg.position.set(F.at[0], 0, F.at[1]);
     const wins = [];
-    const win = (xx, yy, ww, hh, o) => { homeWindow(fg, P.win, xx, yy, 0, ww, hh, { lv, rnd, keystone: style === 'plain', ...o }); if (yy > h * 0.49) wins.push([xx, ww, yy - hh / 2 - 0.1]); };
+    const win = (xx, yy, ww, hh, o) => {
+      const glass = homeWindow(fg, P.win, xx, yy, 0, ww, hh, { lv, rnd, keystone: style === 'plain', ...o });
+      const windowSeed = seed + face + Number(xx > 0) + Number(yy < h / 2);
+      if (panes && windowSeed % 3 !== 1) panes.push({ glass, width: ww, height: hh, yaw: site.rot + rot + F.rot });
+      if (yy > h * 0.49) wins.push([xx, ww, yy - hh / 2 - 0.1]);
+    };
     if (F.front) {
       for (const xx of [-bay, bay]) {
         win(xx, yU, 1.11, 1.55, { shutters: shutters && style !== 'timber', louvre, box: boxes || style === 'timber' });
@@ -218,9 +224,23 @@ export function homeHouse(site, x, z, w, d, h, rot, seed, baseY) {
   tiledRoof(g, P.roofP, hw, hd, h, rise, { kind: P.roof === 0x5a6a7b || P.roof === 0x9a5938 ? 'slate' : 'roll', wall: w / 2, wallD: d / 2, lv, rnd, deckT });
   // chimney through the back half of one slope
   const cx = (seed % 2 ? 1 : -1) * w * 0.24, cz = -d * 0.22;
-  chimney(g, P.chim, cx, cz, h, Math.max(h + rise * 1.05 + 0.55, h + rise * (1 - Math.abs(cx) / hw) + 1.2), { lv, pots });
+  const top = Math.max(h + rise * 1.05 + 0.55, h + rise * (1 - Math.abs(cx) / hw) + 1.2);
+  chimney(g, P.chim, cx, cz, h, top, { lv, pots });
 
   site.add(g, x, baseY, z, rot);
+  if (ambient) {
+    for (const { glass, width, height, yaw } of panes) {
+      // Four millimetres beyond the glass, with the raised sash still in front.
+      const position = glass.getWorldPosition(new THREE.Vector3());
+      position.x += Math.sin(yaw) * 0.014;
+      position.z += Math.cos(yaw) * 0.014;
+      ambient.windows.push({ position, width, height, yaw });
+    }
+    if (seed % 3 === 0) {
+      const potOffset = lv && pots > 1 ? -0.18 : 0;
+      ambient.chimneys.push(g.localToWorld(new THREE.Vector3(cx + potOffset, top + 0.42, cz)));
+    }
+  }
   site.footprint(x, z, rot, w / 2, d / 2, baseY + h, seed);
   site.colBox(x, z, w / 2, d / 2, rot, baseY, baseY + h);
   // Stepped support follows the pitched roof rather than a platform suspended over the eaves.

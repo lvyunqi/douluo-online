@@ -496,6 +496,47 @@ try {
   assert.deepEqual(await page.evaluate(() => assetLab.reset().exhibit.values.preset), "glaze");
   await page.close();
 
+  const ambientId = "fx-east-gate-ambient";
+  const ambientUrl = new URL(url);
+  ambientUrl.searchParams.set("asset", ambientId);
+  const ambientPage = await ready({ viewport: { width: 1280, height: 850 } }, ambientUrl);
+  assert.equal(await ambientPage.evaluate(() => assetLab.snapshot().selected), ambientId);
+  await ambientPage.getByLabel("东门光照").selectOption("day");
+  const ambient = await ambientPage.evaluate((id) => {
+    assetLab.seek(0.65);
+    const day = assetLab.inspect(id).metrics;
+    const dayFrame = assetLab.capture();
+    assetLab.configure(id, { lighting: "dusk" });
+    const dusk = assetLab.inspect(id).metrics;
+    const duskFrame = assetLab.capture();
+    assetLab.seek(2.65);
+    const smokeMoved = assetLab.capture() !== duskFrame;
+    assetLab.seek(0.65);
+    const repeated = assetLab.capture() === duskFrame;
+    assetLab.select("material-celadon", true);
+    assetLab.seek(0.65);
+    const away = assetLab.inspect(id).metrics;
+    assetLab.select(id, true);
+    assetLab.seek(0.65);
+    const returned = assetLab.inspect(id).metrics;
+    return {
+      day, dusk, away, returned, smokeMoved, repeated, changedLighting: dayFrame !== duskFrame,
+      remountedAtSameFrame: assetLab.capture() === duskFrame,
+      expectedPuffs: matchMedia("(pointer: coarse)").matches ? 3 : 5,
+    };
+  }, ambientId);
+  assert.equal(ambient.day.dusk, 0);
+  assert.ok(ambient.dusk.dusk > 0.5 && ambient.dusk.windowOpacity > ambient.day.windowOpacity);
+  assert.equal(ambient.dusk.windows, 2);
+  assert.equal(ambient.dusk.smoke, ambient.expectedPuffs);
+  assert.equal(ambient.dusk.seconds, 0.65);
+  assert.ok(ambient.changedLighting && ambient.smokeMoved && ambient.repeated && ambient.remountedAtSameFrame);
+  assert.equal(ambient.away.allocated, false);
+  assert.equal(ambient.away.releases, ambient.dusk.releases + 1);
+  assert.equal(ambient.returned.mounts, ambient.dusk.mounts + 1);
+  await shot(ambientPage, "asset-lab-east-gate-dusk");
+  await ambientPage.close();
+
   const phoneUrl = new URL(url);
   phoneUrl.searchParams.set("asset", "material-celadon");
   const phone = await ready({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, phoneUrl);
@@ -530,8 +571,15 @@ try {
   await phone.getByLabel("原版动作").selectOption({ label: "后退" });
   assert.equal(await phone.evaluate(() => assetLab.inspect("painted-valley-rig").metrics.clip), "Walk_Bwd");
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+  await phone.locator(`[data-id="${ambientId}"]`).tap();
+  const mobileAmbient = await phone.evaluate((id) => {
+    assetLab.seek(0.65);
+    return assetLab.inspect(id).metrics;
+  }, ambientId);
+  assert.equal(mobileAmbient.windows, 2);
+  assert.equal(mobileAmbient.smoke, 3);
   assert.deepEqual(errors, []);
-  console.log(`Asset lab: ${initial.catalog.length} exhibits, WebGL2, rigs/wardrobe/sprites, material transactions, HD scene, capture and mobile touch passed.`);
+  console.log(`Asset lab: ${initial.catalog.length} exhibits, WebGL2, rigs/wardrobe/sprites, material transactions, East Gate ambience, HD scene, capture and mobile touch passed.`);
 } finally {
   await browser.close();
 }

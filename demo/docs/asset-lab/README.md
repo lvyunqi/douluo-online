@@ -33,6 +33,7 @@ npm run dev:lab -- --port 48179
 | NPC、魂兽、柔性链 | `npc-guide`、`beast-mist-deer`，调节鹿角和尾部的扰动 | `forest-art.ts`、`mist-deer.ts`、`secondary-motion.ts`、`strand-splats.ts` |
 | 像素精灵与图集动画 | `sprite-hero` 的五面男女动作，`sprite-atlas` 的 20 种素材，`sprite-flame` 的火焰帧和播放倍率 | `hero.ts`、`art.ts`、`flame.ts`、`flame-sprites.ts` |
 | 笔触建筑和灯晕 | `model-lodge`、`model-gate` | `forest-art.ts`、`painted-mesh.ts`、高斯插件 |
+| 东门灯窗与炊烟 | `?asset=fx-east-gate-ambient` | `east-gate-ambient.ts`、正式版 `apps/web/src/world/east-gate-ambient.js` |
 | 七种树、五种草花、地表草甸、风和剔除 | 展台树种和草花，场景实验的风力、草束、树冠笔触、根部苔纹和近树避让 | `botany.ts`、`vegetation.ts`、`tree-roots.ts`、`leaf-brushes.ts`、`plant-wind.ts`、`meadow-grass.ts`、`tree-camera.ts` |
 | 山体、断崖、瀑布、溪面、焦散和涟漪 | `terrain-mountains`、`terrain-waterfall`，场景实验的水流观察点和「触发涟漪」 | `mountains.ts`、`rock-cliff.ts`、`waterfall.ts`、`stream.ts`、`creek-art.ts`、`water-motion.ts` |
 | PBR 材质参数 | `material-celadon`、`material-metal`，同一球体几何和摄影棚光源下比较颜色、金属度、粗糙度和清漆 | Three.js `MeshPhysicalMaterial`，展台自有预设 |
@@ -66,6 +67,8 @@ npm run dev:lab -- --port 48179
 原版展品选中后才下载 GLB。可逐条切换动作、调整倍率、显示骨骼，支持暂停与按秒定位。动作菜单显示中文，`configure()` 的 `clip` 仍使用 GLB 原始 ID，例如「奔跑」对应 `Run`。Painted Valley 的「固定地面位置」可切换有无根节点平移，保留转身。资产授权与版本见[第三方素材说明](../../apps/asset-lab/src/assets/motion/README.md)。
 
 `avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。平地可预览原地转身、慢走转跑、移动跳跃、落地再跳及跑步减速至慢走。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。先 `seek(0)`，再 `step(帧数)` 可以复现同一帧。`inspect()` 返回步态相位、领跳脚 `jumpLead`、转身抬起的脚 `footPlacement.turnFoot`、脚相对身体的前后位置 `footPlacement.feet[].ahead` 和骨盆前后偏移 `footPlacement.pelvisForward`。
+
+`fx-east-gate-ambient` 用样屋展示正式地图的实例化灯窗和炊烟。切换「东门光照」可比较白天、黄昏和关闭特效。暂停后用 `configure("fx-east-gate-ambient", { lighting: "dusk" })` 选黄昏，分别 `seek(0.65)` 和 `seek(2.65)` 再 `capture()`，可观察炊烟变化。`inspect()` 返回灯窗数、炊烟粒子数、黄昏强度和资源挂载状态。
 
 ```js
 const lab = window.assetLab

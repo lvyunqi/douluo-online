@@ -1,3 +1,5 @@
+import { downloadAsset } from "./asset-download.js";
+
 const CELL = 1600;
 const RADIUS = 32;
 const MIN_X = -16537500, MAX_X = 18112500;
@@ -66,10 +68,6 @@ export async function loadGuestNavigation() {
   const buffers = await Promise.all([
     new URL("../../../../crates/east-gate/map/majo-walls.bin", import.meta.url),
     new URL("../../../../crates/east-gate/map/district-walls.bin", import.meta.url),
-  ].map(async (url) => {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Navigation walls could not be loaded");
-    return response.arrayBuffer();
-  }));
+  ].map((url) => downloadAsset(url)));
   return new GuestNavigation(buffers);
 }

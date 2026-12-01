@@ -1,5 +1,6 @@
 import { box, cyl } from "../../reference/majo-world/core/geo.js";
 import { mat } from "../../reference/majo-world/world/builders/kit.js";
+import { placeRowingBoat } from "../../reference/majo-world/world/builders/decor.js";
 import { harbor } from "./harbor-layout.js";
 
 const planks = [0x977454, 0x9f7a58, 0xa68764, 0x89674f].map((color) => mat.wood(color));
@@ -47,10 +48,7 @@ export function placeHarbor(G, site) {
   }
   const boatScale = G.assets.info("bld_boat_rowing").scale;
   for (const [x, south, yaw, size] of [[185, z - 4.9, Math.PI / 2 + 0.08, 1.15], [195, z + 5.6, -Math.PI / 2 - 0.06, 1.43]]) {
-    const boat = G.assets.model("bld_boat_rowing");
-    if (!boat) continue;
-    boat.scale.setScalar(boatScale * size);
-    site.add(boat, x, -0.17, south, yaw);
+    placeRowingBoat(site, x, -0.17, south, yaw, boatScale * size);
     const side = Math.sign(south - z);
     const ropeStart = z + side * (pier.halfWidth - 0.14);
     const ropeLength = Math.hypot(south - ropeStart, 0.92);

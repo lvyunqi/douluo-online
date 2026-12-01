@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
+import { isStartupMajoAsset } from "../src/world/majo-asset-policy.js";
 
 const mapManifest = JSON.parse(readFileSync(
   new URL("../src/reference/majo-world/manifest.json", import.meta.url), "utf8",
 ));
-const mapFiles = [...new Set(Object.values(mapManifest)
-  .filter(({ type }) => type === "model" || type === "texture")
-  .map(({ file }) => `majo-world/${file}`))];
+const bounds = JSON.parse(readFileSync(new URL("../src/world/majo-asset-bounds.json", import.meta.url), "utf8"));
+const mapFiles = [...new Set(Object.entries(mapManifest)
+  .filter(([id, { type }]) => isStartupMajoAsset(id, type, bounds))
+  .map(([, { file }]) => `majo-world/${file}`))];
 
 export function startupFiles() {
   return {

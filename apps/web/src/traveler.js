@@ -8,10 +8,11 @@ import {
 import { defaults } from "../../../demo/apps/asset-lab/src/contracts";
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
+import { downloadAsset } from "./world/asset-download.js";
 
-export function prepareAvatar() {
+export function prepareAvatar(onRetry) {
   return Promise.all([
-    prepareFace(), prepareAvatarPaint(assetScope), loadValleyClips(),
+    prepareFace(), prepareAvatarPaint(assetScope), loadValleyClips((url) => downloadAsset(url, onRetry)),
     import("../../../demo/apps/web/src/avatar/valley-rig"),
   ]);
 }

@@ -8,6 +8,7 @@ import { clampCameraDistance, clampCameraPitch, Controls } from "./controls.js";
 import { createGameSettings } from "./settings.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
+import { trackGeometryResidency } from "./world/geometry-residency.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -49,6 +50,7 @@ export async function startGame({
 
   const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   const gpu = renderDevice(renderer.getContext());
+  const geometryResidency = touchDevice ? trackGeometryResidency(renderer) : null;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
@@ -275,7 +277,9 @@ export async function startGame({
       if (!actor.name.hidden)
         actor.name.style.transform = `translate(${Math.round((anchor.x * 0.5 + 0.5) * width)}px,${Math.round((0.5 - anchor.y * 0.5) * height)}px) translate(-50%,-100%)`;
     }
+    geometryResidency?.beginFrame(now);
     region.draw(dt, elapsed, own?.body.position ?? focus);
+    geometryResidency?.sweep();
     frameCount++;
     if (now - meter >= 650) {
       const rate = frameCount * 1000 / Math.max(1, now - meter);
@@ -375,6 +379,7 @@ export async function startGame({
       geography: p && map.chartLocation(p.x, p.z),
       quality: quality.snapshot(),
       gpu,
+      geometryResidency: geometryResidency?.stats(),
       snapshotBufferMs: snapshotClock.delay,
       players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray(), lift: a.lift })),
       movement: prediction && { pending: prediction.pending, distance: prediction.distance,
@@ -386,7 +391,7 @@ export async function startGame({
 
   window.eastGate = { snapshot };
   progress("正在加载角色模型");
-  const avatar = prepareAvatar().catch((error) => {
+  const avatar = prepareAvatar(() => progress("连接不稳，正在重新加载角色模型")).catch((error) => {
     fail("角色模型加载失败，请重新加载");
     throw error;
   });
@@ -474,6 +479,7 @@ export async function startGame({
       },
       setQuality: (level) => quality.force(level),
       setVideoSettings: (preferences) => quality.configure(preferences),
+      setEastGateLighting: (value) => region.setEastGateLighting(value),
       profileQuality: (intervals) => {
         for (const ms of intervals) quality.update(ms / 1000);
         return quality.snapshot();
