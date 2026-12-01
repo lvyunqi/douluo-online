@@ -1,6 +1,7 @@
 export const TICK_MS = 1000 / 30;
 export const COMMAND_LIMIT = 64;
-const STEP_CM = 500 / 30;
+const WALK_SPEED = 5;
+const STEP_CM = WALK_SPEED * 100 * TICK_MS / 1000;
 
 export class GuestPrediction {
   #commands = new Int8Array(COMMAND_LIMIT * 2);
@@ -23,6 +24,10 @@ export class GuestPrediction {
 
   get pending() {
     return (this.sent - this.ack) & 65535;
+  }
+
+  get speed() {
+    return Math.min(WALK_SPEED, Math.hypot(this.dx, this.dz) * 10 / TICK_MS);
   }
 
   reset(x, z, seq = 0) {

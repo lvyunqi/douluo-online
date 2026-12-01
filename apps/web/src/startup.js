@@ -9,7 +9,6 @@ const progress = document.getElementById("load-progress");
 const count = document.getElementById("load-count");
 const button = document.getElementById("loading-enter");
 const buttonText = button.firstElementChild;
-const fullscreenButton = document.getElementById("game-fullscreen");
 const theme = document.querySelector('meta[name="theme-color"]');
 const game = document.getElementById("game");
 const params = new URLSearchParams(location.search);
@@ -59,8 +58,6 @@ function update() {
 
 function syncDisplayMode() {
   game.classList.toggle("landscape-fallback", started && touchStartup && !landscape.matches);
-  fullscreenButton.hidden = !(started && touchStartup && document.fullscreenEnabled);
-  fullscreenButton.textContent = document.fullscreenElement ? "退出全屏" : "全屏";
 }
 
 async function requestLandscape() {
@@ -76,19 +73,6 @@ async function requestLandscape() {
     // Keep the rotated layout until the viewport is physically horizontal.
   }
 }
-
-fullscreenButton.addEventListener("click", async () => {
-  fullscreenButton.disabled = true;
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await requestLandscape();
-  } catch {
-    // Keep the current display mode if the browser denies the switch.
-  } finally {
-    fullscreenButton.disabled = false;
-    syncDisplayMode();
-  }
-});
 
 function openGame() {
   started = true;

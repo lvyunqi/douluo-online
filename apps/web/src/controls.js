@@ -1,3 +1,5 @@
+import { createTouchTrail } from "./world/touch-trail.js";
+
 export class Controls {
   yaw = Math.PI + 0.16;
   pitch = 0.39;
@@ -6,13 +8,12 @@ export class Controls {
   stickY = 0;
   keys = new Set();
   constructor(canvas, stick, canPlay) {
-    const thumb = stick.lastElementChild;
+    const trail = createTouchTrail(stick.querySelector("#touch-trail"));
     const resetStick = () => {
       this.stickX = this.stickY = 0;
       this.stickId = null;
       stick.classList.remove("active");
-      stick.removeAttribute("style");
-      thumb.removeAttribute("style");
+      trail.clear();
     };
     const reset = this.reset = () => {
       resetStick();
@@ -54,12 +55,7 @@ export class Controls {
         this.anchorX = x;
         this.anchorY = y;
         stick.classList.add("active");
-        Object.assign(stick.style, {
-          left: x + "px",
-          top: y - 48 + "px",
-          bottom: "auto",
-          display: "block",
-        });
+        trail.start(x, y);
       } else if (this.orbitId == null) {
         this.orbitId = e.pointerId;
         this.lastX = x;
@@ -70,13 +66,12 @@ export class Controls {
       if (e.pointerId !== this.stickId && e.pointerId !== this.orbitId) return;
       const [px, py] = point(e);
       if (e.pointerId === this.stickId) {
-        const x = (px - this.anchorX) / 40,
-          y = (py - this.anchorY) / 40,
-          mag = Math.max(1, Math.hypot(x, y));
-        this.stickX = x / mag;
-        this.stickY = y / mag;
-        thumb.style.transform =
-          "translate(" + this.stickX * 30 + "px," + this.stickY * 30 + "px)";
+        const dx = px - this.anchorX;
+        const dy = py - this.anchorY;
+        const magnitude = Math.max(40, Math.hypot(dx, dy));
+        this.stickX = dx / magnitude;
+        this.stickY = dy / magnitude;
+        trail.move(px, py, dx, dy);
       } else if (e.pointerId === this.orbitId) {
         this.yaw -= (px - this.lastX) * 0.006;
         this.pitch = Math.max(

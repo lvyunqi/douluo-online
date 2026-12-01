@@ -17,9 +17,30 @@
     <main id="game" aria-label="史莱克东门多人场景" inert>
       <canvas id="world" aria-label="多人游戏场景"></canvas>
       <div id="names" aria-hidden="true"></div>
-      <div id="map-hud" class="layer" hidden></div>
-      <a id="planet-link" href="/planet.html" aria-label="打开斗罗星舆图" aria-haspopup="dialog" aria-controls="game-atlas" aria-expanded="false" hidden></a>
-      <button id="game-fullscreen" type="button" hidden>全屏</button>
+      <div id="map-hud" hidden>
+        <div class="hud-vitals" id="hud-vitals" role="group" aria-label="生命和魂力（界面预览）" hidden>
+          <div class="hud-vital hud-vital-health">
+            <span>生命</span><span class="hud-vital-track" aria-hidden="true"></span>
+          </div>
+          <div class="hud-vital hud-vital-spirit">
+            <span>魂力</span><span class="hud-vital-track" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div class="hud-weather" role="group" aria-label="场景天气">
+          <span class="weather-icon" aria-hidden="true"></span>
+          <span id="weather-label"></span>
+        </div>
+      </div>
+      <div id="navigation-hud" hidden>
+        <div class="hud-tracker" role="group" aria-label="当前位置">
+          <div class="tt"></div>
+          <div class="ob"></div>
+        </div>
+        <a id="planet-link" href="/planet.html" aria-label="打开斗罗星舆图" aria-haspopup="dialog" aria-controls="game-atlas" aria-expanded="false">
+          <canvas id="local-minimap" aria-hidden="true"></canvas>
+        </a>
+        <div id="hud-speed" role="group" aria-label="移动速度"><b id="speed-value">0.0</b> <span>m/s</span></div>
+      </div>
       <button id="terrain-tool" type="button" hidden>检验地形</button>
 
       <div
@@ -29,24 +50,15 @@
         data-state="waiting"
         hidden
       >
-        <span class="connection-signal" aria-hidden="true"></span>
-        <span class="metric">
-          <span class="metric-label">FPS</span>
-          <b id="fps-value">--</b>
-        </span>
-        <span class="metric-divider" aria-hidden="true"></span>
-        <span class="metric">
-          <span class="metric-label">延迟</span>
-          <b id="rtt-value">--</b>
-          <span class="metric-unit">ms</span>
-        </span>
+        <span><b id="fps-value">—</b> FPS</span>
+        <span class="hud-latency"><b id="rtt-value">—</b> ms</span>
       </div>
 
       <output id="status" role="status" aria-live="polite" aria-atomic="true">
         正在进入东门
       </output>
 
-      <div id="stick" aria-hidden="true" hidden></div>
+      <div id="stick" aria-hidden="true" hidden><canvas id="touch-trail"></canvas></div>
 
       <footer id="hint" hidden></footer>
 

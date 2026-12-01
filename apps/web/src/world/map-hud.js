@@ -1,34 +1,49 @@
-import { registerLocale } from "../reference/majo-world/core/i18n.js";
-import { createCompass } from "../reference/majo-world/ui/compass.js";
-import { UI, el, setText } from "../reference/majo-world/ui/dom.js";
-import { icon } from "../reference/majo-world/ui/icons.js";
-import { applyScale, installStyle } from "../reference/majo-world/ui/style.js";
+import { setText } from "../reference/majo-world/ui/dom.js";
+import { iconSvg } from "../reference/majo-world/ui/icons.js";
+import { createLocalMinimap } from "./local-minimap.js";
 
-const headingFont = '"Douluo WenKai", "Songti SC", "STKaiti", "SimSun", serif';
-registerLocale("zh-CN", "core", {
-  title: "斗罗大陆",
-  meta: { fontTitle: headingFont, fontDisplay: headingFont, fontBody: headingFont, fontSign: headingFont },
-});
-registerLocale("zh-CN", "ui", { compass: { n: "北", e: "东", s: "南", w: "西" } });
+const cloud = '<path d="M6.4 16.5a4.2 4.2 0 0 1-.6-8.4A5.3 5.3 0 0 1 16 7.6a4.5 4.5 0 0 1 .7 8.9Z"/>';
+const outline = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const weather = {
+  clear: ["晴朗", iconSvg("sun")],
+  night: ["晴夜", iconSvg("moon")],
+  cloudy: ["多云", outline(cloud)],
+  overcast: ["阴天", outline(cloud + '<path d="M7.5 20h9"/>')],
+  showers: ["阵雨", outline(cloud + '<path d="m9 19-1 2m5-2-1 2m5-2-1 2"/>')],
+};
 
-export function createMapHud(root, touch) {
-  const compass = createCompass(root);
-  icon("map", "", document.getElementById("planet-link"));
-  el("div", "base", document.getElementById("stick"));
-  el("i", "knob", document.getElementById("stick"));
-  const card = el("header", "hud-tr", root);
-  const paper = el("div", "hud-tracker on", card);
-  const title = el("div", "tt", paper);
-  const subtitle = el("div", "ob", paper);
-  UI.touch = touch;
-  installStyle(document.getElementById("game"));
+export function createMapHud(root, navigation) {
+  const get = (id) => document.getElementById(id);
+  const title = navigation.querySelector(".tt");
+  const subtitle = navigation.querySelector(".ob");
+  const weatherIcon = root.querySelector(".weather-icon");
+  const weatherLabel = get("weather-label");
+  const fpsValue = get("fps-value"), rttValue = get("rtt-value"), speedValue = get("speed-value");
+  const metrics = get("metrics");
+  const minimap = createLocalMinimap(get("local-minimap"));
+  let condition;
   return {
-    heading(yaw) { compass.updateCompass(((yaw * -180 / Math.PI % 360) + 360) % 360); },
+    terrain: minimap.setTerrain,
+    position: minimap.update,
     place(name, detail) {
       setText(title, name);
       setText(subtitle, detail);
     },
-    resize() { applyScale(document.getElementById("game")); },
+    weather(next) {
+      if (next === condition) return;
+      condition = next;
+      const [label, symbol] = weather[next];
+      weatherIcon.innerHTML = symbol;
+      setText(weatherLabel, label);
+    },
+    speed(metresPerSecond) {
+      setText(speedValue, metresPerSecond.toFixed(1));
+    },
+    metrics(fps, rtt, online) {
+      setText(fpsValue, String(fps));
+      setText(rttValue, rtt ? String(rtt) : "—");
+      metrics.dataset.state = online ? "online" : "waiting";
+    },
   };
 }
 

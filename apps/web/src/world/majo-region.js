@@ -202,6 +202,19 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const craters = createCraterEvents(world);
   let detail = 0;
   return {
+    weather() {
+      const weather = G.journeyWeather.state;
+      const sky = skySystem.state;
+      if (sky.rain > 0.48) return "showers";
+      const cover = sky.cloud ?? weather.cover;
+      if (cover > 0.62) return "overcast";
+      if (cover > 0.41) return "cloudy";
+      return weather.night > 0.5 ? "night" : "clear";
+    },
+    mapSample(x, z) {
+      const h = world.heightAt(x, z);
+      return { h, road: world.roadDist(x, z), water: h < world.seaLevel };
+    },
     resize(width, height) {
       G.events.emit("resize", { w: width, h: height });
     },

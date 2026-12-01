@@ -17,7 +17,8 @@ export async function startGame({
   const canvas = el("world"), labels = el("names"), status = el("status");
   const atlasLink = el("planet-link"), atlasPath = atlasLink.getAttribute("href");
   const surfaceTools = !lab && params.get("tools") === "terrain";
-  const mapHud = createMapHud(el("map-hud"), touchDevice);
+  const navigationHud = el("navigation-hud");
+  const mapHud = createMapHud(el("map-hud"), navigationHud);
   mapHud.place("史莱克东门", "学院东门 · 猎魂路");
   let gameStarted = false;
   status.hidden = true;
@@ -26,8 +27,11 @@ export async function startGame({
     gameStarted = true;
     el("map-hud").hidden = false;
     el("metrics").hidden = lab;
+    el("hud-vitals").hidden = lab;
+    el("hud-speed").hidden = lab;
     el("stick").hidden = false;
-    atlasLink.hidden = false;
+    navigationHud.hidden = false;
+    mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
     el("hint").textContent = touchDevice ? "左侧移动 · 右侧环视" : "WASD 移动 · 拖动环视";
     el("hint").hidden = false;
@@ -84,7 +88,6 @@ export async function startGame({
     renderer.setDrawingBufferSize(Math.max(1, width), Math.max(1, height), baseRatio * renderScale);
     camera.aspect = width / Math.max(1, height);
     camera.updateProjectionMatrix();
-    mapHud.resize();
     region?.resize(width, height);
   }
   if (params.get("quality") === "low") quality.startLow(true);
@@ -225,7 +228,8 @@ export async function startGame({
       : T.MathUtils.lerp(cameraDistance, free, 1 - Math.exp(-dt * 5));
     camera.position.copy(focus).addScaledVector(boom, cameraDistance);
     camera.lookAt(focus);
-    mapHud.heading(controls.yaw);
+    if (own) mapHud.position(own.body.position.x, own.body.position.z, controls.yaw, now);
+    if (!lab) mapHud.speed(own ? prediction.speed : 0);
     camera.updateMatrixWorld();
     for (const actor of actors.values()) {
       if (!actor.body.visible) {
@@ -243,9 +247,8 @@ export async function startGame({
     if (now - meter >= 650) {
       const rate = frameCount * 1000 / Math.max(1, now - meter);
       fps = rate < 5 ? Math.round(rate * 10) / 10 : Math.round(rate);
-      el("fps-value").textContent = String(fps);
-      el("rtt-value").textContent = transport?.rtt ? String(transport.rtt) : "—";
-      el("metrics").dataset.state = transport?.ready ? "online" : "waiting";
+      mapHud.weather(region.weather());
+      if (!lab) mapHud.metrics(fps, transport?.rtt, transport?.ready);
       frameCount = 0;
       meter = now;
     }
@@ -388,6 +391,7 @@ export async function startGame({
     navigation,
   ]);
   region = loaded[0];
+  mapHud.terrain(region.mapSample, map.destinations.values());
   region.setRenderQuality(quality.snapshot().detail);
   prediction = new GuestPrediction(loaded[2]);
   resize();

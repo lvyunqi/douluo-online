@@ -202,7 +202,7 @@ try {
     assert.equal(player.cascade.meshes, 5);
     assert.equal(player.terrain.footingSize, 80);
     assert.deepEqual([player.initialTerrainFocus[0], player.initialTerrainFocus[2]], [destination.x, destination.z]);
-    assert.equal(await page.locator("#map-hud .hud-tracker .tt").textContent(), "昊天飞瀑");
+    assert.equal(await page.locator("#navigation-hud .hud-tracker .tt").textContent(), "昊天飞瀑");
   }
   if (verifyAtlasTravel) {
     const url = page.url();
@@ -219,7 +219,7 @@ try {
       if (target === first) await moveWithStick(page, player.id);
     }
     await page.waitForFunction(() => window.eastGate.snapshot().cascade.meshes === 5, undefined, { timeout: 15_000 });
-    assert.equal(await page.locator("#map-hud .hud-tracker .tt").textContent(), last.name);
+    assert.equal(await page.locator("#navigation-hud .hud-tracker .tt").textContent(), last.name);
     await page.reload({ waitUntil: "domcontentloaded" });
     await enterGame(page);
     const returned = await page.evaluate(() => window.eastGate.snapshot());
