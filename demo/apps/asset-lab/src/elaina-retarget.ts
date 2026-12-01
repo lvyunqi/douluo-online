@@ -1,6 +1,6 @@
 import { AnimationClip, AnimationMixer, Quaternion, Vector3, type Object3D } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
-import { elainaPreviewClipLabels, loadElainaActions } from "./elaina-assets";
+import { elainaPreviewClipLabels } from "./elaina-assets";
 
 const vroidToValley = new Map([
   ["J_Bip_C_Hips", "pelvis"],
@@ -39,8 +39,7 @@ function requireJoint(root: Object3D, name: string) {
   return joint;
 }
 
-export async function loadRetargetedElaina(valley: GLTF) {
-  const { animations } = await loadElainaActions();
+export function retargetElaina(valley: GLTF, animations: readonly AnimationClip[]) {
   const tPose = valley.animations.find(({ name }) => name === "TPose");
   if (!tPose) throw new Error("Painted Valley 缺少 T 字参考姿势");
   const reference = valley.scene.clone(true);

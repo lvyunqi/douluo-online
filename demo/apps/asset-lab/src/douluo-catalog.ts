@@ -21,9 +21,8 @@ import { groveArt, plantPatch } from "../../web/src/vegetation";
 import { waterDropMesh } from "../../web/src/waterfall";
 import { WorldClock } from "../../web/src/world-clock";
 import { atlasSprite, fireSprite, hero, heroSprite, mistDeer, prepareCharacters } from "./characters";
-import { modularAvatar, prepareAvatar, valleyMotionPreview, valleyGait } from "./avatar";
+import { modularAvatar, prepareAvatar, valleyAvatar, valleyGait } from "./avatar";
 import { eastGateAmbient } from "./east-gate-ambient";
-import { defaultElainaClip, elainaPreviewClipLabels } from "./elaina-assets";
 import { elainaReference, paintedValleyRig, raeaRobotRig } from "./reference-motion";
 import { choice, range, type Exhibit } from "./contracts";
 
@@ -39,11 +38,6 @@ export interface DouluoShared {
 
 export const prepareCatalog = () => Promise.all([prepareCharacters(), prepareAvatar()]);
 
-const valleyAvatar = valleyMotionPreview({
-  labels: elainaPreviewClipLabels,
-  defaultClip: defaultElainaClip,
-  load: async (valley) => (await import("./elaina-retarget")).loadRetargetedElaina(valley),
-});
 
 export function douluoShared(scope: ResourceScope): DouluoShared {
   const environment = scope.own(new WorldEnvironment());

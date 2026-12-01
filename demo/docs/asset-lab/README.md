@@ -72,6 +72,8 @@ npm run dev:lab -- --port 48179
 
 `avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。平地可预览原地转身、慢走转跑、移动跳跃、落地再跳及跑步减速至慢走。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。先 `seek(0)`，再 `step(帧数)` 可以复现同一帧。`inspect()` 返回步态相位、领跳脚 `jumpLead`、转身抬起的脚 `footPlacement.turnFoot`、脚相对身体的前后位置 `footPlacement.feet[].ahead` 和骨盆前后偏移 `footPlacement.pelvisForward`。
 
+在走跑展品用 `configure("avatar-valley-gait", { motionSet: "elaina", movement: "runJump" })` 重放正式游戏使用的伊蕾娜走跑和跳跃。动作按实际移动距离与跳跃状态采样，脚底由同一个地形 IK 求解器定位。正式游戏默认使用伊蕾娜动作。在展台设为 `motionSet: "valley"` 可复测原版。火系施法可以在 `avatar-valley` 展品预览。
+
 `fx-east-gate-ambient` 用样屋展示正式地图的实例化灯窗和炊烟。切换「东门光照」可比较白天、黄昏和关闭特效。暂停后用 `configure("fx-east-gate-ambient", { lighting: "dusk" })` 选黄昏，分别 `seek(0.65)` 和 `seek(2.65)` 再 `capture()`，可观察炊烟变化。`inspect()` 返回灯窗数、炊烟粒子数、黄昏强度和资源挂载状态。
 
 ```js

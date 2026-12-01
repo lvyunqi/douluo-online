@@ -91,6 +91,9 @@ export class ValleyAvatarRig {
   private readonly scale: number;
   private playing?: AnimationAction;
   private fadeTime = transition;
+  private fadeDuration = transition;
+  private authoredGait = false;
+  private outgoingAuthoredGait = false;
   private height = 0;
   private outgoingHeight = 0;
   private heading = 0;
@@ -216,18 +219,23 @@ export class ValleyAvatarRig {
   get cycleDistance() { return this.playing && locomotion.test(this.clip) ? rootTravel(this.playing.getClip()) * this.scale : 0; }
 
   sample(clip: string | AnimationClip, seconds: number, dt: number, speed: number, heading: number, loop: boolean, reset: boolean, wind: number,
-    distance?: number, pose?: ValleyLocomotionPose) {
+    distance?: number, pose?: ValleyLocomotionPose, authoredPhase?: number) {
     reset ||= Boolean(pose) !== this.procedural || Boolean(pose?.reset);
     this.procedural = Boolean(pose);
     const previous = this.playing;
-    const preview = typeof clip !== "string";
-    const next = preview ? clip : this.actions.get(clip);
+    const imported = typeof clip !== "string";
+    const next = imported ? clip : this.actions.get(clip);
     if (!next) throw new Error(`Painted Valley clip not found: ${clip}`);
     const name = next.name;
     const cycle = distance !== undefined && locomotion.test(name) ? rootTravel(next) * this.scale : 0;
     const changed = previous?.getClip() !== next || reset;
     if (changed) {
-      this.fadeTime = previous && !reset ? 0 : transition;
+      this.outgoingAuthoredGait = this.authoredGait;
+      this.authoredGait = imported && pose !== undefined;
+      const jumpCut = (this.authoredGait || this.outgoingAuthoredGait)
+        && (name.startsWith("Jump_") || previous?.getClip().name.startsWith("Jump_"));
+      this.fadeDuration = jumpCut ? .085 : transition;
+      this.fadeTime = previous && !reset ? 0 : this.fadeDuration;
       if (this.fadeTime === 0) {
         for (const { node, outgoing } of this.joints.values()) outgoing.copy(node.quaternion);
         this.outgoingHip.copy(this.hips.node.position);
@@ -245,18 +253,19 @@ export class ValleyAvatarRig {
     const playing = this.playing!;
     const advance = cycle > 0 && distance !== undefined ? distance / cycle * next.duration : dt * speed;
     const airborne = pose?.jump && pose.jump.phase < 1;
-    const time = pose && pose.mode !== "idle" ? pose.phase * next.duration : playing.time + (airborne ? 0 : advance);
+    const phase = authoredPhase ?? (pose && pose.mode !== "idle" ? pose.phase : undefined);
+    const time = phase === undefined ? playing.time + (airborne ? 0 : advance) : phase * next.duration;
     playing.time = loop ? wrap(time, next.duration) : Math.min(time, next.duration);
     this.mixer.update(0);
-    this.fadeTime = Math.min(transition, this.fadeTime + dt);
-    const fade = smooth(0, transition, this.fadeTime);
+    this.fadeTime = Math.min(this.fadeDuration, this.fadeTime + dt);
+    const fade = smooth(0, this.fadeDuration, this.fadeTime);
 
     const relaxedIdle = name === "Idle" || name === "AM_Idle";
     const jumping = name.startsWith("Jump_");
     for (const { source, node, outgoing, relaxed, relaxWeight, flexion } of this.joints.values()) {
       node.quaternion.copy(source.quaternion);
       if (relaxedIdle && relaxed) node.quaternion.slerp(relaxed,relaxWeight);
-      if (flexion && !preview) {
+      if (flexion && !imported) {
         const delta = this.flexionDelta.copy(flexion.inverseRest).multiply(node.quaternion);
         // q = swing * twist. Shorten only bind-relative sagittal twist, so
         // turning and lateral balance retain their authored rotations.
@@ -279,7 +288,12 @@ export class ValleyAvatarRig {
       this.root.node.position.set(0, -femaleSoleY * unit, 0);
       this.root.node.quaternion.copy(this.root.orientation);
       this.root.node.updateWorldMatrix(false, false);
-      this.footLayer.apply(pose, dt, reset);
+      const authoredWeight = this.authoredGait ? (this.outgoingAuthoredGait ? 1 : fade)
+        : this.outgoingAuthoredGait ? 1 - fade : 0;
+      const authoredHeight = this.authoredGait
+        ? this.p.copy(this.hips.source.position).sub(this.hips.local).applyQuaternion(this.root.orientation).y * this.scale * pose.scale
+        : 0;
+      this.footLayer.apply(pose, dt, reset, authoredWeight, authoredHeight);
       this.root.node.updateMatrixWorld(true);
       this.height = 0;
     } else {

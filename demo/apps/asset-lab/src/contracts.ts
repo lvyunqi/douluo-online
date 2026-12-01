@@ -46,6 +46,7 @@ export interface Sample {
   dt: number;
   reset: boolean;
   paused?: boolean;
+  flying?: boolean;
   /** Horizontal distance traveled in the avatar's model units. */
   locomotionDistance?: number;
   locomotionPose?: ValleyLocomotionPose;

@@ -6,13 +6,16 @@ import {
   prepareAvatarPaint,
 } from "../../../demo/apps/asset-lab/src/avatar";
 import { defaults } from "../../../demo/apps/asset-lab/src/contracts";
+import { elainaMotion } from "../../../demo/apps/asset-lab/src/elaina-assets";
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
 import { downloadAsset } from "./world/asset-download.js";
 
 export function prepareAvatar(onRetry) {
+  const valley = loadValleyClips((url) => downloadAsset(url, onRetry));
+  void valley.then((asset) => elainaMotion.load(asset, downloadAsset)).catch(() => {});
   return Promise.all([
-    prepareFace(), prepareAvatarPaint(assetScope), loadValleyClips((url) => downloadAsset(url, onRetry)),
+    prepareFace(), prepareAvatarPaint(assetScope), valley,
     import("../../../demo/apps/web/src/avatar/valley-rig"),
   ]);
 }
@@ -43,7 +46,7 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
   const gait = new ValleyLocomotion();
   const airStance = { phase: .66, blend: 0, recovery: 0, moving: 0, lead: id % 2 };
   let wasFlying = false;
-  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
+  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, flying: false, locomotionPose: gait.pose };
   let specimen, ready;
   function loadModel() {
     if (!specimen) {
@@ -53,10 +56,12 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
       settings.clip = "Idle";
       settings.expression = "auto";
       settings.gaussian = true;
+      settings.motionSet = "elaina";
       specimen = valleyAvatar.mount(
         { scene: fittedAvatar, scope, assetScope, clothProfile: peer ? "peer" : "player", redraw() {} }, 0, 0,
       );
       specimen.apply(settings);
+      specimen.sample(sample);
       ready = specimen.select();
     }
     return ready;
@@ -65,6 +70,7 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
   const advancePose = (dt, distance, reset = false, strength, groundAt, jumpDt) => {
     reset ||= wasFlying;
     wasFlying = false;
+    sample.flying = false;
     shadow.visible = true;
     fittedAvatar.rotation.x *= Math.exp(-dt * 10);
     fittedAvatar.rotation.z *= Math.exp(-dt * 10);
@@ -93,6 +99,7 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
   function flightPose(dt, flight, immediate = false) {
     const entering = !wasFlying;
     wasFlying = true;
+    sample.flying = true;
     shadow.visible = false;
     const motion = gait.update(0, 0, 0, entering);
     const balance = -Math.expm1(-dt * 8);
@@ -140,8 +147,9 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
     movementPace: (strength) => gait.movementPace(strength),
     startJump: (age) => gait.startJump(age),
     locomotion() {
-      const { clip, footPlacement } = specimen?.inspect() ?? {};
-      return { clip, mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
+      const { clip, clipTime, footPlacement, motionSet: activeMotionSet, motionStatus } = specimen?.inspect() ?? {};
+      return { clip, clipTime, motionSet: activeMotionSet, motionStatus,
+        mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
         distance: gait.distance,
         jump: gait.pose.jump && { ...gait.pose.jump, lift: gait.pose.lift }, jumps: gait.jumps, footPlacement };
     },

@@ -21,8 +21,12 @@ async function launch(options) {
 
 async function desktop() {
   const page = await launch({ viewport: { width: 1200, height: 720 }, hasTouch: false });
+  await page.waitForFunction(() => window.eastGate.snapshot().movement?.gait?.clip === "Idle_Loop", undefined, waitOptions);
   await page.keyboard.press("KeyF");
-  await page.waitForFunction(() => window.eastGate.snapshot().flight.mode === 1, undefined, waitOptions);
+  await page.waitForFunction(() => {
+    const { flight, movement } = window.eastGate.snapshot();
+    return flight.mode === 1 && movement?.gait?.clip === "Idle";
+  }, undefined, waitOptions);
   await page.keyboard.down("Space");
   await page.keyboard.down("KeyW");
   await page.keyboard.down("Shift");
@@ -41,7 +45,10 @@ async function desktop() {
   await page.keyboard.up("KeyC");
   await page.keyboard.up("KeyS");
   await page.keyboard.press("KeyF");
-  await page.waitForFunction(() => window.eastGate.snapshot().flight.mode === 0, undefined, waitOptions);
+  await page.waitForFunction(() => {
+    const { flight, movement } = window.eastGate.snapshot();
+    return flight.mode === 0 && movement?.gait?.clip === "Idle_Loop";
+  }, undefined, waitOptions);
   assert.equal(await page.locator("#flight-gauge").isVisible(), false);
   await page.close();
 }
