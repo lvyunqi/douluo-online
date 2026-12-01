@@ -3,12 +3,16 @@ import { ResourceScope } from "@worldforge/web";
 import {
   valleyAvatar,
   prepareAvatar as prepareFace,
+  prepareAvatarPaint,
 } from "../../../demo/apps/asset-lab/src/avatar";
 import { defaults } from "../../../demo/apps/asset-lab/src/contracts";
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 
 export function prepareAvatar() {
-  return Promise.all([prepareFace(), loadValleyClips(), import("../../../demo/apps/web/src/avatar/valley-rig")]);
+  return Promise.all([
+    prepareFace(), prepareAvatarPaint(assetScope), loadValleyClips(),
+    import("../../../demo/apps/web/src/avatar/valley-rig"),
+  ]);
 }
 
 // The gallery owns the mesh factory and the decoded wardrobe atlases. Sharing
@@ -30,7 +34,8 @@ export function traveler(id, { labelLayer } = {}) {
   const scope = new ResourceScope();
   const body = new Group();
   const fittedAvatar = new Group();
-  fittedAvatar.scale.setScalar(1.94 / valleyAvatar.height);
+  const avatarScale = 1.94 / valleyAvatar.height;
+  fittedAvatar.scale.setScalar(avatarScale);
   body.add(fittedAvatar);
 
   const settings = defaults(valleyAvatar.controls);
@@ -47,16 +52,24 @@ export function traveler(id, { labelLayer } = {}) {
   );
   specimen.apply(settings);
   const ready = specimen.select();
-  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true };
+  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionDistance: 0 };
+  let gaitSpeed = 0;
+  let travelDistance = 0;
 
-  const pose = (dt, speed) => {
-    const clip = speed < 0.12 ? "Idle" : speed < 3.7 ? "Walk" : "Run";
+  const pose = (dt, distance, reset = false) => {
+    if (reset) gaitSpeed = travelDistance = 0;
+    else if (dt > 0) gaitSpeed += (distance / dt - gaitSpeed) * -Math.expm1(-18 * dt);
+    if (!reset) travelDistance += distance;
+    const runThreshold = settings.clip === "Run" ? 1.6 : 1.85;
+    const clip = gaitSpeed < 0.035 ? "Idle" : gaitSpeed < runThreshold ? "Walk" : "Run";
     if (clip !== settings.clip) {
       settings.clip = clip;
       specimen.apply(settings);
     }
     sample.dt = dt;
     sample.seconds += dt;
+    sample.reset ||= reset;
+    sample.locomotionDistance = reset ? 0 : distance / avatarScale;
     specimen.sample(sample);
     sample.reset = false;
   };
@@ -77,12 +90,8 @@ export function traveler(id, { labelLayer } = {}) {
     body,
     name,
     ready,
-    phase: sample.seconds,
-    amount: 0,
-    velocityX: 0,
-    velocityZ: 0,
-    last: 0,
     pose,
+    locomotion: () => ({ clip: settings.clip, speed: gaitSpeed, distance: travelDistance }),
     inspect: specimen.inspect,
     dispose() {
       name.remove();

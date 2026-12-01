@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createServer } from "vite";
 
 const loader = await createServer({
@@ -64,6 +66,36 @@ try {
   }
   assert.ok(Math.abs(results[0].cycles - results[2].cycles) < 0.05);
   console.log("Avatar continuity at 30/60/120 Hz:", results);
+
+  const { ValleyAvatarRig } = await loader.ssrLoadModule("/apps/web/src/avatar/valley-rig.ts");
+  const bytes = await readFile(new URL("../apps/asset-lab/src/assets/motion/painted-valley-clips.glb", import.meta.url));
+  const { scene, animations } = await new GLTFLoader().parseAsync(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "",
+  );
+  const modelScale = 1.94 / 20.4;
+  for (const [clip, speed, expectedStride] of [["Walk", 0.72, 0.985], ["Run", 5, 2.599]]) {
+    for (const hz of [30, 60, 120]) {
+      const rig = new ValleyAvatarRig(scene, animations);
+      rig.sample(clip, 133, 0, 1, 0, true, true, 0, 0);
+      const duration = rig.duration;
+      const metresPerCycle = rig.cycleDistance * modelScale;
+      assert.ok(Math.abs(metresPerCycle - expectedStride) < 0.001, `${clip} fitted stride ${metresPerCycle}`);
+      assert.equal(rig.time, 0);
+      let cycles = 0;
+      const dt = 1 / hz;
+      for (let i = 1; i <= 2 * hz; i++) {
+        const before = rig.time / duration;
+        rig.sample(clip, 133 + i * dt, dt, 1, 0, true, false, 0, speed * dt / modelScale);
+        cycles += (rig.time / duration - before + 1) % 1;
+      }
+      assert.ok(Math.abs(cycles * metresPerCycle - speed * 2) < 1e-8, `${clip} stride drift at ${hz} Hz`);
+      const stopped = rig.time;
+      rig.sample(clip, 136, dt, 1, 0, true, false, 0, 0);
+      assert.ok(Math.abs(rig.time - stopped) < 1e-9, `${clip} stepped with no displacement`);
+      rig.dispose();
+    }
+  }
+  console.log("Painted Valley clip travel matches avatar displacement at 30/60/120 Hz.");
 } finally {
   await loader.close();
 }

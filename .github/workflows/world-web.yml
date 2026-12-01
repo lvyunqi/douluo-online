@@ -33,6 +33,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node scripts/bake-districts.mjs --check
       - run: node scripts/bake-roads.mjs --check
+      - run: node scripts/guest-motion-smoke.mjs
       - run: npm run build
       - name: Build and stage the online asset lab
         working-directory: demo

@@ -11,6 +11,23 @@ const locomotion = /^(Walk(?:_|$)|Jog(?:_|$)|Run$|Sprint$)/;
 const restPoint = (id: number) => new Vector3(...femaleAvatarBindPoint(id)).multiplyScalar(unit);
 const one = new Vector3(1, 1, 1);
 const skinMatrix = new Matrix4();
+const cyclesByClip = new WeakMap<AnimationClip, number>();
+
+function rootTravel(clip: AnimationClip) {
+  const cached = cyclesByClip.get(clip);
+  if (cached !== undefined) return cached;
+  const track = clip.tracks.find(({ name }) => name === "root.position");
+  let distance = 0;
+  if (track) {
+    const { values } = track;
+    // Only the horizontal motion contributes to the distance between steps.
+    for (let i = 3; i < values.length; i += 3) {
+      distance += Math.hypot(values[i] - values[i - 3], values[i + 2] - values[i - 1]);
+    }
+  }
+  cyclesByClip.set(clip, distance);
+  return distance;
+}
 
 function worldPoint(node: Object3D) {
   return new Vector3().setFromMatrixPosition(node.matrixWorld);
@@ -185,11 +202,14 @@ export class ValleyAvatarRig {
   get clip() { return this.playing?.getClip().name ?? "Idle"; }
   get time() { return this.playing?.time ?? 0; }
   get duration() { return this.playing?.getClip().duration ?? 0; }
+  get cycleDistance() { return this.playing && locomotion.test(this.clip) ? rootTravel(this.playing.getClip()) * this.scale : 0; }
 
-  sample(clip: string, seconds: number, dt: number, speed: number, heading: number, loop: boolean, reset: boolean, wind: number) {
+  sample(clip: string, seconds: number, dt: number, speed: number, heading: number, loop: boolean, reset: boolean, wind: number,
+    distance?: number) {
     const previous = this.playing;
     const next = this.actions.get(clip);
     if (!next) throw new Error(`Painted Valley clip not found: ${clip}`);
+    const cycle = distance !== undefined && locomotion.test(clip) ? rootTravel(next) * this.scale : 0;
     const changed = previous?.getClip() !== next || reset;
     if (changed) {
       this.fadeTime = previous && !reset ? 0 : transition;
@@ -204,11 +224,12 @@ export class ValleyAvatarRig {
       previous?.stop();
       this.playing = this.mixer.clipAction(next).reset().play();
       this.playing.time = reset || !previous
-        ? loop ? wrap(seconds * speed, next.duration) : Math.min(seconds * speed, next.duration)
+        ? cycle > 0 ? 0 : loop ? wrap(seconds * speed, next.duration) : Math.min(seconds * speed, next.duration)
         : locomotion.test(clip) && locomotion.test(previousClip!.name) ? phase * next.duration : 0;
     }
     const playing = this.playing!;
-    const time = playing.time + dt * speed;
+    const advance = cycle > 0 && distance !== undefined ? distance / cycle * next.duration : dt * speed;
+    const time = playing.time + advance;
     playing.time = loop ? wrap(time, next.duration) : Math.min(time, next.duration);
     this.mixer.update(0);
     this.fadeTime = Math.min(transition, this.fadeTime + dt);

@@ -45,6 +45,8 @@ export interface Sample {
   dt: number;
   reset: boolean;
   paused?: boolean;
+  /** Horizontal distance traveled in the avatar's model units. */
+  locomotionDistance?: number;
 }
 
 export interface Specimen {

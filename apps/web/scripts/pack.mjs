@@ -13,7 +13,7 @@ for (const file of await readdir("dist", { recursive: true, withFileTypes: true 
   if (!file.isFile()) continue;
   const path = join(file.parentPath, file.name);
   const data = await readFile(path);
-  if (!/\.(?:html|js|css|json|glb)$/.test(file.name)) {
+  if (!/\.(?:html|js|css|json|glb|bin)$/.test(file.name)) {
     total += data.length;
     continue;
   }

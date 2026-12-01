@@ -2,6 +2,8 @@ import * as T from "three";
 import { FixedStepAccumulator } from "@worldforge/web";
 import { traveler, prepareAvatar } from "./traveler.js";
 import { Guests } from "./guests.js";
+import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/guest-motion.js";
+import { loadGuestNavigation } from "./world/guest-navigation.js";
 import { Controls } from "./controls.js";
 import { createMapHud } from "./world/map-hud.js";
 import { createRenderQuality } from "./world/render-quality.js";
@@ -195,10 +197,14 @@ async function enter() {
   const controls = new Controls(canvas, el("stick"));
   const actors = new Map();
   const aim = new T.Vector3(), focus = new T.Vector3(), anchor = new T.Vector3(), boom = new T.Vector3();
-  const axes = { x: 0, z: 0 }, movement = new T.Vector3(), probe = new T.Vector3();
-  const stepper = new FixedStepAccumulator(1000 / 30, 4);
+  const axes = { x: 0, z: 0 }, motion = { x: 0, z: 0 };
+  const probe = new T.Vector3();
+  const stepper = new FixedStepAccumulator(TICK_MS, 4);
+  const snapshotClock = new SnapshotClock();
+  const navigation = loadGuestNavigation();
+  void navigation.catch(() => {});
   const step = { steps: 0, alpha: 0, droppedSteps: 0 };
-  let localId = 0, transport, region, map;
+  let localId = 0, transport, region, map, prediction;
   let width = 1, height = 1, elapsed = 0, fps = 0, frameCount = 0, meter = 0;
   let previous = performance.now(), readyAt = 0, activeSurvey = "gate", playing = true;
   let cameraDistance = 0;
@@ -226,8 +232,17 @@ async function enter() {
     return a;
   }
 
-  function setActors(frame, id, reset) {
+  function resetLocal(x, z) {
+    const actor = actors.get(localId);
+    prediction.reset(x, z);
+    actor.motionDistance = 0;
+    actor.motionReset = true;
+    stepper.reset();
+  }
+
+  function setActors(frame, id, reset, serverTick, ack, receivedAt) {
     localId = id;
+    const time = frame.length ? snapshotClock.push(serverTick, receivedAt, reset) : 0;
     const present = new Set();
     for (const p of frame) {
       present.add(p.id);
@@ -236,13 +251,22 @@ async function enter() {
         actor = addTraveler(p.id);
         actor.name.classList.toggle("mine", p.id === id);
         actor.body.rotation.y = controls.yaw + Math.PI;
-        map.mapPosition(actor.body.position, p.x, p.z);
+        map.mapPosition(actor.body.position, p.x / 100, p.z / 100);
+        actor.trail = p.id === id ? null : new GuestTrail();
+        actor.motionReset = true;
       }
-      actor.x = p.x;
-      actor.z = p.z;
-      actor.last = performance.now();
-      if (reset && p.id === id) {
-        map.mapPosition(actor.body.position, p.x, p.z);
+      actor.x = p.x / 100;
+      actor.z = p.z / 100;
+      if (p.id !== id) {
+        if (actor.trail.push(p.x, p.z, time)) actor.motionReset = true;
+      } else if (reset) {
+        resetLocal(p.x, p.z);
+        map.mapPosition(actor.body.position, actor.x, actor.z);
+        focus.copy(actor.body.position).y += 1.25;
+        cameraDistance = 0;
+      } else if (prediction.reconcile(p.x, p.z, ack)) {
+        actor.motionReset = true;
+        map.mapPosition(actor.body.position, prediction.x / 100, prediction.z / 100);
         focus.copy(actor.body.position).y += 1.25;
         cameraDistance = 0;
       }
@@ -271,6 +295,8 @@ async function enter() {
     const actor = actors.get(localId);
     map.mapPosition(actor.body.position, z - map.ORIGIN_Z, map.ORIGIN_X - x);
     region.move(actor.body.position, actor.body.position.x, actor.body.position.z);
+    resetLocal(Math.round((actor.body.position.z - map.ORIGIN_Z) * 100),
+      Math.round((map.ORIGIN_X - actor.body.position.x) * 100));
     actor.body.rotation.y = yaw + Math.PI;
     focus.copy(actor.body.position).y += 1.25;
     Object.assign(controls, { yaw, distance, pitch });
@@ -324,50 +350,57 @@ async function enter() {
     }
   }
 
-  function tick(dt, now) {
-    stepper.advance(dt * 1000, step);
+  function turn(actor, dx, dz, blend) {
+    if (dx === 0 && dz === 0) return;
+    const angle = Math.atan2(-dz, dx) - actor.body.rotation.y;
+    actor.body.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
+  }
+
+  function tick(dt, now, realDt) {
+    stepper.advance(realDt * 1000, step);
     controls.sample(axes);
+    transport?.ping(now);
     const own = actors.get(localId);
+    const turnBlend = 1 - Math.exp(-dt * 12);
     if (own) {
-      const pos = own.body.position, x = pos.x, z = pos.z;
+      const pos = own.body.position;
       for (let n = 0; n < step.steps; n++) {
-        probe.copy(pos);
-        region.move(probe, pos.x + axes.x / 6, pos.z + axes.z / 6);
-        if (transport?.ready) {
-          const dx = (probe.z - pos.z) * 6, dz = (pos.x - probe.x) * 6;
-          const scale = Math.max(1, Math.hypot(dx, dz));
-          transport.input(dx / scale, dz / scale, now);
+        let dx = axes.z, dz = -axes.x;
+        if (dx || dz) {
+          // Keep local foliage and step-height constraints during input sampling.
+          // Reconciliation reuses the already-quantized command.
+          const x = map.ORIGIN_X - prediction.z / 100;
+          const z = map.ORIGIN_Z + prediction.x / 100;
+          probe.y = pos.y;
+          region.move(probe, x + axes.x / 6, z + axes.z / 6);
+          const movedX = (probe.z - z) * 6, movedZ = (x - probe.x) * 6;
+          const scale = Math.max(1, Math.hypot(movedX, movedZ) / Math.hypot(dx, dz));
+          dx = movedX / scale;
+          dz = movedZ / scale;
         }
-        pos.copy(probe);
+        prediction.step(Math.round(dx * 127), Math.round(dz * 127), transport?.command);
       }
-      if (transport?.ready) {
-        const blend = 1 - Math.exp(-dt * 7);
-        const lead = Math.min(0.14, Math.max(0, (now - own.last) / 1000) + transport.rtt / 2000);
-        const serverX = map.ORIGIN_X - own.z + axes.x * 5 * lead;
-        const serverZ = map.ORIGIN_Z + own.x + axes.z * 5 * lead;
-        region.move(pos, pos.x + (serverX - pos.x) * blend, pos.z + (serverZ - pos.z) * blend);
-      }
-      const distance = Math.hypot(pos.x - x, pos.z - z);
-      own.amount += (Math.min(1, distance / Math.max(dt, 0.001) / 5) - own.amount) * (1 - Math.exp(-dt * 9));
-      if (distance > 0.003) {
-        const angle = Math.atan2(pos.x - x, pos.z - z) - own.body.rotation.y;
-        own.body.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * 10));
-      }
+      const travelled = prediction.sample(motion, step.alpha, dt);
+      map.mapPosition(pos, motion.x / 100, motion.z / 100, pos.y);
+      turn(own, prediction.dx, prediction.dz, turnBlend);
+      own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset);
+      own.motionDistance = travelled;
+      own.motionReset = false;
     }
+    const renderTime = snapshotClock.sample(now);
     for (const [id, actor] of actors) {
-      if (id !== localId) {
-        const pos = actor.body.position;
-        map.mapPosition(movement, actor.x, actor.z, pos.y);
-        const dx = movement.x - pos.x, dz = movement.z - pos.z;
-        const blend = 1 - Math.exp(-dt * 11);
-        actor.amount += (Math.min(1, Math.hypot(dx, dz) * 2.2) - actor.amount) * blend;
-        if (Math.hypot(dx, dz) > 0.01) {
-          const angle = Math.atan2(dx, dz) - actor.body.rotation.y;
-          actor.body.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
-        }
-        region.move(pos, pos.x + dx * blend, pos.z + dz * blend);
-      }
-      for (let n = 0; n < step.steps; n++) actor.pose(1 / 30, actor.amount * 5);
+      if (id === localId) continue;
+      const pos = actor.body.position;
+      const x = (pos.z - map.ORIGIN_Z) * 100;
+      const z = (map.ORIGIN_X - pos.x) * 100;
+      actor.trail.sample(motion, renderTime);
+      const dx = motion.x - x, dz = motion.z - z;
+      const distance = Math.hypot(dx, dz) / 100;
+      const reset = actor.motionReset || distance > Math.max(1, dt * 10);
+      if (!reset && distance > .0001) turn(actor, dx, dz, turnBlend);
+      map.mapPosition(pos, motion.x / 100, motion.z / 100, reset ? -Infinity : pos.y);
+      actor.pose(dt, reset ? 0 : distance, reset);
+      actor.motionReset = false;
     }
   }
 
@@ -378,7 +411,10 @@ async function enter() {
       position: p?.toArray(), camera: camera.position.toArray(), survey: activeSurvey,
       geography: p && map.chartLocation(p.x, p.z),
       quality: quality.snapshot(),
-      players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z })),
+      players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray() })),
+      movement: prediction && { pending: prediction.pending, distance: prediction.distance,
+        correction: Math.hypot(prediction.offsetX, prediction.offsetZ) / 100,
+        gait: actors.get(localId)?.locomotion() },
       ...(region?.stats() ?? {}),
     };
   }
@@ -411,15 +447,15 @@ async function enter() {
     // position before sampling neighbourhood geometry, including on a reload.
     let resolveStart;
     start = new Promise((resolve) => { resolveStart = resolve; });
-    transport = new Guests((players, id, reset) => {
+    transport = new Guests((players, id, reset, tick, ack, receivedAt) => {
       if (region) {
-        setActors(players, id, reset);
+        setActors(players, id, reset, tick, ack, receivedAt);
         return;
       }
-      bufferedFrame = [players, id, true];
+      bufferedFrame = [players, id, true, tick, ack, receivedAt];
       const self = players.find((player) => player.id === id);
       if (self) {
-        resolveStart?.(map.arrivalView(map.ORIGIN_X - self.z, map.ORIGIN_Z + self.x, arrival?.id));
+        resolveStart?.(map.arrivalView(map.ORIGIN_X - self.z / 100, map.ORIGIN_Z + self.x / 100, arrival?.id));
         resolveStart = undefined;
       }
     }, onConnectionStatus, arrival?.route, (event) => {
@@ -428,12 +464,15 @@ async function enter() {
       else bufferedCrater = [event, now];
     });
   }
-  [region] = await Promise.all([
+  const loaded = await Promise.all([
     map.createMajoRegion({ scene, camera, renderer, mobile: touchDevice, lab, start, progress: (label) => {
       if (packageStates.scene === "loading") loadMessage.textContent = label;
     } }),
     avatar,
+    navigation,
   ]);
+  region = loaded[0];
+  prediction = new GuestPrediction(loaded[2]);
   resize();
   setPackageState("scene", "ready");
   if (lab) {
@@ -514,7 +553,7 @@ async function enter() {
     if (!playing) return;
     if (!lab && gameStarted && !document.hidden) quality.update(realDt);
     elapsed += dt;
-    tick(dt, now);
+    tick(dt, now, realDt);
     draw(dt, now);
   }
   requestAnimationFrame(frame);

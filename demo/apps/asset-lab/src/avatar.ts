@@ -9,7 +9,7 @@ import { femaleAvatarBindPoint, femaleHeadOffsetY, fitFemaleAvatar } from "../..
 import { buildBody, buildHair, buildOutfit, hairAtlas, hairLabels, outfitAtlas, outfitLabels, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import { AvatarMotion, avatarBoneCount, avatarBoneSegmentCount, avatarJoints } from "../../web/src/avatar/motion";
 import { AvatarSurface, AvatarWardrobe, type AvatarPart } from "../../web/src/avatar/render";
-import type { AvatarAtlasId } from "../../web/src/avatar/wardrobe-atlas";
+import { avatarAtlasIds, type AvatarAtlasId } from "../../web/src/avatar/wardrobe-atlas";
 import type { ValleyAvatarRig } from "../../web/src/avatar/valley-rig";
 import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./contracts";
 import { type DouluoShared } from "./douluo-catalog";
@@ -38,6 +38,17 @@ function createAvatarAssets(scope: ResourceScope) {
 }
 
 const avatarAssets = new WeakMap<ResourceScope, ReturnType<typeof createAvatarAssets>>();
+
+function getAvatarAssets(scope: ResourceScope) {
+  let assets = avatarAssets.get(scope);
+  if (!assets) avatarAssets.set(scope, assets = createAvatarAssets(scope));
+  return assets;
+}
+
+export function prepareAvatarPaint(scope: ResourceScope) {
+  const { atlases } = getAvatarAssets(scope);
+  return Promise.all(avatarAtlasIds.map((id) => atlases.load(id)));
+}
 const bindHipWidth = femaleAvatarBindPoint(avatarJoints.legs[1][0])[0] - femaleAvatarBindPoint(avatarJoints.legs[0][0])[0];
 const bindShoulderWidth = femaleAvatarBindPoint(avatarJoints.arms[1][0])[0] - femaleAvatarBindPoint(avatarJoints.arms[0][0])[0];
 function bindLength(a: number, b: number) {
@@ -84,8 +95,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
   tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
   height: 20.4, width: 14.5, viewElevation: valley ? 8 : 19, controls, liveControls: true,
   mount({ scene, scope, assetScope = scope, redraw }, x, z) {
-    let assets = avatarAssets.get(assetScope);
-    if (!assets) avatarAssets.set(assetScope, assets = createAvatarAssets(assetScope));
+    const assets = getAvatarAssets(assetScope);
     const { ink, atlases } = assets;
     const faces = valley ? assets.femaleFaces : assets.faces;
     const hairParts = valley ? assets.hairstyles.female : assets.hairstyles.modular;
@@ -139,7 +149,8 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
       if (imported) {
         const clip = String(settings.clip);
         const scrub = paused === true && (clip !== imported.clip || heading !== imported.yaw);
-        imported.sample(clip, seconds, dt, Number(settings.speed), heading, settings.loop === true, reset || scrub, wind);
+        imported.sample(clip, seconds, dt, Number(settings.speed), heading, settings.loop === true, reset || scrub, wind,
+          next.locomotionDistance);
         avatar.group.rotation.y = imported.yaw;
       } else if (pose && preview && motion) {
         preview.sample(next, "female", settings.action as HeroAction, heading);
@@ -230,6 +241,7 @@ function avatarExhibit(valley: boolean): Exhibit<DouluoShared> {
           bindThighLength, bindShinLength, bindNeckLength, headOffsetY: femaleHeadOffsetY,
           clips: imported?.readyClips ?? 0, clip: imported?.clip ?? String(settings.clip),
           clipTime: imported?.time ?? 0, duration: imported?.duration ?? 0,
+          cycleDistance: imported?.cycleDistance ?? 0,
           groundOffset: imported?.floorCorrection ?? 0,
         } : { action: motion!.action, pose: motion!.phase, height: preview!.lift }),
         blink: avatar.expression.x, smile: avatar.expression.y,

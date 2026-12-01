@@ -22,6 +22,12 @@
 
 极北之地的首个落脚点位于北向 32.6 km，为游戏选位。龙城连往雪原的驿道长 14.92 km。南缘约海拔 360 m，设有木屋与石墙，往北三条支脊形成约 830 m 的主峰。雪线随纬度降低，舆图、岩面、积雪和植被上限共用同一条曲线。坡脚沿用参考项目的雪松和雪岩，按地块种子布置。
 
+## 联机移动
+
+正式版和服务端都按 30 Hz 移动。每条输入包含两个有符号方向分量和一个 16 位序号，服务端每步最多消费一条。服务端约每 100 ms 发一次快照，附带模拟 tick 及收件人已执行的输入序号。客户端从确认坐标重放尚未执行的输入。建筑和码头横向碰撞读取与 Rust 相同的烘焙数据。本机显示位置由前后两个模拟点插值，校正偏差单独衰减，镜头跟随显示位置。
+
+其他游客沿服务端 tick 播放，约留出 200 ms 缓冲。缺少下一份快照时停在最后确认位置。脚步沿实际水平位移推进，碰墙时停步，网络校正的位移不计入步幅。`eastGate.snapshot()` 返回显示位置、服务端位置、未确认命令数和步态累计距离。
+
 ## 展台及验收
 
 - [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo) · [星罗广场](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo-square)

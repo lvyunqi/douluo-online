@@ -59,7 +59,6 @@ export class Guests {
     this.socket = socket;
     this.id = 0;
     this.ready = false;
-    this.lastSent = -Infinity;
     this.probeAt = -Infinity;
     this.rtt = 0;
     socket.binaryType = "arraybuffer";
@@ -67,26 +66,28 @@ export class Guests {
     let reason = "连接中断，正在重连";
     socket.onopen = () => {
       const data = new Uint8Array(this.arrival === undefined ? 33 : 34);
-      data[0] = 1;
+      data[0] = 7;
       data.set(guestKey(), 1);
       if (this.arrival !== undefined) data[33] = this.arrival;
       socket.send(data);
     };
     socket.onmessage = ({ data }) => {
       if (socket !== this.socket) return;
+      if (!(data instanceof ArrayBuffer) || !data.byteLength) return;
       const view = new DataView(data);
       const type = view.getUint8(0);
       if (type === 1 && view.byteLength === 5)
         this.id = view.getUint32(1, true);
-      if (type === 2 && this.id && (view.byteLength - 1) % 12 === 0) {
+      if (type === 8 && this.id && view.byteLength >= 7 && (view.byteLength - 7) % 12 === 0) {
         const players = [];
-        for (let at = 1; at < view.byteLength; at += 12)
+        for (let at = 7; at < view.byteLength; at += 12)
           players.push({
             id: view.getUint32(at, true),
-            x: view.getInt32(at + 4, true) / 100,
-            z: view.getInt32(at + 8, true) / 100,
+            x: view.getInt32(at + 4, true),
+            z: view.getInt32(at + 8, true),
           });
-        this.onFrame(players, this.id, !this.ready);
+        this.onFrame(players, this.id, !this.ready, view.getUint32(1, true),
+          view.getUint16(5, true), performance.now());
         this.arrival = undefined;
         if (!this.ready) this.onStatus("");
         this.ready = true;
@@ -99,7 +100,7 @@ export class Guests {
         view.getUint16(1, true) === this.probeId
       )
         this.rtt = Math.round(performance.now() - this.probeAt);
-      if (type === 4)
+      if (type === 4 && view.byteLength === 2)
         reason =
           view.getUint8(1) === 2
             ? "此角色已在另一个页面，关闭后将自动进入"
@@ -128,30 +129,19 @@ export class Guests {
     this.socket.send(Uint8Array.of(6));
     return true;
   }
-  input(x, z, now) {
+  command = (seq, dx, dz) => {
     if (
       !this.ready ||
       this.socket.readyState !== WebSocket.OPEN ||
       this.socket.bufferedAmount > 2048
-    )
-      return;
-    const dx = Math.round(127 * x),
-      dz = Math.round(127 * z);
-    if (
-      dx !== this.dx ||
-      dz !== this.dz ||
-      ((dx || dz) && now - this.lastSent >= 120) ||
-      this.lastSent === -Infinity
-    ) {
-      this.socket.send(Uint8Array.of(2, dx, dz));
-      this.dx = dx;
-      this.dz = dz;
-      this.lastSent = now;
-    }
-    if (now - this.probeAt >= 2000) {
-      this.probeId = ((this.probeId ?? 0) + 1) & 65535;
-      this.probeAt = now;
-      this.socket.send(Uint8Array.of(3, this.probeId, this.probeId >> 8));
-    }
+    ) return false;
+    this.socket.send(Uint8Array.of(8, seq, seq >> 8, dx, dz));
+    return true;
+  };
+  ping(now) {
+    if (!this.ready || this.socket.readyState !== WebSocket.OPEN || now - this.probeAt < 2000) return;
+    this.probeId = ((this.probeId ?? 0) + 1) & 65535;
+    this.probeAt = now;
+    this.socket.send(Uint8Array.of(3, this.probeId, this.probeId >> 8));
   }
 }

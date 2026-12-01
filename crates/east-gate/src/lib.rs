@@ -14,7 +14,7 @@ use axum::{
     Router,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -22,7 +22,35 @@ use tokio::sync::{watch, Semaphore};
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 const LIMIT: usize = 32;
+const INPUT_BACKLOG: usize = 12;
 use navigation::Navigation;
+
+#[derive(Default)]
+struct SequencedInput {
+    received: u16,
+    acknowledged: u16,
+    queue: VecDeque<(u16, [i8; 2])>,
+}
+
+impl SequencedInput {
+    fn enqueue(&mut self, seq: u16, axes: [i8; 2]) -> bool {
+        if seq != self.received.wrapping_add(1) {
+            return false;
+        }
+        self.received = seq;
+        if self.queue.len() == INPUT_BACKLOG {
+            self.acknowledged = self.queue.pop_front().unwrap().0;
+        }
+        self.queue.push_back((seq, axes));
+        true
+    }
+
+    fn take(&mut self) -> Option<[i8; 2]> {
+        let (seq, axes) = self.queue.pop_front()?;
+        self.acknowledged = seq;
+        Some(axes)
+    }
+}
 
 #[derive(Default)]
 struct Player {
@@ -30,19 +58,28 @@ struct Player {
     z: i32,
     axes: [i8; 2],
     last_input: Option<Instant>,
+    sequenced: Option<SequencedInput>,
 }
 
 impl Player {
     fn advance(&mut self, nav: &Navigation) -> bool {
-        if self
-            .last_input
-            .is_none_or(|t| t.elapsed() > Duration::from_millis(450))
-        {
-            self.axes = [0, 0];
-        }
-        let [x, z] = self.axes.map(f64::from);
+        let (axes, acknowledged) = if let Some(input) = &mut self.sequenced {
+            let Some(axes) = input.take() else {
+                return false;
+            };
+            (axes, true)
+        } else {
+            if self
+                .last_input
+                .is_none_or(|t| t.elapsed() > Duration::from_millis(450))
+            {
+                self.axes = [0, 0];
+            }
+            (self.axes, false)
+        };
+        let [x, z] = axes.map(f64::from);
         if x == 0.0 && z == 0.0 {
-            return false;
+            return acknowledged;
         }
         let scale = (500.0 / 30.0) / x.hypot(z).max(127.0);
         let (next_x, next_z) = nav.advance(
@@ -53,7 +90,32 @@ impl Player {
         );
         let changed = (self.x, self.z) != (next_x, next_z);
         (self.x, self.z) = (next_x, next_z);
-        changed
+        changed || acknowledged
+    }
+}
+
+#[derive(Default)]
+struct Frame {
+    legacy: Bytes,
+    tick: u32,
+    acknowledgments: Vec<(i32, u16)>,
+}
+
+impl Frame {
+    fn packet(&self, id: i32, sequenced: bool) -> Bytes {
+        if !sequenced {
+            return self.legacy.clone();
+        }
+        let ack = self
+            .acknowledgments
+            .binary_search_by_key(&id, |&(id, _)| id)
+            .map_or(0, |i| self.acknowledgments[i].1);
+        let mut bytes = Vec::with_capacity(self.legacy.len() + 6);
+        bytes.push(8);
+        bytes.extend_from_slice(&self.tick.to_le_bytes());
+        bytes.extend_from_slice(&ack.to_le_bytes());
+        bytes.extend_from_slice(&self.legacy[1..]);
+        bytes.into()
     }
 }
 
@@ -61,18 +123,27 @@ impl Player {
 struct Room {
     players: BTreeMap<i32, Player>,
     dirty: bool,
+    tick: u32,
 }
 
 impl Room {
-    fn snapshot(&self) -> Bytes {
+    fn snapshot(&self) -> Arc<Frame> {
         let mut bytes = Vec::with_capacity(1 + self.players.len() * 12);
         bytes.push(2);
+        let mut acknowledgments = Vec::new();
         for (id, player) in &self.players {
             bytes.extend(id.to_le_bytes());
             bytes.extend(player.x.to_le_bytes());
             bytes.extend(player.z.to_le_bytes());
+            if let Some(input) = &player.sequenced {
+                acknowledgments.push((*id, input.acknowledged));
+            }
         }
-        bytes.into()
+        Arc::new(Frame {
+            legacy: bytes.into(),
+            tick: self.tick,
+            acknowledgments,
+        })
     }
 }
 
@@ -80,7 +151,7 @@ impl Room {
 struct Realm {
     room: Arc<Mutex<Room>>,
     db: Arc<store::Store>,
-    frames: watch::Receiver<Bytes>,
+    frames: watch::Receiver<Arc<Frame>>,
     navigation: Arc<Navigation>,
     terrain: Arc<terrain::TerrainEvents>,
     slots: Arc<Semaphore>,
@@ -90,7 +161,7 @@ struct Realm {
 
 pub fn router() -> Router {
     let room = Arc::new(Mutex::new(Room::default()));
-    let (publish, frames) = watch::channel(Bytes::new());
+    let (publish, frames) = watch::channel(Arc::new(Frame::default()));
     let world = Arc::clone(&room);
     let navigation = Arc::new(Navigation::load());
     let nav = Arc::clone(&navigation);
@@ -105,6 +176,7 @@ pub fn router() -> Router {
             for p in room.players.values_mut() {
                 moved |= p.advance(&nav);
             }
+            room.tick = room.tick.wrapping_add(1);
             room.dirty |= moved;
             phase = (phase + 1) % 3;
             if phase == 0 && room.dirty {
@@ -150,9 +222,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     else {
         return;
     };
-    if !matches!(key.len(), 33 | 34) || key[0] != 1 {
+    if !matches!(key.len(), 33 | 34) || !matches!(key[0], 1 | 7) {
         return;
     }
+    let sequenced = key[0] == 7;
     let destination = if let Some(&route) = key.get(33) {
         let Some(point) = navigation::arrival(route) else {
             return;
@@ -176,6 +249,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             slot.insert(Player {
                 x,
                 z,
+                sequenced: sequenced.then(SequencedInput::default),
                 ..Player::default()
             });
             room.dirty = true;
@@ -193,7 +267,9 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let mut hello = vec![1];
     hello.extend(id.to_le_bytes());
     let mut saved = (x, z);
-    if send(&mut socket, hello.into()).await && send(&mut socket, first).await {
+    if send(&mut socket, hello.into()).await
+        && send(&mut socket, first.packet(id, sequenced)).await
+    {
         let mut surface = realm.terrain.subscribe();
         surface.mark_changed();
         let mut flush = interval(Duration::from_secs(10));
@@ -207,11 +283,17 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                     count += 1;
                     if count > 90 {break}
                     match data[..] {
-                        [2,dx,dz] => {
+                        [2,dx,dz] if !sequenced => {
                             let mut room = realm.room.lock().unwrap();
                             let p = room.players.get_mut(&id).unwrap();
                             p.axes = [dx as i8, dz as i8];
                             p.last_input = Some(Instant::now());
+                        }
+                        [8,lo,hi,dx,dz] if sequenced => {
+                            let seq = u16::from_le_bytes([lo, hi]);
+                            let mut room = realm.room.lock().unwrap();
+                            let input = room.players.get_mut(&id).unwrap().sequenced.as_mut().unwrap();
+                            if !input.enqueue(seq, [dx as i8, dz as i8]) {break;}
                         }
                         [3,_,_] => if !send(&mut socket,data).await {break},
                         [6] => {
@@ -224,7 +306,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                 result = realm.frames.changed() => {
                     if result.is_err() {break}
                     let frame = realm.frames.borrow_and_update().clone();
-                    if !send(&mut socket,frame).await {break}
+                    if !send(&mut socket,frame.packet(id, sequenced)).await {break}
                 }
                 result = surface.changed() => {
                     if result.is_err() {break}
@@ -257,5 +339,79 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         )
     {
         eprintln!("east-gate: guest position save unavailable");
+    }
+}
+
+#[cfg(test)]
+mod movement_tests {
+    use super::{Navigation, Player, Room, SequencedInput, INPUT_BACKLOG};
+
+    #[test]
+    fn consumes_exactly_one_command_and_confirms_stationary_ticks() {
+        let nav = Navigation::load();
+        let mut input = SequencedInput::default();
+        assert!(!input.enqueue(2, [127, 0]));
+        assert!(input.enqueue(1, [127, 0]));
+        assert!(input.enqueue(2, [0, 0]));
+        let mut player = Player {
+            x: 4_612_500,
+            z: -1_755_000,
+            sequenced: Some(input),
+            ..Player::default()
+        };
+
+        assert!(player.advance(&nav));
+        assert_eq!(player.x, 4_612_517);
+        assert_eq!(player.sequenced.as_ref().unwrap().acknowledged, 1);
+        assert!(player.advance(&nav));
+        assert_eq!(player.x, 4_612_517);
+        assert_eq!(player.sequenced.as_ref().unwrap().acknowledged, 2);
+        assert!(!player.advance(&nav));
+        assert_eq!(player.x, 4_612_517);
+    }
+
+    #[test]
+    fn bounds_a_burst_and_wraps_sequence_numbers() {
+        let mut input = SequencedInput {
+            received: u16::MAX - 1,
+            acknowledged: u16::MAX - 1,
+            ..SequencedInput::default()
+        };
+        for n in 0..=INPUT_BACKLOG {
+            assert!(input.enqueue(u16::MAX.wrapping_add(n as u16), [1, 0]));
+        }
+        assert_eq!(input.acknowledged, u16::MAX);
+        assert_eq!(input.queue.len(), INPUT_BACKLOG);
+        assert_eq!(input.take(), Some([1, 0]));
+        assert_eq!(input.acknowledged, 0);
+    }
+
+    #[test]
+    fn encodes_tick_and_receiver_ack_without_changing_legacy_rows() {
+        let id = 10_000_000;
+        let tick = 123;
+        let mut room = Room {
+            tick,
+            ..Room::default()
+        };
+        room.players.insert(
+            id,
+            Player {
+                sequenced: Some(SequencedInput {
+                    acknowledged: 456,
+                    ..SequencedInput::default()
+                }),
+                ..Player::default()
+            },
+        );
+        let frame = room.snapshot();
+        let legacy = frame.packet(id, false);
+        let sequenced = frame.packet(id, true);
+        assert_eq!(legacy[0], 2);
+        assert_eq!(sequenced[0], 8);
+        assert_eq!(&sequenced[1..5], &tick.to_le_bytes());
+        assert_eq!(&sequenced[5..7], &456u16.to_le_bytes());
+        assert_eq!(&frame.packet(id + 1, true)[5..7], &[0, 0]);
+        assert_eq!(&sequenced[7..], &legacy[1..]);
     }
 }
