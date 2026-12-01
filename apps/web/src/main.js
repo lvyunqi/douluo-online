@@ -275,11 +275,11 @@ export async function startGame({
 
   function tick(dt, now, realDt) {
     stepper.advance(realDt * 1000, step);
-    controls.sample(axes);
     transport?.ping();
     const own = actors.get(localId);
     const turnBlend = 1 - Math.exp(-dt * 12);
     if (own) {
+      controls.sample(axes, own.movementPace);
       const pos = own.body.position;
       for (let n = 0; n < step.steps; n++) {
         let dx = axes.z, dz = -axes.x;
@@ -299,7 +299,8 @@ export async function startGame({
       }
       const travelled = prediction.sample(motion, step.alpha, dt);
       map.mapPosition(pos, motion.x / 100, motion.z / 100, pos.y);
-      turn(own, prediction.dx, prediction.dz, turnBlend);
+      if (prediction.dx || prediction.dz) turn(own, prediction.dx, prediction.dz, turnBlend);
+      else turn(own, axes.z, -axes.x, turnBlend);
       if (controls.takeJump(now, !own.motionReset && own.canJump) && (!transport || transport.jump())) own.startJump();
       own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround, realDt);
       own.motionDistance = travelled;

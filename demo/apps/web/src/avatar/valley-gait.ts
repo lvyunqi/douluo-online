@@ -3,12 +3,14 @@ import type { ValleyLocomotionPose } from "./valley-locomotion";
 const LAUNCH_TIME = .24;
 const LAUNCH_HOLD = .15;
 const STANDING_FLIGHT = .52;
-const MOVING_FLIGHT = .89;
+const MOVING_FLIGHT = .84;
 const JUMP_RECOVERY = .19;
+const JUMP_RUN_PACE = .89;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
-function jumpArc(phase: number, apex: number) {
+function jumpArc(phase: number, moving: boolean) {
+  const apex = moving ? .45 : .5;
   if (phase < apex) {
     const remaining = 1 - phase / apex;
     return 1 - remaining * remaining;
@@ -16,7 +18,7 @@ function jumpArc(phase: number, apex: number) {
   const descent = (phase - apex) / (1 - apex);
   const fall = descent * descent;
   // Match the ascent's flat tangent at the apex and ease the descent into contact.
-  return 1 - fall * (1 + fall * (1 - descent));
+  return 1 - fall * (1 + (moving ? .72 : 1) * fall * (1 - descent));
 }
 
 // Keep the full 5 m/s command range while giving short thumb movements more room.
@@ -46,10 +48,19 @@ export class ValleyLocomotion {
   #jumpLanding = 0;
   #jumpFlight = STANDING_FLIGHT;
   #jumpHeight = .40;
+  #runRelease = Infinity;
+  #runRamp = 0;
   #nextJumpLead?: 0 | 1;
   #jump = { phase: 0, blend: 0, recovery: 0, moving: 0, lead: 0 as 0 | 1 };
 
   get canJump() { return this.#jumpAge < 0; }
+
+  movementPace(strength: number) {
+    const pace = valleyPace(strength);
+    return strength >= this.#runRelease
+      ? pace + Math.max(0, JUMP_RUN_PACE - pace) * smooth(this.#runRamp)
+      : pace;
+  }
 
   startJump(age = 0) {
     if (!this.canJump || age < 0 || age >= MOVING_FLIGHT) return false;
@@ -70,6 +81,8 @@ export class ValleyLocomotion {
       this.#jumpAge = -1;
       this.#jumpStart = false;
       this.#nextJumpLead = undefined;
+      this.#runRelease = Infinity;
+      this.#runRamp = 0;
       this.distance = this.launches = this.jumps = this.#held = this.#still = this.#stopDistance = 0;
       return p;
     }
@@ -80,8 +93,13 @@ export class ValleyLocomotion {
     p.speed += (speed - p.speed) * -Math.expm1(-20 * dt);
     const moving = p.speed >= .065 && this.#still < .075 && (strength === undefined || strength >= .08);
     const running = p.mode === "run" || p.mode === "launch";
-    const wantsRun = strength === undefined ? p.speed >= (running ? 3.15 : 3.55)
-      : strength >= (running ? .77 : .87) && p.speed >= (running ? 1.45 : 1.8);
+    if (this.#runRelease !== Infinity && (strength === undefined || strength < this.#runRelease || this.#still >= .18)) {
+      this.#runRelease = Infinity;
+      this.#runRamp = 0;
+    }
+    let wantsRun = strength === undefined ? p.speed >= (running ? 3.15 : 3.55)
+      : strength >= this.#runRelease || (strength >= (running ? .77 : .87) && p.speed >= (running ? 1.45 : 1.8));
+    if (this.#runRelease !== Infinity) this.#runRamp = Math.min(1, this.#runRamp + dt / .22);
     this.#held = moving && wantsRun ? Math.min(LAUNCH_HOLD, this.#held + dt) : 0;
     const brisk = strength === undefined ? p.speed >= (p.mode === "walk" ? 1.38 : 1.15)
       : strength >= (p.mode === "walk" ? .46 : .41) && p.speed > .95;
@@ -93,7 +111,7 @@ export class ValleyLocomotion {
       const lead = this.#nextJumpLead ?? (p.phase < .5 ? 1 : 0);
       this.#jump.lead = lead;
       this.#jump.moving = movingJump ? clamp(.28 + takeoffSpeed * .145, 0, 1) : 0;
-      this.#jumpFlight = movingJump ? .62 + (MOVING_FLIGHT - .62) * this.#jump.moving : STANDING_FLIGHT;
+      this.#jumpFlight = movingJump ? .60 + (MOVING_FLIGHT - .60) * this.#jump.moving : STANDING_FLIGHT;
       this.#jumpHeight = movingJump ? .56 + .40 * this.#jump.moving : .40;
       this.#jumpLanding = lead * .5;
       if (movingJump) this.#nextJumpLead = lead === 0 ? 1 : 0;
@@ -113,11 +131,17 @@ export class ValleyLocomotion {
       const recovery = this.#jump.recovery = jumpLanded ? 0 : clamp((age - flight) / JUMP_RECOVERY, 0, 1);
       this.#jump.blend = smooth(Math.min(1, age / .09)) * (1 - smooth(recovery));
       p.jump = this.#jump;
-      p.lift = this.#jumpHeight * jumpArc(phase, this.#jump.moving ? .43 : .5);
+      p.lift = this.#jumpHeight * jumpArc(phase, this.#jump.moving > 0);
       p.launchProgress = 0;
       if (jumpLanded) {
         p.phase = this.#jumpLanding;
         this.#stopDistance = 0;
+        if (this.#jump.moving > 0 && moving && strength !== undefined) {
+          // Keep running while the player holds the landing input. Easing the
+          // stick back or letting go cancels the acceleration immediately.
+          this.#runRelease = Math.max(.10, strength - .15);
+          wantsRun = true;
+        }
       }
       p.mode = !moving ? "idle" : wantsRun ? "run" : brisk ? "brisk" : "walk";
     } else if (!moving) {
@@ -143,7 +167,7 @@ export class ValleyLocomotion {
 
     p.blend += ((moving ? 1 : 0) - p.blend) * -Math.expm1(-(moving ? 14 : 18) * dt);
     if (moving) {
-      const stride = p.mode === "run" || p.mode === "launch" ? clamp(p.speed * .47, 1.65, 2.40)
+      const stride = p.mode === "run" || p.mode === "launch" ? clamp(p.speed * .47, 1.15, 2.40)
         : p.mode === "brisk" ? clamp(.56 + p.speed * .34, .92, 1.74)
         : clamp(.28 + p.speed * .44, .30, .80);
       p.stride += (stride - p.stride) * -Math.expm1(-12 * dt);

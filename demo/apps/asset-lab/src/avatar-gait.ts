@@ -1,11 +1,11 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
-import { ValleyLocomotion, valleyPace } from "../../web/src/avatar/valley-gait";
+import { ValleyLocomotion } from "../../web/src/avatar/valley-gait";
 import type { ValleyLocomotionPose } from "../../web/src/avatar/valley-rig";
 import { choice, type MountContext, type Sample, type Values } from "./contracts";
 
 const movement = {
-  stand: "站立", walk: "慢走", brisk: "快走", run: "轻跃起跑",
-  jump: "原地跳跃", briskJump: "快走起跳", runJump: "奔跑起跳", chainJump: "移动连跳", slowDown: "奔跑转快走",
+  stand: "站立", pivot: "原地转身", walk: "慢走", brisk: "快走", run: "轻跃起跑",
+  jump: "原地跳跃", walkJump: "慢走跳接奔跑", briskJump: "快走跳接奔跑", runJump: "奔跑起跳", chainJump: "移动连跳", slowDown: "奔跑转快走",
 };
 const surfaces = { flat: "平地", stairs: "两级台阶", edge: "单脚踩台阶" };
 
@@ -14,9 +14,12 @@ export const gaitControls = [
   choice("surface", "脚下地形", "flat", surfaces),
 ];
 
-const input = { stand: 0, walk: 0.24, brisk: 0.63, run: 1, jump: 0, briskJump: 0.63, runJump: 1, chainJump: .56, slowDown: .65 };
+const input = { stand: 0, pivot: 0, walk: 0.24, brisk: 0.63, run: 1, jump: 0, walkJump: .26, briskJump: .63, runJump: 1, chainJump: .56, slowDown: .65 };
 const jumpAt: Partial<Record<keyof typeof input, readonly number[]>> = {
-  jump: [.24], briskJump: [.36], runJump: [.47], chainJump: [.24, 1.30],
+  jump: [.24], walkJump: [.36], briskJump: [.36], runJump: [.47], chainJump: [.24, 1.30],
+};
+const lengths: Partial<Record<keyof typeof input, number>> = {
+  walkJump: 3.4, briskJump: 5.2, runJump: 7.2, chainJump: 7.8, slowDown: 3.8,
 };
 
 // Feet and probes use the same rectangular treads as the display meshes, in metres.
@@ -40,6 +43,8 @@ export class AvatarGaitPreview {
   private cos = 1;
   private sin = 0;
   private progress = 0;
+  private travelled = 0;
+  private stopped = 0;
   private reset = true;
 
   constructor({ scene, scope }: MountContext<unknown>, readonly x: number, readonly z: number, readonly scale: number) {
@@ -94,32 +99,28 @@ export class AvatarGaitPreview {
     const effort = edge ? 0 : input[this.movement];
     const jumpTimes = edge ? undefined : jumpAt[this.movement];
     const runTime = !edge && this.movement === "slowDown" ? .43 : 0;
-    const speed = valleyPace(effort) * 5;
-    const length = this.movement === "runJump" ? 7.2 : this.movement === "chainJump" ? 4.6 : runTime ? 3.8 : 2.7;
-    const runDistance = runTime * 5;
-    const movingTime = speed ? runTime + (length - runDistance) / speed : Infinity;
-    const loop = !speed && jumpTimes ? 1.45 : movingTime + .42;
+    const length = lengths[this.movement] ?? 2.7;
+    const pivot = this.movement === "pivot";
     this.reset ||= frame.reset;
-    if (this.reset) this.progress = 0;
+    if (this.stopped >= .42 || (pivot && this.progress >= 2.8) || (!effort && jumpTimes && this.progress >= 1.45)) this.reset = true;
+    if (this.reset) this.progress = this.travelled = this.stopped = 0;
     const prev = this.progress;
-    this.progress += this.reset ? 0 : frame.dt;
-    if (this.progress >= loop) {
-      this.progress = 0;
-      this.reset = true;
-    }
-    const travelled = Math.min(this.progress, runTime) * 5 + Math.max(0, Math.min(this.progress, movingTime) - runTime) * speed;
-    const previous = Math.min(prev, runTime) * 5 + Math.max(0, Math.min(prev, movingTime) - runTime) * speed;
-    const distance = this.reset ? 0 : travelled - previous;
-    const force = this.progress < runTime ? 1 : this.progress < movingTime ? effort : 0;
-    const forward = speed ? travelled - length / 2 : 0;
+    const dt = this.reset ? 0 : frame.dt;
+    this.progress += dt;
+    if (this.travelled >= length) this.stopped += dt;
+    const force = this.progress < runTime ? 1 : this.travelled < length ? effort : 0;
+    const distance = Math.min(length - this.travelled, this.controller.movementPace(force) * 5 * dt);
+    this.travelled += distance;
+    const forward = effort ? this.travelled - length / 2 : 0;
     if (!this.reset && jumpTimes) {
       for (const start of jumpTimes)
         if (prev < start && this.progress >= start) this.controller.startJump(this.progress - start);
     }
-    const pose = this.controller.update(this.reset ? 0 : frame.dt, distance, force, this.reset);
+    const pose = this.controller.update(dt, distance, force, this.reset);
     pose.rootX = this.x * this.scale + this.sin * forward;
     pose.rootZ = this.z * this.scale + this.cos * forward;
-    pose.yaw = this.angle;
+    const turn = pivot ? Math.min(1, Math.max(0, (this.progress - .3) / 1.9)) : 0;
+    pose.yaw = this.angle + 2 * Math.PI * turn * turn * (3 - 2 * turn);
     pose.scale = this.scale;
     pose.rootY = this.groundAt(pose.rootX, pose.rootZ, this.reset ? 0 : pose.rootY);
     pose.groundAt = this.groundAt;

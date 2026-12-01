@@ -30,13 +30,14 @@ const STEP_UP = .24;
 const STEP_DOWN = .28;
 const clamp01 = (x: number) => MathUtils.clamp(x, 0, 1);
 const ease = (x: number) => x * x * (3 - 2 * x);
+const turnDelta = (target: number, from: number) => Math.atan2(Math.sin(target - from), Math.cos(target - from));
 
 const style = {
   idle:   { stance: .64, stride: .56, clearance: .040, swing: .09, elbow: .15, lean: 0, armOffset: .014 },
   walk:   { stance: .64, stride: .70, clearance: .043, swing: .135, elbow: .17, lean: .008, armOffset: .014 },
   brisk:  { stance: .47, stride: 1.52, clearance: .050, swing: .31, elbow: .36, lean: .053, armOffset: .108 },
   launch: { stance: .42, stride: 1.50, clearance: .055, swing: .19, elbow: .28, lean: .084, armOffset: .085 },
-  run:    { stance: .25, stride: 2.40, clearance: .076, swing: .26, elbow: .47, lean: .195, armOffset: -.25 },
+  run:    { stance: .25, stride: 2.40, clearance: .076, swing: .095, elbow: .21, lean: .45, armOffset: -.72 },
 };
 
 class Limb {
@@ -68,7 +69,10 @@ class Foot extends Limb {
   pitch = 0;
   kneeBend = 0;
   weight = 0;
-  idleProgress = 1;
+  idleYaw = 0;
+  yaw = 0;
+  yawSin = 0;
+  yawCos = 1;
   phase = 0;
   liftoff = 0;
 }
@@ -118,7 +122,15 @@ export class ValleyGaitRig {
   private torsoLean = 0;
   private idleTime = 0;
   private idleStep = -1;
-  private idleSupport = -1;
+  private idleSwing = -1;
+  private idleLastFoot = -1;
+  private idleTurn = false;
+  private idleProgress = 1;
+  private idleDuration = .18;
+  private idleStartYaw = 0;
+  private idleGoalYaw = 0;
+  private idlePelvisYaw = 0;
+  private previousYaw = 0;
   private wasIdle = true;
   private wasAirborne = false;
   private jumpLead: 0 | 1 | null = null;
@@ -153,11 +165,15 @@ export class ValleyGaitRig {
   }
 
   private idleTargets(pose: ValleyLocomotionPose, dt: number, reset: boolean) {
-    this.idleTime = this.wasIdle && !reset ? this.idleTime + dt : 0;
-    if (reset || !this.wasIdle) this.idleStep = -1;
-    if (reset) this.idleSupport = -1;
-    else if (!this.wasIdle) this.idleSupport = this.feet[0].planted ? 0 : this.feet[1].planted ? 1 : -1;
-    else if (this.idleSupport >= 0 && this.feet[1 - this.idleSupport].idleProgress === 1) this.idleSupport = -1;
+    const turn = !reset && dt > 0 ? turnDelta(pose.yaw, this.previousYaw) / dt : 0;
+    const turning = Math.abs(turn) > .14;
+    this.idleTime = this.wasIdle && !reset && !turning ? this.idleTime + dt : 0;
+    const entering = reset || !this.wasIdle;
+    if (entering) {
+      this.idleStep = this.idleSwing = this.idleLastFoot = -1;
+      this.idleTurn = false;
+      for (const foot of this.feet) foot.idleYaw = reset ? pose.yaw : this.previousYaw;
+    }
     let step = -1;
     let highest = .065;
     for (let i = 0; i < 2; i++) {
@@ -187,29 +203,84 @@ export class ValleyGaitRig {
       if (i === step) {
         this.toWorld(foot.goal, foot.chain[2].authored.x * pose.scale * 1.13, this.soleCenter * pose.scale + .23, pose.rootY);
         foot.goal.y += highest;
-      } else if (i === this.idleSupport) {
-        // Let the lifted foot find the floor before the supporting foot steps home.
-        foot.goal.copy(foot.point);
       }
       if (reset) {
         foot.point.copy(foot.goal);
-        foot.idleGoal.copy(foot.goal);
-        foot.start.copy(foot.goal);
-        foot.idleProgress = 1;
-      } else if (!this.wasIdle || foot.idleGoal.distanceToSquared(foot.goal) > .000225) {
-        foot.start.copy(foot.point);
-        foot.idleGoal.copy(foot.goal);
-        foot.idleProgress = foot.start.distanceToSquared(foot.idleGoal) > .000001 ? 0 : 1;
+        foot.planted = true;
       }
-      const t = foot.idleProgress = Math.min(1, foot.idleProgress + 4.8 * dt);
-      foot.point.lerpVectors(foot.start, foot.idleGoal, ease(t));
-      const shift = Math.min(.095, .19 * foot.start.distanceTo(foot.idleGoal));
-      foot.point.y += 4 * t * (1 - t) * shift;
-      foot.pitch *= reset ? 0 : Math.exp(-16 * dt);
-      foot.planted = t === 1 || i === this.idleSupport;
-      foot.swinging = false;
-      foot.weight = 1;
     }
+
+    if (!reset && this.idleSwing < 0) {
+      const [right, left] = this.feet;
+      const errorR = right.point.distanceToSquared(right.goal), errorL = left.point.distanceToSquared(left.goal);
+      const turnR = Math.abs(turnDelta(pose.yaw, right.idleYaw)) > .25;
+      const turnL = Math.abs(turnDelta(pose.yaw, left.idleYaw)) > .25;
+      const moveR = !right.planted || errorR > .04 ** 2 || turnR;
+      const moveL = !left.planted || errorL > .04 ** 2 || turnL;
+      if (moveR || moveL) {
+        const outside = Number((left.chain[2].authored.x - right.chain[2].authored.x) * turn > 0);
+        const i = right.planted !== left.planted ? Number(right.planted) : !moveR ? 1 : !moveL ? 0 :
+          this.idleLastFoot >= 0 ? 1 - this.idleLastFoot : turning ? outside : Number(errorR < errorL);
+        const foot = this.feet[i], support = this.feet[1 - i];
+        if (!support.planted) {
+          this.setGround(pose, support.point);
+          support.planted = true;
+        }
+        this.idleSwing = i;
+        this.idleTurn = turning || (i === 0 ? turnR : turnL);
+        this.idleProgress = 0;
+        this.idleDuration = this.idleTurn ? MathUtils.clamp(.19 - .017 * Math.abs(turn), .13, .18) : .21;
+        const lead = this.idleTurn ? MathUtils.clamp(turn * this.idleDuration, -.60, .60) : 0;
+        this.idleStartYaw = foot.idleYaw;
+        this.idleGoalYaw = foot.idleYaw + turnDelta(pose.yaw + lead, foot.idleYaw);
+        foot.start.copy(foot.point);
+        const x = foot.goal.x - this.x, z = foot.goal.z - this.z;
+        const c = Math.cos(lead), s = Math.sin(lead);
+        foot.idleGoal.set(this.x + c * x + s * z, foot.goal.y, this.z - s * x + c * z);
+        if (lead) this.setGround(pose, foot.idleGoal);
+      }
+    }
+
+    if (this.idleSwing >= 0) {
+      // Finish the committed swing before swapping support, even while yaw keeps changing.
+      const foot = this.feet[this.idleSwing];
+      const t = this.idleProgress = Math.min(1, this.idleProgress + dt / this.idleDuration);
+      const blend = ease(t);
+      foot.point.lerpVectors(foot.start, foot.idleGoal, blend);
+      const reach = foot.start.distanceTo(foot.idleGoal);
+      const clearance = this.idleTurn ? Math.min(.043, .013 + .11 * reach) : Math.min(.095, .018 + .17 * reach);
+      const arc = 4 * t * (1 - t);
+      foot.point.y = Math.max(foot.point.y, this.ground(pose, foot.point.x, foot.point.z)) + arc * arc * clearance;
+      foot.idleYaw = MathUtils.lerp(this.idleStartYaw, this.idleGoalYaw, blend);
+      foot.planted = t === 1;
+      if (foot.planted) {
+        this.idleLastFoot = this.idleSwing;
+        this.idleSwing = -1;
+        this.idleTurn = false;
+      }
+    }
+
+    const pitchDecay = reset ? 0 : Math.exp(-16 * dt);
+    for (const foot of this.feet) {
+      const yaw = foot.idleYaw - pose.yaw;
+      foot.yawSin = Math.sin(yaw);
+      foot.yawCos = Math.cos(yaw);
+      foot.yaw = Math.atan2(foot.yawSin, foot.yawCos);
+      foot.pitch *= pitchDecay;
+      foot.swinging = false;
+      foot.weight = foot.planted ? 1 : .25;
+    }
+  }
+
+  private alignIdlePelvis(dt: number, reset: boolean) {
+    const target = this.wasIdle ? .85 * MathUtils.clamp((this.feet[0].yaw + this.feet[1].yaw) * .5, -1.4, 1.4) : 0;
+    // Let the chest lead the turn while the hips follow the stance of the feet.
+    const yaw = this.wasIdle || reset ? target : MathUtils.damp(this.idlePelvisYaw, target, 22, dt);
+    this.idlePelvisYaw = Math.abs(yaw) < .001 ? 0 : yaw;
+    if (!this.idlePelvisYaw) return;
+    const hips = this.spine[0], chest = this.spine[3];
+    hips.joint.node.quaternion.multiply(this.q.setFromAxisAngle(hips.twistAxis, yaw));
+    chest.joint.node.quaternion.multiply(this.q.setFromAxisAngle(chest.twistAxis, -.44 * yaw));
   }
 
   private stepTargets(pose: ValleyLocomotionPose, settings: typeof style.walk, reset: boolean) {
@@ -289,7 +360,7 @@ export class ValleyGaitRig {
     const center = this.soleCenter * this.scale;
     const extent = Math.sqrt(jump.moving);
     this.idleTime = 0;
-    this.idleStep = this.idleSupport = -1;
+    this.idleStep = -1;
     for (let i = 0; i < 2; i++) {
       const foot = this.feet[i];
       const lead = i === jump.lead;
@@ -351,9 +422,10 @@ export class ValleyGaitRig {
     const depth = foot.chain[2].authored.y - this.soleY;
     const cp = Math.cos(foot.pitch), sp = Math.sin(foot.pitch);
     const pivot = this.soleCenter - foot.chain[2].authored.z;
-    return foot.ankle.set((this.ct * dx - this.st * dz) / this.scale,
+    const heel = sp * depth - cp * pivot;
+    return foot.ankle.set((this.ct * dx - this.st * dz) / this.scale + foot.yawSin * heel,
       (foot.point.y - pose.rootY) / this.scale + cp * depth + sp * pivot,
-      (this.st * dx + this.ct * dz) / this.scale + sp * depth - cp * pivot);
+      (this.st * dx + this.ct * dz) / this.scale + foot.yawCos * heel);
   }
 
   private solveFoot(foot: Foot) {
@@ -367,11 +439,14 @@ export class ValleyGaitRig {
     const d = MathUtils.clamp(length, Math.abs(foot.a - foot.b) + .015, foot.a + foot.b - .001);
     const along = (foot.a ** 2 - foot.b ** 2 + d * d) / (2 * d);
     const height = Math.sqrt(Math.max(0, foot.a ** 2 - along * along));
-    this.pole.copy(FORWARD).addScaledVector(this.axis, -this.axis.z).normalize();
+    this.pole.set(foot.yawSin, 0, foot.yawCos);
+    this.pole.addScaledVector(this.axis, -this.pole.dot(this.axis)).normalize();
     this.knee.copy(this.hip).addScaledVector(this.axis, along).addScaledVector(this.pole, height);
     this.aim(thigh, foot.first, this.v.subVectors(this.knee, this.hip));
     this.aim(calf, foot.last, this.v.copy(this.hip).addScaledVector(this.axis, d).sub(this.knee));
-    this.setWorldRotation(ankle, this.rotation.setFromAxisAngle(SIDE, foot.pitch).multiply(ankle.orientation));
+    this.rotation.setFromAxisAngle(SIDE, foot.pitch).multiply(ankle.orientation);
+    if (foot.yaw) this.rotation.premultiply(this.q.setFromAxisAngle(UP, foot.yaw));
+    this.setWorldRotation(ankle, this.rotation);
     const bend = (d * d - foot.a * foot.a - foot.b * foot.b) / (2 * foot.a * foot.b);
     foot.kneeBend = MathUtils.clamp(bend, -1, 1);
   }
@@ -402,6 +477,11 @@ export class ValleyGaitRig {
     else if (idle) this.idleTargets(pose, dt, reset);
     else this.stepTargets(pose, settings, reset);
     this.wasIdle = idle && !jumping;
+    this.previousYaw = pose.yaw;
+    if (!this.wasIdle) for (const foot of this.feet) {
+      foot.yaw = foot.yawSin = 0;
+      foot.yawCos = 1;
+    }
 
     const jumpMix = clamp01(jump?.blend ?? 0);
     const movingJump = jump?.moving ?? 0;
@@ -414,11 +494,12 @@ export class ValleyGaitRig {
     const recovery = jump?.recovery ?? 0;
     // The support leg absorbs the impact, then straightens with zero terminal velocity.
     const compression = 6.75 * recovery * (1 - recovery) ** 2;
-    const lean = MathUtils.lerp(settings.lean * blend, .022 + movingJump * (.076 - .065 * float), jumpMix) + brace * .045 + compression * .045;
+    const jumpLean = movingJump > 0 ? .17 + movingJump * .17 - float * .035 : .022;
+    const lean = MathUtils.lerp(settings.lean * blend, jumpLean, jumpMix) + brace * .045 + compression * .045;
     this.torsoLean = lean;
     for (let i = 0; i < this.spine.length; i++) {
       const { joint, rest, pitchAxis, rollAxis, twistAxis } = this.spine[i];
-      const pitch = lean * (i === 0 ? .55 : i < 4 ? .24 : -.11);
+      const pitch = lean * (i === 0 ? .54 : i < 4 ? .18 : -.17);
       const twist = (i === 0 ? .029 : i === 3 ? -.066 : 0) * twistWave;
       const roll = (i === 0 ? .012 : i === 3 ? -.016 : 0) * rollWave;
       joint.node.quaternion.slerp(rest, i > 3 ? .90 + .1 * jumpMix : 1)
@@ -426,10 +507,11 @@ export class ValleyGaitRig {
         .multiply(this.q.setFromAxisAngle(twistAxis, twist))
         .multiply(this.q.setFromAxisAngle(rollAxis, roll));
     }
+    if (this.wasIdle || this.idlePelvisYaw) this.alignIdlePelvis(dt, reset);
     for (const { joint, rest } of this.clavicles) joint.node.quaternion.copy(rest);
     for (const { joint, rest } of this.toes) joint.node.quaternion.copy(rest);
 
-    const balance = jump ? this.jumpBalance(jump) : 0;
+    const balance = (jump ? this.jumpBalance(jump) : 0) + settings.lean * (.15 * blend * (1 - jumpMix));
     this.pelvisForward = reset ? balance : MathUtils.lerp(this.pelvisForward, balance, -Math.expm1(-20 * dt));
     this.pelvis.node.position.addScaledVector(this.rootForward, this.pelvisForward / this.scale);
     this.pelvis.node.updateWorldMatrix(false, false);
@@ -486,9 +568,9 @@ export class ValleyGaitRig {
         const ankle = foot.chain[2].node.matrixWorld.elements;
         const depth = foot.chain[2].authored.y - this.soleY;
         const pitch = foot.pitch;
-        const forward = (ankle[14] - Math.sin(pitch) * depth + Math.cos(pitch) *
-          (this.soleCenter - foot.chain[2].authored.z)) * this.scale;
-        const lateral = ankle[12] * this.scale;
+        const toe = Math.cos(pitch) * (this.soleCenter - foot.chain[2].authored.z) - Math.sin(pitch) * depth;
+        const forward = (ankle[14] + toe * foot.yawCos) * this.scale;
+        const lateral = (ankle[12] + toe * foot.yawSin) * this.scale;
         const y = foot.point.y + ((ankle[13] - foot.ankle.y) * this.scale);
         return { x: this.x + this.ct * lateral + this.st * forward, y, ahead: forward - this.soleCenter * this.scale,
           z: this.z - this.st * lateral + this.ct * forward, planted: foot.planted,
@@ -496,6 +578,7 @@ export class ValleyGaitRig {
       }),
       arms: this.armRaises.map((raise, i) => ({ raise: raise * RAD_TO_DEG, abduction: this.armSpreads[i] * RAD_TO_DEG })),
       stepFoot: this.idleStep < 0 ? null : this.idleStep,
+      turnFoot: this.wasIdle && this.idleTurn ? this.idleSwing : null,
       jumpLead: this.jumpLead,
       pelvisOffset: this.pelvisY,
       pelvisForward: this.pelvisForward,

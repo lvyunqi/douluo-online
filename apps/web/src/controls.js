@@ -1,5 +1,4 @@
 import { createTouchTrail } from "./world/touch-trail.js";
-import { valleyPace } from "../../../demo/apps/web/src/avatar/valley-gait";
 
 export class Controls {
   yaw = Math.PI + 0.16;
@@ -134,7 +133,7 @@ export class Controls {
     if (available || now - this.jumpQueuedAt > 160) this.jumpQueuedAt = -Infinity;
     return available;
   }
-  sample(out) {
+  sample(out, movementPace) {
     const down = (a, b) => Number(this.keys.has(a) || this.keys.has(b));
     const keyX = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
     const keyZ = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp");
@@ -143,7 +142,7 @@ export class Controls {
     const mag = Math.hypot(x, z);
     const keyStrength = down("ShiftLeft", "ShiftRight") ? 1 : this.keys.has("KeyZ") ? .26 : .65;
     out.strength = keyboard ? keyStrength : Math.min(1, mag);
-    const speed = mag > 0 ? valleyPace(out.strength) / mag : 0;
+    const speed = mag > 0 ? movementPace(out.strength) / mag : 0;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     out.x = (x * c + z * s) * speed;
     out.z = (-x * s + z * c) * speed;

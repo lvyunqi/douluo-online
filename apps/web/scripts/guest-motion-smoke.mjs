@@ -58,7 +58,7 @@ for (const hz of [10, 30, 60, 144]) {
       const pose = gait.update(dt, valleyPace(strength) * 5 * dt, strength);
       peak = Math.max(peak, pose.lift);
       const phase = pose.jump?.phase;
-      if (phase > .76 && phase < .85) descentSpeed = Math.max(descentSpeed, (previousLift - pose.lift) / dt);
+      if (phase > .86 && phase < .96) descentSpeed = Math.max(descentSpeed, (previousLift - pose.lift) / dt);
       if (phase > .97 && phase < 1) nearGroundSpeed = Math.max(nearGroundSpeed, (previousLift - pose.lift) / dt);
       previousLift = pose.lift;
       if (pose.jump?.phase < 1) assert.equal(pose.phase, takeoffPhase);
@@ -74,8 +74,8 @@ for (const hz of [10, 30, 60, 144]) {
     }
     assert.ok(landed && (strength ? peak >= .94 && peak <= .96 : peak >= .38 && peak <= .40));
     if (strength) {
-      assert.ok(landingDistance >= 4.4 && landingDistance <= 4.5 + 5 * dt);
-      if (hz >= 60) assert.ok(nearGroundSpeed > 0 && nearGroundSpeed < descentSpeed * .85);
+      assert.ok(landingDistance >= 4.15 && landingDistance <= 4.2 + 5 * dt);
+      if (hz >= 60) assert.ok(nearGroundSpeed > 0 && nearGroundSpeed < descentSpeed);
     }
     assert.equal(gait.canJump, true);
     assert.equal(gait.pose.jump, undefined);
@@ -91,6 +91,40 @@ for (const hz of [10, 30, 60, 144]) {
   assert.equal(gait.pose.lift, 0);
   assert.equal(gait.distance, 0);
   assert.equal(gait.canJump, true);
+
+  const takeStep = (strength, seconds, blocked = false) => {
+    for (let n = 0; n < Math.ceil(hz * seconds); n++) {
+      gait.update(dt, blocked ? 0 : gait.movementPace(strength) * 5 * dt, strength);
+    }
+  };
+  for (const effort of [.26, .65]) {
+    takeStep(effort, .4);
+    assert.equal(gait.pose.mode, effort === .26 ? "walk" : "brisk");
+    assert.ok(gait.startJump());
+    takeStep(effort, .3);
+    close(gait.movementPace(effort), valleyPace(effort));
+    takeStep(effort, .95);
+    assert.equal(gait.pose.mode, "run");
+    assert.ok(gait.pose.speed > 4.3);
+    assert.equal(gait.launches, 0);
+    const released = effort === .26 ? 0 : .44;
+    close(gait.movementPace(released), valleyPace(released));
+    takeStep(released, .33);
+    close(gait.movementPace(effort), valleyPace(effort));
+  }
+
+  takeStep(0, .3);
+  assert.ok(gait.startJump());
+  takeStep(0, .2);
+  takeStep(.65, .9);
+  assert.equal(gait.pose.mode, "brisk");
+  close(gait.movementPace(.65), valleyPace(.65));
+
+  assert.ok(gait.startJump());
+  takeStep(.65, .25);
+  takeStep(.65, 1, true);
+  assert.equal(gait.pose.mode, "idle");
+  close(gait.movementPace(.65), valleyPace(.65));
 }
 
 for (const hz of [30, 60, 120, 144]) {

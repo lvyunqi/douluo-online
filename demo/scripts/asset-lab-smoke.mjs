@@ -278,14 +278,17 @@ try {
       assetLab.step(frames);
       return assetLab.inspect(id).metrics;
     }
-    return {
+    const samples = {
       walk: sample("walk", "flat", 36),
       brisk: sample("brisk", "flat", 30),
       launch: sample("run", "flat", 20),
       run: sample("run", "flat", 31),
       runJump: sample("runJump", "flat", 51),
       descent: sample("runJump", "flat", 70),
-      compressed: sample("runJump", "flat", 86),
+      compressed: sample("runJump", "flat", 83),
+      walkTakeoff: sample("walkJump", "flat", 40),
+      walkRun: sample("walkJump", "flat", 80),
+      briskRun: sample("briskJump", "flat", 86),
       chainFirst: sample("chainJump", "flat", 34),
       chainSecond: sample("chainJump", "flat", 98),
       beforeSlowDown: sample("slowDown", "flat", 25),
@@ -294,6 +297,13 @@ try {
       land: sample("jump", "flat", 58),
       step: sample("stand", "edge", 45),
     };
+    sample("pivot", "flat", 1);
+    const pivot = [];
+    for (let i = 0; i < 35; i++) {
+      assetLab.step(4);
+      pivot.push(assetLab.inspect(id).metrics.footPlacement);
+    }
+    return { ...samples, pivot };
   }, gaitId);
   assert.equal(gait.walk.gaitMode, "walk");
   assert.ok(gait.walk.footPlacement.arms.every(({ abduction }) => abduction < 10));
@@ -307,10 +317,29 @@ try {
   assert.ok(gait.runJump.gaitLift > .9);
   assert.ok(gait.runJump.footPlacement.feet.every(({ planted }) => !planted));
   assert.ok(gait.runJump.footPlacement.arms.every(({ raise }) => raise > 10));
+  assert.ok(gait.runJump.footPlacement.torsoLean > 13);
   assert.ok(gait.descent.gaitLift > 0 && gait.descent.gaitLift < gait.runJump.gaitLift);
   assert.ok(gait.descent.footPlacement.arms.every(({ abduction, raise }) => abduction > 25 && raise > 25));
   assert.equal(gait.compressed.gaitLift, 0);
   assert.ok(gait.compressed.footPlacement.pelvisOffset < -.025);
+  assert.equal(gait.walkTakeoff.gaitMode, "walk");
+  assert.ok(gait.walkTakeoff.gaitLift > .5 && gait.walkTakeoff.footPlacement.torsoLean > 10);
+  for (const sample of [gait.walkRun, gait.briskRun]) {
+    assert.equal(sample.gaitMode, "run");
+    assert.equal(sample.gaitLaunches, 0);
+    assert.ok(sample.gaitSpeed > 3);
+    assert.ok(sample.footPlacement.torsoLean > 20);
+    assert.ok(sample.footPlacement.arms.every(({ raise }) => raise < -25));
+  }
+  assert.ok(gait.pivot.every(({ feet }) => feet.some(({ planted }) => planted)));
+  assert.deepEqual([...new Set(gait.pivot.map(({ turnFoot }) => turnFoot).filter(foot => foot !== null))].sort(), [0, 1]);
+  for (let i = 1; i < gait.pivot.length; i++) {
+    const previous = gait.pivot[i - 1].feet;
+    for (const [foot, point] of gait.pivot[i].feet.entries()) {
+      if (point.planted && previous[foot].planted)
+        assert.ok(Math.hypot(point.x - previous[foot].x, point.z - previous[foot].z) < .015);
+    }
+  }
   for (const [sample, jumps] of [[gait.chainFirst, 1], [gait.chainSecond, 2]]) {
     assert.equal(sample.jumps, jumps);
     assert.ok(sample.gaitLift > .55);

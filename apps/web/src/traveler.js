@@ -90,6 +90,7 @@ export function traveler(id, { labelLayer } = {}) {
     pose,
     get canJump() { return gait.canJump; },
     get lift() { return gait.pose.lift; },
+    movementPace: (strength) => gait.movementPace(strength),
     startJump: (age) => gait.startJump(age),
     locomotion() {
       const { clip, footPlacement } = specimen.inspect();
