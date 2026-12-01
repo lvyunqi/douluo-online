@@ -30,6 +30,8 @@
 
 每个连接最多同时运行一次周期存档。坐标写入 PostgreSQL 时，连接继续收输入、发快照和回复延迟探测。断线后按顺序完成周期存档与最终坐标保存。
 
+游戏内舆图通过现有联机会话传送。服务端按地标编号校验落点，清空排队的旧移动输入，并返回坐标与移动序号。客户端收到确认后切换取景，沿用已加载的素材和全屏状态，角色坐标按联机存档流程保存。
+
 其他游客沿服务端 tick 播放，约留出 200 ms 缓冲。缺少下一份快照时停在最后确认位置。脚步沿实际水平位移推进，碰墙时停步，网络校正的位移不计入步幅。`eastGate.snapshot()` 返回显示位置、服务端位置、未确认命令数和步态累计距离。
 
 ## 展台及验收
@@ -41,6 +43,7 @@
 - [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo) · [星罗广场](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo-square)
 - `assetLab.select(id)` 选择取景点，`assetLab.setView({ yaw, pitch, distance })` 调整弧度和距离，`assetLab.snapshot()` 返回入场地形中心、当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
 - `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。
+- 设 `DOULUO_VERIFY_ATLAS_TRAVEL=1` 运行 `map-online-smoke.mjs`，验证全屏舆图连续传送、摇杆恢复和位置存档。
 - 设 `DOULUO_VERIFY_LANDMARKS=1` 回归新地标、重复进入和街区缓存。可直接打开[白虎公爵府展台](https://douluo.mryunqi.com/?view=assets&asset=world-white-tiger)。
 - 设 `DOULUO_VERIFY_ROADS=1` 检查舆图路线及[史莱克至星斗驿道展台](https://douluo.mryunqi.com/?view=assets&asset=east-trunk-road)。
 - 设 `DOULUO_VERIFY_HARBOR=1` 检查东阳港道坡度、甲板落脚、栏杆与[码头展台](https://douluo.mryunqi.com/?view=assets&asset=world-dongyang-harbor)。设 `DOULUO_VERIFY_TRAVEL=dongyang-harbor` 运行联机回归，也可[直接进入东阳港](https://douluo.mryunqi.com/?region=dongyang-harbor)。

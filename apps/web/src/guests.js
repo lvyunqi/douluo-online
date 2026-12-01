@@ -47,6 +47,7 @@ export class Guests {
     this.open();
   }
   open() {
+    this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
     const host =
       location.hostname === "douluo.mryunqi.com"
         ? "dapi.mryunqi.com"
@@ -59,6 +60,7 @@ export class Guests {
     this.socket = socket;
     this.id = 0;
     this.ready = false;
+    this.canTravel = false;
     this.probeAt = -Infinity;
     this.rtt = 0;
     socket.binaryType = "arraybuffer";
@@ -78,6 +80,21 @@ export class Guests {
       const type = view.getUint8(0);
       if (type === 1 && view.byteLength === 5)
         this.id = view.getUint32(1, true);
+      if (type === 10 && view.byteLength === 2)
+        this.canTravel = view.getUint8(1) === 1;
+      if (type === 9 && view.byteLength >= 4) {
+        const pending = this.travelRequest;
+        if (pending?.id !== view.getUint16(1, true)) return;
+        const status = view.getUint8(3);
+        if (status === 0 && view.byteLength === 14) {
+          this.#takeTravelRequest().resolve({
+            x: view.getInt32(4, true), z: view.getInt32(8, true), seq: view.getUint16(12, true),
+          });
+        } else if (status !== 0 && view.byteLength === 4) {
+          this.#takeTravelRequest().reject(new Error("暂时无法传送到这里，请稍后再试。"));
+        }
+        return;
+      }
       if (type === 8 && this.id && view.byteLength >= 7 && (view.byteLength - 7) % 12 === 0) {
         const players = [];
         for (let at = 7; at < view.byteLength; at += 12)
@@ -116,6 +133,7 @@ export class Guests {
       clearTimeout(deadline);
       if (socket !== this.socket) return;
       this.ready = false;
+      this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
       this.onTerrain(null);
       this.onFrame([], this.id, true);
       this.onStatus(reason);
@@ -123,6 +141,28 @@ export class Guests {
         this.retry = setTimeout(() => this.open(), this.backoff);
       this.backoff = Math.min(5000, this.backoff * 1.7);
     };
+  }
+  #takeTravelRequest() {
+    const request = this.travelRequest;
+    this.travelRequest = undefined;
+    clearTimeout(request?.deadline);
+    return request;
+  }
+  async travel(route) {
+    const socket = this.socket;
+    if (!this.ready || socket.readyState !== WebSocket.OPEN) throw new Error("正在重连，请稍后再试。");
+    if (!this.canTravel) throw new Error("服务器暂未开放游戏内传送。");
+    if (this.travelRequest) throw new Error("正在传送，请稍候。");
+    const id = this.travelId = ((this.travelId ?? 0) + 1) & 65535;
+    return new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => {
+        this.#takeTravelRequest().reject(new Error("传送确认超时，正在同步位置。"));
+        // A lost confirmation leaves the movement queue's base unknown until admission.
+        socket.close();
+      }, 12_000);
+      this.travelRequest = { id, resolve, reject, deadline };
+      socket.send(Uint8Array.of(9, id, id >> 8, route));
+    });
   }
   testTerrain() {
     if (!this.ready || this.socket.readyState !== WebSocket.OPEN) return false;
@@ -132,6 +172,7 @@ export class Guests {
   command = (seq, dx, dz) => {
     if (
       !this.ready ||
+      this.travelRequest ||
       this.socket.readyState !== WebSocket.OPEN ||
       this.socket.bufferedAmount > 2048
     ) return false;

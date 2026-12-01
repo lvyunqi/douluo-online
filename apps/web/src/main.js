@@ -52,7 +52,7 @@ export async function startGame({
     frameCount = 0;
     previous = meter = performance.now();
     stepper.reset();
-  });
+  }, travelTo);
   const actors = new Map();
   const aim = new T.Vector3(), focus = new T.Vector3(), anchor = new T.Vector3(), boom = new T.Vector3();
   const axes = { x: 0, z: 0 }, motion = { x: 0, z: 0 };
@@ -99,12 +99,31 @@ export async function startGame({
     return a;
   }
 
-  function resetLocal(x, z) {
+  function resetLocal(x, z, seq) {
     const actor = actors.get(localId);
-    prediction.reset(x, z);
+    prediction.reset(x, z, seq);
     actor.motionDistance = 0;
     actor.motionReset = true;
     stepper.reset();
+  }
+
+  async function travelTo(id) {
+    const destination = map.destinations.get(id);
+    if (!destination || !transport) throw new Error("这里暂时无法传送。");
+    const { x, z, seq } = await transport.travel(destination.route);
+    const own = actors.get(localId);
+    if (!own) throw new Error("连接中断，重连后可重试传送。");
+    own.x = x / 100;
+    own.z = z / 100;
+    map.mapPosition(own.body.position, own.x, own.z);
+    const feet = own.body.position;
+    const [, , yaw, distance, pitch] = map.arrivalView(feet.x, feet.z, id);
+    resetLocal(x, z, seq);
+    controls.reset();
+    Object.assign(controls, { yaw, distance, pitch });
+    own.body.rotation.y = yaw + Math.PI;
+    focus.copy(feet).y += 1.25;
+    cameraDistance = 0;
   }
 
   function setActors(frame, id, reset, serverTick, ack, receivedAt) {

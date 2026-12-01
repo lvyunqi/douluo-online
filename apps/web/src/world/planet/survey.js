@@ -12,9 +12,47 @@ const el = (id) => document.getElementById(id);
 const root = el("atlas"), canvas = el("planet");
 const params = new URLSearchParams(location.search);
 const embedded = window.parent !== window && params.get("embedded") === "1";
+const travelStatus = el("travel-status");
+const entry = travelControl("enter-region");
+const harborEntry = travelControl("enter-harbor", "dongyang-harbor");
+const fallsEntry = travelControl("enter-falls", "haotian-falls");
+const travelControls = [entry, harborEntry, fallsEntry];
+let traveling = false;
+
+function travelControl(id, destination = "") {
+  const link = el(id);
+  if (!embedded) return link;
+  const button = document.createElement("button");
+  button.id = id;
+  button.type = "button";
+  button.hidden = true;
+  button.textContent = link.textContent;
+  button.dataset.destination = destination;
+  link.replaceWith(button);
+  return button;
+}
+
+function setTravelStatus(pending, message) {
+  traveling = pending;
+  for (const button of travelControls) button.disabled = pending;
+  travelStatus.textContent = message;
+}
+
 if (embedded) {
   root.classList.add("atlas-embedded");
-  for (const link of root.querySelectorAll("a")) link.target = "_top";
+  for (const button of travelControls) {
+    button.addEventListener("click", () => {
+      const destination = button.dataset.destination;
+      if (traveling || !destinations.has(destination)) return;
+      setTravelStatus(true, "正在传送…");
+      window.parent.postMessage({ type: "atlas-travel", destination }, location.origin);
+    });
+  }
+  addEventListener("message", ({ data, origin, source }) => {
+    if (source === window.parent && origin === location.origin && data?.type === "atlas-travel-failed") {
+      setTravelStatus(false, data.message || "暂时无法传送，请重试。");
+    }
+  });
 }
 const camera = new T.PerspectiveCamera(43, 1, 0.0003, 12);
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -107,13 +145,17 @@ function select(id, animate = true) {
   for (const place of markers) place.node.toggleAttribute("aria-current", place.id === id);
   el("city-name").textContent = marker?.name ?? (id === "globe" ? "斗罗星" : "斗罗大陆");
   el("city-area").textContent = marker?.detail ?? (id === "globe" ? "周长 1,048.576 千米" : "天魂、斗灵、星罗、日月");
-  const entry = el("enter-region");
   const destination = destinations.get(id);
-  entry.href = destination ? `./?region=${id}` : "./";
+  if (embedded) {
+    entry.dataset.destination = destination?.id ?? "";
+    if (!traveling) travelStatus.textContent = "";
+  } else {
+    entry.href = destination ? `./?region=${id}` : "./";
+  }
   entry.textContent = destination ? `前往${destination.name}` : "继续旅程";
   entry.hidden = embedded && !destination;
-  el("enter-harbor").hidden = id !== "dongyang";
-  el("enter-falls").hidden = id !== "haotian";
+  harborEntry.hidden = id !== "dongyang";
+  fallsEntry.hidden = id !== "haotian";
   viewTo.copy(marker?.unit ?? center);
   const distance = id === "globe" ? 3.35 : marker ? 1.062 : 6.7;
   const zoom = marker ? 1 : overviewZoom(distance);

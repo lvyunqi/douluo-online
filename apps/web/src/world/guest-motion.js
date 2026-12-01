@@ -25,8 +25,8 @@ export class GuestPrediction {
     return (this.sent - this.ack) & 65535;
   }
 
-  reset(x, z) {
-    this.sent = this.ack = 0;
+  reset(x, z, seq = 0) {
+    this.sent = this.ack = seq;
     this.x = this.previousX = x;
     this.z = this.previousZ = z;
     this.offsetX = this.offsetZ = 0;

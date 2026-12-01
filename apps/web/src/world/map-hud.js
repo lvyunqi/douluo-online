@@ -32,14 +32,15 @@ export function createMapHud(root, touch) {
   };
 }
 
-export function createGameAtlas(game, onToggle) {
+export function createGameAtlas(game, onToggle, onTravel) {
   const panel = game.querySelector("#game-atlas");
   const link = game.querySelector("#planet-link");
   const back = panel.querySelector("#close-atlas");
   let frame;
+  let traveling = false;
 
   function close() {
-    if (!frame) return;
+    if (!frame || traveling) return;
     frame.remove();
     frame = undefined;
     panel.hidden = true;
@@ -77,5 +78,19 @@ export function createGameAtlas(game, onToggle) {
   });
   back.addEventListener("click", close);
   document.addEventListener("keydown", escape);
+  window.addEventListener("message", async ({ data, origin, source }) => {
+    if (!frame || traveling || origin !== location.origin || source !== frame.contentWindow ||
+      data?.type !== "atlas-travel" || typeof data.destination !== "string") return;
+    traveling = back.disabled = true;
+    try {
+      await onTravel(data.destination);
+    } catch (error) {
+      source.postMessage({ type: "atlas-travel-failed", message: error?.message }, origin);
+      return;
+    } finally {
+      traveling = back.disabled = false;
+    }
+    close();
+  });
   return { get open() { return Boolean(frame); } };
 }

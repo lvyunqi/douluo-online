@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "../../../demo/node_modules/playwright-core/index.mjs";
 import { destinations, ORIGIN_X, ORIGIN_Z } from "../src/world/planet/ground-chart.js";
 import { settlements } from "../src/world/planet/district-layout.js";
 import { harbor } from "../src/world/planet/harbor-layout.js";
 
 const site = new URL(process.env.DOULUO_URL || "https://douluo.mryunqi.com/");
-const verifyAtlas = process.env.DOULUO_VERIFY_ATLAS;
+const verifyAtlasTravel = process.env.DOULUO_VERIFY_ATLAS_TRAVEL === "1";
+const verifyAtlas = process.env.DOULUO_VERIFY_ATLAS ?? (verifyAtlasTravel ? "portrait" : undefined);
 const travel = process.env.DOULUO_VERIFY_TRAVEL === "1" ? "xingluo" : process.env.DOULUO_VERIFY_TRAVEL;
 const destination = travel && destinations.get(travel);
 if (travel) {
@@ -54,12 +56,64 @@ async function enterGame(page) {
     undefined, { timeout: 180_000 });
 }
 
+async function openAtlas(page) {
+  await page.locator("#planet-link").tap();
+  await page.waitForFunction(() => document.querySelector("#game-atlas iframe")?.contentWindow?.planetLab?.snapshot().ready,
+    undefined, { timeout: 60_000 });
+  return page.frameLocator("#game-atlas iframe");
+}
+
+async function teleport(page, id, destination, action) {
+  const atlas = await openAtlas(page);
+  await atlas.locator("#planet").evaluate((canvas, place) => canvas.ownerDocument.defaultView.planetLab.select(place),
+    destination.atlasId ?? destination.id);
+  await atlas.locator(action).tap();
+  await page.locator("#game-atlas iframe").waitFor({ state: "detached", timeout: 20_000 });
+  const expected = [(destination.z - ORIGIN_Z) * 100, (ORIGIN_X - destination.x) * 100];
+  const deadline = performance.now() + 10_000;
+  while (performance.now() < deadline && !peerFrames.get(id)?.every((axis, i) => axis === expected[i]))
+    await delay(100);
+  assert.deepEqual(peerFrames.get(id), expected, `Peer position after travel to ${destination.id}`);
+  const state = await page.evaluate(() => window.eastGate.snapshot());
+  assert.deepEqual([state.position[0], state.position[2]], [destination.x, destination.z]);
+  assert.equal(state.id, id);
+  assert.equal(state.online, true);
+}
+
+async function moveWithStick(page, id) {
+  const [start, end] = await page.locator("#world").evaluate((canvas) => {
+    const bounds = canvas.getBoundingClientRect();
+    const rotated = canvas.parentElement.classList.contains("landscape-fallback");
+    return [0.29, 0.12].map((fraction) => {
+      const x = canvas.clientWidth * fraction;
+      const y = canvas.clientHeight * 0.48;
+      return rotated ? { x: bounds.right - y, y: bounds.top + x } : { x: bounds.left + x, y: bounds.top + y };
+    });
+  });
+  const [x, z] = peerFrames.get(id);
+  const input = await page.context().newCDPSession(page);
+  try {
+    await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await page.locator("#stick.active").waitFor({ timeout: 5000 });
+    await input.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+    await page.waitForFunction(({ id, x, z }) => window.eastGate.snapshot().players.some((p) =>
+      p.id === id && Math.hypot(p.x * 100 - x, p.z * 100 - z) > 25), { id, x, z }, { timeout: 10_000 });
+  } finally {
+    await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await input.detach();
+  }
+  await page.locator("#stick.active").waitFor({ state: "detached", timeout: 5000 });
+}
+
 try {
   const page = await browser.newPage({
     viewport: verifyAtlas === "portrait" ? { width: 390, height: 844 } : { width: 844, height: 390 },
     isMobile: true, hasTouch: true, deviceScaleFactor: 1,
   });
   const errors = [];
+  let topNavigations = 0, gameSockets = 0;
+  page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) topNavigations++; });
+  page.on("websocket", (socket) => { if (new URL(socket.url()).pathname === "/alpha/play") gameSockets++; });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("response", (response) => { if (response.status() >= 400) errors.push(response.url()); });
   await page.goto(site.href, { waitUntil: "domcontentloaded" });
@@ -74,10 +128,7 @@ try {
     const url = page.url();
     const fullscreen = () => page.evaluate(() => Boolean(document.fullscreenElement));
     assert.equal(await fullscreen(), true);
-    await page.locator("#planet-link").tap();
-    await page.waitForFunction(() => document.querySelector("#game-atlas iframe")?.contentWindow?.planetLab?.snapshot().ready,
-      undefined, { timeout: 60_000 });
-    const atlas = page.frameLocator("#game-atlas iframe");
+    const atlas = await openAtlas(page);
     const dimensions = await atlas.locator("#planet").evaluate((canvas) => [canvas.clientWidth, canvas.clientHeight]);
     assert.deepEqual(dimensions, [844, 390]);
     await atlas.locator("#globe").tap();
@@ -152,6 +203,28 @@ try {
     assert.equal(player.terrain.footingSize, 80);
     assert.deepEqual([player.initialTerrainFocus[0], player.initialTerrainFocus[2]], [destination.x, destination.z]);
     assert.equal(await page.locator("#map-hud .hud-tracker .tt").textContent(), "昊天飞瀑");
+  }
+  if (verifyAtlasTravel) {
+    const url = page.url();
+    const navigationCount = topNavigations, socketCount = gameSockets;
+    assert.ok(socketCount > 0);
+    const first = destinations.get("xingluo");
+    const last = destinations.get("haotian-falls");
+    for (const [target, action] of [[first, "#enter-region"], [last, "#enter-falls"]]) {
+      await teleport(page, player.id, target, action);
+      assert.equal(page.url(), url);
+      assert.equal(topNavigations, navigationCount);
+      assert.equal(gameSockets, socketCount);
+      assert.equal(await page.evaluate(() => Boolean(document.fullscreenElement) && document.getElementById("loading").hidden), true);
+      if (target === first) await moveWithStick(page, player.id);
+    }
+    await page.waitForFunction(() => window.eastGate.snapshot().cascade.meshes === 5, undefined, { timeout: 15_000 });
+    assert.equal(await page.locator("#map-hud .hud-tracker .tt").textContent(), last.name);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await enterGame(page);
+    const returned = await page.evaluate(() => window.eastGate.snapshot());
+    assert.equal(returned.id, player.id);
+    assert.deepEqual([returned.position[0], returned.position[2]], [last.x, last.z]);
   }
   await page.waitForFunction(() => window.eastGate.snapshot().rtt > 0, undefined, { timeout: 45_000 });
   await page.screenshot({ path: `${output}/${travel ? `live-${travel}-phone` : "live-phone"}.jpg`, type: "jpeg", quality: 88, timeout: 45000 });

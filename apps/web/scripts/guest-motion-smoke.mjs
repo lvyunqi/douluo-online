@@ -114,8 +114,7 @@ idle.sample(out, 10060, 1000 / 60);
 assert.equal(out.x, 10000);
 
 const predicted = new GuestPrediction(flat);
-predicted.reset(0, 0);
-predicted.sent = predicted.ack = 65534;
+predicted.reset(0, 0, 65534);
 const send = () => true;
 predicted.step(127, 0, send);
 predicted.step(127, 0, send);
@@ -129,6 +128,16 @@ close(predicted.sample(out, 1, 0), before);
 assert.equal(out.x, 34);
 for (let n = 0; n < 70; n++) predicted.sample(out, 1, 1 / 60);
 assert.equal(out.x, 27);
+predicted.reset(5000, -3000, 0);
+assert.equal(predicted.pending, 0);
+assert.equal(predicted.sample(out, .5, 0), 0);
+assert.deepEqual(out, { x: 5000, z: -3000 });
+predicted.step(127, 0, (seq) => {
+  assert.equal(seq, 1);
+  return true;
+});
+assert.equal(predicted.reconcile(5017, -3000, 1), false);
+assert.equal(predicted.pending, 0);
 
 const wall = { x: 4_612_500, z: -1_755_000 };
 for (let n = 0; n < 90; n++) navigation.advance(wall, 17, 0);

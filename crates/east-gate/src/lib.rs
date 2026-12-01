@@ -23,6 +23,7 @@ use tokio::task::JoinSet;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 const LIMIT: usize = 32;
+const TRAVEL: u8 = 9;
 // Limit catch-up to 400 ms. Supersede old commands if WebSocket stalls.
 const INPUT_BACKLOG: usize = 12;
 use navigation::Navigation;
@@ -129,6 +130,17 @@ struct Room {
 }
 
 impl Room {
+    fn travel(&mut self, id: i32, route: u8, nav: &Navigation) -> Option<((i32, i32), u16)> {
+        let (x, z) = navigation::arrival(route)?;
+        let player = self.players.get_mut(&id)?;
+        let input = player.sequenced.as_mut()?;
+        (player.x, player.z) = nav.recover(x, z);
+        input.queue.clear();
+        input.acknowledged = input.received;
+        self.dirty = true;
+        Some(((player.x, player.z), input.acknowledged))
+    }
+
     fn snapshot(&self) -> Arc<Frame> {
         let mut bytes = Vec::with_capacity(1 + self.players.len() * 12);
         bytes.push(2);
@@ -219,6 +231,19 @@ async fn send(socket: &mut WebSocket, bytes: Bytes) -> bool {
     )
 }
 
+fn travel_reply(request: [u8; 2], arrival: Option<((i32, i32), u16)>) -> Bytes {
+    let [lo, hi] = request;
+    let Some(((x, z), ack)) = arrival else {
+        return Bytes::copy_from_slice(&[TRAVEL, lo, hi, 1]);
+    };
+    let mut bytes = Vec::with_capacity(14);
+    bytes.extend_from_slice(&[TRAVEL, lo, hi, 0]);
+    bytes.extend_from_slice(&x.to_le_bytes());
+    bytes.extend_from_slice(&z.to_le_bytes());
+    bytes.extend_from_slice(&ack.to_le_bytes());
+    bytes.into()
+}
+
 async fn save_position(db: &store::Store, id: i32, pos: (i32, i32)) -> bool {
     matches!(
         timeout(Duration::from_secs(3), db.save(id, pos)).await,
@@ -277,7 +302,9 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     hello.extend(id.to_le_bytes());
     let mut saved = (x, z);
     let mut saves = JoinSet::new();
-    if send(&mut socket, hello.into()).await && send(&mut socket, first.packet(id, sequenced)).await
+    if send(&mut socket, hello.into()).await
+        && (!sequenced || send(&mut socket, Bytes::from_static(&[10, 1])).await)
+        && send(&mut socket, first.packet(id, sequenced)).await
     {
         let mut surface = realm.terrain.subscribe();
         surface.mark_changed();
@@ -303,6 +330,18 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                             let mut room = realm.room.lock().unwrap();
                             let input = room.players.get_mut(&id).unwrap().sequenced.as_mut().unwrap();
                             if !input.enqueue(seq, [dx as i8, dz as i8]) {break;}
+                        }
+                        [TRAVEL, lo, hi, route] if sequenced => {
+                            let arrival = {
+                                let mut room = realm.room.lock().unwrap();
+                                let result = room.travel(id, route, &realm.navigation);
+                                if result.is_some() {
+                                    // The next snapshot sent after the travel reply must come from the new position.
+                                    realm.frames.borrow_and_update();
+                                }
+                                result
+                            };
+                            if !send(&mut socket, travel_reply([lo, hi], arrival)).await {break}
                         }
                         [3,_,_] => if !send(&mut socket,data).await {break},
                         [6] => {
@@ -358,7 +397,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
 
 #[cfg(test)]
 mod movement_tests {
-    use super::{Navigation, Player, Room, SequencedInput, INPUT_BACKLOG};
+    use super::{navigation, travel_reply, Navigation, Player, Room, SequencedInput, INPUT_BACKLOG};
 
     #[test]
     fn consumes_exactly_one_command_and_confirms_stationary_ticks() {
@@ -427,5 +466,50 @@ mod movement_tests {
         assert_eq!(&sequenced[5..7], &456u16.to_le_bytes());
         assert_eq!(&frame.packet(id + 1, true)[5..7], &[0, 0]);
         assert_eq!(&sequenced[7..], &legacy[1..]);
+    }
+
+    #[test]
+    fn travel_reuses_the_player_and_discards_queued_movement() {
+        let nav = Navigation::load();
+        let mut input = SequencedInput {
+            received: u16::MAX - 1,
+            acknowledged: u16::MAX - 1,
+            ..SequencedInput::default()
+        };
+        assert!(input.enqueue(u16::MAX, [127, 0]));
+        let mut room = Room::default();
+        room.players.insert(
+            1,
+            Player {
+                sequenced: Some(input),
+                ..Player::default()
+            },
+        );
+        room.players.insert(2, Player::default());
+
+        assert_eq!(room.travel(1, u8::MAX, &nav), None);
+        assert_eq!(room.travel(2, 4, &nav), None);
+        assert!(!room.dirty);
+        let point = navigation::arrival(4).unwrap();
+        assert_eq!(room.travel(1, 4, &nav), Some((point, u16::MAX)));
+        assert!(room.dirty);
+        assert_eq!(room.players.len(), 2);
+        let player = room.players.get_mut(&1).unwrap();
+        assert!(!player.advance(&nav));
+        assert_eq!((player.x, player.z), point);
+        assert!(player.sequenced.as_mut().unwrap().enqueue(0, [0, 127]));
+        assert!(player.advance(&nav));
+        assert_eq!(player.sequenced.as_ref().unwrap().acknowledged, 0);
+    }
+
+    #[test]
+    fn travel_reply_echoes_the_request_and_carries_authoritative_coordinates() {
+        let request = [0x21, 0x43];
+        let answer = travel_reply(request, Some(((100, -200), 300)));
+        assert_eq!(&answer[..4], &[9, 0x21, 0x43, 0]);
+        assert_eq!(&answer[4..8], &100_i32.to_le_bytes());
+        assert_eq!(&answer[8..12], &(-200_i32).to_le_bytes());
+        assert_eq!(&answer[12..], &300_u16.to_le_bytes());
+        assert_eq!(&travel_reply(request, None)[..], &[9, 0x21, 0x43, 1]);
     }
 }
