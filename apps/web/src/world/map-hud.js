@@ -31,3 +31,51 @@ export function createMapHud(root, touch) {
     resize() { applyScale(document.getElementById("game")); },
   };
 }
+
+export function createGameAtlas(game, onToggle) {
+  const panel = game.querySelector("#game-atlas");
+  const link = game.querySelector("#planet-link");
+  const back = panel.querySelector("#close-atlas");
+  let frame;
+
+  function close() {
+    if (!frame) return;
+    frame.remove();
+    frame = undefined;
+    panel.hidden = true;
+    for (const child of game.children) if (child !== panel) child.inert = false;
+    link.setAttribute("aria-expanded", "false");
+    onToggle();
+    link.focus({ preventScroll: true });
+  }
+
+  function escape(event) {
+    if (frame && event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  }
+
+  link.addEventListener("click", (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    if (frame) return;
+    const url = new URL(link.href);
+    url.searchParams.set("embedded", "1");
+    frame = document.createElement("iframe");
+    frame.title = "斗罗星舆图";
+    frame.src = url.href;
+    frame.addEventListener("load", ({ currentTarget }) => {
+      currentTarget.contentDocument?.addEventListener("keydown", escape);
+    });
+    panel.append(frame);
+    panel.hidden = false;
+    for (const child of game.children) if (child !== panel) child.inert = true;
+    link.setAttribute("aria-expanded", "true");
+    onToggle();
+    back.focus({ preventScroll: true });
+  });
+  back.addEventListener("click", close);
+  document.addEventListener("keydown", escape);
+  return { get open() { return Boolean(frame); } };
+}

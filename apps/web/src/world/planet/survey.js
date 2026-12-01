@@ -10,6 +10,12 @@ import { roads } from "./roads.js";
 
 const el = (id) => document.getElementById(id);
 const root = el("atlas"), canvas = el("planet");
+const params = new URLSearchParams(location.search);
+const embedded = window.parent !== window && params.get("embedded") === "1";
+if (embedded) {
+  root.classList.add("atlas-embedded");
+  for (const link of root.querySelectorAll("a")) link.target = "_top";
+}
 const camera = new T.PerspectiveCamera(43, 1, 0.0003, 12);
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 const scene = new T.Scene();
@@ -105,6 +111,7 @@ function select(id, animate = true) {
   const destination = destinations.get(id);
   entry.href = destination ? `./?region=${id}` : "./";
   entry.textContent = destination ? `前往${destination.name}` : "继续旅程";
+  entry.hidden = embedded && !destination;
   el("enter-harbor").hidden = id !== "dongyang";
   el("enter-falls").hidden = id !== "haotian";
   viewTo.copy(marker?.unit ?? center);
@@ -192,7 +199,7 @@ el("continent").onclick = () => select("continent");
 addEventListener("resize", resize);
 installStyle(root);
 resize();
-const initialPlace = new URLSearchParams(location.search).get("place");
+const initialPlace = params.get("place");
 select(places.some(({ id }) => id === initialPlace) ? initialPlace : "continent", false);
 void import("../../ui-fonts.css");
 

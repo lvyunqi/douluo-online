@@ -7,6 +7,7 @@ import { settlements } from "../src/world/planet/district-layout.js";
 import { harbor } from "../src/world/planet/harbor-layout.js";
 
 const site = new URL(process.env.DOULUO_URL || "https://douluo.mryunqi.com/");
+const verifyAtlas = process.env.DOULUO_VERIFY_ATLAS;
 const travel = process.env.DOULUO_VERIFY_TRAVEL === "1" ? "xingluo" : process.env.DOULUO_VERIFY_TRAVEL;
 const destination = travel && destinations.get(travel);
 if (travel) {
@@ -43,6 +44,8 @@ peer.addEventListener("message", ({ data }) => {
 });
 
 async function enterGame(page) {
+  const orientation = page.locator("#startup-orientation");
+  if (await orientation.isVisible()) await orientation.tap();
   await page.waitForFunction(() => document.getElementById("loading").hidden ||
     document.getElementById("startup-journey")?.dataset.state === "ready", undefined, { timeout: 180_000 });
   const enter = page.getByRole("button", { name: "进入游戏", exact: true });
@@ -53,7 +56,7 @@ async function enterGame(page) {
 
 try {
   const page = await browser.newPage({
-    viewport: { width: 844, height: 390 },
+    viewport: verifyAtlas === "portrait" ? { width: 390, height: 844 } : { width: 844, height: 390 },
     isMobile: true, hasTouch: true, deviceScaleFactor: 1,
   });
   const errors = [];
@@ -67,6 +70,24 @@ try {
   const player = await page.evaluate(() => window.eastGate.snapshot());
   assert.notEqual(player.id, peerId);
   assert.ok(peerFrames.has(player.id));
+  if (verifyAtlas) {
+    const url = page.url();
+    const fullscreen = () => page.evaluate(() => Boolean(document.fullscreenElement));
+    assert.equal(await fullscreen(), true);
+    await page.locator("#planet-link").tap();
+    const atlas = page.frameLocator("#game-atlas iframe");
+    await atlas.locator("#planet").waitFor();
+    const dimensions = await atlas.locator("#planet").evaluate((canvas) => [canvas.clientWidth, canvas.clientHeight]);
+    assert.deepEqual(dimensions, [844, 390]);
+    await atlas.locator("#globe").tap();
+    assert.equal(await atlas.locator("#city-name").textContent(), "斗罗星");
+    assert.equal(page.url(), url);
+    assert.equal(await fullscreen(), true);
+    await page.locator("#close-atlas").tap();
+    assert.equal(await page.locator("#game-atlas iframe").count(), 0);
+    assert.equal(await fullscreen(), true);
+    assert.equal(await page.evaluate(() => window.eastGate.snapshot().id), player.id);
+  }
   const start = peerFrames.get(peerId);
   if (destination) {
     assert.deepEqual(start, [(destination.z - ORIGIN_Z) * 100, (ORIGIN_X - destination.x) * 100]);
@@ -74,7 +95,7 @@ try {
     assert.equal(new URL(page.url()).searchParams.has("region"), false);
     const atlasId = destination.atlasId ?? travel;
     assert.equal(player.district?.id, settlements.find(({ id }) => id === atlasId)?.id);
-    assert.equal(await page.locator("#planet-link").getAttribute("href"), `./planet.html?place=${atlasId}`);
+    assert.equal(await page.locator("#planet-link").getAttribute("href"), `/planet.html?place=${atlasId}`);
   }
   if (travel !== "dongyang-harbor") {
     const bearing = start[0] <= 0 ? 255 : start[0] === 130 ? 300 : 285;

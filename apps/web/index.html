@@ -18,7 +18,7 @@
       <canvas id="world" aria-label="多人游戏场景"></canvas>
       <div id="names" aria-hidden="true"></div>
       <div id="map-hud" class="layer" hidden></div>
-      <a id="planet-link" href="./planet.html" aria-label="打开斗罗星舆图" hidden></a>
+      <a id="planet-link" href="/planet.html" aria-label="打开斗罗星舆图" aria-haspopup="dialog" aria-controls="game-atlas" aria-expanded="false" hidden></a>
       <button id="game-fullscreen" type="button" hidden>全屏</button>
       <button id="terrain-tool" type="button" hidden>检验地形</button>
 
@@ -49,6 +49,10 @@
       <div id="stick" aria-hidden="true" hidden></div>
 
       <footer id="hint" hidden></footer>
+
+      <section id="game-atlas" role="dialog" aria-modal="true" aria-label="斗罗星舆图" hidden>
+        <button id="close-atlas" type="button">返回游戏</button>
+      </section>
     </main>
 
     <div id="loading">

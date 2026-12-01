@@ -5,7 +5,7 @@ import { Guests } from "./guests.js";
 import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/guest-motion.js";
 import { loadGuestNavigation } from "./world/guest-navigation.js";
 import { Controls } from "./controls.js";
-import { createMapHud } from "./world/map-hud.js";
+import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
 
 const el = (id) => document.getElementById(id);
@@ -15,6 +15,7 @@ export async function startGame({
 }) {
   const params = new URLSearchParams(location.search);
   const canvas = el("world"), labels = el("names"), status = el("status");
+  const atlasLink = el("planet-link"), atlasPath = atlasLink.getAttribute("href");
   const surfaceTools = !lab && params.get("tools") === "terrain";
   const mapHud = createMapHud(el("map-hud"), touchDevice);
   mapHud.place("史莱克东门", "学院东门 · 猎魂路");
@@ -26,7 +27,7 @@ export async function startGame({
     el("map-hud").hidden = false;
     el("metrics").hidden = lab;
     el("stick").hidden = false;
-    el("planet-link").hidden = false;
+    atlasLink.hidden = false;
     el("terrain-tool").hidden = !surfaceTools;
     el("hint").textContent = touchDevice ? "左侧移动 · 右侧环视" : "WASD 移动 · 拖动环视";
     el("hint").hidden = false;
@@ -44,7 +45,14 @@ export async function startGame({
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
-  const controls = new Controls(canvas, el("stick"), () => gameStarted);
+  const controls = new Controls(canvas, el("stick"), () => gameStarted && !atlas.open);
+  const atlas = createGameAtlas(el("game"), () => {
+    controls.reset();
+    quality.resetSamples();
+    frameCount = 0;
+    previous = meter = performance.now();
+    stepper.reset();
+  });
   const actors = new Map();
   const aim = new T.Vector3(), focus = new T.Vector3(), anchor = new T.Vector3(), boom = new T.Vector3();
   const axes = { x: 0, z: 0 }, motion = { x: 0, z: 0 };
@@ -186,7 +194,7 @@ export async function startGame({
         if (place !== lastPlace) {
           lastPlace = place;
           mapHud.place(place.name, place.detail);
-          el("planet-link").href = place.id ? `./planet.html?place=${place.atlasId ?? place.id}` : "./planet.html";
+          atlasLink.href = place.id ? `${atlasPath}?place=${place.atlasId ?? place.id}` : atlasPath;
         }
       }
     }
@@ -445,6 +453,10 @@ export async function startGame({
     const dt = Math.min(0.1, realDt);
     previous = now;
     if (!gameStarted || !playing) return;
+    if (atlas.open) {
+      transport?.ping();
+      return;
+    }
     if (!lab && !document.hidden) quality.update(realDt);
     elapsed += dt;
     tick(dt, now, realDt);

@@ -80,6 +80,53 @@ canvas,
   font-size: 22px;
 }
 
+#game-atlas {
+  --atlas-top: env(safe-area-inset-top, 0px);
+  --atlas-right: env(safe-area-inset-right, 0px);
+  --atlas-bottom: env(safe-area-inset-bottom, 0px);
+  --atlas-left: env(safe-area-inset-left, 0px);
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: #111b30;
+}
+
+#game.landscape-fallback #game-atlas {
+  --atlas-top: env(safe-area-inset-right, 0px);
+  --atlas-right: env(safe-area-inset-bottom, 0px);
+  --atlas-bottom: env(safe-area-inset-left, 0px);
+  --atlas-left: env(safe-area-inset-top, 0px);
+}
+
+#game-atlas iframe {
+  position: absolute;
+  top: var(--atlas-top);
+  left: var(--atlas-left);
+  width: calc(100% - var(--atlas-left) - var(--atlas-right));
+  height: calc(100% - var(--atlas-top) - var(--atlas-bottom));
+  border: 0;
+}
+
+#close-atlas {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--atlas-top) + 12px);
+  left: calc(var(--atlas-left) + 16px);
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #ecd9a47a;
+  border-radius: 8px;
+  background: #0f1528;
+  color: var(--ivory);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#close-atlas:focus-visible { outline: 2px solid var(--brass-light); outline-offset: 2px; }
+
 #game-fullscreen {
   position: absolute;
   z-index: 3;

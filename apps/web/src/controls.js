@@ -14,7 +14,7 @@ export class Controls {
       stick.removeAttribute("style");
       thumb.removeAttribute("style");
     };
-    const reset = () => {
+    const reset = this.reset = () => {
       resetStick();
       this.orbitId = null;
       this.keys.clear();

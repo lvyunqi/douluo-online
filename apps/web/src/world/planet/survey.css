@@ -24,13 +24,14 @@
 .atlas-title h1 { color: var(--star); font: 600 28px/1.25 var(--ft); letter-spacing: .14em; }
 .atlas-title p { margin: 6px 0 0; font-size: 12px; letter-spacing: .28em; }
 .atlas-title .rule { margin-top: 6px; }
+.atlas-embedded .atlas-title { top: 68px; pointer-events: none; }
 
 .atlas-place.mv-paper {
   position: absolute;
   right: max(16px, calc(env(safe-area-inset-right) + 16px));
   top: max(12px, calc(env(safe-area-inset-top) + 12px));
   min-width: 138px;
-  max-width: 36vw;
+  max-width: 46%;
   padding: 10px 15px;
 }
 
@@ -51,7 +52,7 @@
   transform: translateX(-50%);
   display: flex;
   width: max-content;
-  max-width: 96vw;
+  max-width: calc(100% - 24px);
   overflow: hidden;
   border: 1px solid var(--hair2);
   border-radius: 8px;
