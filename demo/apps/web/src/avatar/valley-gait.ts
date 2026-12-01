@@ -56,7 +56,8 @@ export class ValleyLocomotion {
   #nextJumpLead?: 0 | 1;
   #jump = { phase: 0, blend: 0, recovery: 0, moving: 0, lead: 0 as 0 | 1 };
 
-  get canJump() { return this.#jumpAge < 0; }
+  // Touchdown ends the flight. The remaining recovery only blends the pose.
+  get canJump() { return !this.#jumpStart && (this.#jumpAge < 0 || this.#jumpAge >= this.#jumpFlight); }
 
   movementPace(strength: number) {
     const pace = valleyPace(strength);

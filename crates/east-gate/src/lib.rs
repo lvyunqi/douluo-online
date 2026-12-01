@@ -26,7 +26,9 @@ use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 const LIMIT: usize = 32;
 const TRAVEL: u8 = 9;
 const JUMP: u8 = 11;
-const JUMP_INTERVAL: Duration = Duration::from_millis(600);
+// The shortest flight is 520 ms. Leave room for arrival jitter between two
+// ground jumps while rejecting duplicate inputs sent in the same burst.
+const JUMP_INTERVAL: Duration = Duration::from_millis(400);
 // Limit catch-up to 400 ms. Supersede old commands if WebSocket stalls.
 const INPUT_BACKLOG: usize = 12;
 use navigation::Navigation;
@@ -535,10 +537,13 @@ mod movement_tests {
         assert_eq!(&jump[1..5], &id.to_le_bytes());
         assert_eq!(&jump[5..], &123_u32.to_le_bytes());
         assert!(room.jump(id + 1, now).is_some());
-        assert!(room.jump(id, now + Duration::from_millis(599)).is_none());
-        room.tick += 18;
+        assert!(room.jump(id, now + Duration::from_millis(399)).is_none());
+        room.tick += 12;
         let next = room.jump(id, now + JUMP_INTERVAL).unwrap();
-        assert_eq!(&next[5..], &141_u32.to_le_bytes());
+        assert_eq!(&next[5..], &135_u32.to_le_bytes());
+        assert!(room
+            .jump(id, now + JUMP_INTERVAL + Duration::from_millis(520))
+            .is_some());
         assert!(!room.dirty);
     }
 

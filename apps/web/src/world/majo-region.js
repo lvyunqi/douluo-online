@@ -87,7 +87,8 @@ surveyNames["haotian-falls"] = "昊天飞瀑";
 
 export function arrivalView(x, z, id = placeAt(x, z).id) {
   const view = surveys[id] ?? surveys[`world-${id}`] ?? surveys.gate;
-  return [x, z, view[2], view[3], view[4]];
+  const [, , yaw, distance, pitch] = view;
+  return [x, z, yaw, distance * 0.85, pitch];
 }
 
 function cameraClearance(origin, direction, distance) {

@@ -289,6 +289,11 @@ export async function startGame({
     actor.body.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
   }
 
+  function startLocalJump() {
+    const own = actors.get(localId);
+    return !own.motionReset && own.canJump && (!transport || transport.jump()) && own.startJump();
+  }
+
   function tick(dt, now, realDt) {
     stepper.advance(realDt * 1000, step);
     transport?.ping();
@@ -317,8 +322,10 @@ export async function startGame({
       map.mapPosition(pos, motion.x / 100, motion.z / 100, pos.y);
       if (prediction.dx || prediction.dz) turn(own, prediction.dx, prediction.dz, turnBlend);
       else turn(own, axes.z, -axes.x, turnBlend);
-      if (controls.takeJump(now, !own.motionReset && own.canJump) && (!transport || transport.jump())) own.startJump();
+      const wasGrounded = own.canJump;
+      if (wasGrounded) controls.tryJump(now, startLocalJump);
       own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround, realDt);
+      if (!wasGrounded && own.canJump) controls.tryJump(now, startLocalJump);
       own.motionDistance = travelled;
       own.motionReset = false;
     }
@@ -347,7 +354,7 @@ export async function startGame({
       const reset = actor.motionReset || distance > Math.max(1, dt * 10);
       if (!reset && distance > .0001) turn(actor, dx, dz, turnBlend);
       map.mapPosition(pos, motion.x / 100, motion.z / 100, reset ? -Infinity : pos.y);
-      if (!reset && actor.jumpAt !== undefined && renderTime >= actor.jumpAt) {
+      if (!reset && actor.canJump && actor.jumpAt !== undefined && renderTime >= actor.jumpAt) {
         actor.startJump((renderTime - actor.jumpAt) / 1000);
         actor.jumpAt = undefined;
       }

@@ -96,6 +96,27 @@ for (const hz of [10, 30, 60, 144]) {
   }
   assert.deepEqual(leads, [leads[0], 1 - leads[0]]);
   assert.equal(gait.jumps, leadStart + 3);
+
+  const immediate = new ValleyLocomotion();
+  assert.ok(immediate.startJump());
+  let landed = false;
+  for (let frame = 0; frame <= Math.ceil(hz * 1.2); frame++) {
+    const pose = immediate.update(dt, 0, 0);
+    if (pose.jump?.phase < 1) assert.equal(immediate.startJump(), false);
+    if (pose.jump?.phase === 1) {
+      landed = true;
+      assert.equal(immediate.canJump, true);
+      assert.ok(immediate.startJump());
+      assert.equal(immediate.jumps, 2);
+      const takeoff = immediate.update(dt, 0, 0);
+      assert.equal(takeoff.jump?.phase, 0);
+      assert.equal(immediate.canJump, false);
+      assert.equal(immediate.startJump(), false);
+      break;
+    }
+  }
+  assert.equal(landed, true);
+
   assert.ok(gait.startJump(.2));
   assert.ok(gait.update(dt, 0, 0).lift > .3);
   gait.update(dt, 0, 0, true);

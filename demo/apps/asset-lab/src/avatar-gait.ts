@@ -5,7 +5,7 @@ import { choice, type MountContext, type Sample, type Values } from "./contracts
 
 const movement = {
   stand: "站立", pivot: "原地转身", walk: "慢走", brisk: "摇杆拉满 · 快走", run: "前跳接奔跑",
-  jump: "原地跳跃", walkJump: "慢走跳接奔跑", briskJump: "快走跳接奔跑", runJump: "奔跑起跳", chainJump: "移动连跳", slowDown: "奔跑转快走",
+  jump: "原地跳跃", walkJump: "慢走跳接奔跑", briskJump: "快走跳接奔跑", runJump: "奔跑起跳", chainJump: "落地再跳", slowDown: "奔跑转快走",
 };
 const surfaces = { flat: "平地", stairs: "两级台阶", edge: "单脚踩台阶" };
 
@@ -17,7 +17,7 @@ export const gaitControls = [
 const input = { stand: 0, pivot: 0, walk: .49, brisk: 1, run: 1, jump: 0, walkJump: .26, briskJump: .72, runJump: 1, chainJump: .64, slowDown: .68 };
 const jumpAt: Partial<Record<keyof typeof input, readonly number[]>> = {
   jump: [.24], walkJump: [.36], briskJump: [.36], run: [.18], runJump: [.18, 1.28],
-  chainJump: [.24, 1.30], slowDown: [.18],
+  chainJump: [.24], slowDown: [.18],
 };
 const lengths: Partial<Record<keyof typeof input, number>> = {
   brisk: 4.2, run: 8.6, walkJump: 3.4, briskJump: 5.2, runJump: 11, chainJump: 7.8, slowDown: 6.8,
@@ -117,6 +117,8 @@ export class AvatarGaitPreview {
       for (const start of jumpTimes)
         if (prev < start && this.progress >= start) this.controller.startJump(this.progress - start);
     }
+    if (!this.reset && this.movement === "chainJump" && this.controller.jumps === 1 && this.controller.canJump)
+      this.controller.startJump();
     const pose = this.controller.update(dt, distance, force, this.reset);
     pose.rootX = this.x * this.scale + this.sin * forward;
     pose.rootZ = this.z * this.scale + this.cos * forward;

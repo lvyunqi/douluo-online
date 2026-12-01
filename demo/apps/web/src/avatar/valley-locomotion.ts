@@ -36,7 +36,9 @@ const style = {
   idle:   { stance: .64, stride: .56, clearance: .040, swing: .09, elbow: .15, lean: 0, armOffset: .014, kneeDrive: 0 },
   walk:   { stance: .60, stride: .70, clearance: .105, swing: .135, elbow: .17, lean: .008, armOffset: .014, kneeDrive: 0 },
   brisk:  { stance: .55, stride: 1.12, clearance: .076, swing: .48, elbow: .41, lean: .075, armOffset: .105, kneeDrive: 0 },
-  run:    { stance: .25, stride: 2.40, clearance: .235, swing: .095, elbow: .19, lean: Math.PI / 4, armOffset: -.88, kneeDrive: 1 },
+  // Use Painted Valley's Run as a reference for alternating, bent-elbow arm
+  // pumps. Center the swing against the forward lean instead of trailing both hands.
+  run:    { stance: .25, stride: 2.40, clearance: .235, swing: .50, elbow: 1.47, lean: Math.PI / 4, armOffset: .74, kneeDrive: 1 },
 };
 
 class Limb {

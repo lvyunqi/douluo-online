@@ -11,7 +11,7 @@ async function pack(dir) {
       await pack(path);
       continue;
     }
-    if (!/\.(html|css|js|wasm)$/.test(path)) continue;
+    if (!/\.(html|css|js|wasm|glb|webp)$/.test(path)) continue;
     const bytes = await readFile(path),
       compressed = brotliCompressSync(bytes);
     await writeFile(path + ".br", compressed);
@@ -22,5 +22,5 @@ async function pack(dir) {
   }
 }
 await pack("dist");
-console.log("Training entry:", raw, "B raw,", br, "B Brotli");
+console.log("Playable entry:", raw, "B raw,", br, "B Brotli");
 if (br > 800 * 1024) throw Error("Playable entry exceeds 800 KiB.");

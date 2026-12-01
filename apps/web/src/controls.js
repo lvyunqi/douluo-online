@@ -128,10 +128,9 @@ export class Controls {
       );
     };
   }
-  takeJump(now, available) {
-    if (this.jumpQueuedAt === -Infinity) return false;
-    if (available || now - this.jumpQueuedAt > 160) this.jumpQueuedAt = -Infinity;
-    return available;
+  tryJump(now, start) {
+    if (this.jumpQueuedAt === -Infinity) return;
+    if (now - this.jumpQueuedAt > 160 || start()) this.jumpQueuedAt = -Infinity;
   }
   sample(out, movementPace) {
     const down = (a, b) => Number(this.keys.has(a) || this.keys.has(b));

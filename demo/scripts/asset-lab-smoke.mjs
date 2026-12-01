@@ -295,7 +295,7 @@ try {
       walkRun: sample("walkJump", "flat", 80),
       briskRun: sample("briskJump", "flat", 86),
       chainFirst: sample("chainJump", "flat", 34),
-      chainSecond: sample("chainJump", "flat", 98),
+      chainSecond: sample("chainJump", "flat", 80),
       beforeSlowDown: sample("slowDown", "flat", 66),
       afterSlowDown: sample("slowDown", "flat", 85),
       jump: sample("jump", "flat", 30),
@@ -340,6 +340,15 @@ try {
     gaitMode === "run" && gaitSpeed > 3 && jumps === 1 && jumpPhase === undefined));
   assert.ok(gait.runCycle.every(({ footPlacement }) => footPlacement.torsoAngle >= 42 && footPlacement.torsoAngle <= 48));
   assert.ok(gait.runCycle.every(({ footPlacement }) => Math.abs(footPlacement.headPitch) < 6));
+  assert.ok(gait.runCycle.every(({ footPlacement }) => footPlacement.arms.every(({ raise, ahead }) =>
+    raise > 10 && raise < 80 && ahead > .1)));
+  for (const side of [0, 1]) {
+    assert.ok(gait.runCycle.some(({ footPlacement: { feet, arms } }) => {
+      const other = 1 - side;
+      return arms[side].raise > arms[other].raise + 18 &&
+        feet[other].ahead > feet[side].ahead + .10;
+    }), `Run fails to pair the forward arm with the opposite leg on side ${side}.`);
+  }
   assert.ok(gait.runCycle.some(({ footPlacement }) => footPlacement.feet.every(({ planted }) => !planted)));
   assert.equal(gait.beforeJumpLanding.gaitMode, "brisk");
   assert.ok(gait.beforeJumpLanding.jumpPhase > 0 && gait.beforeJumpLanding.jumpPhase < 1);
@@ -369,7 +378,7 @@ try {
     assert.equal(sample.jumps, 1);
     assert.ok(sample.gaitSpeed > 3);
     assert.ok(sample.footPlacement.torsoLean > 20);
-    assert.ok(sample.footPlacement.arms.every(({ raise }) => raise < -25));
+    assert.ok(sample.footPlacement.arms.some(({ raise }) => raise > 10));
   }
   assert.ok(gait.pivot.every(({ feet }) => feet.some(({ planted }) => planted)));
   assert.deepEqual([...new Set(gait.pivot.map(({ turnFoot }) => turnFoot).filter(foot => foot !== null))].sort(), [0, 1]);
@@ -389,6 +398,7 @@ try {
     checkOppositeArm(sample);
   }
   assert.notEqual(gait.chainFirst.jumpLead, gait.chainSecond.jumpLead);
+  assert.ok(gait.chainSecond.jumpPhase > 0 && gait.chainSecond.jumpPhase < 1);
   assert.equal(gait.beforeSlowDown.gaitMode, "run");
   assert.equal(gait.afterSlowDown.gaitMode, "brisk");
   assert.equal(gait.jump.gaitMode, "idle");

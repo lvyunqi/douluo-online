@@ -1,0 +1,108 @@
+{
+  "bld_house_fantasy": {
+    "type": "model",
+    "file": "models/structures/bld_house_fantasy.glb",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "poly.pizza Fantasy House — https://poly.pizza/m/BH2XHWUNmF",
+    "scale": 1.9174,
+    "size": [
+      4.111,
+      6.5,
+      5.098
+    ],
+    "tris": 5758,
+    "materials": [
+      "Wood",
+      "Wood_Side",
+      "Plaster",
+      "Wood_Light",
+      "Windows",
+      "RoofTiles",
+      "Stone_Light",
+      "Stone_Dark"
+    ],
+    "clips": [],
+    "notes": "material: wood; real-world size ~4.11 x 6.50 x 5.10 m (x,y,z) after scale; scale is NOT baked, apply `scale` on load. half-timbered house, teal roof"
+  },
+  "bld_gazebo": {
+    "type": "model",
+    "file": "models/structures/bld_gazebo.glb",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "poly.pizza Gazebo — https://poly.pizza/m/xYZB1TmGMv",
+    "scale": 2.5981,
+    "size": [
+      2.694,
+      3.5,
+      3.272
+    ],
+    "tris": 698,
+    "materials": [
+      "RoofTiles_Red",
+      "Wood"
+    ],
+    "clips": [],
+    "notes": "material: wood; real-world size ~2.69 x 3.50 x 3.27 m (x,y,z) after scale; scale is NOT baked, apply `scale` on load. open pavilion, red roof"
+  },
+  "plant_flower_2": {
+    "file": "models/nature/plants/plant_flower_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Crops Pack, https://quaternius.com/packs/ultimatecrops.html",
+    "scale": 1,
+    "size": [
+      0.28,
+      0.79,
+      0.28
+    ],
+    "tris": 184,
+    "materials": [
+      "petal",
+      "stem"
+    ],
+    "clips": [],
+    "notes": "tall blue flower (petal + stem). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_cherry_2": {
+    "file": "models/nature/trees/tree_cherry_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Kay Lousberg (KayKit)",
+    "source": "KayKit Forest Nature Pack 1.0 FREE, https://kaylousberg.itch.io/kaykit-forest",
+    "scale": 1,
+    "size": [
+      5.29,
+      6,
+      5.29
+    ],
+    "tris": 978,
+    "materials": [
+      "trunk",
+      "leaves"
+    ],
+    "clips": [],
+    "notes": "flat umbrella crown recoloured pink (sakura / niwaki look). Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  },
+  "tree_willow_2": {
+    "file": "models/nature/trees/tree_willow_2.glb",
+    "type": "model",
+    "license": "CC0",
+    "author": "Quaternius",
+    "source": "Quaternius Ultimate Nature Pack, https://quaternius.com/packs/ultimatenature.html",
+    "scale": 1,
+    "size": [
+      2.93,
+      7,
+      7.22
+    ],
+    "tris": 1624,
+    "materials": [
+      "trunk",
+      "leaves_dark"
+    ],
+    "clips": [],
+    "notes": "narrow weeping willow. Staged in metres, y-up, base on y=0 (trees/willows: trunk at x/z origin; others bbox-centred). Colour class materials carry COLOR_0 grey shading ramp: set material.color to re-colour."
+  }
+}
