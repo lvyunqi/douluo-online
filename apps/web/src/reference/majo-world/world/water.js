@@ -67,12 +67,19 @@ export function createWater(G, { data, noise, exterior }) {
   if (G.params?.water === 'legacy') { const w = createLegacyWater(G, { data, noise }); w.stats = () => ({ tier: -1, reflection: false, ms: 0, calls: 0 }); return w; }
   const qn = G.quality?.name || 'high';
   const WQ = qn === 'low' ? 0 : qn === 'med' ? 1 : 2;
+  let shaderQuality = WQ;
   const ripples = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0));
   const wakes = Array.from({ length: MAX_WAKES }, () => new THREE.Vector4(0, 0, -99, 0));
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); black.needsUpdate = true;
-  // Phones use a smaller mirror refreshed less often.
   const mob = !!G.quality?.mobile;
-  const refl = new PlanarReflection({ level: SEA_LEVEL, scale: [0.33, 0.45, 0.60][WQ], maxWidth: mob ? 400 : [530, 840, 1280][WQ], detail: WQ });
+  // Phones cap the mirror width even on the high setting.
+  const reflectionModes = {
+    low: { scale: 0.33, maxWidth: mob ? 400 : 530, detail: 0, every: mob ? 4 : 3, still: mob ? 12 : 9 },
+    high: { scale: 0.60, maxWidth: mob ? 800 : 1280, detail: 2, every: 1, still: 4 },
+  };
+  let reflectionQuality = WQ === 2 ? 'high' : 'low';
+  const firstReflection = reflectionModes[reflectionQuality];
+  const refl = new PlanarReflection({ level: SEA_LEVEL, ...firstReflection });
   const lake = POI.lake;
   const uniforms = {
     wData: { value: data }, wGroundBounds: { value: exterior.bounds },
@@ -104,12 +111,12 @@ export function createWater(G, { data, noise, exterior }) {
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + fragPars(WQ))
+      .replace('#include <common>', '#include <common>\n' + fragPars(shaderQuality))
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_COLOR)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <envmap_fragment>', '#include <envmap_fragment>\n' + fragReflect(SUN_ANGULAR_RADIUS * 1.02));
   };
-  mat.customProgramCacheKey = () => 'mvWaterPressure7:' + WQ;
+  mat.customProgramCacheKey = () => 'mvWaterPressure7:' + shaderQuality;
   hookMaterial(mat);
 
   const baseGrid = waterGeometry(WQ === 0 ? 96 : 128);
@@ -144,7 +151,7 @@ export function createWater(G, { data, noise, exterior }) {
     }
     return w;
   }
-  let busy = false, reflSkip = 0, detail = 0;
+  let busy = false, reflSkip = 0;
   mesh.onBeforeRender = (renderer, scene, camera) => {
     if (busy || camera !== G.camera) return;
     uniforms.wData.value = exterior.bounds.z > 0 ? exterior.texture : data;
@@ -152,7 +159,7 @@ export function createWater(G, { data, noise, exterior }) {
     uniforms.wInvViewProj.value.copy(uniforms.wViewProj.value).invert();
     // refraction source: colour + depth of everything drawn before the water (opaque world + farther transparents)
     let cap = null;
-    if (WQ > 0 && water.refract && detail < 2) { try { cap = G.post?.captureOpaque?.(renderer); } catch (e) { cap = null; G.reportError?.('water:refract', e); } }
+    if (water.refract) { try { cap = G.post?.captureOpaque?.(renderer); } catch (e) { cap = null; G.reportError?.('water:refract', e); } }
     if (cap) {
       uniforms.wRefrTex.value = cap.color; uniforms.wRefrDepth.value = cap.depth; uniforms.wRefrK.value = 1;
       uniforms.wScreenInv.value.set(1 / cap.width, 1 / cap.height); uniforms.wNearFar.value.set(camera.near, camera.far);
@@ -167,7 +174,7 @@ export function createWater(G, { data, noise, exterior }) {
   let preDone = false;
   const _lastP = new THREE.Vector3(1e9, 0, 0), _lastQ = new THREE.Quaternion();
   function reflectNow(renderer, scene, camera) {
-    if (!water.reflect || detail >= 1) {
+    if (!water.reflect) {
       uniforms.wReflK.value = 0;
       return;
     }
@@ -200,12 +207,12 @@ export function createWater(G, { data, noise, exterior }) {
     mesh, material: mat, uniforms, level: SEA_LEVEL, reflection: refl,
     /** Planar reflection pass on/off (false falls back to the sky layer). */
     reflect: true,
-    /** Screen-space refraction of the bed through the waves (med / high; needs the post pipeline). */
-    refract: true,
+    /** Screen-space refraction of the bed through the waves (needs the post pipeline). */
+    refract: WQ > 0,
     /** Reflection refresh interval in frames (1 = every frame). */
-    reflectEvery: mob ? 4 : [3, 2, 1][WQ],
+    reflectEvery: firstReflection.every,
     /** Refresh interval while the camera is still (round 3). */
-    reflectStill: mob ? 12 : [9, 7, 4][WQ],
+    reflectStill: firstReflection.still,
     /** Draw the planar reflection now, before the scene pass (called by the sky system with the final camera pose). */
     beforeScene(renderer, camera) {
       if (!refl || camera !== G.camera) return;
@@ -245,7 +252,10 @@ export function createWater(G, { data, noise, exterior }) {
       return true;
     },
     /** { tier, reflection: on/off, ms (CPU, smoothed), calls } of the reflection pass. */
-    stats() { return { tier: WQ, reflection: uniforms.wReflK.value > 0, ms: refl ? +refl.ms.toFixed(2) : 0, calls: refl && uniforms.wReflK.value > 0 ? refl.calls : 0 }; },
+    stats() { return { tier: WQ, reflection: uniforms.wReflK.value > 0, reflectionQuality,
+      reflectionSize: reflectionQuality === 'off' ? null : [refl.rt.width, refl.rt.height],
+      refraction: water.refract, refractionActive: uniforms.wRefrK.value > 0,
+      ms: +refl.ms.toFixed(2), calls: uniforms.wReflK.value > 0 ? refl.calls : 0 }; },
     update(dt) {
       uniforms.wTime.value += dt;
       const cam = G.camera, c = cam.position;
@@ -325,6 +335,33 @@ export function createWater(G, { data, noise, exterior }) {
   // anything landing in the water makes rings
   G.events.on('element:applied', (e) => { if (e?.pos && Math.abs(e.pos.y - SEA_LEVEL) < 3) water.ripple(e.pos.x, e.pos.z, 0.6 + Math.min(0.8, (e.radius || 1) * 0.08)); });
   G.events.on('physics:impact', (e) => { if (e?.pos && Math.abs(e.pos.y - SEA_LEVEL) < 1.2 && e.speed > 3) water.ripple(e.pos.x, e.pos.z, Math.min(1.2, e.speed * 0.08)); });
-  G.events.on('perf:lite', ({ level }) => { detail = level; });
+  G.events.on('video:quality', ({ reflection, refraction }) => {
+    if (water.refract !== refraction) {
+      water.refract = refraction;
+      if (!refraction) uniforms.wRefrK.value = 0;
+      // The lightweight mobile shader omits screen refraction. Compile the
+      // existing refraction variant only when the option requests it.
+      const nextQuality = refraction ? Math.max(WQ, 1) : WQ;
+      if (shaderQuality !== nextQuality) {
+        shaderQuality = nextQuality;
+        mat.needsUpdate = true;
+      }
+    }
+    if (reflection === reflectionQuality) return;
+    reflectionQuality = reflection;
+    water.reflect = reflection !== 'off';
+    if (!water.reflect) {
+      uniforms.wReflK.value = 0;
+      return;
+    }
+    const mode = reflectionModes[reflection];
+    refl.scale = mode.scale;
+    refl.maxWidth = mode.maxWidth;
+    refl.minSize = mode.detail === 2 ? 0.006 : 0.015;
+    refl.nearSkinned = mode.detail === 2 ? 42 : 18;
+    water.reflectEvery = mode.every;
+    water.reflectStill = mode.still;
+    refl.skipAge = reflSkip = Infinity;
+  });
   return water;
 }

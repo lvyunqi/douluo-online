@@ -470,9 +470,11 @@ export function createPipeline(renderer, scene, camera, opt) {
       renderer.getDrawingBufferSize(pipe.size);
       gu.uTexel.value.set(1 / Math.max(1, pipe.size.x), 1 / Math.max(1, pipe.size.y));
     },
-    setDetail(detail) {
-      gu.uSharp.value = detail === 0 ? opt.sharpen ?? 0.6 : 0;
-      const samples = detail < 2 ? opt.samples : 0;
+    setDisplay(antialiasing, sharpening) {
+      gu.uSharp.value = sharpening === 'high' ? 0.8 : sharpening === 'low' ? 0.35 : 0;
+      fxaa.enabled = antialiasing === 'fxaa';
+      smaa.enabled = antialiasing === 'smaa';
+      const samples = antialiasing === 'msaa' ? Math.min(4, renderer.capabilities.maxSamples) : 0;
       if (scenePass.sceneRT.samples === samples) return;
       // Three allocates different attachments for MSAA. Rebuild them at the next draw.
       scenePass.sceneRT.samples = samples;

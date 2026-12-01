@@ -53,7 +53,12 @@ export async function startGame({
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
   const controls = new Controls(canvas, el("stick"), el("jump-action"), () => gameStarted && !atlas.open && !settings.open);
-  const settings = createGameSettings(el("game"), () => controls.reset());
+  let lowQualityLink = params.get("quality") === "low";
+  const settings = createGameSettings(el("game"), () => controls.reset(), (preferences) => {
+    lowQualityLink = false;
+    quality.configure(preferences);
+    transport?.saveVideoSettings(preferences);
+  });
   const atlas = createGameAtlas(el("game"), () => {
     controls.reset();
     quality.resetSamples();
@@ -79,8 +84,13 @@ export async function startGame({
   let cameraDistance = 0;
   let lastPlace, arrival, admissionActor;
   let renderScale = 1;
-  const quality = createRenderQuality(touchDevice, (detail, scale) => {
-    region?.setRenderQuality(detail);
+  function applyQualityProfile() {
+    const { detail, profile } = quality.snapshot();
+    region?.setRenderQuality({ detail, ...profile });
+  }
+
+  const quality = createRenderQuality(touchDevice, (_detail, scale) => {
+    applyQualityProfile();
     if (scale !== renderScale) {
       renderScale = scale;
       resize();
@@ -97,8 +107,11 @@ export async function startGame({
     camera.updateProjectionMatrix();
     region?.resize(width, height);
   }
-  if (params.get("quality") === "low") quality.startLow(true);
-  else if (!lab && gpu.software) quality.startLow();
+  if (lowQualityLink) {
+    const preferences = { preset: "low" };
+    settings.setVideo(preferences);
+    quality.configure(preferences);
+  }
   resize();
   new ResizeObserver(resize).observe(canvas);
 
@@ -402,7 +415,14 @@ export async function startGame({
       const now = performance.now() / 1000;
       if (region) applyCrater(event, now);
       else bufferedCrater = [event, now];
-    }, queueRemoteJump);
+    }, queueRemoteJump, {
+      restore(preferences) {
+        if (lowQualityLink) preferences = { ...preferences, preset: "low" };
+        settings.setVideo(preferences);
+        quality.configure(preferences);
+      },
+      status: settings.setSaveStatus,
+    });
   }
   const loaded = await Promise.all([
     map.createMajoRegion({
@@ -414,7 +434,7 @@ export async function startGame({
   ]);
   region = loaded[0];
   mapHud.terrain(region.mapSample, map.destinations.values());
-  region.setRenderQuality(quality.snapshot().detail);
+  applyQualityProfile();
   prediction = new GuestPrediction(loaded[2]);
   resize();
   if (lab) {
@@ -442,6 +462,7 @@ export async function startGame({
         region.craters.reset();
       },
       setQuality: (level) => quality.force(level),
+      setVideoSettings: (preferences) => quality.configure(preferences),
       profileQuality: (intervals) => {
         for (const ms of intervals) quality.update(ms / 1000);
         return quality.snapshot();

@@ -102,7 +102,7 @@
       <section id="game-atlas" role="dialog" aria-modal="true" aria-label="斗罗星舆图" hidden>
         <button id="close-atlas" type="button">返回游戏</button>
       </section>
-      <section id="game-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-describedby="settings-preview-note" hidden>
+      <section id="game-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
         <div class="settings-panel">
           <header class="settings-header">
             <h1 id="settings-title">设置</h1>
@@ -112,12 +112,6 @@
           </header>
           <div class="settings-body">
             <div class="settings-tabs" role="tablist" aria-label="设置分类">
-              <button type="button" role="tab" aria-selected="false" disabled>
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-                  <path d="M4 6h5m4 0h7M4 12h10m4 0h2M4 18h3m4 0h9" /><path d="M9 4v4m9 2v4m-7 2v4" />
-                </svg>
-                常规
-              </button>
               <button id="settings-video-tab" type="button" role="tab" aria-selected="true" aria-controls="settings-video">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
                   <rect x="3.5" y="4.5" width="17" height="12" rx="1.5" /><path d="M12 16.5v3m-4 0h8" />
@@ -141,7 +135,7 @@
               </section>
             </div>
           </div>
-          <footer id="settings-preview-note" class="settings-footer">界面预览 · 选择暂不影响游戏画面</footer>
+          <footer id="settings-save-status" class="settings-footer" role="status">自动档按帧率调节，手动档保持固定。</footer>
         </div>
       </section>
     </main>

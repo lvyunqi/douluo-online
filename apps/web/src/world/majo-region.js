@@ -161,6 +161,7 @@ async function loadMapAssets() {
 
 const desktop = { name: "med", shadowSize: 1536, density: 0.75, viewDist: 1600 };
 const handheld = { name: "low", mobile: true, shadowSize: 1024, density: 0.35, viewDist: 850, bloom: false };
+const renderDistance = { low: 1600, medium: 2400, high: 3600 };
 
 export async function createMajoRegion({ scene, camera, renderer, mobile, progress, workerFinished, lab, start }) {
   changeTrialLake(true);
@@ -200,7 +201,6 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const districts = createDistricts(G);
   const cascades = createCascadeLayer(scene, mobile);
   const craters = createCraterEvents(world);
-  let detail = 0;
   return {
     weather() {
       const weather = G.journeyWeather.state;
@@ -218,10 +218,13 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     resize(width, height) {
       G.events.emit("resize", { w: width, h: height });
     },
-    setRenderQuality(nextDetail) {
-      if (nextDetail === detail) return;
-      detail = nextDetail;
-      G.events.emit("perf:lite", { level: detail });
+    setRenderQuality(profile) {
+      const far = renderDistance[profile.distance];
+      if (camera.far !== far) {
+        camera.far = far;
+        camera.updateProjectionMatrix();
+      }
+      G.events.emit("video:quality", profile);
     },
     draw(dt, seconds, feet) {
       G.time.t = G.state.playTime = seconds;
@@ -260,12 +263,15 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         terrainFieldSource: G.terrainFieldSource,
         terrain: G.terrain.stats(),
         flora: G.flora.stats?.(),
+        grassQuality: G.flora.grass?.quality(),
         water: G.water.stats?.(),
         woodland: woodland.stats(),
         district: districts.stats(),
         cascade: cascades.stats(),
+        renderDistance: camera.far,
         renderSize: G.post.renderSize.toArray(),
         renderFeatures: G.post.features(),
+        videoEffects: G.post.videoEffects(),
         structures: Object.keys(G.structures.places),
         colliders: world.colliders.length,
         errors: G.errors.map(({ where, message }) => ({ where, message })),

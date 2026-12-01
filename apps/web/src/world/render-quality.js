@@ -1,7 +1,20 @@
 // Hysteresis adapted from Majo no Tabitabi's src/render/dynres.js.
 // The quality controller never gates display refreshes or simulation ticks.
+import { defaultVideoSettings } from "../video-settings.js";
+
 const DESKTOP = [[0, 1], [1, 0.9], [2, 0.73], [3, 0.58], [3, 0.43]];
 const HANDHELD = [[0, 1], [1, 1], [2, 0.76], [3, 0.58], [3, 0.43]];
+const MANUAL = { low: [3, 0.5], balanced: [1, 0.75], high: [0, 1] };
+const PROFILES = [
+  { antialiasing: "smaa", sharpening: "high", shadows: "high", terrain: "high", vegetation: "high", distance: "high",
+    reflection: "high", refraction: true, clouds: true, shafts: true, bloom: true, ao: true },
+  { antialiasing: "msaa", sharpening: "low", shadows: "medium", terrain: "medium", vegetation: "medium", distance: "medium",
+    reflection: "low", refraction: true, clouds: true, shafts: false, bloom: true, ao: false },
+  { antialiasing: "fxaa", sharpening: "off", shadows: "low", terrain: "low", vegetation: "medium", distance: "medium",
+    reflection: "off", refraction: false, clouds: false, shafts: false, bloom: false, ao: false },
+  { antialiasing: "off", sharpening: "off", shadows: "off", terrain: "low", vegetation: "low", distance: "low",
+    reflection: "off", refraction: false, clouds: false, shafts: false, bloom: false, ao: false },
+];
 const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver|\bwarp\b/i;
 
 export function renderDevice(gl) {
@@ -18,6 +31,7 @@ export function createRenderQuality(mobile, apply) {
   const levels = mobile ? HANDHELD : DESKTOP;
   const budget = 1 / 60;
   let level = 0, forced = false, changes = 0;
+  let selected = defaultVideoSettings;
   let seconds = 0, frames = 0, overloaded = 0, quiet = 0, severe = 0;
   let sinceChange = Infinity, sinceRaise = Infinity, recovery = 8;
 
@@ -27,16 +41,38 @@ export function createRenderQuality(mobile, apply) {
 
   function set(next) {
     if (next === level) return;
-    apply(...levels[next]);
     level = next;
     changes++;
     sinceChange = 0;
     resetSamples();
+    applyEffective();
+  }
+
+  function effective() {
+    const manual = !forced && MANUAL[selected.preset];
+    const [detail, scale] = manual || levels[level];
+    const mobileAuto = !manual && !forced && mobile;
+    const base = PROFILES[mobileAuto ? Math.min(3, detail + 1) : detail];
+    const profile = { ...base };
+    if (mobileAuto && detail === 0) {
+      Object.assign(profile, { antialiasing: "fxaa", sharpening: "off", shadows: "low", vegetation: "high",
+        refraction: false, bloom: false });
+    }
+    for (const key of Object.keys(base)) {
+      const value = selected[key];
+      if (value !== "auto") profile[key] = typeof base[key] === "boolean" ? value === "on" : value;
+    }
+    return { detail, scale: selected.resolution === "auto" ? scale : Number(selected.resolution) / 100, profile };
+  }
+
+  function applyEffective() {
+    const { detail, scale } = effective();
+    apply(detail, scale);
   }
 
   return {
     update(dt) {
-      if (forced) return;
+      if (forced || selected.preset !== "auto") return;
       if (!(dt > 0) || !Number.isFinite(dt)) {
         resetSamples();
         return;
@@ -79,19 +115,34 @@ export function createRenderQuality(mobile, apply) {
       forced = lock;
       set(levels.length - 1);
     },
+    configure(preferences) {
+      const previous = selected;
+      selected = { ...defaultVideoSettings, ...preferences };
+      if (!forced && Object.keys(selected).every((key) => selected[key] === previous[key])) return;
+      if (forced || selected.preset !== previous.preset) {
+        forced = false;
+        level = selected.preset === "low" ? 3 : selected.preset === "balanced" ? 1 : 0;
+        sinceChange = sinceRaise = Infinity;
+        recovery = 8;
+        resetSamples();
+      }
+      changes++;
+      applyEffective();
+    },
     force(next) {
       if (next !== null && (!Number.isInteger(next) || !levels[next]))
         throw new RangeError("未知画质档位");
       forced = next !== null;
+      selected = defaultVideoSettings;
       sinceChange = sinceRaise = Infinity;
       recovery = 8;
       resetSamples();
-      set(next ?? 0);
+      if ((next ?? 0) === level) applyEffective();
+      else set(next ?? 0);
     },
     resetSamples,
     snapshot() {
-      const [detail, scale] = levels[level];
-      return { level, detail, scale, changes, recovery, auto: !forced };
+      return { level, ...effective(), changes, recovery, preset: selected.preset, auto: !forced && selected.preset === "auto" };
     },
   };
 }

@@ -1,28 +1,4 @@
-const QUALITY = ["自动", "低", "中", "高"];
-const EFFECT = ["自动", "关闭", "开启"];
-
-const videoGroups = {
-  preset: [["preset", "画质预设", ["自动", "流畅", "均衡", "高清"]]],
-  display: [
-    ["resolution", "渲染分辨率", ["自动", "50%", "75%", "100%"]],
-    ["antialiasing", "抗锯齿", ["自动", "关闭", "FXAA", "MSAA", "SMAA"]],
-    ["sharpening", "画面锐化", ["自动", "关闭", "低", "高"]],
-  ],
-  world: [
-    ["shadows", "阴影质量", QUALITY],
-    ["terrain", "地表细节", QUALITY],
-    ["vegetation", "植被密度", QUALITY],
-    ["distance", "远景距离", QUALITY],
-    ["reflection", "水面反射", ["自动", "关闭", "低", "高"]],
-    ["refraction", "水面折射", EFFECT],
-  ],
-  light: [
-    ["clouds", "云影", EFFECT],
-    ["shafts", "体积光", EFFECT],
-    ["bloom", "泛光", EFFECT],
-    ["ao", "环境光遮蔽", EFFECT],
-  ],
-};
+import { defaultVideoSettings, videoGroups } from "./video-settings.js";
 
 function videoSetting([id, title, options]) {
   const row = document.createElement("div");
@@ -35,13 +11,13 @@ function videoSetting([id, title, options]) {
   choices.className = "settings-choices";
   choices.setAttribute("role", "radiogroup");
   choices.setAttribute("aria-labelledby", name.id);
-  for (const [index, option] of options.entries()) {
+  for (const [value, option] of options) {
     const label = document.createElement("label");
     const input = document.createElement("input");
     input.type = "radio";
     input.name = `video-${id}`;
-    input.value = option;
-    input.checked = index === 0;
+    input.value = value;
+    input.checked = value === "auto";
     const text = document.createElement("span");
     text.textContent = option;
     label.append(input, text);
@@ -73,17 +49,26 @@ function scrollInRotatedGame(game, video) {
   video.addEventListener("pointercancel", end);
 }
 
-export function createGameSettings(game, resetInput) {
+export function createGameSettings(game, resetInput, onVideoChange) {
   const menu = game.querySelector("#game-menu");
   const toggle = menu.querySelector("#game-menu-toggle");
   const actions = menu.querySelector("#game-menu-actions");
   const panel = game.querySelector("#game-settings");
   const video = panel.querySelector("#settings-video");
   const close = panel.querySelector("#close-settings");
+  const status = panel.querySelector("#settings-save-status");
   for (const [group, settings] of Object.entries(videoGroups)) {
     panel.querySelector(`#video-${group}`).append(...settings.map(videoSetting));
   }
   scrollInRotatedGame(game, video);
+
+  let selected = { ...defaultVideoSettings };
+  video.addEventListener("change", ({ target }) => {
+    if (!target.matches("input:checked")) return;
+    const key = target.name.slice("video-".length);
+    selected = { ...selected, [key]: target.value };
+    onVideoChange(selected);
+  });
 
   let expanded = false;
   let suspended = [];
@@ -143,6 +128,13 @@ export function createGameSettings(game, resetInput) {
 
   return {
     show() { menu.hidden = false; },
+    setVideo(preferences) {
+      selected = { ...defaultVideoSettings, ...preferences };
+      for (const input of video.querySelectorAll("input")) {
+        input.checked = selected[input.name.slice("video-".length)] === input.value;
+      }
+    },
+    setSaveStatus(message) { status.textContent = message; },
     get open() { return !panel.hidden; },
   };
 }

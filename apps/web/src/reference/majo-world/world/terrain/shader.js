@@ -73,6 +73,7 @@ uniform vec4 trFarm;
 uniform vec4 trHill;
 uniform sampler2DArray trDetA;
 uniform sampler2DArray trDetN;
+uniform vec3 trDetail; // high-resolution normal sampling, near range, detail range
 varying vec3 vTrW;
 varying vec3 vTrN;
 varying float vTrDef;
@@ -102,8 +103,7 @@ TrS trSamp(vec2 p, float S, float l, float kq) {
   TrS r;
   float k = kq * 7.0, i = floor(k), f = fract(k);
   vec2 oa = sin(vec2(3.0, 7.0) * i) * 4.1;
-#if TR_Q > 0
-  if (trDistG < TR_NEAR) {
+  if (trDetail.x > 0.5 && trDistG < trDetail.y) {
     // near: two virtual tilings picked by macro noise, height-aware blend; normals + accent
     vec2 ob = sin(vec2(3.0, 7.0) * (i + 1.0)) * 4.1;
     vec4 a1 = textureGrad(trDetA, vec3(uv + oa, l), dx, dy), a2 = textureGrad(trDetA, vec3(uv + ob, l), dx, dy);
@@ -112,7 +112,6 @@ TrS trSamp(vec2 p, float S, float l, float kq) {
     r.n = mix(textureGrad(trDetN, vec3(uv + oa, l), dx, dy), textureGrad(trDetN, vec3(uv + ob, l), dx, dy), b);
     return r;
   }
-#endif
   // mid distance: one tiling (the region offset still breaks the repetition), accent only
   r.a = textureGrad(trDetA, vec3(uv + oa, l), dx, dy);
   r.n = vec4(TR_N0.xyz, textureGrad(trDetN, vec3(uv + oa, l), dx, dy).a);
@@ -121,11 +120,7 @@ TrS trSamp(vec2 p, float S, float l, float kq) {
 // single tiling (side projections, rotated / special coordinates)
 TrS trSamp1(vec2 uv, vec2 dx, vec2 dy, float l) {
   TrS r; r.a = textureGrad(trDetA, vec3(uv, l), dx, dy);
-#if TR_Q > 0
-  r.n = trDistG < TR_NEAR ? textureGrad(trDetN, vec3(uv, l), dx, dy) : TR_N0;
-#else
-  r.n = TR_N0;
-#endif
+  r.n = trDetail.x > 0.5 && trDistG < trDetail.y ? textureGrad(trDetN, vec3(uv, l), dx, dy) : TR_N0;
   return r;
 }
 // height-blended transition: material on top (hTop) wins where it stands taller than the one below (hBot)
@@ -205,9 +200,9 @@ float trDefo = vTrDef;
 // fine noise (2.7 m) that frays the edges of magic's marks, so a pit or a heave is never a vertex polygon
 float trNF = texture2D(trNoise, trP.xz / 2.7 + 0.37).g;
 // detail strength by distance: full near, fading into the painted far look (no ring: a long smooth ramp)
-float trDetK = 1.0 - smoothstep(TR_FAR * 0.42, TR_FAR, trDist);
-float trNK = 1.0 - smoothstep(TR_NEAR * 0.5, TR_NEAR * 0.95, trDist);
-bool trNear = trDist < TR_FAR;
+float trDetK = 1.0 - smoothstep(trDetail.z * 0.42, trDetail.z, trDist);
+float trNK = 1.0 - smoothstep(trDetail.y * 0.5, trDetail.y * 0.95, trDist);
+bool trNear = trDist < trDetail.z;
 float trLichen = 0.0;
 vec4 dAcc = vec4(0.5, 0.5, 1.0, 0.0);   // accumulated detail normal (xy), cavity, accent
 float dH = 0.5;                            // height of the material on top
@@ -734,7 +729,7 @@ totalEmissiveRadiance += ${C.glowTeal} * trLichen * 0.05 * (1.0 - smoothstep(60.
 totalEmissiveRadiance += vec3(1.0, 0.98, 0.92) * sparkle * sparkle * 0.9 * (1.0 - wNight * 0.7);
 `;
 
-export function createTerrainMaterial({ data, noise, scorch, detail, exterior, quality = 'high' }) {
+export function createTerrainMaterial({ data, noise, scorch, detail, exterior }) {
   const m = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient() });
   m.name = 'terrain';
   const settle = SETTLE.map(([id, w]) => new THREE.Vector4(POI[id].x, POI[id].z, POI[id].id === 'palace' ? 54 : POI[id].r, w));
@@ -749,8 +744,8 @@ export function createTerrainMaterial({ data, noise, scorch, detail, exterior, q
     trHill: { value: new THREE.Vector4(POI.eastmoor.x, POI.eastmoor.z, 115, 0) },
     trLodCam: { value: new THREE.Vector3() }, trGust: { value: new THREE.Vector4(1, 0, 0.4, 0) },
     trDetA: { value: detail?.albedo || null }, trDetN: { value: detail?.normal || null },
+    trDetail: { value: new THREE.Vector3() },
   };
-  m.defines = { ...(m.defines || {}), TR_Q: quality === 'low' ? 0 : 1, TR_NEAR: quality === 'high' ? '40.0' : '26.0', TR_FAR: quality === 'high' ? '190.0' : quality === 'med' ? '140.0' : '90.0' };
   m.userData.uniforms = uniforms;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -776,6 +771,6 @@ varying float vTrDef;`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_COLOR)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( ( viewMatrix * vec4( trNW, 0.0 ) ).xyz );');
   };
-  m.customProgramCacheKey = () => 'mvTerrain7';
+  m.customProgramCacheKey = () => 'mvTerrain8';
   return hookMaterial(m);
 }

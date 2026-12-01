@@ -626,7 +626,7 @@ export function createGrass(G) {
       gOffset: { value: 0 }, gCells: { value: tex },
     };
     const mesh = new THREE.Mesh(geo, makeMaterial(U, flower));
-    mesh.userData.ring = { full: !flower && ring.rIn < 0.5, n, angles, U, geo, triPer: geo.index.count / 3, blades: geo.userData.blades || 1, rOut: ring.rOut };
+    mesh.userData.ring = { full: !flower && ring.rIn < 0.5, flower, n, angles, U, geo, blades: geo.userData.blades, rOut: ring.rOut };
     mesh.frustumCulled = false;
     // revision: every ring but the innermost (from 3.5 m out) draws after the opaque scene WITHOUT writing depth. Thin blades
     // in the depth buffer made GTAO stamp a dark smeared dot on each (far-field blob-dots, muddy mid carpet). Depth
@@ -672,9 +672,22 @@ export function createGrass(G) {
   });
 
   // Keep the blades closest to the character. The terrain material paints the distant field.
-  let visibleRadius = Infinity;
-  G.events?.on?.('perf:lite', ({ level }) => {
-    visibleRadius = level >= 3 ? 25 : level >= 2 ? 65 : level >= 1 && mob ? outer - 1 : Infinity;
+  const bladeFraction = { low: 0.55, medium: 0.78, high: 1 };
+  let visibleRadius = outer;
+  let vegetationQuality = 'high';
+  G.events?.on?.('video:quality', ({ vegetation }) => {
+    if (vegetation === vegetationQuality) return;
+    vegetationQuality = vegetation;
+    visibleRadius = vegetation === 'low' ? 25 : vegetation === 'medium' ? outer - 1 : outer;
+    // Indices are grouped by complete blades. Draw only the requested population per cell.
+    for (const mesh of meshes) {
+      const ring = mesh.userData.ring;
+      const { flower, geo } = ring;
+      if (flower) continue;
+      const capacity = geo.userData.blades;
+      ring.blades = Math.max(1, Math.round(capacity * bladeFraction[vegetation]));
+      geo.setDrawRange(0, ring.blades * (geo.index.count / capacity));
+    }
   });
   const craters = []; // { x, z, r, t, life }
   const scars = [];   // persistent bare discs from api.scarFeed
@@ -780,9 +793,24 @@ export function createGrass(G) {
       const bv = shared.gBlast.value;
       for (let i = 0; i < MAXB; i++) if (bv[i].w > 0 && shared.gTime.value - bv[i].z > 3.5) bv[i].w = 0;
     },
-    triangles() { let n = 0; for (const m of meshes) if (m.visible) n += m.userData.ring.triPer * m.userData.ring.geo.instanceCount; return n; },
+    triangles() {
+      let n = 0;
+      for (const m of meshes) if (m.visible) {
+        const { geo } = m.userData.ring;
+        n += Math.min(geo.drawRange.count, geo.index.count) / 3 * geo.instanceCount;
+      }
+      return n;
+    },
+    quality() { return { level: vegetationQuality, bladeFraction: bladeFraction[vegetationQuality], radius: visibleRadius }; },
     /** Blades submitted this frame (upper bound before masks: instances × blades per patch). */
-    blades() { let n = 0; for (const m of meshes) if (m.visible && m.name === 'flora:grass') n += m.userData.ring.blades * m.userData.ring.geo.instanceCount; return n; },
+    blades() {
+      let n = 0;
+      for (const m of meshes) if (m.visible && !m.userData.ring.flower) {
+        const { blades, geo } = m.userData.ring;
+        n += blades * geo.instanceCount;
+      }
+      return n;
+    },
   };
   return api;
 }

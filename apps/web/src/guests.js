@@ -1,4 +1,7 @@
+import { decodeVideoSettings, encodeVideoSettings, videoSettingsCount } from "./video-settings.js";
+
 const storeKey = "douluo.east-gate.guest.v1";
+const VIDEO_SETTINGS = 12;
 
 // Keep the private reconnect key off URLs, labels and diagnostics.
 let transient;
@@ -27,12 +30,13 @@ export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
-  constructor(onFrame, onStatus, arrival, onTerrain, onJump) {
+  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
     this.arrival = arrival;
     this.onTerrain = onTerrain;
     this.onJump = onJump;
+    this.video = video;
     this.backoff = 500;
     addEventListener("pagehide", () => {
       this.suspended = true;
@@ -63,6 +67,7 @@ export class Guests {
     this.ready = false;
     this.canTravel = false;
     this.canJump = false;
+    this.videoSupported = false;
     this.probeAt = -Infinity;
     this.rtt = 0;
     socket.binaryType = "arraybuffer";
@@ -80,6 +85,18 @@ export class Guests {
       if (!(data instanceof ArrayBuffer) || !data.byteLength) return;
       const view = new DataView(data);
       const type = view.getUint8(0);
+      if (type === VIDEO_SETTINGS) {
+        if (view.byteLength === 1 + videoSettingsCount) {
+          const preferences = decodeVideoSettings(new Uint8Array(data, 1));
+          if (preferences) {
+            this.videoSupported = true;
+            if (!this.pendingVideo) this.video?.restore(preferences);
+          }
+        } else if (view.byteLength === 4 && this.videoRequest?.id === view.getUint16(1, true)) {
+          this.#finishVideoSave(view.getUint8(3));
+        }
+        return;
+      }
       if (type === 1 && view.byteLength === 5)
         this.id = view.getUint32(1, true);
       if (type === 10 && view.byteLength === 2)
@@ -114,8 +131,10 @@ export class Guests {
         this.onFrame(players, this.id, !this.ready, view.getUint32(1, true),
           view.getUint16(5, true), performance.now());
         this.arrival = undefined;
-        if (!this.ready) this.onStatus("");
+        const admitted = !this.ready;
+        if (admitted) this.onStatus("");
         this.ready = true;
+        if (admitted) this.#sendVideoSettings();
         this.backoff = 500;
         clearTimeout(deadline);
       }
@@ -141,6 +160,10 @@ export class Guests {
       clearTimeout(deadline);
       if (socket !== this.socket) return;
       this.ready = false;
+      clearTimeout(this.videoRequest?.deadline);
+      clearTimeout(this.videoRetry);
+      this.videoRequest = this.videoRetry = undefined;
+      if (this.pendingVideo) this.video?.status("设置将在重连后保存");
       this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
       this.onTerrain(null);
       this.onFrame([], this.id, true);
@@ -149,6 +172,48 @@ export class Guests {
         this.retry = setTimeout(() => this.open(), this.backoff);
       this.backoff = Math.min(5000, this.backoff * 1.7);
     };
+  }
+  saveVideoSettings(preferences) {
+    this.pendingVideo = encodeVideoSettings(preferences);
+    this.#sendVideoSettings();
+  }
+  #sendVideoSettings() {
+    if (!this.pendingVideo || this.videoRequest || this.videoRetry) return;
+    if (!this.ready || this.socket.readyState !== WebSocket.OPEN) {
+      this.video?.status("设置将在重连后保存");
+      return;
+    }
+    if (!this.videoSupported) {
+      this.video?.status("服务器暂未启用设置同步");
+      return;
+    }
+    const id = this.videoId = ((this.videoId ?? 0) + 1) & 65535;
+    const values = this.pendingVideo;
+    const packet = new Uint8Array(3 + videoSettingsCount);
+    packet.set([VIDEO_SETTINGS, id & 255, id >> 8]);
+    packet.set(values, 3);
+    const deadline = setTimeout(() => this.#finishVideoSave(2), 6000);
+    this.videoRequest = { id, values, deadline };
+    this.video?.status("正在保存画质设置…");
+    this.socket.send(packet);
+  }
+  #finishVideoSave(status) {
+    const request = this.videoRequest;
+    clearTimeout(request.deadline);
+    this.videoRequest = undefined;
+    if (status <= 1) {
+      if (this.pendingVideo === request.values) {
+        this.pendingVideo = undefined;
+        this.video?.status(status === 0 ? "画质设置已保存" : "画质设置保存失败");
+      }
+      this.#sendVideoSettings();
+      return;
+    }
+    this.video?.status("暂时无法保存，正在重试");
+    this.videoRetry = setTimeout(() => {
+      this.videoRetry = undefined;
+      this.#sendVideoSettings();
+    }, 2500);
   }
   #takeTravelRequest() {
     const request = this.travelRequest;

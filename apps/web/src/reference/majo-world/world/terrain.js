@@ -15,6 +15,7 @@ import { createPaddies } from './terrain/paddies.js';
 import { createLocalGroundField } from '../../../world/local-ground-field.js';
 
 const _cam = new THREE.Vector3();
+const surfaceDetail = { low: [0, 26, 90], medium: [1, 26, 140], high: [1, 40, 190] };
 
 export const terrainSystem = {
   name: 'terrain',
@@ -33,8 +34,15 @@ export const terrainSystem = {
     try { const t0 = performance.now(); detail = bakeDetail(G.renderer, q === 'low' ? 256 : 512); detail.ms = performance.now() - t0; }
     catch (e) { G.reportError('terrain:detail', e); }
     const exterior = createLocalGroundField();
-    const material = createTerrainMaterial({ data, noise, scorch: scorch.tex, detail, exterior, quality: q });
+    const material = createTerrainMaterial({ data, noise, scorch: scorch.tex, detail, exterior });
     const U = material.userData.uniforms;
+    let renderDetail = q === 'med' ? 'medium' : q;
+    U.trDetail.value.set(...surfaceDetail[renderDetail]);
+    G.events.on('video:quality', ({ terrain }) => {
+      if (terrain === renderDetail) return;
+      renderDetail = terrain;
+      U.trDetail.value.set(...surfaceDetail[renderDetail]);
+    });
     const K = q === 'low' ? 0.9 : q === 'med' ? 1.1 : 1.25;
     const lod = new TerrainLOD(material, { slots: q === 'low' ? 160 : 220, K });
     G.scene.add(lod.mesh);
@@ -68,7 +76,7 @@ export const terrainSystem = {
       /** Build every chunk the current camera needs right now (after a teleport or a cut). */
       settle() { refineAround(Infinity); },
       /** { drawn, built, builds, buildMs, triangles, pending } of the land mesh. */
-      stats() { return { ...lod.stats, footingSize: lod.footingSize, exterior: exterior.bounds.toArray() }; },
+      stats() { return { ...lod.stats, detail: renderDetail, footingSize: lod.footingSize, exterior: exterior.bounds.toArray() }; },
       /** Debug: show the baked detail layers as a 4×3 sheet in front of the camera (true / false). */
       previewDetail(on = true) {
         if (!detail) return false;
