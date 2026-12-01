@@ -53,7 +53,7 @@ jobs:
 
       - name: Assemble the debug APK
         working-directory: apps/android/android
-        run: bash ./gradlew --no-daemon :app:assembleDebug
+        run: bash ./gradlew --no-daemon --init-script ci-maven-central.gradle :app:assembleDebug
 
       - name: Verify the APK
         env:

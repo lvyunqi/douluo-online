@@ -1,0 +1,12 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// Maven Central's default host rate-limits requests from the shared CI runner.
+gradle.beforeProject { project ->
+    [project.buildscript.repositories, project.repositories].each { repositories ->
+        repositories.withType(MavenArtifactRepository).all { repository ->
+            if (repository.url?.host == 'repo.maven.apache.org') {
+                repository.setUrl('https://maven-central.storage-download.googleapis.com/maven2')
+            }
+        }
+    }
+}
