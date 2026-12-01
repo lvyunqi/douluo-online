@@ -108,30 +108,51 @@ export class GuestPrediction {
   }
 }
 
-// Use the low transit-time envelope so packet arrival jitter does not alter velocity.
+const BASE_BUFFER_MS = 180;
+const MAX_JITTER_MS = 200;
+
+// Follow the fastest recent transit time. Measure variation above that baseline
+// so high but steady latency does not increase the interpolation buffer.
 export class SnapshotClock {
+  jitter = 0;
+
+  get delay() { return BASE_BUFFER_MS + this.jitter; }
+
   push(tick, receivedAt, reset) {
     if (reset || this.origin === undefined) {
       this.origin = tick;
       this.offset = receivedAt;
       this.receivedAt = receivedAt;
       this.frameAt = undefined;
+      this.latest = 0;
+      this.jitter = 0;
+      return 0;
     }
     const time = ((tick - this.origin) >>> 0) * TICK_MS;
-    this.offset = Math.min(receivedAt - time, this.offset + Math.max(0, receivedAt - this.receivedAt) * .002);
+    if (time <= this.latest) return time;
+    const elapsed = Math.max(0, receivedAt - this.receivedAt);
+    const transit = receivedAt - time;
+    this.offset = Math.min(transit, this.offset + elapsed * .002);
+    this.jitter = Math.max(0, this.jitter - elapsed * .018);
+    // Quiet rooms omit frames for as long as no one moves.
+    if (time - this.latest <= 9 * TICK_MS + 1) {
+      this.jitter = Math.max(this.jitter, Math.min(MAX_JITTER_MS, transit - this.offset - 40));
+    }
+    this.latest = time;
     this.receivedAt = receivedAt;
     return time;
   }
 
   sample(now) {
     if (this.origin === undefined) return 0;
-    const target = now - this.offset - 200;
+    const target = now - this.offset - this.delay;
     if (this.frameAt === undefined) this.time = target;
     else {
       const dt = Math.max(0, now - this.frameAt);
       const error = target - this.time - dt;
-      const limit = dt * .02;
-      this.time += dt + Math.max(-limit, Math.min(limit, error * .05));
+      const slow = this.jitter > 0 ? .12 : .02;
+      const fast = this.jitter > 0 ? .06 : .02;
+      this.time += dt + Math.max(-dt * slow, Math.min(dt * fast, error * .05));
     }
     this.frameAt = now;
     return this.time;
@@ -140,6 +161,7 @@ export class SnapshotClock {
 
 export class GuestTrail {
   #points = [];
+  #cursor = -Infinity;
 
   push(x, z, time) {
     const last = this.#points.at(-1);
@@ -149,6 +171,7 @@ export class GuestTrail {
       const distance = Math.hypot(x - last.x, z - last.z);
       if (distance > (gap / TICK_MS + 2) * Math.ceil(STEP_CM)) {
         this.#points.length = 0;
+        this.#cursor = -Infinity;
         this.#points.push({ x, z, time });
         return true;
       }
@@ -159,15 +182,32 @@ export class GuestTrail {
         this.#points.push({ x: last.x, z: last.z, time: time - travelMs });
     }
     this.#points.push({ x, z, time });
-    while (this.#points.length > 8) this.#points.shift();
+    while (this.#points.length > 16) this.#points.shift();
     return false;
   }
 
-  sample(out, time) {
+  sample(out, time, frameMs) {
     const points = this.#points;
-    while (points.length > 2 && time >= points[1].time) points.shift();
+    let cursor = Math.max(this.#cursor, points[0].time);
+    const target = Math.min(time, points.at(-1).time);
+    let budget = frameMs * 1.2;
+    // A late burst resumes from the last displayed position and catches up
+    // through the authoritative segments. Stationary spans cost no budget.
+    while (points.length > 1 && cursor < target) {
+      const from = points[0], to = points[1];
+      const end = Math.min(target, to.time);
+      if (from.x === to.x && from.z === to.z) cursor = end;
+      else {
+        const advance = Math.min(budget, end - cursor);
+        cursor += advance;
+        budget -= advance;
+      }
+      if (cursor < to.time) break;
+      points.shift();
+    }
+    this.#cursor = cursor;
     const first = points[0], next = points[1];
-    const alpha = next ? Math.min(1, Math.max(0, (time - first.time) / (next.time - first.time))) : 0;
+    const alpha = next ? (cursor - first.time) / (next.time - first.time) : 0;
     out.x = first.x + (next ? (next.x - first.x) * alpha : 0);
     out.z = first.z + (next ? (next.z - first.z) * alpha : 0);
   }

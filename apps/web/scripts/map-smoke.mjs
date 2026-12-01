@@ -310,7 +310,7 @@ try {
       const hitch = lab.profileQuality([900]);
       const shed = lab.profileQuality(Array(64).fill(33));
       const lighter = lab.step(1);
-      lab.profileQuality(Array(300).fill(33));
+      lab.profileQuality(Array(120).fill(33));
       const reduced = lab.step(1);
       lab.profileQuality(Array(3200).fill(1000 / 60));
       const restored = lab.step(1);

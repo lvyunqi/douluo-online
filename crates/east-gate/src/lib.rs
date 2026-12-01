@@ -19,6 +19,7 @@ use std::{
     time::Duration,
 };
 use tokio::sync::{watch, Semaphore};
+use tokio::task::JoinSet;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 const LIMIT: usize = 32;
@@ -218,6 +219,13 @@ async fn send(socket: &mut WebSocket, bytes: Bytes) -> bool {
     )
 }
 
+async fn save_position(db: &store::Store, id: i32, pos: (i32, i32)) -> bool {
+    matches!(
+        timeout(Duration::from_secs(3), db.save(id, pos)).await,
+        Ok(Ok(()))
+    )
+}
+
 async fn play(mut socket: WebSocket, mut realm: Realm) {
     let Ok(Some(Ok(Message::Binary(key)))) = timeout(Duration::from_secs(6), socket.recv()).await
     else {
@@ -268,6 +276,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let mut hello = vec![1];
     hello.extend(id.to_le_bytes());
     let mut saved = (x, z);
+    let mut saves = JoinSet::new();
     if send(&mut socket, hello.into()).await && send(&mut socket, first.packet(id, sequenced)).await
     {
         let mut surface = realm.terrain.subscribe();
@@ -315,12 +324,25 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                         if !send(&mut socket, packet).await {break}
                     }
                 }
-                _ = flush.tick() => {
+                result = saves.join_next(), if !saves.is_empty() => {
+                    if let Some(Ok((pos, true))) = result {
+                        saved = pos;
+                    }
+                }
+                _ = flush.tick(), if saves.is_empty() => {
                     let pos = {let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x,p.z)};
-                    if pos != saved && matches!(timeout(Duration::from_secs(3), realm.db.save(id,pos)).await, Ok(Ok(()))) {saved = pos;}
+                    if pos != saved {
+                        let db = Arc::clone(&realm.db);
+                        saves.spawn(async move { (pos, save_position(&db, id, pos).await) });
+                    }
                 }
             }
         }
+    }
+    // Finish the periodic write before saving the final position or admitting a
+    // reconnect for this guest. Keep the slot occupied without blocking other admissions.
+    if let Some(Ok((pos, true))) = saves.join_next().await {
+        saved = pos;
     }
     let _admission = realm.admission.lock().await;
     let player = {
@@ -328,16 +350,8 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         room.dirty = true;
         room.players.remove(&id).unwrap()
     };
-    if (player.x, player.z) != saved
-        && !matches!(
-            timeout(
-                Duration::from_secs(3),
-                realm.db.save(id, (player.x, player.z))
-            )
-            .await,
-            Ok(Ok(()))
-        )
-    {
+    let final_position = (player.x, player.z);
+    if final_position != saved && !save_position(&realm.db, id, final_position).await {
         eprintln!("east-gate: guest position save unavailable");
     }
 }

@@ -39,7 +39,7 @@ for (const hz of [30, 60, 120, 144]) {
       trail.push(17 * tick, 0, clock.push(tick, arrival));
     }
     if (now < 100) continue;
-    trail.sample(out, clock.sample(now));
+    trail.sample(out, clock.sample(now), dt);
     if (now > 500 && now < 2900)
       assert.ok(Math.abs((out.x - lastRemote) * 10 / dt - 5.1) < .12);
     lastRemote = out.x;
@@ -48,29 +48,70 @@ for (const hz of [30, 60, 120, 144]) {
   close(lastDistance, player.x / 100);
 }
 
-// A 10 FPS display still submits and predicts three simulation commands per
-// frame, with authoritative snapshots returning after a 328 ms round trip.
-const slowDisplay = new GuestPrediction(flat);
-const slowStepper = new FixedStepAccumulator(TICK_MS, 4);
-const delayedAcks = [];
-for (let now = 100; now <= 3000; now += 100) {
-  while (delayedAcks[0]?.at <= now) {
-    const { seq, x } = delayedAcks.shift();
-    assert.equal(slowDisplay.reconcile(x, 0, seq), false);
+// At 10 FPS, every display frame still predicts three commands without
+// waiting for acknowledgments from a high-latency connection.
+for (const rtt of [328, 800]) {
+  const slowDisplay = new GuestPrediction(flat);
+  const slowStepper = new FixedStepAccumulator(TICK_MS, 4);
+  const delayedAcks = [];
+  for (let now = 100; now <= 3000; now += 100) {
+    while (delayedAcks[0]?.at <= now) {
+      const { seq, x } = delayedAcks.shift();
+      assert.equal(slowDisplay.reconcile(x, 0, seq), false);
+    }
+    const { steps, alpha } = slowStepper.advance(100);
+    assert.equal(steps, 3);
+    for (let n = 0; n < steps; n++) {
+      slowDisplay.step(127, 0, (seq) => {
+        if (seq % 3 === 0) delayedAcks.push({ at: now + rtt, seq, x: 17 * seq });
+        return true;
+      });
+    }
+    close(slowDisplay.sample(out, alpha, .1), (slowDisplay.sent - 1 + alpha) * .17);
+    assert.ok(slowDisplay.pending <= 3 * Math.ceil(rtt / 100));
+    assert.equal(slowDisplay.offsetX, 0);
   }
-  const { steps, alpha } = slowStepper.advance(100);
-  assert.equal(steps, 3);
-  for (let n = 0; n < steps; n++) {
-    slowDisplay.step(127, 0, (seq) => {
-      if (seq % 3 === 0) delayedAcks.push({ at: now + 328, seq, x: 17 * seq });
-      return true;
-    });
-  }
-  close(slowDisplay.sample(out, alpha, .1), (slowDisplay.sent - 1 + alpha) * .17);
-  assert.ok(slowDisplay.pending <= 12);
-  assert.equal(slowDisplay.offsetX, 0);
+  assert.equal(slowDisplay.sent, 90);
 }
-assert.equal(slowDisplay.sent, 90);
+
+// Ordered packet delivery after a stall cannot skip the intervening path.
+const lateClock = new SnapshotClock(), lateTrail = new GuestTrail();
+const lateFrames = [];
+for (let tick = 0; tick <= 180; tick += 3) {
+  const ms = tick * TICK_MS;
+  const blockedUntil = ms >= 1500 && ms <= 1810 ? 1810 : ms;
+  lateFrames.push({ tick, at: blockedUntil + 164 });
+}
+let previousRemote = 0, maxDelay = 0, resumed = false;
+for (let frame = 1; frame <= 420; frame++) {
+  const frameMs = 1000 / 60;
+  const now = frame * frameMs;
+  while (lateFrames[0]?.at <= now) {
+    const { tick, at } = lateFrames.shift();
+    lateTrail.push(tick * 17, 0, lateClock.push(tick, at));
+  }
+  if (now < 164) continue;
+  lateTrail.sample(out, lateClock.sample(now), frameMs);
+  const delta = out.x - previousRemote;
+  assert.ok(delta >= 0 && delta <= 5.1 * frameMs * .1 * 1.2 + 1e-8, `Jitter recovery step: ${delta}`);
+  if (now < 1600) assert.equal(lateClock.delay, 180);
+  if (now > 2000 && delta > 0) resumed = true;
+  previousRemote = out.x;
+  maxDelay = Math.max(maxDelay, lateClock.delay);
+}
+assert.equal(maxDelay, 380);
+assert.equal(resumed, true);
+close(out.x, 180 * 17);
+
+const idle = new GuestTrail();
+idle.push(0, 0, 0);
+idle.sample(out, 0, 1000 / 60);
+idle.push(51, 0, 10100);
+idle.sample(out, 10050, 1000 / 60);
+close(out.x, 10.2);
+assert.equal(idle.push(10000, 0, 10200), true);
+idle.sample(out, 10060, 1000 / 60);
+assert.equal(out.x, 10000);
 
 const predicted = new GuestPrediction(flat);
 predicted.reset(0, 0);

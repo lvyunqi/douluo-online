@@ -269,7 +269,7 @@ export async function startGame({
       const pos = actor.body.position;
       const x = (pos.z - map.ORIGIN_Z) * 100;
       const z = (map.ORIGIN_X - pos.x) * 100;
-      actor.trail.sample(motion, renderTime);
+      actor.trail.sample(motion, renderTime, dt * 1000);
       const nextX = map.ORIGIN_X - motion.z / 100, nextZ = map.ORIGIN_Z + motion.x / 100;
       const limit = actor.body.visible ? visualLimit + 8 : visualLimit;
       const hidden = (nextX - focusX) ** 2 + (nextZ - focusZ) ** 2 > limit ** 2;
@@ -299,6 +299,7 @@ export async function startGame({
       geography: p && map.chartLocation(p.x, p.z),
       quality: quality.snapshot(),
       gpu,
+      snapshotBufferMs: snapshotClock.delay,
       players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray() })),
       movement: prediction && { pending: prediction.pending, distance: prediction.distance,
         correction: Math.hypot(prediction.offsetX, prediction.offsetZ) / 100,
