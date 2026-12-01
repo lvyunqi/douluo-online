@@ -91,7 +91,10 @@ fn decode_heights(bytes: &[u8], cols: usize, rows: usize) -> Vec<i16> {
             let k = j * cols + i;
             let above = if j > 0 { heights[k - cols] } else { 0 };
             let delta = i16::from_le_bytes([bytes[k], bytes[k + length]]);
-            heights[k] = delta.wrapping_add(left).wrapping_add(above).wrapping_sub(corner);
+            heights[k] = delta
+                .wrapping_add(left)
+                .wrapping_add(above)
+                .wrapping_sub(corner);
             left = heights[k];
             corner = above;
         }
@@ -541,29 +544,33 @@ mod tests {
     #[test]
     fn flies_past_the_old_border_and_lands_in_the_highlands() {
         let space = Space::load();
-        let replay = |pos: &mut (i32, i32), state: &mut Option<_>, ticks, throttle, rise, flags, yaw| {
-            for _ in 0..ticks {
-                advance(
-                    pos,
-                    state,
-                    &space,
-                    Input {
-                        turn: 0,
-                        throttle,
-                        rise,
-                        flags,
-                        yaw,
-                    },
-                    0,
-                );
-            }
-        };
+        let replay =
+            |pos: &mut (i32, i32), state: &mut Option<_>, ticks, throttle, rise, flags, yaw| {
+                for _ in 0..ticks {
+                    advance(
+                        pos,
+                        state,
+                        &space,
+                        Input {
+                            turn: 0,
+                            throttle,
+                            rise,
+                            flags,
+                            yaw,
+                        },
+                        0,
+                    );
+                }
+            };
         let mut border = (-23700, -15000);
         let mut state = None;
         replay(&mut border, &mut state, 1, 0, 0, TAKEOFF, 31415);
         replay(&mut border, &mut state, 120, 127, 127, BOOST, 0);
         let airborne = state.unwrap();
-        assert_eq!((border, airborne.y, airborne.mode), ((-23700, -23233), 5050, 1));
+        assert_eq!(
+            (border, airborne.y, airborne.mode),
+            ((-23700, -23233), 5050, 1)
+        );
 
         let mut high = (3262500, 18495000);
         let mut state = None;
