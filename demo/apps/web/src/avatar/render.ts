@@ -151,7 +151,10 @@ export class AvatarSurface {
         vec4 p=modelViewMatrix*vec4(posed,1.);
         vec3 direction=normalize(mat3(m)*splatAxis);
         float major=sqrt(dot(direction.xy,direction.xy)*size.y*size.y+direction.z*direction.z*size.x*size.x);
-        p.xy+=footprint(position.xy,direction.xy,vec2(size.x,major));
+        // The rig is rigid and the avatar is fitted with a uniform model scale.
+        // Apply that scale to the footprint as well as its center.
+        float avatarScale=length(modelViewMatrix[0].xyz);
+        p.xy+=footprint(position.xy,direction.xy,vec2(size.x,major)*avatarScale);
         radius=position.xy*2.;
         color=wardrobeColor(pigment,paintUv);
         opacity=size.z;

@@ -7,6 +7,7 @@
 - [地图实现、展台与回归](docs/world-geography/map-runtime.md)
 - [试玩源码与启动方法](demo/README.md) · [星斗林驿单人试玩](https://douluo.mryunqi.com/?mode=training) · [在线资产实验室](https://douluo.mryunqi.com/asset-lab/)
 - [WorldForge 引擎](https://github.com/lvyunqi/WorldForge) · [图像生成](docs/image-generation.md)
+- [高斯轮廓光与残影特效备忘](docs/engine/gaussian-avatar-effects.md)
 
 东门的 Rust 服务从环境变量 `DOULUO_DATABASE_URL` 读取 PostgreSQL 连接串。业务机由 systemd 加载 `/etc/douluo-online/guest.env`，文件仅 root 可读。服务首次接入游客时会建表，之后每 10 秒保存发生变化的位置，正常离场时再保存一次。游客凭据保存在当前浏览器的网站数据中，清除后再次进入会获得新的 ID。
 
