@@ -3,6 +3,7 @@ import { checked, choice, metadata, range, toggle, type Control, type Sample, ty
 import { catalog, douluoShared, finishCatalog, prepareCatalog, type DouluoShared } from "./douluo-catalog";
 import { Gallery } from "./gallery";
 import { isWardrobeExhibit } from "./avatar";
+import { elainaReference } from "./reference-motion";
 import { hairAtlas, outfitAtlas, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import type { RuntimeLab } from "./runtime";
 import type { FlightLab } from "./flight-lab";
@@ -168,6 +169,39 @@ function wardrobeTools(id: string) {
   return actions;
 }
 
+function elainaTools(id: string) {
+  const actions = document.createElement("div");
+  actions.className = "action-row wardrobe-tools";
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "model/gltf-binary,.glb";
+  file.setAttribute("aria-label", "伊蕾娜角色 GLB");
+  file.hidden = true;
+  const pick = button("导入本机 GLB", () => file.click());
+  const source = document.createElement("a");
+  source.href = "https://raw.githubusercontent.com/shoal-rat/majo-no-tabitabi/ac4066ca8b966129f6d16bb1227847d45d320c76/assets/models/journey/elaina.glb";
+  source.target = "_blank";
+  source.rel = "noopener noreferrer";
+  source.textContent = "上游模型文件";
+  file.onchange = async () => {
+    const model = file.files?.[0];
+    file.value = "";
+    if (!model) return;
+    pick.disabled = true;
+    try {
+      await gallery.importModel(id, model);
+      showNotice("模型已载入，可切换动作", 2200);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : "GLB 读取失败", 4000);
+    } finally {
+      pick.disabled = false;
+      renderMetrics();
+    }
+  };
+  actions.append(pick, source, file);
+  return actions;
+}
+
 function renderInspector() {
   controls.replaceChildren();
   bindings.clear();
@@ -179,6 +213,7 @@ function renderInspector() {
     const { values } = gallery.info(selected);
     for (const field of item.controls ?? []) wireField(field, values[field.key], (value) => configure(item.id, { [field.key]: value }));
     if (isWardrobeExhibit(selected)) controls.append(wardrobeTools(selected));
+    if (selected === elainaReference.id) controls.append(elainaTools(selected));
     renderMetrics();
     return;
   }
@@ -531,6 +566,7 @@ const api = {
   focus: (id = selected, framing: "full" | "portrait" = "full") => gallery.focus(id, framing),
   project: (id = selected) => gallery.project(id),
   configure: (id: string, patch: Values) => configure(id, patch),
+  importModel: (id: string, file: Blob) => gallery.importModel(id, file),
   replaceAvatarAtlas: (id: string, atlas: string, image: Blob | null) => gallery.replaceAtlas(id, atlas, image),
   setMaterial: (id: string, patch: Values) => configure(id, patch, true),
   sceneControls() {

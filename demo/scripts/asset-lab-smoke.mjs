@@ -537,6 +537,17 @@ try {
   await shot(ambientPage, "asset-lab-east-gate-dusk");
   await ambientPage.close();
 
+  const elainaId = "elaina-motion-reference";
+  const elainaUrl = new URL(url);
+  elainaUrl.searchParams.set("asset", elainaId);
+  const elaina = await ready({ viewport: { width: 1024, height: 720 } }, elainaUrl);
+  assert.equal(await elaina.evaluate(() => assetLab.snapshot().selected), elainaId);
+  assert.equal(await elaina.evaluate((id) => assetLab.inspect(id).metrics.status, elainaId), "请导入角色 GLB");
+  assert.equal(await elaina.getByRole("button", { name: "导入本机 GLB" }).count(), 1);
+  assert.equal(await elaina.getByRole("link", { name: "上游模型文件" }).count(), 1);
+  assert.equal(await elaina.evaluate(() => performance.getEntriesByType("resource").some(({ name }) => name.endsWith(".glb"))), false);
+  await elaina.close();
+
   const phoneUrl = new URL(url);
   phoneUrl.searchParams.set("asset", "material-celadon");
   const phone = await ready({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, phoneUrl);

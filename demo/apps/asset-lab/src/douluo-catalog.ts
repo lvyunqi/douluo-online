@@ -23,7 +23,7 @@ import { WorldClock } from "../../web/src/world-clock";
 import { atlasSprite, fireSprite, hero, heroSprite, mistDeer, prepareCharacters } from "./characters";
 import { modularAvatar, prepareAvatar, valleyAvatar, valleyGait } from "./avatar";
 import { eastGateAmbient } from "./east-gate-ambient";
-import { paintedValleyRig, raeaRobotRig } from "./reference-motion";
+import { elainaReference, paintedValleyRig, raeaRobotRig } from "./reference-motion";
 import { choice, range, type Exhibit } from "./contracts";
 
 export interface DouluoShared {
@@ -302,5 +302,5 @@ export const catalog: readonly Exhibit<DouluoShared>[] = [
   mountains, falls, gaussian, physics, tree("cedar", 115),
   tree("birch", 115), tree("maple", 115), tree("camphor", 115),
   ...(Object.keys(herbs) as HerbId[]).map(herb),
-  paintedValleyRig, raeaRobotRig, valleyAvatar, valleyGait, eastGateAmbient,
+  paintedValleyRig, raeaRobotRig, valleyAvatar, valleyGait, eastGateAmbient, elainaReference,
 ];

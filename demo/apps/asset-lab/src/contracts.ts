@@ -57,6 +57,7 @@ export interface Specimen {
   apply?(values: Values, patch: Values): void;
   sample?(sample: Sample): void;
   inspect?(): Record<string, unknown>;
+  importModel?(file: Blob): Promise<void>;
   replaceAtlas?(id: string, image: Blob | null): Promise<boolean>;
 }
 
@@ -78,6 +79,7 @@ export interface Exhibit<Shared> {
 export interface MountContext<Shared> {
   scope: ResourceScope;
   assetScope?: ResourceScope;
+  clothProfile?: "player" | "peer";
   scene: Scene;
   shared: Shared;
   beforeDraw(callback: (camera: PerspectiveCamera) => void): void;

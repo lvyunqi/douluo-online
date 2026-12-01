@@ -84,7 +84,7 @@ h2 { font-size: 1.05rem; font-weight: 700; }
 .wardrobe-tools { flex-wrap: wrap; }
 .wardrobe-tools select { min-width: 0; flex: 1 0 96px; }
 .trials { flex-wrap: wrap; }
-.trials a { color: var(--gold); display: inline-flex; align-items: center; min-height: 36px; padding-inline: 6px; text-underline-offset: 3px; }
+.trials a, .action-row a { color: var(--gold); display: inline-flex; align-items: center; min-height: 36px; padding-inline: 6px; text-underline-offset: 3px; }
 .property output, .diagnostics { font-variant-numeric: tabular-nums; }
 .diagnostics { display: flex; justify-content: space-between; gap: 7px; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .80rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }

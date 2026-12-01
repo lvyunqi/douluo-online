@@ -298,6 +298,13 @@ export class Gallery<Shared> {
     return { values: { ...item.values }, metrics: item.instance?.inspect?.() ?? {} };
   }
 
+  importModel(id: string, file: Blob) {
+    const specimen = this.item(id).instance;
+    if (!specimen?.importModel) throw new RangeError(`Exhibit does not support a local model: ${id}`);
+    if (!(file instanceof Blob)) throw new TypeError("请选择本地 GLB 模型");
+    return specimen.importModel(file);
+  }
+
   replaceAtlas(id: string, atlas: string, image: Blob | null) {
     const specimen = this.item(id).instance;
     if (!specimen?.replaceAtlas) throw new RangeError(`Exhibit does not support an atlas: ${id}`);
