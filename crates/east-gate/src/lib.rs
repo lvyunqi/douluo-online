@@ -22,6 +22,7 @@ use tokio::sync::{watch, Semaphore};
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 const LIMIT: usize = 32;
+// Limit catch-up to 400 ms. Supersede old commands if WebSocket stalls.
 const INPUT_BACKLOG: usize = 12;
 use navigation::Navigation;
 
@@ -267,8 +268,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let mut hello = vec![1];
     hello.extend(id.to_le_bytes());
     let mut saved = (x, z);
-    if send(&mut socket, hello.into()).await
-        && send(&mut socket, first.packet(id, sequenced)).await
+    if send(&mut socket, hello.into()).await && send(&mut socket, first.packet(id, sequenced)).await
     {
         let mut surface = realm.terrain.subscribe();
         surface.mark_changed();
