@@ -44,28 +44,34 @@ for (const hz of [10, 30, 60, 144]) {
   assert.ok(gait.pose.blend < .01);
   assert.ok(hold(1, .8) > .035);
   assert.equal(gait.launches, 2);
-  for (const strength of [1, 0]) {
-    hold(strength, .4);
+  const leads = [];
+  for (const strength of [1, 1, 0]) {
+    if (strength === 0) hold(strength, .4);
     const takeoffPhase = gait.pose.phase;
     assert.ok(gait.startJump());
     assert.equal(gait.startJump(), false);
     let peak = 0, landed = false;
-    for (let frame = 0; frame < Math.ceil(hz * .8); frame++) {
+    for (let frame = 0; frame <= Math.ceil(hz * .8); frame++) {
       const pose = gait.update(dt, valleyPace(strength) * 5 * dt, strength);
       peak = Math.max(peak, pose.lift);
       if (pose.jump?.phase < 1) assert.equal(pose.phase, takeoffPhase);
       if (pose.jump?.phase === 1) {
         assert.equal(pose.lift, 0);
+        if (!landed && strength) {
+          leads.push(pose.jump.lead);
+          assert.equal(pose.phase, pose.jump.lead * .5);
+        }
         landed = true;
       }
     }
-    assert.ok(peak >= .38 && peak <= .50 && landed);
+    assert.ok(landed && (strength ? peak >= .67 && peak <= .71 : peak >= .38 && peak <= .40));
     assert.equal(gait.canJump, true);
     assert.equal(gait.pose.jump, undefined);
     assert.equal(gait.pose.mode, strength ? "run" : "idle");
     assert.equal(gait.launches, 2);
   }
-  assert.equal(gait.jumps, 2);
+  assert.deepEqual(leads, [leads[0], 1 - leads[0]]);
+  assert.equal(gait.jumps, 3);
   assert.ok(gait.startJump(.2));
   assert.ok(gait.update(dt, 0, 0).lift > .3);
   gait.update(dt, 0, 0, true);

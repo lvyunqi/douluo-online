@@ -5,7 +5,7 @@ import { choice, type MountContext, type Sample, type Values } from "./contracts
 
 const movement = {
   stand: "站立", walk: "慢走", brisk: "快走", run: "轻跃起跑",
-  jump: "原地跳跃", briskJump: "快走起跳", runJump: "奔跑起跳",
+  jump: "原地跳跃", briskJump: "快走起跳", runJump: "奔跑起跳", chainJump: "移动连跳", slowDown: "奔跑转快走",
 };
 const surfaces = { flat: "平地", stairs: "两级台阶", edge: "单脚踩台阶" };
 
@@ -14,8 +14,10 @@ export const gaitControls = [
   choice("surface", "脚下地形", "flat", surfaces),
 ];
 
-const input = { stand: 0, walk: 0.24, brisk: 0.63, run: 1, jump: 0, briskJump: 0.63, runJump: 1 };
-const jumpAt: Partial<Record<keyof typeof input, number>> = { jump: .24, briskJump: .36, runJump: .47 };
+const input = { stand: 0, walk: 0.24, brisk: 0.63, run: 1, jump: 0, briskJump: 0.63, runJump: 1, chainJump: .56, slowDown: .65 };
+const jumpAt: Partial<Record<keyof typeof input, readonly number[]>> = {
+  jump: [.24], briskJump: [.36], runJump: [.47], chainJump: [.24, 1.02],
+};
 
 // Feet and probes use the same rectangular treads as the display meshes, in metres.
 const treads = {
@@ -90,12 +92,14 @@ export class AvatarGaitPreview {
   sample(frame: Sample) {
     const edge = this.surface === "edge";
     const effort = edge ? 0 : input[this.movement];
-    const startJump = edge ? undefined : jumpAt[this.movement];
+    const jumpTimes = edge ? undefined : jumpAt[this.movement];
     const runJump = this.movement === "runJump";
+    const runTime = !edge && this.movement === "slowDown" ? .43 : 0;
     const speed = valleyPace(effort) * (runJump ? 3.3 : 5);
-    const length = runJump ? 3.55 : 2.7;
-    const movingTime = speed ? length / speed : Infinity;
-    const loop = !speed && startJump !== undefined ? 1.45 : movingTime + .42;
+    const length = runJump || runTime || this.movement === "chainJump" ? 3.8 : 2.7;
+    const runDistance = runTime * 5;
+    const movingTime = speed ? runTime + (length - runDistance) / speed : Infinity;
+    const loop = !speed && jumpTimes ? 1.45 : movingTime + .42;
     this.reset ||= frame.reset;
     if (this.reset) this.progress = 0;
     const prev = this.progress;
@@ -104,11 +108,15 @@ export class AvatarGaitPreview {
       this.progress = 0;
       this.reset = true;
     }
-    const distance = this.reset ? 0 : (Math.min(this.progress, movingTime) - Math.min(prev, movingTime)) * speed;
-    const force = this.progress < movingTime ? effort : 0;
-    const forward = speed ? Math.min(this.progress, movingTime) * speed - length / 2 : 0;
-    if (!this.reset && startJump !== undefined && prev < startJump && this.progress >= startJump)
-      this.controller.startJump(this.progress - startJump);
+    const travelled = Math.min(this.progress, runTime) * 5 + Math.max(0, Math.min(this.progress, movingTime) - runTime) * speed;
+    const previous = Math.min(prev, runTime) * 5 + Math.max(0, Math.min(prev, movingTime) - runTime) * speed;
+    const distance = this.reset ? 0 : travelled - previous;
+    const force = this.progress < runTime ? 1 : this.progress < movingTime ? effort : 0;
+    const forward = speed ? travelled - length / 2 : 0;
+    if (!this.reset && jumpTimes) {
+      for (const start of jumpTimes)
+        if (prev < start && this.progress >= start) this.controller.startJump(this.progress - start);
+    }
     const pose = this.controller.update(this.reset ? 0 : frame.dt, distance, force, this.reset);
     pose.rootX = this.x * this.scale + this.sin * forward;
     pose.rootZ = this.z * this.scale + this.cos * forward;
@@ -125,6 +133,6 @@ export class AvatarGaitPreview {
     const pose = this.pose;
     return pose && { gaitMode: pose.mode, gaitPhase: pose.phase, gaitSpeed: pose.speed,
       gaitLift: pose.lift, gaitRootHeight: pose.rootY, gaitLaunches: this.controller.launches,
-      jumpPhase: pose.jump?.phase, jumpBlend: pose.jump?.blend, jumps: this.controller.jumps };
+      jumpPhase: pose.jump?.phase, jumpBlend: pose.jump?.blend, jumpLead: pose.jump?.lead, jumps: this.controller.jumps };
   }
 }

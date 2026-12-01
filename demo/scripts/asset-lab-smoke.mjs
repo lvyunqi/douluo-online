@@ -284,6 +284,10 @@ try {
       launch: sample("run", "flat", 20),
       run: sample("run", "flat", 31),
       runJump: sample("runJump", "flat", 42),
+      chainFirst: sample("chainJump", "flat", 33),
+      chainSecond: sample("chainJump", "flat", 80),
+      beforeSlowDown: sample("slowDown", "flat", 25),
+      afterSlowDown: sample("slowDown", "flat", 39),
       jump: sample("jump", "flat", 30),
       land: sample("jump", "flat", 58),
       step: sample("stand", "edge", 45),
@@ -298,11 +302,22 @@ try {
   assert.equal(gait.run.gaitLaunches, 1);
   assert.equal(gait.runJump.gaitMode, "run");
   assert.equal(gait.runJump.jumps, 1);
-  assert.ok(gait.runJump.gaitLift > .4);
+  assert.ok(gait.runJump.gaitLift > .6);
   assert.ok(gait.runJump.footPlacement.feet.every(({ planted }) => !planted));
   assert.ok(gait.runJump.footPlacement.arms.every(({ raise }) => raise > 10));
+  for (const [sample, jumps] of [[gait.chainFirst, 1], [gait.chainSecond, 2]]) {
+    assert.equal(sample.jumps, jumps);
+    assert.ok(sample.gaitLift > .55);
+    assert.ok(sample.footPlacement.feet[sample.jumpLead].ahead > .25);
+    assert.ok(sample.footPlacement.feet[1 - sample.jumpLead].ahead < -.18);
+    assert.ok(sample.footPlacement.pelvisForward > 0);
+  }
+  assert.notEqual(gait.chainFirst.jumpLead, gait.chainSecond.jumpLead);
+  assert.equal(gait.beforeSlowDown.gaitMode, "run");
+  assert.equal(gait.afterSlowDown.gaitMode, "brisk");
   assert.equal(gait.jump.gaitMode, "idle");
   assert.ok(gait.jump.gaitLift > .35);
+  assert.ok(Math.abs(gait.jump.footPlacement.feet[0].ahead - gait.jump.footPlacement.feet[1].ahead) < .01);
   assert.equal(gait.land.gaitLift, 0);
   assert.ok(gait.land.footPlacement.feet.every(({ planted }) => planted));
   assert.ok(gait.land.footPlacement.feet.every(({ y }) => Math.abs(y) < .001));

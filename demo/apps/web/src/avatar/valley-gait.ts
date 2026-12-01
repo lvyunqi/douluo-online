@@ -2,8 +2,9 @@ import type { ValleyLocomotionPose } from "./valley-locomotion";
 
 const LAUNCH_TIME = .24;
 const LAUNCH_HOLD = .15;
-const JUMP_FLIGHT = .52;
-const JUMP_RECOVERY = .17;
+const STANDING_FLIGHT = .52;
+const MOVING_FLIGHT = .65;
+const JUMP_RECOVERY = .14;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
@@ -17,7 +18,7 @@ export function valleyPace(strength: number) {
 }
 
 export class ValleyLocomotion {
-  readonly pose: ValleyLocomotionPose & { launchProgress: number } = {
+  readonly pose: ValleyLocomotionPose & { stride: number; launchProgress: number } = {
     mode: "idle", phase: 0, stride: .30, blend: 0, lift: 0, speed: 0, launchProgress: 0,
     rootX: 0, rootY: 0, rootZ: 0, yaw: 0, scale: 1, reset: true,
   };
@@ -32,16 +33,17 @@ export class ValleyLocomotion {
   #jumpStart = false;
   #jumpAge = -1;
   #jumpLanding = 0;
-  #jump = { phase: 0, blend: 0, moving: 0 };
+  #jumpFlight = STANDING_FLIGHT;
+  #jumpHeight = .40;
+  #nextJumpLead?: 0 | 1;
+  #jump = { phase: 0, blend: 0, moving: 0, lead: 0 as 0 | 1 };
 
   get canJump() { return this.#jumpAge < 0; }
 
   startJump(age = 0) {
-    if (!this.canJump || age < 0 || age >= JUMP_FLIGHT) return false;
+    if (!this.canJump || age < 0 || age >= MOVING_FLIGHT) return false;
     this.#jumpAge = age;
     this.#jumpStart = true;
-    this.#jumpLanding = (Math.floor(this.pose.phase * 2) + 1) * .5 % 1;
-    this.#jump.moving = clamp(this.pose.speed / 4.8, 0, 1);
     this.jumps++;
     return true;
   }
@@ -56,39 +58,51 @@ export class ValleyLocomotion {
       p.jump = undefined;
       this.#jumpAge = -1;
       this.#jumpStart = false;
+      this.#nextJumpLead = undefined;
       this.distance = this.launches = this.jumps = this.#held = this.#still = this.#stopDistance = 0;
       return p;
     }
     if (dt <= 0) return p;
     this.distance += distance;
     this.#still = distance > .0003 ? 0 : this.#still + dt;
-    p.speed += (distance / dt - p.speed) * -Math.expm1(-20 * dt);
+    const speed = Math.min(5.2, distance / Math.max(dt, jumpDt));
+    p.speed += (speed - p.speed) * -Math.expm1(-20 * dt);
     const moving = p.speed >= .065 && this.#still < .075 && (strength === undefined || strength >= .08);
     const running = p.mode === "run" || p.mode === "launch";
     const wantsRun = strength === undefined ? p.speed >= (running ? 3.15 : 3.55)
-      : strength >= (running ? .77 : .87) && p.speed >= (running ? 2.45 : 2.85);
+      : strength >= (running ? .77 : .87) && p.speed >= (running ? 1.45 : 1.8);
     this.#held = moving && wantsRun ? Math.min(LAUNCH_HOLD, this.#held + dt) : 0;
     const brisk = strength === undefined ? p.speed >= (p.mode === "walk" ? 1.38 : 1.15)
       : strength >= (p.mode === "walk" ? .46 : .41) && p.speed > .95;
 
     const previousJumpAge = this.#jumpAge;
-    if (this.#jumpAge >= 0 && !this.#jumpStart) this.#jumpAge += jumpDt;
+    if (this.#jumpStart) {
+      const takeoffSpeed = Math.max(speed, moving ? p.speed : 0);
+      const movingJump = takeoffSpeed > .22 && (strength === undefined || strength >= .08);
+      const lead = this.#nextJumpLead ?? (p.phase < .5 ? 1 : 0);
+      this.#jump.lead = lead;
+      this.#jump.moving = movingJump ? clamp(.28 + takeoffSpeed * .145, 0, 1) : 0;
+      this.#jumpFlight = movingJump ? .57 + .08 * this.#jump.moving : STANDING_FLIGHT;
+      this.#jumpHeight = movingJump ? .51 + .20 * this.#jump.moving : .40;
+      this.#jumpLanding = lead * .5;
+      if (movingJump) this.#nextJumpLead = lead === 0 ? 1 : 0;
+    } else if (this.#jumpAge >= 0) this.#jumpAge += jumpDt;
     this.#jumpStart = false;
-    const jumpLanded = previousJumpAge >= 0 && previousJumpAge < JUMP_FLIGHT && this.#jumpAge >= JUMP_FLIGHT;
-    const jumping = this.#jumpAge >= 0 && this.#jumpAge < JUMP_FLIGHT + JUMP_RECOVERY;
+    const flight = this.#jumpFlight;
+    const jumpLanded = previousJumpAge >= 0 && previousJumpAge < flight && this.#jumpAge >= flight;
+    const jumping = this.#jumpAge >= 0 && (this.#jumpAge < flight + JUMP_RECOVERY || jumpLanded);
     if (!jumping && previousJumpAge >= 0) {
       this.#jumpAge = -1;
       p.jump = undefined;
       p.lift = 0;
-      if (jumpLanded) p.phase = this.#jumpLanding;
     }
     if (jumping) {
       const age = this.#jumpAge;
-      const phase = this.#jump.phase = Math.min(1, age / JUMP_FLIGHT);
+      const phase = this.#jump.phase = Math.min(1, age / flight);
       this.#jump.blend = smooth(Math.min(1, age / .09)) *
-        (1 - smooth(clamp((age - JUMP_FLIGHT) / JUMP_RECOVERY, 0, 1)));
+        (1 - smooth(clamp((age - flight) / JUMP_RECOVERY, 0, 1)));
       p.jump = this.#jump;
-      p.lift = (.40 + .10 * this.#jump.moving) * 4 * phase * (1 - phase);
+      p.lift = this.#jumpHeight * 4 * phase * (1 - phase);
       p.launchProgress = 0;
       if (jumpLanded) {
         p.phase = this.#jumpLanding;
@@ -117,6 +131,12 @@ export class ValleyLocomotion {
     }
 
     p.blend += ((moving ? 1 : 0) - p.blend) * -Math.expm1(-(moving ? 14 : 18) * dt);
+    if (moving) {
+      const stride = p.mode === "run" || p.mode === "launch" ? clamp(p.speed * .47, 1.65, 2.40)
+        : p.mode === "brisk" ? clamp(.56 + p.speed * .34, .92, 1.74)
+        : clamp(.28 + p.speed * .44, .30, .80);
+      p.stride += (stride - p.stride) * -Math.expm1(-12 * dt);
+    }
     if (p.jump && p.jump.phase < 1) return p;
     if (p.mode === "launch") {
       p.phase = (this.#takeoff + (this.#landing - this.#takeoff) * p.launchProgress) % 1;
@@ -128,11 +148,7 @@ export class ValleyLocomotion {
       p.lift = landed ? 0 : p.lift * Math.exp(-24 * dt);
       if (p.lift < .0002) p.lift = 0;
       if (moving) {
-        const stride = p.mode === "run" ? clamp(p.speed * .47, 1.65, 2.40)
-          : p.mode === "brisk" ? clamp(p.speed * .61, .87, 1.72)
-          : clamp(.28 + p.speed * .44, .30, .80);
-        p.stride = stride;
-        if (!landed && !jumpLanded) p.phase = (p.phase + distance / stride) % 1;
+        if (!landed && !jumpLanded) p.phase = (p.phase + distance / p.stride) % 1;
       } else if (this.#stopDistance > 0) {
         const step = Math.min(this.#stopDistance, dt * 1.6);
         p.phase = (p.phase + step) % 1;
