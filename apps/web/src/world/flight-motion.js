@@ -19,7 +19,7 @@ export function advanceFlight(point, space, turn, throttle, rise, flags, launchY
   let f = point.flight;
   if (!f || !f.mode) {
     if (!(flags & TAKEOFF) || !space.contains(point.x, point.z)) return;
-    const y = (f?.y ?? space.terrain(point.x, point.z)) + CLEARANCE;
+    const y = (f?.y ?? space.launch(point.x, point.z)) + CLEARANCE;
     if (y < space.sea || !space.clear(point.x, point.z, y)) return;
     const heading = round(wrap(launchYaw / 10000) * 10000);
     f = point.flight = { mode: 1, y, heading, course: heading, bank: 0, speed: carry, vy: 350, gust: 0 };
@@ -68,10 +68,11 @@ function fly(p, f, space, turn, throttle, rise, boost) {
     const gap = f.y - space.surface(frontX, frontZ, f.y) - CLEARANCE;
     if (vyTarget < 0 || gap < 0) vyTarget = Math.max(vyTarget, clamp(-gap / 22 - 1, -22, 7));
   }
-  if (f.mode === 1 && f.y > CEILING - 400) vyTarget = Math.min(vyTarget, (CEILING - f.y) * .015);
+  const ceiling = Math.max(CEILING, floor + CEILING);
+  if (f.mode === 1 && f.y > ceiling - 400) vyTarget = Math.min(vyTarget, Math.max(0, ceiling - f.y) * .015);
   let vy = damp(f.vy / 100, vyTarget, 4.5);
   let nx = x + round(dx * speed * 100 * STEP), nz = z + round(dz * speed * 100 * STEP);
-  let ny = Math.min(CEILING, f.y + round(vy * 100 * STEP));
+  let ny = Math.min(Math.max(f.y, ceiling), f.y + round(vy * 100 * STEP));
   const target = f.mode === 2 ? floor : floor + CLEARANCE;
   if (space.contains(nx, nz)) {
     const nextFloor = space.surface(nx, nz, f.y);

@@ -8,8 +8,8 @@ const LEGACY_Z: (i32, i32) = (-3_690_000, 6_510_000);
 const fn expand(value: i32) -> i32 {
     value * 9 / 2
 }
-const X: (i32, i32) = (expand(LEGACY_X.0), expand(LEGACY_X.1));
-const Z: (i32, i32) = (expand(LEGACY_Z.0), expand(LEGACY_Z.1));
+pub(crate) const X: (i32, i32) = (expand(LEGACY_X.0), expand(LEGACY_X.1));
+pub(crate) const Z: (i32, i32) = (expand(LEGACY_Z.0), expand(LEGACY_Z.1));
 const ARRIVALS: &[u8] = include_bytes!("../map/arrivals.bin");
 const LEGACY_ARRIVALS: [(i32, i32); 15] = [
     (0, 0),

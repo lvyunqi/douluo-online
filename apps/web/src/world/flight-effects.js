@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, LineSegments, LineBasicMaterial, Object3D, Vector3 } from "three";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, LineSegments, LineBasicMaterial, MathUtils, Object3D, Vector3 } from "three";
 import { WakeTrail } from "@worldforge/web";
 import { wakeDrive, wakeTurn } from "../reference/majo-world/world/broom-wake.js";
 
@@ -60,20 +60,20 @@ export function createFlightEffects(scene, world, mobile) {
     lastHeading = pose.heading;
     active = true;
     const x = feet.x - tangent.x * .42, z = feet.z - tangent.z * .42, y = feet.y + .04;
-    const drive = wakeDrive(pose.speed);
+    const drive = Math.max(wakeDrive(pose.speed), .64 * MathUtils.smoothstep(pose.speed, 3, 15));
     if (time >= nextStamp && drive > .025) {
       nextStamp = time + .033;
       const floor = world.heightAt(x, z);
       const clearance = y - Math.max(floor, world.seaLevel);
-      if (clearance < 6.5) {
+      if (clearance >= -.3 && clearance < 6.5) {
         const s = sections[airTrail.next];
         Object.assign(s, { x, y, z, time, dx: tangent.x, dz: tangent.z, clearance, drive,
           turn: wakeTurn(broom), gust: 1 + .15 * pose.gust, wet: floor < world.seaLevel - .04,
-          bare: world.roadDist(x, z) < 2.6, half: Math.max(.12, pose.speed * .023) });
+          bare: world.roadDist(x, z, 3.2) < 3.2, half: Math.max(.12, pose.speed * .023) });
         airTrail.next = (airTrail.next + 1) % capacity;
         airTrail.count = Math.min(capacity, airTrail.count + 1);
       }
-      emitter.speed = clearance < 6.5 ? pose.speed : 0;
+      emitter.speed = clearance >= -.3 && clearance < 6.5 ? pose.speed : 0;
     }
     if (airTrail.count) {
       emitter.x = x; emitter.y = y; emitter.z = z;

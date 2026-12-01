@@ -225,25 +225,33 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
+    flightGround(x, z, y) { return Math.max(world.seaLevel, world.groundAt(x, z, y, .15)); },
+    // Flight predicts from a global height field. Near the ground, put the
+    // feet at the same clearance over the terrain that is actually drawn.
+    flightHeight(x, z, y, netX, netZ, space) {
+      if (!space?.contains(netX, netZ)) return Math.max(y, world.seaLevel, world.heightAt(x, z));
+      const raw = space.terrain(netX, netZ);
+      const ground = Math.max(space.sea, raw);
+      const surface = space.surface(netX, netZ, Math.round(y * 100), raw);
+      if (surface > ground) return y;
+      const clearance = Math.max(0, y - ground / 100);
+      const local = Math.max(world.seaLevel, world.heightAt(x, z));
+      const delta = local - ground / 100;
+      const near = 1 - T.MathUtils.smoothstep(clearance, 4, 30 + 2 * Math.abs(delta));
+      return Math.max(local, y + delta * near);
+    },
     footGround(x, z, referenceY) { return world.groundAt(x, z, referenceY, .30); },
     craters,
     resetFlightEffects: flightEffects.clear,
+    meadowWake(x, z) { return G.flora.grass?.meadowWake?.field.at(x, z, G.time.t); },
     peerSkim(x, z, y, speed) {
       const clearance = y - world.seaLevel;
       if (clearance > 1.45 || clearance < 0 || speed < 5) return false;
       return G.water.wake(x, z, Math.min(.7, speed * .032) * (1 - clearance / 1.65));
     },
     deformation(x, z) { return world.deformOffsetAt(x, z); },
-    flightGeometry({ minX, minZ, cols, rows, step }) {
+    flightGeometry() {
       const staticHeight = (x, z) => world.heightAt(x, z) - world.deformOffsetAt(x, z);
-      const heights = [];
-      for (let j = 0; j < rows; j++) {
-        for (let i = 0; i < cols; i++) {
-          const x = ORIGIN_X - (minZ + j * step) / 100;
-          const z = ORIGIN_Z + (minX + i * step) / 100;
-          heights.push(Math.round(staticHeight(x, z) * 100));
-        }
-      }
       const solids = [];
       for (const shapes of [world.colliders, world.platforms]) {
         for (const shape of shapes) {
@@ -251,20 +259,18 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
           if (shape.dead) continue;
           if (shape.tag === "flora") continue;
           const nx = Math.round((z - ORIGIN_Z) * 100), nz = Math.round((ORIGIN_X - x) * 100);
-          const extent = Math.ceil(100 * (box ? Math.hypot(hw, hd) : r));
-          if (nx + extent < minX || nx - extent > minX + (cols - 1) * step ||
-            nz + extent < minZ || nz - extent > minZ + (rows - 1) * step) continue;
           const slab = shapes === world.platforms;
           const low = slab ? top - thick : y0;
           const high = slab ? top : y1;
-          const terrain = staticHeight(x, z);
-          solids.push([nx, nz, Math.ceil((box ? hw : r) * 100), box ? Math.ceil(hd * 100) : 0,
+          const terrain = staticHeight(x, z), eaves = shape.eaves || 0;
+          solids.push([nx, nz, Math.min(65535, Math.ceil((box ? hw + eaves : r) * 100)),
+            box ? Math.min(65535, Math.ceil((hd + eaves) * 100)) : 0,
             box ? Math.fround((rot || 0) + Math.PI / 2) : 0,
             Math.floor((Number.isFinite(low) ? low : terrain - 10) * 100),
             Math.ceil((Number.isFinite(high) ? high : terrain + 30) * 100), Number(slab)]);
         }
       }
-      return { heights, solids, sea: Math.round(world.seaLevel * 100) };
+      return solids;
     },
     cameraClearance,
     navigationWalls() {
@@ -281,7 +287,8 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     stats() {
       return {
         initialTerrainFocus,
-        flightEffects: { ...flightEffects.stats(), water: G.water?.flightWakeStats() },
+        flightEffects: { ...flightEffects.stats(), water: G.water?.flightWakeStats(),
+          meadow: G.flora.grass?.meadowWake?.stats },
         mapAssets: assets.stats(),
         terrainFieldSource: G.terrainFieldSource,
         terrain: G.terrain.stats(),

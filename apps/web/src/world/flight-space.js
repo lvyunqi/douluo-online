@@ -1,3 +1,5 @@
+import { WORLD_X, WORLD_Z } from "./guest-navigation.js";
+
 const BUCKET = 1600;
 const RADIUS = 34;
 const HEIGHT = 172;
@@ -12,20 +14,35 @@ export async function loadFlightSpace() {
 export class FlightSpace {
   constructor(buffer) {
     const v = new DataView(buffer);
-    if (v.byteLength < 24 || v.getUint32(0) !== 0x444c4631) throw Error("无效的飞行地图");
-    this.x = v.getInt32(4, true);
-    this.z = v.getInt32(8, true);
-    this.cols = v.getUint16(12, true);
-    this.rows = v.getUint16(14, true);
-    this.step = v.getUint16(16, true);
-    this.sea = v.getInt16(18, true);
-    const length = this.cols * this.rows;
-    if (this.cols < 2 || this.rows < 2 || !this.step ||
-      v.byteLength !== 24 + length * 2 + 28 * v.getUint32(20, true)) throw Error("飞行地图长度不匹配");
-    this.samples = new Int16Array(length);
-    for (let i = 0; i < length; i++) this.samples[i] = v.getInt16(24 + i * 2, true);
+    if (v.byteLength < 12 || v.getUint32(0) !== 0x444c4632) throw Error("无效的飞行地图");
+    const count = v.getUint16(4, true), solids = v.getUint32(8, true);
+    this.sea = v.getInt16(6, true);
+    this.layers = [];
+    let at = 12;
+    for (let n = 0; n < count; n++) {
+      const x = v.getInt32(at, true), z = v.getInt32(at + 4, true);
+      const cols = v.getUint16(at + 8, true), rows = v.getUint16(at + 10, true);
+      const step = v.getUint16(at + 12, true), unit = v.getUint16(at + 14, true);
+      const fade = v.getUint16(at + 16, true), length = cols * rows;
+      at += 20;
+      if (cols < 2 || rows < 2 || !step || !unit || at + length * 2 > v.byteLength)
+        throw Error("无效的飞行高度层");
+      const samples = new Int16Array(length), bytes = new Uint8Array(buffer, at, length * 2);
+      for (let j = 0, k = 0; j < rows; j++) {
+        let left = 0, corner = 0;
+        for (let i = 0; i < cols; i++, k++) {
+          const above = j ? samples[k - cols] : 0;
+          samples[k] = (bytes[k] | bytes[k + length] << 8) + left + above - corner;
+          left = samples[k];
+          corner = above;
+        }
+      }
+      this.layers.push({ x, z, cols, step, unit, fade, samples, width: (cols - 1) * step, depth: (rows - 1) * step });
+      at += length * 2;
+    }
+    if (!count || v.byteLength !== at + 28 * solids) throw Error("飞行地图长度不匹配");
     this.cells = new Map();
-    for (let at = 24 + length * 2; at < v.byteLength; at += 28) {
+    for (; at < v.byteLength; at += 28) {
       const x = v.getInt32(at, true), z = v.getInt32(at + 4, true);
       const hx = v.getUint16(at + 8, true), hz = v.getUint16(at + 10, true);
       const yaw = v.getFloat32(at + 12, true), cos = Math.cos(yaw), sin = Math.sin(yaw);
@@ -44,21 +61,34 @@ export class FlightSpace {
   }
 
   contains(x, z) {
-    const u = x - this.x, v = z - this.z;
-    return u >= 0 && v >= 0 && u < (this.cols - 1) * this.step && v < (this.rows - 1) * this.step;
+    return x >= WORLD_X[0] && x <= WORLD_X[1] && z >= WORLD_Z[0] && z <= WORLD_Z[1];
   }
 
   terrain(x, z) {
-    const u = (x - this.x) / this.step, v = (z - this.z) / this.step;
-    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
-    const k = j * this.cols + i, h = this.samples;
-    const height = (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) +
-      (h[k + this.cols] * (1 - a) + h[k + this.cols + 1] * a) * b;
+    let height = this.sea;
+    for (const layer of this.layers) {
+      const u = x - layer.x, v = z - layer.z;
+      const edge = Math.min(u, v, layer.width - u, layer.depth - v);
+      if (edge < 0 || (edge === 0 && layer.fade)) continue;
+      const sample = heightAt(layer, u, v);
+      if (edge >= layer.fade) height = sample;
+      else {
+        const t = edge / layer.fade;
+        height += (sample - height) * t * t * (3 - 2 * t);
+      }
+    }
     return Math.floor(height + .5);
   }
 
-  surface(x, z, y) {
-    let ground = Math.max(this.sea, this.terrain(x, z));
+  launch(x, z) {
+    const ground = this.terrain(x, z);
+    // Walkers can stand on a shallow deck even when the terrain under it is wet.
+    const floor = this.surface(x, z, Math.max(ground + 55, this.sea + 250), ground);
+    return floor > this.sea ? floor : ground;
+  }
+
+  surface(x, z, y, terrain = this.terrain(x, z)) {
+    let ground = Math.max(this.sea, terrain);
     for (const s of this.cells.get(cell(x) * 65536 + cell(z)) ?? NO_SOLIDS) {
       if (s.slab && s.high <= y + 15 && s.high > ground && inside(s, x, z, 0)) ground = s.high;
     }
@@ -71,6 +101,14 @@ export class FlightSpace {
     }
     return true;
   }
+}
+
+function heightAt({ cols, width, depth, step, unit, samples: h }, u, v) {
+  const a = u / step, b = v / step;
+  const i = Math.min(Math.floor(a), width / step - 1), j = Math.min(Math.floor(b), depth / step - 1);
+  const s = a - i, t = b - j, k = j * cols + i;
+  return unit * ((h[k] * (1 - s) + h[k + 1] * s) * (1 - t) +
+    (h[k + cols] * (1 - s) + h[k + cols + 1] * s) * t);
 }
 
 const cell = (x) => Math.floor(x / BUCKET);

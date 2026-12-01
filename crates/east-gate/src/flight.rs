@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use crate::navigation::{X, Z};
+
 const BUCKET: i32 = 1600;
 const RADIUS: f64 = 34.0;
 const HEIGHT: f64 = 172.0;
@@ -40,14 +42,35 @@ impl Solid {
     }
 }
 
-pub(crate) struct Space {
+struct Layer {
     x: i32,
     z: i32,
     cols: usize,
     rows: usize,
     step: i32,
-    sea: i32,
+    unit: i32,
+    fade: i32,
     samples: Vec<i16>,
+}
+
+impl Layer {
+    fn height(&self, u: f64, v: f64) -> f64 {
+        let a = u / f64::from(self.step);
+        let b = v / f64::from(self.step);
+        let i = (a as usize).min(self.cols - 2);
+        let j = (b as usize).min(self.rows - 2);
+        let (s, t) = (a - i as f64, b - j as f64);
+        let k = j * self.cols + i;
+        let h = |index| f64::from(self.samples[index]);
+        f64::from(self.unit)
+            * ((h(k) * (1.0 - s) + h(k + 1) * s) * (1.0 - t)
+                + (h(k + self.cols) * (1.0 - s) + h(k + self.cols + 1) * s) * t)
+    }
+}
+
+pub(crate) struct Space {
+    sea: i32,
+    layers: Vec<Layer>,
     cells: HashMap<(i32, i32), Vec<Solid>>,
 }
 
@@ -59,6 +82,23 @@ fn unsigned(data: &[u8], at: usize) -> u16 {
     u16::from_le_bytes(data[at..at + 2].try_into().unwrap())
 }
 
+fn decode_heights(bytes: &[u8], cols: usize, rows: usize) -> Vec<i16> {
+    let length = cols * rows;
+    let mut heights = vec![0_i16; length];
+    for j in 0..rows {
+        let (mut left, mut corner) = (0, 0);
+        for i in 0..cols {
+            let k = j * cols + i;
+            let above = if j > 0 { heights[k - cols] } else { 0 };
+            let delta = i16::from_le_bytes([bytes[k], bytes[k + length]]);
+            heights[k] = delta.wrapping_add(left).wrapping_add(above).wrapping_sub(corner);
+            left = heights[k];
+            corner = above;
+        }
+    }
+    heights
+}
+
 fn cell(x: f64) -> i32 {
     (x / f64::from(BUCKET)).floor() as i32
 }
@@ -66,11 +106,27 @@ fn cell(x: f64) -> i32 {
 impl Space {
     pub(crate) fn load() -> Self {
         let data = include_bytes!("../map/flight.bin");
-        assert_eq!(&data[..4], b"DLF1");
-        let cols = usize::from(unsigned(data, 12));
-        let rows = usize::from(unsigned(data, 14));
-        let stop = 24 + cols * rows * 2;
-        assert_eq!(data.len(), stop + 28 * signed(data, 20) as usize);
+        assert_eq!(&data[..4], b"DLF2");
+        let mut stop = 12;
+        let layers = (0..unsigned(data, 4))
+            .map(|_| {
+                let at = stop;
+                let cols = usize::from(unsigned(data, at + 8));
+                let rows = usize::from(unsigned(data, at + 10));
+                stop += 20 + cols * rows * 2;
+                Layer {
+                    x: signed(data, at),
+                    z: signed(data, at + 4),
+                    cols,
+                    rows,
+                    step: i32::from(unsigned(data, at + 12)),
+                    unit: i32::from(unsigned(data, at + 14)),
+                    fade: i32::from(unsigned(data, at + 16)),
+                    samples: decode_heights(&data[at + 20..stop], cols, rows),
+                }
+            })
+            .collect();
+        assert_eq!(data.len(), stop + 28 * signed(data, 8) as usize);
         let mut cells: HashMap<_, Vec<_>> = HashMap::new();
         for row in data[stop..].chunks_exact(28) {
             let x = f64::from(signed(row, 0));
@@ -98,42 +154,47 @@ impl Space {
             }
         }
         Self {
-            x: signed(data, 4),
-            z: signed(data, 8),
-            cols,
-            rows,
-            step: i32::from(unsigned(data, 16)),
-            sea: i32::from(unsigned(data, 18) as i16),
-            samples: data[24..stop]
-                .chunks_exact(2)
-                .map(|h| i16::from_le_bytes(h.try_into().unwrap()))
-                .collect(),
+            sea: i32::from(unsigned(data, 6) as i16),
+            layers,
             cells,
         }
     }
 
     fn contains(&self, x: f64, z: f64) -> bool {
-        let u = x - f64::from(self.x);
-        let v = z - f64::from(self.z);
-        u >= 0.0
-            && v >= 0.0
-            && u < f64::from((self.cols as i32 - 1) * self.step)
-            && v < f64::from((self.rows as i32 - 1) * self.step)
+        (f64::from(X.0)..=f64::from(X.1)).contains(&x)
+            && (f64::from(Z.0)..=f64::from(Z.1)).contains(&z)
     }
 
     fn terrain(&self, x: f64, z: f64) -> i32 {
-        let u = (x - f64::from(self.x)) / f64::from(self.step);
-        let v = (z - f64::from(self.z)) / f64::from(self.step);
-        let i = u as usize;
-        let j = v as usize;
-        let a = u - i as f64;
-        let b = v - j as f64;
-        let k = j * self.cols + i;
-        let h = |index| f64::from(self.samples[index]);
-        ((h(k) * (1.0 - a) + h(k + 1) * a) * (1.0 - b)
-            + (h(k + self.cols) * (1.0 - a) + h(k + self.cols + 1) * a) * b
-            + 0.5)
-            .floor() as i32
+        let mut height = f64::from(self.sea);
+        for layer in &self.layers {
+            let u = x - f64::from(layer.x);
+            let v = z - f64::from(layer.z);
+            let width = f64::from((layer.cols as i32 - 1) * layer.step);
+            let depth = f64::from((layer.rows as i32 - 1) * layer.step);
+            let edge = u.min(v).min(width - u).min(depth - v);
+            if edge < 0.0 || (edge == 0.0 && layer.fade > 0) {
+                continue;
+            }
+            let sample = layer.height(u, v);
+            if edge >= f64::from(layer.fade) {
+                height = sample;
+            } else {
+                let t = edge / f64::from(layer.fade);
+                height += (sample - height) * t * t * (3.0 - 2.0 * t);
+            }
+        }
+        (height + 0.5).floor() as i32
+    }
+
+    fn launch(&self, x: f64, z: f64) -> i32 {
+        let ground = self.terrain(x, z);
+        let floor = self.surface(x, z, (ground + 55).max(self.sea + 250));
+        if floor > self.sea {
+            floor
+        } else {
+            ground
+        }
     }
 
     fn surface(&self, x: f64, z: f64, y: i32) -> i32 {
@@ -225,7 +286,7 @@ pub(crate) fn advance(
         if input.flags & TAKEOFF == 0 || !space.contains(x, z) {
             return;
         }
-        let y = state.map_or_else(|| space.terrain(x, z), |f| f.y) + CLEARANCE;
+        let y = state.map_or_else(|| space.launch(x, z), |f| f.y) + CLEARANCE;
         if y < space.sea || !space.clear(x, z, f64::from(y)) {
             return;
         }
@@ -329,13 +390,14 @@ fn fly(
             target_vy = target_vy.max((-f64::from(gap) / 22.0 - 1.0).clamp(-22.0, 7.0));
         }
     }
-    if f.mode == 1 && f.y > CEILING - 400 {
-        target_vy = target_vy.min(f64::from(CEILING - f.y) * 0.015);
+    let ceiling = CEILING.max(floor + CEILING);
+    if f.mode == 1 && f.y > ceiling - 400 {
+        target_vy = target_vy.min(f64::from((ceiling - f.y).max(0)) * 0.015);
     }
     let mut vy = damp(f64::from(f.vy) / 100.0, target_vy, 4.5);
     let mut nx = x + (dx * speed * 100.0 * STEP).round();
     let mut nz = z + (dz * speed * 100.0 * STEP).round();
-    let mut ny = (f.y + (vy * 100.0 * STEP).round() as i32).min(CEILING);
+    let mut ny = (f.y + (vy * 100.0 * STEP).round() as i32).min(f.y.max(ceiling));
     let clearance = if f.mode == 2 { 0 } else { CLEARANCE };
     let target = floor + clearance;
     let mut blocked = true;
@@ -474,5 +536,43 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn flies_past_the_old_border_and_lands_in_the_highlands() {
+        let space = Space::load();
+        let replay = |pos: &mut (i32, i32), state: &mut Option<_>, ticks, throttle, rise, flags, yaw| {
+            for _ in 0..ticks {
+                advance(
+                    pos,
+                    state,
+                    &space,
+                    Input {
+                        turn: 0,
+                        throttle,
+                        rise,
+                        flags,
+                        yaw,
+                    },
+                    0,
+                );
+            }
+        };
+        let mut border = (-23700, -15000);
+        let mut state = None;
+        replay(&mut border, &mut state, 1, 0, 0, TAKEOFF, 31415);
+        replay(&mut border, &mut state, 120, 127, 127, BOOST, 0);
+        let airborne = state.unwrap();
+        assert_eq!((border, airborne.y, airborne.mode), ((-23700, -23233), 5050, 1));
+
+        let mut high = (3262500, 18495000);
+        let mut state = None;
+        replay(&mut high, &mut state, 1, 0, 0, TAKEOFF, 0);
+        replay(&mut high, &mut state, 180, 0, 127, 0, 0);
+        assert_eq!(state.unwrap().y, 92510);
+        replay(&mut high, &mut state, 200, 0, -127, 0, 0);
+        replay(&mut high, &mut state, 40, 0, 0, LAND, 0);
+        let landed = state.unwrap();
+        assert_eq!((landed.y, landed.mode), (87181, 0));
     }
 }

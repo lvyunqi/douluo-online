@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { brotliCompressSync } from "node:zlib";
+import { WORLD_X, WORLD_Z } from "../src/world/guest-navigation.js";
 import { advanceFlight, BOOST, canLand, LAND, TAKEOFF } from "../src/world/flight-motion.js";
 import { FlightSpace } from "../src/world/flight-space.js";
 import { GuestPrediction, GuestTrail } from "../src/world/guest-motion.js";
@@ -56,4 +57,29 @@ assert.ok(lake.flight.y >= space.sea + 42 && lake.flight.y <= space.sea + 70,
   "predictive dive reaches and follows the lake surface");
 for (let i = 0; i < 40; i++) advanceFlight(lake, space, 0, -127, -127, LAND, 0);
 assert.equal(lake.flight.mode, 1, "braking over deep water cannot land");
-console.log(`Flight replay, landing, ack wrap and peer climb passed. Map ${map.length} B raw, ${brotliCompressSync(map).length} B Brotli.`);
+const border = { x: -23700, z: -15000 };
+advanceFlight(border, space, 0, 0, 0, TAKEOFF, 31415);
+for (let i = 0; i < 120; i++) advanceFlight(border, space, 0, 127, 127, BOOST, 0);
+assert.deepEqual([border.x, border.z, border.flight.y, border.flight.mode], [-23700, -23233, 5050, 1]);
+
+const arrivals = readFileSync(new URL("../../../crates/east-gate/map/arrivals.bin", import.meta.url));
+for (let at = 0; at < arrivals.length; at += 8) {
+  const spawn = { x: arrivals.readInt32LE(at), z: arrivals.readInt32LE(at + 4) };
+  assert.ok(space.contains(spawn.x, spawn.z));
+  advanceFlight(spawn, space, 0, 0, 0, TAKEOFF, 0);
+  assert.equal(spawn.flight?.mode, 1, `arrival ${at / 8} is flyable`);
+}
+for (const x of WORLD_X) for (const z of WORLD_Z) {
+  assert.ok(space.contains(x, z));
+  assert.ok(Number.isFinite(space.terrain(x, z)));
+}
+
+const high = { x: 3262500, z: 18495000 };
+advanceFlight(high, space, 0, 0, 0, TAKEOFF, 0);
+for (let i = 0; i < 180; i++) advanceFlight(high, space, 0, 0, 127, 0, 0);
+assert.equal(high.flight.y, 92510);
+for (let i = 0; i < 200; i++) advanceFlight(high, space, 0, 0, -127, 0, 0);
+for (let i = 0; i < 40; i++) advanceFlight(high, space, 0, 0, 0, LAND, 0);
+assert.deepEqual([high.flight.y, high.flight.mode], [87181, 0]);
+
+console.log(`Flight replay, continental arrivals, highland landing, lake skim and ack wrap passed. Map ${map.length} B raw, ${brotliCompressSync(map).length} B Brotli.`);

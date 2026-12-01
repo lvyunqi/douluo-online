@@ -190,7 +190,6 @@ export class MeadowWakeField {
    */
   sweep(fromX, fromZ, s, survey, release, water) {
     this.force = 0;
-    if (s.bare && !s.wet) return;
     const close = 1 - smooth(s.clearance, .8, 6.5);   // a broom 3 m up still lays a clear swath
     const force = Math.min(1.2, s.drive * close * (s.gust ?? 1));
     if (force < .02) return;

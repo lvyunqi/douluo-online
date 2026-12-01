@@ -4,6 +4,8 @@ import { hookMaterial } from '../../core/mats.js';
 import { farmWeight } from '../terrain/paddyLayout.js';
 import { MeadowWakeField, wakeFieldSize, coreWeight } from './wake-field.js';
 import { WakeSwath } from './wake-swath.js';
+import { chartNorth } from '../../../../world/planet/coordinates.js';
+import { snowLine } from '../../../../world/planet/biome.js';
 
 const smooth=THREE.MathUtils.smoothstep;
 
@@ -23,13 +25,14 @@ function meadowSurvey(G, bed) {
   const violet=rgb(.42,.26,.78), pink=rgb(.86,.52,.70), sunset=rgb(.91,.22,.18), amber=rgb(.96,.54,.15);
   const cyan=rgb(.43,.74,.82), moon=rgb(.58,.48,.86);
   return (x,z)=>{
-    if(world.isWater(x,z) || world.isReserved(x,z,0))return false;
+    if(world.isReserved(x,z,0))return false;
     if(Math.abs(x-(BELL.boxX??BELL.x))<BELL.halfW && Math.abs(z-(BELL.boxZ??BELL.z))<BELL.halfD)return false;
     const h=world.heightAt(x,z), road=world.roadDist(x,z), river=world.riverDist(x,z);
     if(h<.55 || road<3.7 || river<10 || (G.terrain.scorchLayer?.at(x,z,'burn')??0)>.35) return false;
     const slope=world.slopeAt?.(x,z)??0;
-    if(slope>.68 || farmWeight(x,z,h,slope,road,river)>.24) return false;
-    if(h>86 && (world.mountainMask?.(x,z)??0)>.25) return false;
+    if(slope>.76 || h>snowLine(chartNorth(z))+10) return false;
+    if(h>108 && (world.mountainMask?.(x,z)??0)>.30) return false;
+    const flowers=1-smooth(farmWeight(x,z,h,1-Math.cos(slope),road,river),.12,.36);
     const groundScars=G.flora?.grass?.uniforms.gCraters.value;
     if(groundScars) for(let i=0;i<groundScars.length;i++){ // a loop, not .some(): no closure per surveyed texel
       const c=groundScars[i];
@@ -42,7 +45,7 @@ function meadowSurvey(G, bed) {
     const ribbon=smooth(band+(broad-.5)*1.4+(detail-.5)*.8,-.55,.64);
     const wet=1-smooth(river,17,33), forest=smooth(broad,.47,.70);
     const islands=noiseAt(x,z,15,.74,0);
-    bed.cover=smooth(.14+.70*ribbon+.31*islands+.18*wet-.10*forest,.10,.73);
+    bed.cover=flowers*smooth(.14+.70*ribbon+.31*islands+.18*wet-.10*forest,.10,.73);
     bed.height=h;
     const patch=smooth(noiseAt(x,z,52,.12,0),.38,.62);
     const patchy=.5+.5*Math.sin(x*.0061+1.7*Math.sin(z*.0047))*Math.sin(z*.0053-.8+1.3*Math.sin(x*.0029));
@@ -148,10 +151,10 @@ export function createSlipstream(G) {
   const pose=new THREE.Object3D(),air=new THREE.Vector3(),lastPos=new THREE.Vector3();
   const camVel=new THREE.Vector3(),lastCam=new THREE.Vector3();
   let hasCam=false;
-  const stats={petals:0,leaves:0,airborne:0};
+  const stats={petals:0,leaves:0,airborne:0,grassStamps:0,swaths:0};
   const area=field.cell*field.cell;
   let cursor=0,petalCredit=0,leafCredit=0,lastTime=-Infinity,previous=null,stamp=null,budget=0;
-  const last={x:0,z:0,time:0,bare:false,wet:false};
+  const last={x:0,z:0,time:0,wet:false};
   let hasPosition=false;
 
   function loft(x,z,side,pressure,petal) {
@@ -165,7 +168,7 @@ export function createSlipstream(G) {
     p.seed=Math.random();
     p.life=petal?2.8+1.4*Math.random()+.6*drive:1.7+1.1*Math.random();
     const rs=Math.random();
-    p.size=petal?.07+.16*rs*rs+.02*drive:.10+.22*rs*rs;
+    p.size=petal?.10+.21*rs*rs+.03*drive:.14+.25*rs*rs;
     p.rx=Math.random()*6.283; p.ry=Math.random()*6.283; p.rz=Math.random()*6.283;
     p.sx=(Math.random()-.5)*9; p.sy=(Math.random()-.5)*7; p.sz=(Math.random()-.5)*9;
     // even a slow pass flicks them up above the grass tips, where they can be seen
@@ -193,8 +196,9 @@ export function createSlipstream(G) {
     // Counted per metre flown (the field integrates the swath's weight), most from under the two
     // vortex cores, so a low cruise sheds over 40% of the boost's stream per second; the stream
     // thins out above 1.2 m and is gone by 4.8 m.
+    stats.grassStamps++;
     const p=Math.sqrt(pressure), w=coreWeight(lat??0,field.W)*p*area/Math.max(.3,field.swath);
-    const perMetre=FLAKES_PER_METRE*rate*(.8+.2*stamp.drive)*(1-smooth(stamp.clearance,1.2,4.8));
+    const perMetre=FLAKES_PER_METRE*rate*(.82+.28*stamp.drive)*(1-smooth(stamp.clearance,1.2,4.8));
     petalCredit+=w*perMetre*bed.cover*(.3+1.6*Math.min(1,loss*2));
     leafCredit+=w*perMetre*(1-.4*bed.cover)*.75;
     while(petalCredit>=1){loft(x,z,side,pressure,true);petalCredit--;}
@@ -216,16 +220,18 @@ export function createSlipstream(G) {
         const s=sections[(trail.next-i+sections.length)%sections.length];
         if(s.time<=lastTime || time-s.time>.30)continue;
         lastTime=s.time;
-        const linked=previous && previous.wet===!!s.wet && (!previous.bare || previous.wet) && s.time-previous.time<.4 &&
+        const linked=previous && previous.wet===!!s.wet && s.time-previous.time<.4 &&
           Math.hypot(s.x-previous.x,s.z-previous.z)<9;
         stamp=s;
         const back=Math.min(1.4,s.half??1);
         const fx=linked?previous.x:s.x-s.dx*back, fz=linked?previous.z:s.z-s.dz*back;
         field.sweep(fx,fz,s,survey,shed,water);
         // the same stretch of swath as a ribbon on the ground (where the meadow grows)
-        if(!s.bare && field.force>.05 && survey((fx+s.x)/2,(fz+s.z)/2))
-          swath.add(fx,fz,s.x,s.z,field.W,field.shift,Math.min(1,field.force*1.2),18+22*Math.min(1,field.force),s.time);
-        last.x=s.x; last.z=s.z; last.time=s.time; last.bare=s.bare; last.wet=!!s.wet; previous=last; // reused, no per-section object
+        if(!s.bare && !s.wet && field.force>.05 && survey((fx+s.x)/2,(fz+s.z)/2)) {
+          stats.swaths++;
+          swath.add(fx,fz,s.x,s.z,field.W,field.shift,Math.min(1,field.force*1.35),18+22*Math.min(1,field.force),s.time);
+        }
+        last.x=s.x; last.z=s.z; last.time=s.time; last.wet=!!s.wet; previous=last; // reused, no per-section object
       }
     } else previous=null;
     lastPos.copy(p.pos);

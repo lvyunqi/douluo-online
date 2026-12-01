@@ -161,14 +161,17 @@ export async function startGame({
     stepper.reset();
   }
 
-  function loadFlightMap() {
+  let peerFlightMapRequested = false;
+  function loadFlightMap(quiet = false) {
     return flightSpaceLoading ??= import("./world/flight-space.js")
       .then(({ loadFlightSpace }) => loadFlightSpace())
       .then((space) => { prediction.flightSpace = space; return space; })
       .catch((error) => {
         flightSpaceLoading = undefined;
-        controls.flightRequest = false;
-        flightHud.notice("飞行地图加载失败，请重试");
+        if (!quiet || controls.flightRequest) {
+          controls.flightRequest = false;
+          flightHud.notice("飞行地图加载失败，请重试");
+        }
         console.error(error);
       });
   }
@@ -398,7 +401,7 @@ export async function startGame({
     if (prediction.step(0, 0, transport?.command, flightInput, transport?.flightCommand)) {
       controls.flightRequest = false;
       if (requested && !mode && !prediction.flight?.mode)
-        flightHud.notice(space.contains(prediction.x, prediction.z) ? "这里没有足够的起飞净空" : "请到史莱克东门或猎魂草场起飞");
+        flightHud.notice("这里无法起飞，请移到有净空的地面");
       else if (requested && mode === 1 && prediction.flight?.mode === 1 && !canLand(prediction, space))
         flightHud.notice("降低高度并减速后降落");
     }
@@ -433,7 +436,10 @@ export async function startGame({
       }
       const travelled = prediction.sample(motion, step.alpha, dt);
       const airHeight = prediction.sampleFlight(flying, step.alpha, dt);
-      if (airHeight) pos.set(map.ORIGIN_X - motion.z / 100, flying.y, map.ORIGIN_Z + motion.x / 100);
+      if (airHeight) {
+        const x = map.ORIGIN_X - motion.z / 100, z = map.ORIGIN_Z + motion.x / 100;
+        pos.set(x, region.flightHeight(x, z, flying.y, motion.x, motion.z, prediction.flightSpace), z);
+      }
       else map.mapPosition(pos, motion.x / 100, motion.z / 100, pos.y);
       const wasFlying = controls.flightMode;
       controls.flightMode = flying.mode;
@@ -447,8 +453,7 @@ export async function startGame({
         }
         own.body.rotation.y += wrap(flying.heading + 1.5 * Math.PI - own.body.rotation.y) * turnBlend;
         const space = prediction.flightSpace;
-        flightClearance = space?.contains(prediction.x, prediction.z)
-          ? flying.y - space.surface(prediction.x, prediction.z, prediction.flight.y) / 100 : 0;
+        flightClearance = Math.max(0, pos.y - region.flightGround(pos.x, pos.z, pos.y));
         flightLandable = !!space && canLand(prediction, space);
         own.flightPose(dt, flying, true);
       } else {
@@ -498,7 +503,13 @@ export async function startGame({
       const dx = motion.x - x, dz = motion.z - z;
       const distance = Math.hypot(dx, dz) / 100;
       const relocated = actor.motionReset || distance > Math.max(1, realDt * (peerFlight.mode ? 40 : 10));
-      if (peerFlight.hasHeight) pos.set(nextX, peerFlight.y, nextZ);
+      if (peerFlight.hasHeight) {
+        if (!flightSpaceLoading && !peerFlightMapRequested) {
+          peerFlightMapRequested = true;
+          void loadFlightMap(true);
+        }
+        pos.set(nextX, region.flightHeight(nextX, nextZ, peerFlight.y, motion.x, motion.z, prediction.flightSpace), nextZ);
+      }
       else if (relocated || distance > .0001 || actor.airborne)
         map.mapPosition(pos, motion.x / 100, motion.z / 100, relocated ? -Infinity : pos.y);
       actor.airborne = !!peerFlight.mode;
@@ -652,7 +663,8 @@ export async function startGame({
       snapshot,
       sample: (x, z) => region.inspect(x, z),
       navigationWalls: () => region.navigationWalls(),
-      flightGeometry: (grid) => region.flightGeometry(grid),
+      flightGeometry: () => region.flightGeometry(),
+      meadowWake: (x, z) => region.meadowWake(x, z),
       ...(flightLab && { flight(input, ticks = 1) {
         labInput = { ...flightInput, turn: 0, throttle: 0, rise: 0, flags: 0, ...input };
         for (let n = 0; n < Math.min(600, Math.max(1, ticks | 0)); n++) {
