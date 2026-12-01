@@ -2,8 +2,6 @@ import { decodeVideoSettings, encodeVideoSettings, videoSettingsCount } from "./
 
 const storeKey = "douluo.east-gate.guest.v1";
 const VIDEO_SETTINGS = 12;
-const MOTION_SETTINGS = 14;
-const motionSets = ["elaina", "valley"];
 
 // Keep the private reconnect key off URLs, labels and diagnostics.
 let transient;
@@ -32,14 +30,13 @@ export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
-  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video, motion) {
+  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
     this.arrival = arrival;
     this.onTerrain = onTerrain;
     this.onJump = onJump;
     this.video = video;
-    this.motion = motion;
     this.backoff = 500;
     addEventListener("pagehide", () => {
       this.suspended = true;
@@ -71,7 +68,6 @@ export class Guests {
     this.canTravel = false;
     this.canJump = false;
     this.videoSupported = false;
-    this.motionSupported = false;
     this.probeAt = -Infinity;
     this.rtt = 0;
     socket.binaryType = "arraybuffer";
@@ -98,19 +94,6 @@ export class Guests {
           }
         } else if (view.byteLength === 4 && this.videoRequest?.id === view.getUint16(1, true)) {
           this.#finishVideoSave(view.getUint8(3));
-        }
-        return;
-      }
-      if (type === MOTION_SETTINGS) {
-        if (view.byteLength === 2) {
-          const source = motionSets[view.getUint8(1)];
-          if (source) {
-            this.motionSupported = true;
-            if (this.pendingMotion === undefined) this.motion?.restore(source);
-            this.#sendMotionSettings();
-          }
-        } else if (view.byteLength === 4 && this.motionRequest?.id === view.getUint16(1, true)) {
-          this.#finishMotionSave(view.getUint8(3));
         }
         return;
       }
@@ -151,10 +134,7 @@ export class Guests {
         const admitted = !this.ready;
         if (admitted) this.onStatus("");
         this.ready = true;
-        if (admitted) {
-          this.#sendVideoSettings();
-          this.#sendMotionSettings();
-        }
+        if (admitted) this.#sendVideoSettings();
         this.backoff = 500;
         clearTimeout(deadline);
       }
@@ -184,10 +164,6 @@ export class Guests {
       clearTimeout(this.videoRetry);
       this.videoRequest = this.videoRetry = undefined;
       if (this.pendingVideo) this.video?.status("设置将在重连后保存");
-      clearTimeout(this.motionRequest?.deadline);
-      clearTimeout(this.motionRetry);
-      this.motionRequest = this.motionRetry = undefined;
-      if (this.pendingMotion !== undefined && this.motionSupported) this.motion?.status("重连后同步动作设置");
       this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
       this.onTerrain(null);
       this.onFrame([], this.id, true);
@@ -237,40 +213,6 @@ export class Guests {
     this.videoRetry = setTimeout(() => {
       this.videoRetry = undefined;
       this.#sendVideoSettings();
-    }, 2500);
-  }
-  saveMotionSettings(source) {
-    if (!motionSets.includes(source)) return;
-    this.pendingMotion = source;
-    this.#sendMotionSettings();
-  }
-  #sendMotionSettings() {
-    if (this.pendingMotion === undefined || this.motionRequest || this.motionRetry) return;
-    if (!this.ready || this.socket.readyState !== WebSocket.OPEN) return;
-    if (!this.motionSupported) return;
-    const id = this.motionId = ((this.motionId ?? 0) + 1) & 65535;
-    const source = this.pendingMotion;
-    const deadline = setTimeout(() => this.#finishMotionSave(2), 6000);
-    this.motionRequest = { id, source, deadline };
-    this.motion?.status("正在保存动作设置…");
-    this.socket.send(Uint8Array.of(MOTION_SETTINGS, id & 255, id >> 8, motionSets.indexOf(source)));
-  }
-  #finishMotionSave(status) {
-    const request = this.motionRequest;
-    clearTimeout(request.deadline);
-    this.motionRequest = undefined;
-    if (status <= 1) {
-      if (this.pendingMotion === request.source) {
-        this.pendingMotion = undefined;
-        this.motion?.status(status === 0 ? "动作设置已保存" : "动作设置保存失败");
-      }
-      this.#sendMotionSettings();
-      return;
-    }
-    this.motion?.status("暂时无法保存动作设置，正在重试");
-    this.motionRetry = setTimeout(() => {
-      this.motionRetry = undefined;
-      this.#sendMotionSettings();
     }, 2500);
   }
   #takeTravelRequest() {

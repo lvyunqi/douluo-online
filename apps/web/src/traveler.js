@@ -11,9 +11,9 @@ import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets"
 import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
 import { downloadAsset } from "./world/asset-download.js";
 
-export function prepareAvatar(onRetry, preloadElaina) {
+export function prepareAvatar(onRetry) {
   const valley = loadValleyClips((url) => downloadAsset(url, onRetry));
-  if (preloadElaina) void valley.then((asset) => elainaMotion.load(asset, downloadAsset)).catch(() => {});
+  void valley.then((asset) => elainaMotion.load(asset, downloadAsset)).catch(() => {});
   return Promise.all([
     prepareFace(), prepareAvatarPaint(assetScope), valley,
     import("../../../demo/apps/web/src/avatar/valley-rig"),
@@ -35,7 +35,7 @@ const looks = [
   ["ginkgo", "braid"],
 ];
 
-export function traveler(id, { labelLayer, peer = false, motionSet = "elaina" } = {}) {
+export function traveler(id, { labelLayer, peer = false } = {}) {
   const scope = new ResourceScope();
   const body = new Group();
   const fittedAvatar = new Group();
@@ -45,16 +45,16 @@ export function traveler(id, { labelLayer, peer = false, motionSet = "elaina" } 
 
   const gait = new ValleyLocomotion();
   const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
-  let specimen, ready, settings;
+  let specimen, ready;
   function loadModel() {
     if (!specimen) {
-      settings = defaults(valleyAvatar.controls);
+      const settings = defaults(valleyAvatar.controls);
       [settings.outfit, settings.hair] = looks[id % looks.length];
       settings.face = "cel";
       settings.clip = "Idle";
       settings.expression = "auto";
       settings.gaussian = true;
-      settings.motionSet = motionSet;
+      settings.motionSet = "elaina";
       specimen = valleyAvatar.mount(
         { scene: fittedAvatar, scope, assetScope, clothProfile: peer ? "peer" : "player", redraw() {} }, 0, 0,
       );
@@ -108,21 +108,13 @@ export function traveler(id, { labelLayer, peer = false, motionSet = "elaina" } 
     pose,
     advancePose,
     drawPose,
-    setMotionSet(value) {
-      if (value === motionSet) return;
-      motionSet = value;
-      if (specimen) {
-        settings.motionSet = value;
-        specimen.apply(settings, { motionSet: value });
-      }
-    },
     get canJump() { return gait.canJump; },
     get lift() { return gait.pose.lift; },
     movementPace: (strength) => gait.movementPace(strength),
     startJump: (age) => gait.startJump(age),
     locomotion() {
       const { clip, clipTime, footPlacement, motionSet: activeMotionSet, motionStatus } = specimen?.inspect() ?? {};
-      return { clip, clipTime, motionSet: activeMotionSet, preferredMotionSet: motionSet, motionStatus,
+      return { clip, clipTime, motionSet: activeMotionSet, motionStatus,
         mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
         distance: gait.distance,
         jump: gait.pose.jump && { ...gait.pose.jump, lift: gait.pose.lift }, jumps: gait.jumps, footPlacement };

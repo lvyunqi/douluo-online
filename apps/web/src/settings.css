@@ -197,10 +197,10 @@
   cursor: default;
 }
 
-#settings-video,
-#settings-character {
+#settings-video {
   min-height: 0;
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
   gap: 15px clamp(12px, 3cqw, 29px);
   padding: 17px var(--settings-padding) 20px;
@@ -210,8 +210,6 @@
   scrollbar-color: #577e8790 transparent;
   touch-action: pan-y;
 }
-
-#settings-video { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 #game.landscape-fallback #settings-video { touch-action: none; }
 
@@ -324,8 +322,7 @@
 @container game-settings (max-height: 440px) {
   .settings-header { padding-block: 3px; }
   .settings-tabs { padding-block: 10px; }
-  #settings-video,
-  #settings-character { gap: 10px 15px; padding-block: 10px 13px; }
+  #settings-video { gap: 10px 15px; padding-block: 10px 13px; }
   .settings-display .settings-rows { column-gap: 15px; }
   .settings-preset .settings-row { min-height: 48px; padding-block: 2px; }
   .settings-row { min-height: 44px; }

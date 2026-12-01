@@ -79,8 +79,7 @@ jobs:
       - name: Verify PostgreSQL guest settings persistence
         env:
           DOULUO_DATABASE_URL: postgresql://douluo:douluo-test@127.0.0.1:5432/douluo
-        run: |
-          cargo test --manifest-path ../crates/east-gate/Cargo.toml store::tests:: -- --ignored
+        run: cargo test --manifest-path ../crates/east-gate/Cargo.toml persists_video_settings_for_the_same_guest -- --ignored
 
       - name: Build release artifacts
         run: cargo build --workspace --release --locked

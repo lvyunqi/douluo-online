@@ -60,9 +60,6 @@ export async function startGame({
     lowQualityLink = false;
     quality.configure(preferences);
     transport?.saveVideoSettings(preferences);
-  }, (motionSet) => {
-    applyMotionSet(motionSet);
-    transport?.saveMotionSettings(motionSet);
   });
   const atlas = createGameAtlas(el("game"), () => {
     controls.reset();
@@ -126,12 +123,8 @@ export async function startGame({
   resize();
   new ResizeObserver(resize).observe(canvas);
 
-  function applyMotionSet(motionSet) {
-    for (const actor of actors.values()) actor.setMotionSet(motionSet);
-  }
-
   function addTraveler(id) {
-    const a = traveler(id, { labelLayer: labels, peer: id !== localId, motionSet: settings.motionSet });
+    const a = traveler(id, { labelLayer: labels, peer: id !== localId });
     a.lastPoseAt = -Infinity;
     scene.add(a.body);
     actors.set(id, a);
@@ -449,7 +442,7 @@ export async function startGame({
 
   window.eastGate = { snapshot };
   progress("正在加载角色模型");
-  const avatar = prepareAvatar(() => progress("连接不稳，正在重新加载角色模型"), settings.motionSet === "elaina").catch((error) => {
+  const avatar = prepareAvatar(() => progress("连接不稳，正在重新加载角色模型")).catch((error) => {
     fail("角色模型加载失败，请重新加载");
     throw error;
   });
@@ -496,12 +489,6 @@ export async function startGame({
         quality.configure(preferences);
       },
       status: settings.setSaveStatus,
-    }, {
-      restore(motionSet) {
-        settings.setMotionSet(motionSet);
-        applyMotionSet(motionSet);
-      },
-      status: settings.setMotionSaveStatus,
     });
   }
   const loaded = await Promise.all([

@@ -9,7 +9,7 @@ const mapFiles = [...new Set(Object.entries(mapManifest)
   .filter(([id, { type }]) => isStartupMajoAsset(id, type, bounds))
   .map(([, { file }]) => `majo-world/${file}`))];
 
-// Animation downloads can be skipped by the player or fall back to the original set.
+// The game can enter with the original set while the Elaina animation downloads.
 const optionalMotion = /^assets\/(?:majo-elaina-actions-[^/]+\.glb|elaina-retarget-[^/]+\.js)$/;
 
 export function startupFiles() {
