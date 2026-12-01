@@ -1,9 +1,12 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { CIRCUMFERENCE, CONTINENT_SCALE, RADIUS, chartEast, chartNorth, places, toSphere, tileAddress } from "./coordinates.js";
-import { PlanetTerrain, sampleAtlasHeight } from "./terrain.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { CIRCUMFERENCE, CONTINENT_SCALE, RADIUS, chartEast, chartNorth, places, toContinent, toSphere, tileAddress } from "./coordinates.js";
+import { PlanetTerrain, RELIEF_BOUND, atlasRadius, sampleAtlasHeight } from "./terrain.js";
 import { createAtlasClouds } from "./clouds.js";
-import { chartLocation, destinations } from "./ground-chart.js";
+import { destinations } from "./ground-chart.js";
 import { roads } from "./roads.js";
 
 const el = (id) => document.getElementById(id);
@@ -42,6 +45,8 @@ function setTravelStatus(pending, message) {
   traveling = pending;
   for (const button of travelControls) button.disabled = pending;
   travelStatus.textContent = message;
+  viewDirty = true;
+  requestDraw();
 }
 
 if (embedded) {
@@ -61,32 +66,44 @@ if (embedded) {
   });
 }
 const camera = new T.PerspectiveCamera(43, 1, 0.0003, 12);
+const viewCamera = camera.clone();
 const renderer = new T.WebGLRenderer({ canvas: renderCanvas, alpha: true, antialias: true, powerPreference: "high-performance" });
 const scene = new T.Scene();
 const terrain = new PlanetTerrain(scene);
 const clouds = createAtlasClouds();
+clouds.mesh.renderOrder = 3;
 scene.add(clouds.mesh);
 const sea = new T.Mesh(new T.SphereGeometry(1, 192, 96), new T.MeshPhongMaterial({
-  color: "#488993", shininess: 30, specular: "#77aeb4",
+  color: "#2c6e93", shininess: 32, specular: "#577f9d",
 }));
 scene.add(sea);
 const routes = new Float32Array(roads.reduce((count, { points }) => count + (points.length - 1) * 6, 0));
 let routeVertex = 0;
-function appendRoutePoint([x, z, y]) {
-  const { east, north } = chartLocation(x, z);
-  const radius = 1 + (y / 10 + 110) / RADIUS;
-  for (const axis of toSphere(east, north)) routes[routeVertex++] = axis * radius;
+function routePoint([x, z, y]) {
+  const east = chartEast(x), north = chartNorth(z);
+  const radius = atlasRadius(Math.max(y / 10, sampleAtlasHeight(east, north), 0)) + 72 / RADIUS;
+  return toSphere(east, north).map((axis) => axis * radius);
 }
-for (const { points } of roads) for (let i = 1; i < points.length; i++) {
-  appendRoutePoint(points[i - 1]);
-  appendRoutePoint(points[i]);
+for (const { points } of roads) {
+  let previous = routePoint(points[0]);
+  for (let i = 1; i < points.length; i++) {
+    const current = routePoint(points[i]);
+    routes.set(previous, routeVertex);
+    routes.set(current, routeVertex + 3);
+    routeVertex += 6;
+    previous = current;
+  }
 }
-const routeGeometry = new T.BufferGeometry();
-routeGeometry.setAttribute("position", new T.BufferAttribute(routes, 3));
-const roadLines = new T.LineSegments(routeGeometry, new T.LineBasicMaterial({
-  color: "#ffe8aa", transparent: true, opacity: 0.7,
+const routeGeometry = new LineSegmentsGeometry().setPositions(routes);
+const routeEdge = new LineSegments2(routeGeometry, new LineMaterial({
+  color: "#57412c", linewidth: 2.7, opacity: 0.64, transparent: true, depthWrite: false, alphaToCoverage: true,
 }));
-scene.add(roadLines);
+const routeLine = new LineSegments2(routeGeometry, new LineMaterial({
+  color: "#ffe4a0", linewidth: 1.45, opacity: 0.91, transparent: true, depthWrite: false, alphaToCoverage: true,
+}));
+routeEdge.renderOrder = 1;
+routeLine.renderOrder = 2;
+scene.add(routeEdge, routeLine);
 const haze = new T.Mesh(sea.geometry, new T.ShaderMaterial({
   transparent: true, depthWrite: false, side: T.BackSide,
   vertexShader: `
@@ -102,8 +119,9 @@ const haze = new T.Mesh(sea.geometry, new T.ShaderMaterial({
     varying vec3 direction;
     varying vec3 view;
     void main() {
-      float edge = pow(1.0 - abs(dot(normalize(direction), normalize(view))), 8.0);
-      gl_FragColor = vec4(0.45, 0.74, 0.83, edge * 0.55);
+      float cosine = abs(dot(normalize(direction), normalize(view)));
+      float edge = smoothstep(0.0, 0.18, cosine) * pow(1.0 - cosine, 7.0);
+      gl_FragColor = vec4(0.37, 0.65, 0.83, edge * 0.48);
     }
   `,
 }));
@@ -115,6 +133,7 @@ scene.add(sun, new T.HemisphereLight("#c7dff2", "#354b63", 1.2));
 
 const controls = new OrbitControls(camera, root);
 const dock = root.querySelector(".atlas-dock");
+const pinnedPanels = root.querySelectorAll(".atlas-title, .atlas-actions, .atlas-place");
 for (const type of ["pointerdown", "wheel"]) {
   dock.addEventListener(type, (event) => event.stopPropagation());
 }
@@ -137,7 +156,7 @@ const markers = places.map((place) => {
   node.textContent = place.name;
   node.addEventListener("click", () => select(place.id));
   markerLayer.append(node);
-  return { ...place, node, unit, point: unit.clone().multiplyScalar(1 + (altitude + 85) / RADIUS) };
+  return { ...place, node, unit, point: unit.clone().multiplyScalar(atlasRadius(altitude) + 38 / RADIUS) };
 });
 
 let selected = "continent", width = 0, height = 0, pixelRatio = 0, motion = null;
@@ -148,13 +167,16 @@ const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const projected = new T.Vector3(), viewFrom = new T.Vector3(), viewTo = new T.Vector3();
 const rotation = new T.Quaternion(), currentRotation = new T.Quaternion();
 const center = new T.Vector3(1, 0, 0);
+const north = new T.Vector3(0, 1, 0);
+const radial = new T.Vector3(), target = new T.Vector3(), tangentNorth = new T.Vector3();
+const eyeUnit = new T.Vector3();
 const playerProjection = new T.Vector3(), facingProjection = new T.Vector3();
 const localPlayer = player ? globePlayer(player) : null;
 
 function globePlayer({ x, z, yaw }) {
   const east = chartEast(x), north = chartNorth(z);
   const unit = new T.Vector3(...toSphere(east, north));
-  const radius = 1 + (Math.max(0, sampleAtlasHeight(east, north)) + 110) / RADIUS;
+  const radius = atlasRadius(Math.max(0, sampleAtlasHeight(east, north))) + 58 / RADIUS;
   return {
     unit, point: unit.clone().multiplyScalar(radius),
     facing: new T.Vector3(...toSphere(east - 60 * Math.sin(yaw), north + 60 * Math.cos(yaw))).multiplyScalar(radius),
@@ -162,7 +184,7 @@ function globePlayer({ x, z, yaw }) {
 }
 
 function overviewZoom(distance) {
-  const radius = 1.014;
+  const radius = 1 + RELIEF_BOUND;
   const angularSlope = radius / Math.sqrt(distance * distance - radius * radius);
   return 0.79 * Math.min(1, camera.aspect) * Math.tan(T.MathUtils.degToRad(camera.fov * 0.5)) / angularSlope;
 }
@@ -248,13 +270,13 @@ function draw(now) {
     viewDirty = false;
     renderedPosition.copy(camera.position);
   }
-  if (viewMoved || terrain.pending) terrain.update(camera, height);
+  if (viewMoved || terrain.pending) terrain.update(viewCamera, height, distance);
   if (playing && !reduceMotion.matches) {
     cloudSeconds += Math.min(0.15, (now - (cloudClock ?? now)) / 1000);
     cloudClock = now;
   }
-  clouds.update(cloudSeconds, camera);
-  renderer.render(scene, camera);
+  clouds.update(cloudSeconds, viewCamera, distance);
+  renderer.render(scene, viewCamera);
   presenter?.drawImage(renderCanvas, 0, 0);
   ready = true;
 }
@@ -263,36 +285,62 @@ function updateView(distance, zoom) {
   // Drag across the current view at a similar pace at city and globe scale.
   const visibleArc = 2 * (distance - 1) * Math.tan(T.MathUtils.degToRad(camera.fov / 2)) / zoom;
   controls.rotateSpeed = Math.min(0.39, visibleArc * 0.2);
-  const near = Math.max(0.0004, (distance - 1.012) * 0.26);
-  if (Math.abs(camera.near - near) > 0.00001 || camera.zoom !== zoom) {
-    camera.near = near;
-    camera.zoom = zoom;
-    camera.updateProjectionMatrix();
+  camera.zoom = viewCamera.zoom = zoom;
+  viewCamera.aspect = camera.aspect;
+  viewCamera.near = Math.max(0.0004, (distance - 1.07) * 0.23);
+  viewCamera.position.copy(camera.position);
+  target.set(0, 0, 0);
+  const regional = 1 - T.MathUtils.smoothstep(distance, 1.085, 1.32);
+  if (regional > 0) {
+    radial.copy(camera.position).normalize();
+    tangentNorth.copy(north).addScaledVector(radial, -radial.y).normalize();
+    const elevation = atlasRadius(Math.max(0, sampleAtlasHeight(...toContinent(radial.x, radial.y, radial.z))));
+    const tilt = T.MathUtils.degToRad(27) * regional;
+    const clearance = distance - 1;
+    target.copy(radial).multiplyScalar(regional * elevation);
+    viewCamera.position.copy(radial).multiplyScalar(1 + (elevation - 1) * regional + clearance * Math.cos(tilt))
+      .addScaledVector(tangentNorth, -clearance * Math.sin(tilt));
+    eyeUnit.copy(viewCamera.position).normalize();
+    const floor = atlasRadius(Math.max(0, sampleAtlasHeight(...toContinent(eyeUnit.x, eyeUnit.y, eyeUnit.z))));
+    if (viewCamera.position.length() < floor + 0.0035) viewCamera.position.copy(eyeUnit).multiplyScalar(floor + 0.0035);
   }
+  viewCamera.lookAt(target);
+  viewCamera.updateMatrixWorld();
+  viewCamera.updateProjectionMatrix();
   haze.visible = distance > 1.4;
-  roadLines.visible = selected !== "globe";
-  camera.updateMatrixWorld();
+  routeLine.material.linewidth = T.MathUtils.lerp(2.1, 1.45, T.MathUtils.smoothstep(distance, 1.12, 2.3));
+  routeEdge.material.linewidth = routeLine.material.linewidth + 1.25;
+  const eyeDistance = viewCamera.position.length();
+  eyeUnit.copy(viewCamera.position).divideScalar(eyeDistance);
+  const horizon = Math.acos(1 / eyeDistance);
+  const panels = Array.from(pinnedPanels, (panel) => panel.getBoundingClientRect());
+  const markerSize = T.MathUtils.clamp(Math.min(width, height) * 0.028, 12, 15);
+  const ordered = [...markers];
+  const selectedIndex = ordered.findIndex(({ id }) => id === selected);
+  if (selectedIndex > 0) ordered.unshift(...ordered.splice(selectedIndex, 1));
   const placed = [];
-  for (const { id, node, point, unit, name } of markers) {
-    projected.copy(point).project(camera);
+  for (const { node, point, unit, name } of ordered) {
+    projected.copy(point).project(viewCamera);
     const x = (projected.x + 1) * width * 0.5;
     const y = (1 - projected.y) * height * 0.5;
-    const end = x + name.length * 15 + 10;
+    const end = x + name.length * markerSize + 16;
     const overlaps = placed.some(([left, right, row]) => x - 8 < right && end > left && Math.abs(y - row) < 24);
-    node.hidden = selected === "globe" || unit.dot(camera.position) < 1 ||
-      x < 15 || end > width - 12 || y < 54 || y > height - 60 || (id !== selected && overlaps);
+    const underPanel = panels.some(({ left, right, top, bottom }) =>
+      x - 10 < right + 5 && end > left - 5 && y + 12 > top && y - 12 < bottom);
+    node.hidden = unit.dot(eyeUnit) < Math.cos(horizon + Math.acos(1 / point.length())) ||
+      Math.abs(projected.z) > 1 || x < 15 || end > width - 12 || y < 18 || y > height - 18 || overlaps || underPanel;
     if (!node.hidden) {
       placed.push([x - 8, end, y]);
       node.style.transform = `translate3d(${Math.round(x - 10)}px,${Math.round(y - 22)}px,0)`;
     }
   }
   if (localPlayer) {
-    playerProjection.copy(localPlayer.point).project(camera);
+    playerProjection.copy(localPlayer.point).project(viewCamera);
     const { x, y, z } = playerProjection;
-    playerMarker.hidden = localPlayer.unit.dot(camera.position) <= 1 ||
+    playerMarker.hidden = localPlayer.unit.dot(eyeUnit) < Math.cos(horizon + Math.acos(1 / localPlayer.point.length())) ||
       Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(z) > 1;
     if (!playerMarker.hidden) {
-      facingProjection.copy(localPlayer.facing).project(camera);
+      facingProjection.copy(localPlayer.facing).project(viewCamera);
       const angle = Math.atan2((facingProjection.x - x) * width, (facingProjection.y - y) * height);
       playerMarker.style.transform = `translate3d(${(x + 1) * width / 2}px,${(1 - y) * height / 2}px,0) translate(-50%,-50%) rotate(${angle}rad)`;
     }

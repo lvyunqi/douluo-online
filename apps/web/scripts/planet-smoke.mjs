@@ -45,21 +45,31 @@ const browser = await chromium.launch({ channel: "chrome", args: [
   "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--disk-cache-size=1", "--disable-gpu-shader-disk-cache",
 ] });
 try {
-  const page = await browser.newPage({ viewport: { width: 1120, height: 630 } });
+  const page = await browser.newPage({ viewport: { width: 1120, height: 630 }, reducedMotion: "reduce" });
+  page.setDefaultTimeout(60_000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", (r) => { if (r.status() >= 400) errors.push(r.url()); });
   await page.goto(url.href);
   await page.waitForFunction(() => window.planetLab?.snapshot().ready);
   await page.evaluate(() => window.planetLab.setPlaying(false));
+  const settleTerrain = async () => {
+    const settled = await page.waitForFunction(() => {
+      const report = window.planetLab.step();
+      return !report.refining && report;
+    }, undefined, { polling: 70 });
+    return settled.jsonValue();
+  };
   for (const id of ["continent", "globe", "shrek"]) {
-    const report = await page.evaluate((id) => {
-      window.planetLab.select(id);
-      return window.planetLab.step(55);
-    }, id);
+    await page.evaluate((id) => window.planetLab.select(id), id);
+    const report = await settleTerrain();
     assert.equal(report.selected, id);
     assert.ok(report.tiles.visible > 0 && report.tiles.level <= 9);
     if (process.env.DOULUO_VERIFY_ROADS) assert.equal(report.roads, 11);
+    if (id === "globe") {
+      assert.ok(await page.locator(".atlas-marker:not([hidden])").count() >= 3,
+        "the globe should show place names even before zooming in");
+    }
     await page.screenshot({ path: `${out}/planet-${id}.jpg`, type: "jpeg", quality: 86 });
     console.log(id, report.tiles);
   }
@@ -67,12 +77,11 @@ try {
     const place = places.find((place) => place.id === id);
     const point = toSphere(place.east, place.north);
     assert.notEqual(tileAddress(point).face, 0);
-    const { report, landPixels } = await page.evaluate(async (id) => {
-      const lab = window.planetLab;
-      lab.select(id);
-      const report = lab.step(55);
+    await page.evaluate((id) => window.planetLab.select(id), id);
+    const report = await settleTerrain();
+    const landPixels = await page.evaluate(async () => {
       const source = new Image();
-      source.src = lab.capture();
+      source.src = window.planetLab.capture();
       await source.decode();
       const canvas = document.createElement("canvas");
       const size = canvas.width = canvas.height = 24;
@@ -83,30 +92,32 @@ try {
       for (let i = 0; i < pixels.length; i += 4) {
         if (pixels[i + 1] > pixels[i + 2]) landPixels++;
       }
-      return { report, landPixels: landPixels / (size * size) };
-    }, id);
+      return landPixels / (size * size);
+    });
     assert.equal(report.selected, id);
     const distance = Math.hypot(...report.camera);
     assert.ok(report.camera.every((axis, index) => Math.abs(axis / distance - point[index]) < 1e-9));
     assert.ok(landPixels > 0.75, `${id} center should render land, got ${landPixels}`);
   }
-  const { detail, zoomedOut } = await page.evaluate(() => {
+  const wheel = (deltaY) => page.evaluate((deltaY) => document.getElementById("planet")
+    .dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY })), deltaY);
+  await page.evaluate(() => {
     const lab = window.planetLab;
-    const map = document.getElementById("planet");
-    const wheel = (deltaY) => map.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY }));
     lab.select("far-north");
-    wheel(-1000);
-    const detail = lab.step(90);
-    wheel(200);
-    return { detail, zoomedOut: lab.step() };
+    lab.step();
   });
+  await wheel(-1000);
+  const detail = await settleTerrain();
+  await wheel(200);
+  const zoomedOut = await page.evaluate(() => window.planetLab.step());
   assert.ok(Math.hypot(...detail.camera) < 1.014 && detail.zoom > 1.3);
   assert.ok(detail.tiles.level >= 10 && !detail.refining, "near terrain should finish refining beyond the overview levels");
   assert.ok(Math.hypot(...zoomedOut.camera) > 1.12 && zoomedOut.zoom < detail.zoom,
     "zooming out should leave the close view in one wheel gesture");
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForFunction(() => document.getElementById("planet").width === 844);
-  await page.evaluate(() => { window.planetLab.select("continent"); window.planetLab.step(55); });
+  await page.evaluate(() => window.planetLab.select("continent"));
+  await settleTerrain();
   await page.screenshot({ path: `${out}/planet-phone.jpg`, type: "jpeg", quality: 86 });
   if (process.env.DOULUO_VERIFY_TRAVEL) {
     await page.evaluate(() => window.planetLab.select("xingluo"));

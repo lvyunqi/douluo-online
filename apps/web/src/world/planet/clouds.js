@@ -77,11 +77,11 @@ export function createAtlasClouds() {
   });
   const mesh = new T.Mesh(new T.SphereGeometry(RADIUS, 80, 48), material);
   mesh.visible = false;
-  return { mesh, update(seconds, camera) {
-    const distance = camera.position.length() - 1;
+  return { mesh, update(seconds, camera, orbitDistance) {
+    const distance = orbitDistance - 1;
     const span = distance / camera.zoom;
     const clearPeaks = smoothstep(distance, 0.029, 0.072);
-    opacity.value = clearPeaks * (0.22 + 0.42 * smoothstep(span, 0.10, 0.70));
+    opacity.value = clearPeaks * (0.17 + 0.33 * smoothstep(span, 0.10, 0.70));
     mesh.visible = opacity.value > 0.01;
     if (!mesh.visible) return;
     material.uniforms.densityMap.value ??= cloudTexture();
