@@ -1,0 +1,90 @@
+name: Douluo Android preview
+
+on:
+  push:
+    paths:
+      - "apps/android/**"
+      - "apps/web/**"
+      - "demo/apps/asset-lab/src/**"
+      - "demo/apps/web/src/avatar/**"
+      - ".github/workflows/android-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            apps/android/package-lock.json
+            apps/web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build the bundled game
+        working-directory: apps/web
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/guest-motion-smoke.mjs
+          node scripts/render-quality-smoke.mjs
+          npm run build:android
+          printf '%s\n' "$GITHUB_SHA" > dist/COMMIT
+
+      - name: Sync the game to Android
+        working-directory: apps/android
+        run: |
+          npm ci --no-audit --no-fund
+          npm exec -- cap sync android
+
+      - name: Assemble the debug APK
+        working-directory: apps/android/android
+        run: bash ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Verify the APK
+        env:
+          APK: apps/android/android/app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" | sed -n '1p; /^sdkVersion/p; /^targetSdkVersion/p'
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          dist = Path("apps/web/dist")
+          with ZipFile(os.environ["APK"]) as apk:
+              for entry in ("index.html", "planet.html", "COMMIT"):
+                  assert (dist / entry).is_file(), f"Missing web entry: {entry}"
+              for path in dist.rglob("*"):
+                  if path.is_file():
+                      relative = path.relative_to(dist).as_posix()
+                      assert apk.read(f"assets/public/{relative}") == path.read_bytes(), relative
+              assert any(
+                  b"wss://dapi.mryunqi.com/alpha/play" in apk.read(entry)
+                  for entry in apk.namelist()
+                  if entry.startswith("assets/public/assets/") and entry.endswith(".js")
+              ), "The packaged game must use the production WebSocket endpoint"
+          PY
+          mkdir -p artifacts/android
+          cp "$APK" artifacts/android/douluo-android-preview.apk
+          sha256sum artifacts/android/douluo-android-preview.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: douluo-android-preview
+          path: artifacts/android/douluo-android-preview.apk
+          if-no-files-found: error
+          compression-level: 0

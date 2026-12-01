@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --base=/",
-    "build": "vite build --base=/"
+    "build": "vite build --base=/",
+    "build:android": "vite build --base=/ --mode android"
   },
   "dependencies": {
     "@worldforge/render-gaussian": "https://github.com/lvyunqi/WorldForge/releases/download/v0.1.0/worldforge-render-gaussian-0.1.0.tgz",

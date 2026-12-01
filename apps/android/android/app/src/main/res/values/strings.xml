@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">斗罗大陆</string>
+    <string name="title_activity_main">斗罗大陆</string>
+    <string name="package_name">com.mryunqi.douluo</string>
+    <string name="custom_url_scheme">com.mryunqi.douluo</string>
+</resources>

@@ -58,9 +58,9 @@ export class Guests {
         ? "dapi.mryunqi.com"
         : location.host;
     const socket = new WebSocket(
-      (location.protocol === "https:" ? "wss://" : "ws://") +
-        host +
-        "/alpha/play",
+      import.meta.env.MODE === "android"
+        ? "wss://dapi.mryunqi.com/alpha/play"
+        : (location.protocol === "https:" ? "wss://" : "ws://") + host + "/alpha/play",
     );
     this.socket = socket;
     this.id = 0;

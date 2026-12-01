@@ -97,7 +97,7 @@ document.addEventListener("fullscreenchange", syncDisplayMode);
 
 if (lab) {
   showJourney();
-} else if (touchStartup) {
+} else if (touchStartup && import.meta.env.MODE !== "android") {
   const art = orientationPrompt.querySelector("template");
   art.replaceWith(art.content);
   orientationPrompt.hidden = false;

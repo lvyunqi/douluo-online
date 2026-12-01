@@ -1,0 +1,9 @@
+{
+  "appId": "com.mryunqi.douluo",
+  "appName": "斗罗大陆",
+  "webDir": "../web/dist",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https"
+  }
+}
