@@ -34,7 +34,7 @@ const turnDelta = (target: number, from: number) => Math.atan2(Math.sin(target -
 
 const style = {
   idle:   { stance: .64, stride: .56, clearance: .040, swing: .09, elbow: .15, lean: 0, armOffset: .014 },
-  walk:   { stance: .64, stride: .70, clearance: .043, swing: .135, elbow: .17, lean: .008, armOffset: .014 },
+  walk:   { stance: .60, stride: .70, clearance: .082, swing: .135, elbow: .17, lean: .008, armOffset: .014 },
   brisk:  { stance: .47, stride: 1.52, clearance: .050, swing: .31, elbow: .36, lean: .053, armOffset: .108 },
   launch: { stance: .42, stride: 1.50, clearance: .055, swing: .19, elbow: .28, lean: .084, armOffset: .085 },
   run:    { stance: .25, stride: 2.40, clearance: .076, swing: .095, elbow: .21, lean: .45, armOffset: -.72 },
@@ -286,6 +286,8 @@ export class ValleyGaitRig {
   private stepTargets(pose: ValleyLocomotionPose, settings: typeof style.walk, reset: boolean) {
     const walking = pose.mode !== "run";
     const blend = clamp01(pose.blend);
+    const slowWalk = clamp01((settings.stance - style.brisk.stance) / (style.walk.stance - style.brisk.stance));
+    const pitchRange = walking ? .11 + .105 * slowWalk : .24;
     const stride = pose.stride ?? settings.stride;
     // Limit how far the hips travel over a planted foot before the paired gait
     // reaches toe-off. Keeping the limit in distance avoids an overextended knee.
@@ -331,6 +333,8 @@ export class ValleyGaitRig {
         this.setGround(pose, foot.goal);
         const t = ease(swing);
         const arc = 4 * swing * (1 - swing);
+        // Clear the ground early, then lower the foot with the toe raised for contact.
+        const liftArc = arc * (1 + .43 * slowWalk * (.5 - swing));
         foot.point.lerpVectors(foot.start, foot.goal, t);
         if (flying) {
           const ahead = phase < .5 ? .20 : -.14;
@@ -344,8 +348,8 @@ export class ValleyGaitRig {
         foot.point.x += this.st * correction;
         foot.point.z += this.ct * correction;
         foot.point.y = Math.max(foot.point.y, this.ground(pose, foot.point.x, foot.point.z)) +
-          settings.clearance * Math.max(.3, blend) * arc + pose.lift;
-        foot.pitch = Math.sin(swing * TAU) * (walking ? .11 : .24) * blend;
+          settings.clearance * Math.max(.3, blend) * liftArc + pose.lift;
+        foot.pitch = Math.sin(swing * TAU) * pitchRange * blend;
         foot.weight = 1 - .82 * arc;
         foot.planted = false;
         foot.swinging = true;
@@ -485,6 +489,10 @@ export class ValleyGaitRig {
 
     const jumpMix = clamp01(jump?.blend ?? 0);
     const movingJump = jump?.moving ?? 0;
+    // The arm and leg chains share the same side order. Lead with the opposite arm.
+    const forwardArm = jump && movingJump > 0 ? 1 - jump.lead : -1;
+    const jumpTwist = forwardArm < 0 ? 0 :
+      -Math.sign(this.arms[forwardArm].chain[0].authored.x) * (.065 + .09 * movingJump) * jumpMix;
     const angle = pose.phase * TAU;
     const wave = Math.cos(angle) * blend;
     const twistWave = wave * (1 - jumpMix);
@@ -500,7 +508,7 @@ export class ValleyGaitRig {
     for (let i = 0; i < this.spine.length; i++) {
       const { joint, rest, pitchAxis, rollAxis, twistAxis } = this.spine[i];
       const pitch = lean * (i === 0 ? .54 : i < 4 ? .18 : -.17);
-      const twist = (i === 0 ? .029 : i === 3 ? -.066 : 0) * twistWave;
+      const twist = i === 0 ? .029 * twistWave - .24 * jumpTwist : i === 3 ? -.066 * twistWave + jumpTwist : 0;
       const roll = (i === 0 ? .012 : i === 3 ? -.016 : 0) * rollWave;
       joint.node.quaternion.slerp(rest, i > 3 ? .90 + .1 * jumpMix : 1)
         .multiply(this.q.setFromAxisAngle(pitchAxis, pitch))
@@ -544,16 +552,18 @@ export class ValleyGaitRig {
       this.solveFoot(this.feet[i]);
       const arm = this.arms[i];
       const [shoulder, elbow, wrist] = arm.chain;
-      // Let the arms trail on the run and counterbalance from the front during a jump.
       const sign = i * 2 - 1;
       const depth = sign * wave;
-      const airborneRaise = .29 + (.12 + (i === this.jumpLead ? -.075 : .09) * (1 - .55 * float)) * movingJump
-        + float * (.075 + .16 * movingJump);
+      const airborneRaise = forwardArm < 0 ? .29 + .075 * float
+        : i === forwardArm ? .37 + .23 * movingJump + .055 * float
+        : -.45 - .16 * movingJump + .09 * float;
       const airborneSpread = .16 + .052 * movingJump + float * (.10 + .44 * movingJump);
+      const airborneElbow = forwardArm < 0 ? .35 - .20 * float
+        : i === forwardArm ? .41 - .22 * float : .18 - .06 * float;
       const raise = MathUtils.lerp(.014 + (settings.armOffset - .014) * blend + settings.swing * depth, airborneRaise, jumpMix);
       const spread = MathUtils.lerp(.108 + .027 * blend + .018 * Math.max(0, -depth), airborneSpread, jumpMix);
       this.aim(shoulder, arm.first, this.v.set(sign * spread, -Math.cos(raise), Math.sin(raise)));
-      const flexion = raise + MathUtils.lerp(settings.elbow + Math.max(0, depth) * .13, .35 - .20 * float, jumpMix);
+      const flexion = raise + MathUtils.lerp(settings.elbow + Math.max(0, depth) * .13, airborneElbow, jumpMix);
       this.aim(elbow, arm.last, this.v.set(sign * (spread * .57 - .035), -Math.cos(flexion), Math.sin(flexion)));
       this.rotation.setFromUnitVectors(arm.last, this.v).multiply(wrist.orientation);
       this.setWorldRotation(wrist, this.rotation);
@@ -576,7 +586,10 @@ export class ValleyGaitRig {
           z: this.z - this.st * lateral + this.ct * forward, planted: foot.planted,
           kneeBend: Math.acos(foot.kneeBend) * RAD_TO_DEG };
       }),
-      arms: this.armRaises.map((raise, i) => ({ raise: raise * RAD_TO_DEG, abduction: this.armSpreads[i] * RAD_TO_DEG })),
+      arms: this.arms.map(({ chain: [shoulder, , wrist] }, i) => ({
+        raise: this.armRaises[i] * RAD_TO_DEG, abduction: this.armSpreads[i] * RAD_TO_DEG,
+        ahead: (wrist.node.matrixWorld.elements[14] - shoulder.node.matrixWorld.elements[14]) * this.scale,
+      })),
       stepFoot: this.idleStep < 0 ? null : this.idleStep,
       turnFoot: this.wasIdle && this.idleTurn ? this.idleSwing : null,
       jumpLead: this.jumpLead,

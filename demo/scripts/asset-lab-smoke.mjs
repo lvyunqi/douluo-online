@@ -303,7 +303,13 @@ try {
       assetLab.step(4);
       pivot.push(assetLab.inspect(id).metrics.footPlacement);
     }
-    return { ...samples, pivot };
+    sample("walk", "flat", 25);
+    const walkCycle = [];
+    for (let i = 0; i < 30; i++) {
+      assetLab.step(2);
+      walkCycle.push(assetLab.inspect(id).metrics.footPlacement.feet);
+    }
+    return { ...samples, pivot, walkCycle };
   }, gaitId);
   assert.equal(gait.walk.gaitMode, "walk");
   assert.ok(gait.walk.footPlacement.arms.every(({ abduction }) => abduction < 10));
@@ -316,14 +322,23 @@ try {
   assert.equal(gait.runJump.jumps, 1);
   assert.ok(gait.runJump.gaitLift > .9);
   assert.ok(gait.runJump.footPlacement.feet.every(({ planted }) => !planted));
-  assert.ok(gait.runJump.footPlacement.arms.every(({ raise }) => raise > 10));
+  function checkOppositeArm(sample) {
+    const leadingLeg = sample.jumpLead, trailingLeg = 1 - leadingLeg;
+    const { feet, arms } = sample.footPlacement;
+    assert.ok(feet[leadingLeg].ahead > feet[trailingLeg].ahead);
+    assert.ok(arms[trailingLeg].ahead > .10 && arms[trailingLeg].raise > 14);
+    assert.ok(arms[leadingLeg].ahead < -.10 && arms[leadingLeg].raise < -12);
+  }
+  checkOppositeArm(gait.runJump);
   assert.ok(gait.runJump.footPlacement.torsoLean > 13);
   assert.ok(gait.descent.gaitLift > 0 && gait.descent.gaitLift < gait.runJump.gaitLift);
-  assert.ok(gait.descent.footPlacement.arms.every(({ abduction, raise }) => abduction > 25 && raise > 25));
+  assert.ok(gait.descent.footPlacement.arms.every(({ abduction }) => abduction > 25));
+  checkOppositeArm(gait.descent);
   assert.equal(gait.compressed.gaitLift, 0);
   assert.ok(gait.compressed.footPlacement.pelvisOffset < -.025);
   assert.equal(gait.walkTakeoff.gaitMode, "walk");
   assert.ok(gait.walkTakeoff.gaitLift > .5 && gait.walkTakeoff.footPlacement.torsoLean > 10);
+  checkOppositeArm(gait.walkTakeoff);
   for (const sample of [gait.walkRun, gait.briskRun]) {
     assert.equal(sample.gaitMode, "run");
     assert.equal(sample.gaitLaunches, 0);
@@ -346,6 +361,7 @@ try {
     assert.ok(sample.footPlacement.feet[sample.jumpLead].ahead > .25);
     assert.ok(sample.footPlacement.feet[1 - sample.jumpLead].ahead < -.18);
     assert.ok(sample.footPlacement.pelvisForward > 0);
+    checkOppositeArm(sample);
   }
   assert.notEqual(gait.chainFirst.jumpLead, gait.chainSecond.jumpLead);
   assert.equal(gait.beforeSlowDown.gaitMode, "run");
@@ -353,6 +369,8 @@ try {
   assert.equal(gait.jump.gaitMode, "idle");
   assert.ok(gait.jump.gaitLift > .35);
   assert.ok(Math.abs(gait.jump.footPlacement.feet[0].ahead - gait.jump.footPlacement.feet[1].ahead) < .01);
+  assert.ok(gait.jump.footPlacement.arms.every(({ ahead, raise }) => ahead > .10 && raise > 10 && raise < 24));
+  assert.ok(Math.abs(gait.jump.footPlacement.arms[0].ahead - gait.jump.footPlacement.arms[1].ahead) < .01);
   assert.equal(gait.land.gaitLift, 0);
   assert.ok(gait.land.footPlacement.feet.every(({ planted }) => planted));
   assert.ok(gait.land.footPlacement.feet.every(({ y }) => Math.abs(y) < .001));
@@ -360,6 +378,16 @@ try {
   assert.ok(gait.step.footPlacement.feet.every(({ planted }) => planted));
   const [low, high] = gait.step.footPlacement.feet.map(({ y }) => y).sort((a, b) => a - b);
   assert.ok(Math.abs(low) < .01 && Math.abs(high - .14) < .01);
+  assert.ok(gait.walkCycle.every(feet => feet.some(({ planted }) => planted)));
+  for (const side of [0, 1])
+    assert.ok(gait.walkCycle.some(feet => feet[side].y > .065 && !feet[side].planted && feet[1 - side].planted));
+  for (let frame = 1; frame < gait.walkCycle.length; frame++) {
+    const previous = gait.walkCycle[frame - 1];
+    for (const [side, foot] of gait.walkCycle[frame].entries()) {
+      if (foot.planted && previous[side].planted)
+        assert.ok(Math.hypot(foot.x - previous[side].x, foot.z - previous[side].z) < .005);
+    }
+  }
   const frames = await page.evaluate(() => {
     assetLab.configure("sprite-hero", { profile: "male", direction: "4", action: "walk", flip: true });
     assetLab.configure("sprite-atlas", { sprite: "beast" });
