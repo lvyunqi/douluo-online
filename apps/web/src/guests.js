@@ -138,7 +138,8 @@ export class Guests {
     this.socket.send(Uint8Array.of(8, seq, seq >> 8, dx, dz));
     return true;
   };
-  ping(now) {
+  ping() {
+    const now = performance.now();
     if (!this.ready || this.socket.readyState !== WebSocket.OPEN || now - this.probeAt < 2000) return;
     this.probeId = ((this.probeId ?? 0) + 1) & 65535;
     this.probeAt = now;

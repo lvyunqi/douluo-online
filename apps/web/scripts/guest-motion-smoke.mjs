@@ -48,6 +48,30 @@ for (const hz of [30, 60, 120, 144]) {
   close(lastDistance, player.x / 100);
 }
 
+// A 10 FPS display still submits and predicts three simulation commands per
+// frame, with authoritative snapshots returning after a 328 ms round trip.
+const slowDisplay = new GuestPrediction(flat);
+const slowStepper = new FixedStepAccumulator(TICK_MS, 4);
+const delayedAcks = [];
+for (let now = 100; now <= 3000; now += 100) {
+  while (delayedAcks[0]?.at <= now) {
+    const { seq, x } = delayedAcks.shift();
+    assert.equal(slowDisplay.reconcile(x, 0, seq), false);
+  }
+  const { steps, alpha } = slowStepper.advance(100);
+  assert.equal(steps, 3);
+  for (let n = 0; n < steps; n++) {
+    slowDisplay.step(127, 0, (seq) => {
+      if (seq % 3 === 0) delayedAcks.push({ at: now + 328, seq, x: 17 * seq });
+      return true;
+    });
+  }
+  close(slowDisplay.sample(out, alpha, .1), (slowDisplay.sent - 1 + alpha) * .17);
+  assert.ok(slowDisplay.pending <= 12);
+  assert.equal(slowDisplay.offsetX, 0);
+}
+assert.equal(slowDisplay.sent, 90);
+
 const predicted = new GuestPrediction(flat);
 predicted.reset(0, 0);
 predicted.sent = predicted.ack = 65534;

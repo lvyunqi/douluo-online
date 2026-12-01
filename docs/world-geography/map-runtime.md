@@ -30,6 +30,10 @@
 
 ## 展台及验收
 
+连续三个帧间隔达到 90 ms 时会直接切到最低画质。低画质缩小 WebGL 画布的实际像素数，先关水面镜面反射和泛光，再减去折射、多重采样和远草。最低档跳过屏幕后期与动态太阳阴影。画质恢复逐档进行，联机移动仍以 30 Hz 模拟步运行。
+
+低帧率设备可用 [流畅模式](https://douluo.mryunqi.com/?quality=low) 固定低画质，普通入口仍按帧时自动调整。用 `eastGate.snapshot()` 查看 `gpu`、`quality`、`renderSize` 和 `renderFeatures`。浏览器隐藏 GPU 信息时，`gpu.renderer` 只会显示通用名称。
+
 - [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo) · [星罗广场](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo-square)
 - `assetLab.select(id)` 选择取景点，`assetLab.setView({ yaw, pitch, distance })` 调整弧度和距离，`assetLab.snapshot()` 返回入场地形中心、当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
 - `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。

@@ -6,7 +6,7 @@ import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/gue
 import { loadGuestNavigation } from "./world/guest-navigation.js";
 import { Controls } from "./controls.js";
 import { createMapHud } from "./world/map-hud.js";
-import { createRenderQuality } from "./world/render-quality.js";
+import { createRenderQuality, renderDevice } from "./world/render-quality.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -40,6 +40,7 @@ export async function startGame({
   }
 
   const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  const gpu = renderDevice(renderer.getContext());
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
@@ -58,19 +59,28 @@ export async function startGame({
   let previous = performance.now(), readyAt = 0, activeSurvey = "gate", playing = true;
   let cameraDistance = 0;
   let lastPlace, arrival, admissionActor;
-  const quality = createRenderQuality(touchDevice, (detail, scale) => region.setRenderQuality(detail, scale));
+  let renderScale = 1;
+  const quality = createRenderQuality(touchDevice, (detail, scale) => {
+    region?.setRenderQuality(detail);
+    if (scale !== renderScale) {
+      renderScale = scale;
+      resize();
+    }
+  });
   document.addEventListener("visibilitychange", quality.resetSamples);
 
   function resize() {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, touchDevice ? 1.6 : 1.35));
-    renderer.setSize(width, height, false);
+    const baseRatio = Math.min(devicePixelRatio, touchDevice ? 1.6 : 1.35);
+    renderer.setDrawingBufferSize(Math.max(1, width), Math.max(1, height), baseRatio * renderScale);
     camera.aspect = width / Math.max(1, height);
     camera.updateProjectionMatrix();
     mapHud.resize();
     region?.resize(width, height);
   }
+  if (params.get("quality") === "low") quality.startLow(true);
+  else if (!lab && gpu.software) quality.startLow();
   resize();
   new ResizeObserver(resize).observe(canvas);
 
@@ -191,6 +201,10 @@ export async function startGame({
     mapHud.heading(controls.yaw);
     camera.updateMatrixWorld();
     for (const actor of actors.values()) {
+      if (!actor.body.visible) {
+        if (!actor.name.hidden) actor.name.hidden = true;
+        continue;
+      }
       anchor.copy(actor.body.position).y += 2.25;
       anchor.project(camera);
       actor.name.hidden = lab || anchor.z > 1 || anchor.z < -1 || Math.abs(anchor.x) > 1.1 || Math.abs(anchor.y) > 1.1;
@@ -219,7 +233,7 @@ export async function startGame({
   function tick(dt, now, realDt) {
     stepper.advance(realDt * 1000, step);
     controls.sample(axes);
-    transport?.ping(now);
+    transport?.ping();
     const own = actors.get(localId);
     const turnBlend = 1 - Math.exp(-dt * 12);
     if (own) {
@@ -248,12 +262,25 @@ export async function startGame({
       own.motionReset = false;
     }
     const renderTime = snapshotClock.sample(now);
+    const visualLimit = renderScale < .75 ? 65 : 100;
+    const focusX = own?.body.position.x ?? focus.x, focusZ = own?.body.position.z ?? focus.z;
     for (const [id, actor] of actors) {
       if (id === localId) continue;
       const pos = actor.body.position;
       const x = (pos.z - map.ORIGIN_Z) * 100;
       const z = (map.ORIGIN_X - pos.x) * 100;
       actor.trail.sample(motion, renderTime);
+      const nextX = map.ORIGIN_X - motion.z / 100, nextZ = map.ORIGIN_Z + motion.x / 100;
+      const limit = actor.body.visible ? visualLimit + 8 : visualLimit;
+      const hidden = (nextX - focusX) ** 2 + (nextZ - focusZ) ** 2 > limit ** 2;
+      if (hidden) {
+        actor.body.visible = false;
+        actor.motionReset = true;
+        pos.x = nextX;
+        pos.z = nextZ;
+        continue;
+      }
+      actor.body.visible = true;
       const dx = motion.x - x, dz = motion.z - z;
       const distance = Math.hypot(dx, dz) / 100;
       const reset = actor.motionReset || distance > Math.max(1, dt * 10);
@@ -271,6 +298,7 @@ export async function startGame({
       position: p?.toArray(), camera: camera.position.toArray(), survey: activeSurvey,
       geography: p && map.chartLocation(p.x, p.z),
       quality: quality.snapshot(),
+      gpu,
       players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray() })),
       movement: prediction && { pending: prediction.pending, distance: prediction.distance,
         correction: Math.hypot(prediction.offsetX, prediction.offsetZ) / 100,
@@ -336,6 +364,7 @@ export async function startGame({
     navigation,
   ]);
   region = loaded[0];
+  region.setRenderQuality(quality.snapshot().detail);
   prediction = new GuestPrediction(loaded[2]);
   resize();
   if (lab) {

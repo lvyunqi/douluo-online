@@ -354,10 +354,10 @@ export function createSkyDome(quality = 'high') {
   return {
     mesh, uniforms, lowRT, waterEnvironment:probe.texture,
     /** Place both domes on the camera and render the half-resolution layer. */
-    renderLow(renderer, camera, renderSize) {
+    renderLow(renderer, camera, renderSize, lite = false) {
       if (renderSize) size.copy(renderSize); else renderer.getDrawingBufferSize(size);   // internal size under dynamic resolution
-      const cap = quality === 'mobile' ? 320 : quality === 'low' ? 400 : quality === 'med' ? 576 : 800;
-      const scale = Math.min(.5, cap / Math.max(size.x, 1));
+      const cap = lite ? 192 : quality === 'mobile' ? 320 : quality === 'low' ? 400 : quality === 'med' ? 576 : 800;
+      const scale = Math.min(lite ? .3 : .5, cap / Math.max(size.x, 1));
       const w = Math.max(1, Math.ceil(size.x * scale)), h = Math.max(1, Math.ceil(size.y * scale));
       if (lowRT.width !== w || lowRT.height !== h) lowRT.setSize(w, h);
       uniforms.uRes.value.copy(size);

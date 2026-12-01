@@ -200,21 +200,15 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const districts = createDistricts(G);
   const cascades = createCascadeLayer(scene, mobile);
   const craters = createCraterEvents(world);
-  let detail = 0, scale = 1;
+  let detail = 0;
   return {
     resize(width, height) {
       G.events.emit("resize", { w: width, h: height });
-      if (scale < 1) G.post.setRenderScale(renderer.getPixelRatio() * scale);
     },
-    setRenderQuality(nextDetail, nextScale) {
-      if (nextDetail !== detail) {
-        G.events.emit("perf:lite", { level: nextDetail });
-        detail = nextDetail;
-      }
-      if (nextScale !== scale) {
-        G.post.setRenderScale(nextScale === 1 ? null : renderer.getPixelRatio() * nextScale);
-        scale = nextScale;
-      }
+    setRenderQuality(nextDetail) {
+      if (nextDetail === detail) return;
+      detail = nextDetail;
+      G.events.emit("perf:lite", { level: detail });
     },
     draw(dt, seconds, feet) {
       G.time.t = G.state.playTime = seconds;
@@ -257,6 +251,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         district: districts.stats(),
         cascade: cascades.stats(),
         renderSize: G.post.renderSize.toArray(),
+        renderFeatures: G.post.features(),
         structures: Object.keys(G.structures.places),
         colliders: world.colliders.length,
         errors: G.errors.map(({ where, message }) => ({ where, message })),

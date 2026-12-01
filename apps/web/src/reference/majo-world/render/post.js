@@ -244,38 +244,6 @@ void main() {
   gl_FragColor = vec4(c * w, 1.0);
 }`;
 
-// Final upscale (light r3), only while the dynamic resolution renders below the canvas size: a Catmull-Rom
-// (5 bilinear taps) reconstruction clamped to the 2x2 source footprint (sharp, no ringing), then a contrast-adaptive
-// sharpen against the source-texel neighbours, so a 0.85 render scale keeps its edges instead of a bilinear smear.
-const UPSCALE_FRAG = /* glsl */`
-uniform sampler2D tDiffuse; uniform vec2 uSrc; uniform float uSharp;
-varying vec2 vUv;
-vec3 tx(vec2 uv) { return texture2D(tDiffuse, uv).rgb; }
-void main() {
-  vec2 inv = 1.0 / uSrc;
-  vec2 p = vUv * uSrc - 0.5, f = fract(p), b = floor(p) + 0.5;
-  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
-  vec2 w12 = w1 + w2, o12 = w2 / max(w12, vec2(1e-4));
-  vec2 t0 = (b - 1.0) * inv, t3 = (b + 2.0) * inv, t12 = (b + o12) * inv;
-  vec3 c = tx(vec2(t12.x, t0.y)) * (w12.x * w0.y) + tx(vec2(t0.x, t12.y)) * (w0.x * w12.y) + tx(t12) * (w12.x * w12.y)
-         + tx(vec2(t3.x, t12.y)) * (w3.x * w12.y) + tx(vec2(t12.x, t3.y)) * (w12.x * w3.y);
-  c /= max(w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y, 1e-4);
-  ivec2 ip = ivec2(floor(p)), mxp = ivec2(uSrc) - 1;
-  vec3 a00 = texelFetch(tDiffuse, clamp(ip, ivec2(0), mxp), 0).rgb, a10 = texelFetch(tDiffuse, clamp(ip + ivec2(1, 0), ivec2(0), mxp), 0).rgb;
-  vec3 a01 = texelFetch(tDiffuse, clamp(ip + ivec2(0, 1), ivec2(0), mxp), 0).rgb, a11 = texelFetch(tDiffuse, clamp(ip + ivec2(1, 1), ivec2(0), mxp), 0).rgb;
-  vec3 mn = min(min(a00, a10), min(a01, a11)), mx = max(max(a00, a10), max(a01, a11));
-  c = clamp(c, mn, mx);
-  if (uSharp > 0.0) {
-    vec3 n = tx(vUv + vec2(0.0, inv.y)), s = tx(vUv - vec2(0.0, inv.y)), e = tx(vUv + vec2(inv.x, 0.0)), w = tx(vUv - vec2(inv.x, 0.0));
-    vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w)));
-    vec3 amp = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, vec3(1e-3)), 0.0, 1.0));
-    vec3 k = -amp * uSharp * 0.2;
-    c = clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), lo, hi);
-  }
-  gl_FragColor = vec4(c, 1.0);
-}`;
-
 // grading presets (display space)
 export const GRADES = {
   // vib = vibrance: extra saturation for the muted colours only (skin and already-vivid colours are left alone)
@@ -493,37 +461,22 @@ export function createPipeline(renderer, scene, camera, opt) {
   const fxaa = new FXAAPass();
   fxaa.enabled = !!opt.fxaa;
   composer.addPass(fxaa);
-  // light r3: edge-aware upscale + sharpen, the last pass, enabled only while the render scale is below the canvas
-  const upMat = new THREE.ShaderMaterial({
-    vertexShader: FS_VERT, fragmentShader: UPSCALE_FRAG, depthTest: false, depthWrite: false,
-    uniforms: { tDiffuse: { value: null }, uSrc: { value: new THREE.Vector2(1, 1) }, uSharp: { value: 0 } },
-  });
-  const upscale = new ShaderPass(upMat);
-  upscale.enabled = false;
-  composer.addPass(upscale);
   const pipe = {
-    composer, scenePass, bloom, tone, grade, smaa, fxaa, upscale,
-    /** internal render pixel ratio (null = the renderer's); the last pass upscales to the canvas (dynamic resolution) */
-    pr: null, cssW: 1, cssH: 1,
-    /** internal render size in pixels (what the scene pass draws at) */
+    composer, scenePass, bloom, tone, grade, smaa, fxaa,
     size: new THREE.Vector2(1, 1),
     setSize(w, h) {
-      pipe.cssW = w; pipe.cssH = h;
-      const pr = pipe.pr ?? renderer.getPixelRatio();
+      const pr = renderer.getPixelRatio();
       composer.setPixelRatio(pr); composer.setSize(w, h);
-      pipe.size.set(Math.floor(w * pr), Math.floor(h * pr));
-      gradeMat.uniforms.uTexel.value.set(1 / Math.max(1, w * pr), 1 / Math.max(1, h * pr));
-      upMat.uniforms.uSrc.value.set(Math.max(1, Math.floor(w * pr)), Math.max(1, Math.floor(h * pr)));
+      renderer.getDrawingBufferSize(pipe.size);
+      gu.uTexel.value.set(1 / Math.max(1, pipe.size.x), 1 / Math.max(1, pipe.size.y));
     },
-    /** Dynamic resolution (perf pass): render the pipeline at pixel ratio pr, keep the canvas; null = full. */
-    setRenderScale(pr) {
-      pipe.pr = pr == null || Math.abs(pr - renderer.getPixelRatio()) < 1e-3 ? null : pr;
-      pipe.setSize(pipe.cssW, pipe.cssH);
-      // light r3: below the canvas size the last pass is the edge-aware upscale (Catmull-Rom clamped + CAS) instead of
-      // a bilinear stretch; its sharpen grows with the drop (0.92 -> 0.6, 0.77 -> 1.0), the grade keeps its own
-      const k = pipe.pr ? Math.max(0, 1 - pipe.pr / renderer.getPixelRatio()) : 0;
-      upscale.enabled = !!pipe.pr && pipe.pr < renderer.getPixelRatio();
-      upMat.uniforms.uSharp.value = Math.min(1.1, 0.4 + k * 2.6);
+    setDetail(detail) {
+      gu.uSharp.value = detail === 0 ? opt.sharpen ?? 0.6 : 0;
+      const samples = detail < 2 ? opt.samples : 0;
+      if (scenePass.sceneRT.samples === samples) return;
+      // Three allocates different attachments for MSAA. Rebuild them at the next draw.
+      scenePass.sceneRT.samples = samples;
+      scenePass.sceneRT.dispose();
     },
     render() {
       const pre = !!opt.gpuGrade && (bloom.enabled || gu.uSharp.value > 0);

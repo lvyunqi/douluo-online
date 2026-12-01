@@ -124,7 +124,19 @@ export function setupSunShadow(G, sun, quality) {
     /** Call once per frame before rendering. daylight = sunlight at the focus (0..1). */
     /** true = stop re-rendering the shadow maps (profiling / photo mode); the last maps stay in use. */
     frozen: false,
-    update(daylight) {
+    update(daylight, enabled = true) {
+      if (r.shadowMap.enabled !== enabled) {
+        r.shadowMap.enabled = enabled;
+        for (const { l } of casc) l.castShadow = enabled;
+        if (enabled) {
+          wasOn = false;
+          r.shadowMap.needsUpdate = true;
+        }
+      }
+      if (!enabled) {
+        sun.position.copy(sun.target.position).add(KEY_DIR);
+        return;
+      }
       fwd.copy(KEY_DIR).negate();
       right.set(-fwd.z,0,fwd.x).normalize();
       up.crossVectors(right,fwd).normalize();

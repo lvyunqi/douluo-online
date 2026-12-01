@@ -314,7 +314,9 @@ try {
       const reduced = lab.step(1);
       lab.profileQuality(Array(3200).fill(1000 / 60));
       const restored = lab.step(1);
-      return { original, hitch, shed, lighter, reduced, restored };
+      lab.profileQuality([400, 400, 400]);
+      const emergency = lab.step(1);
+      return { original, hitch, shed, lighter, reduced, restored, emergency };
     });
     assert.equal(proof.hitch.level, 0);
     assert.equal(proof.shed.detail, 1);
@@ -324,10 +326,19 @@ try {
     assert.ok(proof.reduced.renderSize[0] < proof.original.renderSize[0]);
     assert.equal(proof.restored.quality.level, 0);
     assert.deepEqual(proof.restored.renderSize, proof.original.renderSize);
+    assert.deepEqual(proof.restored.renderFeatures, proof.original.renderFeatures);
     assert.deepEqual(proof.restored.errors, []);
+    assert.equal(proof.emergency.quality.detail, 3);
+    assert.ok(proof.emergency.renderSize[0] < proof.reduced.renderSize[0]);
+    assert.equal(proof.emergency.water.reflection, false);
+    assert.deepEqual(proof.emergency.renderFeatures, {
+      post: false, bloom: false, shafts: false, samples: 0, shadows: false,
+    });
+    assert.deepEqual(proof.emergency.errors, []);
+    assert.deepEqual(errors, []);
     console.log("quality", JSON.stringify({
       grass: [proof.original.flora.grassTriangles, proof.lighter.flora.grassTriangles],
-      pixels: [proof.original.renderSize, proof.reduced.renderSize, proof.restored.renderSize],
+      pixels: [proof.original.renderSize, proof.reduced.renderSize, proof.restored.renderSize, proof.emergency.renderSize],
     }));
   }
   if (process.env.DOULUO_VERIFY_CACHE) {

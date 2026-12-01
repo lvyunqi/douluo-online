@@ -671,10 +671,11 @@ export function createGrass(G) {
     } catch (err) { G.reportError?.('grass:blast', err); }
   });
 
-  // phones shedding cost (core/boot.js 'perf:lite' level >= 1): the outermost grass and flower rings go; the painted
-  // ground carries that band
-  let liteHide = false;
-  if (mob) G.events?.on?.('perf:lite', (e) => { liteHide = e?.level >= 1; });
+  // Keep the blades closest to the character. The terrain material paints the distant field.
+  let visibleRadius = Infinity;
+  G.events?.on?.('perf:lite', ({ level }) => {
+    visibleRadius = level >= 3 ? 25 : level >= 2 ? 65 : level >= 1 && mob ? outer - 1 : Infinity;
+  });
   const craters = []; // { x, z, r, t, life }
   const scars = [];   // persistent bare discs from api.scarFeed
   let scarAge = Infinity, scarX = 0, scarZ = 0;
@@ -738,8 +739,13 @@ export function createGrass(G) {
       const a0 = Math.atan2(_f.z, _f.x);
       const hf = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect);
       const half = hf + 0.35 + 1.3 * Math.max(0, -_f2.y - 0.2);
+      const agl = cam.position.y - G.world.heightAt(cam.position.x, cam.position.z);
+      shared.gAerial.value = 1 - THREE.MathUtils.smoothstep(agl, 130, 220);
+      const show = shared.gAerial.value > 0.001;
       for (const m of meshes) {
         const R = m.userData.ring;
+        m.visible = show && R.rOut <= visibleRadius;
+        if (!m.visible) continue;
         // the innermost ring (around the camera itself) gets a wider cone: its cells are big in angle near the camera
         const hh = Math.min(Math.PI, half + (R.full ? 0.6 : 0));
         if (hh >= Math.PI - 0.05 || _f.lengthSq() < 0.5) { R.U.gOffset.value = 0; R.geo.instanceCount = R.n; continue; }
@@ -752,11 +758,6 @@ export function createGrass(G) {
         R.U.gOffset.value = start;
         R.geo.instanceCount = Math.min(R.n, span);
       }
-      const gh = G.world.heightAt(cam.position.x, cam.position.z);
-      const agl=cam.position.y-gh;
-      shared.gAerial.value=1-THREE.MathUtils.smoothstep(agl,130,220);
-      const show=shared.gAerial.value>.001;
-      for (const m of meshes) m.visible = show && !(liteHide && m.userData.ring.rOut >= outer);
       for (let i = craters.length - 1; i >= 0; i--) { craters[i].t += dt; if (craters[i].t > craters[i].life) craters.splice(i, 1); }
       const cv = shared.gCraters.value;
       let ci = 0;

@@ -264,7 +264,7 @@ export const skySystem = {
       exposure: 1, ringBoost: 1, ringBoostTarget: 1,
       flashCol: new THREE.Color(), flashT: 0, flashDur: 1,
       grade: null, rain: 0, rainTarget: 0, cloud: null, autoRain: 0,
-      time: 0, sunVis: 1, cover: 0,
+      time: 0, sunVis: 1, cover: 0, detail: 0,
     });
 
     G.journeyWeather = createJourneyWeather(G);
@@ -310,12 +310,15 @@ export const skySystem = {
        * Returns { color (HDR linear, before transparents), depth (DepthTexture of the same frame), width, height } —
        * captured once per frame, after all opaque objects — or null (not the main scene pass / post disabled).
        */
-      /** Dynamic resolution: render the pipeline at this pixel ratio (null = the canvas's), the canvas keeps its size. */
-      setRenderScale: (pr) => pipe.setRenderScale(pr),
       get renderSize() { return pipe.size; },
       /** The pipeline object (tests / look tuning only). */
       get pipe() { return pipe; },
-      captureOpaque: (renderer) => (post.enabled ? pipe.scenePass.captureOpaque(renderer || G.renderer) : null),
+      captureOpaque: (renderer) => (post.enabled && st.detail < 3 ? pipe.scenePass.captureOpaque(renderer || G.renderer) : null),
+      features() {
+        const active = post.enabled && st.detail < 3;
+        return { post: active, bloom: active && pipe.bloom.enabled, shafts: active && pipe.scenePass.shafts,
+          samples: active ? pipe.scenePass.sceneRT.samples : 0, shadows: renderer.shadowMap.enabled };
+      },
       /** The last capture of this frame (or of an earlier frame), null before the first. */
       get opaque() { return pipe.scenePass.capInfo || null; },
       /** Depth of field (cutscenes/dialogue): focus distance in metres. */
@@ -333,11 +336,12 @@ export const skySystem = {
       /** Toggle one stage: 'ao' | 'bloom' | 'shafts' | 'grade' | 'aa'. */
       set(flag, on) {
         on = !!on;
-        if (flag === 'ao') { if (on) pipe.scenePass.makeAO(); pipe.scenePass.ao = on; }
-        else if (flag === 'bloom') pipe.bloom.enabled = on;
-        else if (flag === 'shafts') pipe.scenePass.shafts = on;
-        else if (flag === 'aa') pipe.fxaa.enabled = on;
-        else if (flag === 'smaa') pipe.smaa.enabled = on;
+        const full = on && st.detail === 0;
+        if (flag === 'ao') { if (full) pipe.scenePass.makeAO(); pipe.scenePass.ao = full; }
+        else if (flag === 'bloom') pipe.bloom.enabled = full;
+        else if (flag === 'shafts') pipe.scenePass.shafts = full;
+        else if (flag === 'aa') pipe.fxaa.enabled = full;
+        else if (flag === 'smaa') pipe.smaa.enabled = full;
         else if (flag === 'tone') { pipe.grade.material.uniforms.uTone.value = on ? 1 : 0; return; } // look round: filmic (on) / old ACES fit
         else if (flag === 'dof') { post.setDOF(on, pipe.scenePass.compMat.uniforms.uFocus.value); return; }
         else if (flag !== 'grade') return;
@@ -377,9 +381,13 @@ export const skySystem = {
       }
     });
 
-    // phones shedding cost (core/boot.js 'perf:lite' level 2): drop the painterly surface detail and the drifting cloud
-    // shadows (two uniform switches in the lighting hook); back on when the frame has room again
-    if (q.mobile) G.events.on('perf:lite', (e) => { const lite = e?.level >= 2, v = U.mvQ.value; v.x = lite ? 0 : 1; v.z = lite ? 0 : 1; });
+    G.events.on('perf:lite', ({ level }) => {
+      st.detail = level;
+      for (const flag of ['ao', 'bloom', 'shafts', 'aa', 'smaa']) post.set(flag, post.flags[flag]);
+      pipe.setDetail(level);
+      U.mvQ.value.x = U.mvQ.value.z = level < 2 ? 1 : 0;
+      if (level >= 2) pipe.scenePass.cloudShafts.box.w = 0;
+    });
 
     G.renderFrame = () => this.render();
   },
@@ -493,7 +501,7 @@ export const skySystem = {
     this.updateContacts(cam);
     updateLampPools(cam, Math.max(v,weather.night,weather.eclipse*.80), rdt);
     // shadows follow the focus
-    st.shadow.update((G.player?.pos ? daylightFromVeil(veilAt(G.player.pos.x, G.player.pos.z)) : day)*weather.sunlight);
+    st.shadow.update((G.player?.pos ? daylightFromVeil(veilAt(G.player.pos.x, G.player.pos.z)) : day)*weather.sunlight, st.detail < 3);
 
     // exposure (eye adaptation)
     const daylightExposure = 1 - .04 * weather.sunlight * (1 - .4 * overcast);
@@ -502,13 +510,14 @@ export const skySystem = {
     st._expInit = true;
 
     cam.updateMatrixWorld();
-    st.dome.renderLow(r, cam, G.post.enabled ? st.pipe.size : null);
-    st.pipe.scenePass.cloudShafts.updateMap(r);
+    const post = G.post;
+    const usePost = post.enabled && st.detail < 3;
+    st.dome.renderLow(r, cam, usePost ? st.pipe.size : null, st.detail >= 3);
+    if (st.detail < 2) st.pipe.scenePass.cloudShafts.updateMap(r);
     // water mirror before the scene pass (never switch the MSAA scene target mid-pass)
     try { G.water?.beforeScene?.(r, cam); } catch (e) { G.reportError?.('water:reflect', e); }
 
-    const post = G.post;
-    if (!post.enabled) {
+    if (!usePost) {
       r.toneMapping = THREE.ACESFilmicToneMapping;
       r.toneMappingExposure = st.exposure;
       r.setRenderTarget(null);
@@ -523,7 +532,7 @@ export const skySystem = {
     const underCloud=1-smoothstep(du.uCloudH.value-2,du.uCloudH.value+19,cam.position.y);
     const sunAboveHorizon=smoothstep(.025,.14,SUN_DIR.y);
     // capped: facing a low sun, stronger beams turned the whole frame milky
-    sp.shaftK=post.flags.shafts ? Math.min(1.0, look.shafts*st.sunVis*(1-weather.night)*(1-overcast*.91)
+    sp.shaftK=sp.shafts ? Math.min(1.0, look.shafts*st.sunVis*(1-weather.night)*(1-overcast*.91)
       *underCloud*sunAboveHorizon*(1+weather.warmth*.19)) : 0;
     sp.compMat.uniforms.uShaftCol.value.setRGB(1, .93-weather.warmth*.10, .82-weather.warmth*.24);
     sp.compMat.uniforms.uExposure.value = st.exposure;

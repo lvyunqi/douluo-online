@@ -1,17 +1,28 @@
 // Hysteresis adapted from Majo no Tabitabi's src/render/dynres.js.
 // The quality controller never gates display refreshes or simulation ticks.
-const DESKTOP = [[0, 1], [0, 0.9], [0, 0.78], [0, 0.66]];
-const HANDHELD = [[0, 1], [1, 1], [2, 1], [2, 0.88], [2, 0.74], [2, 0.62]];
+const DESKTOP = [[0, 1], [1, 0.9], [2, 0.73], [3, 0.58], [3, 0.43]];
+const HANDHELD = [[0, 1], [1, 1], [2, 0.76], [3, 0.58], [3, 0.43]];
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver|\bwarp\b/i;
+
+export function renderDevice(gl) {
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const renderer = gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+  return {
+    renderer,
+    software: SOFTWARE_RENDERER.test(renderer),
+    multiDraw: Boolean(gl.getExtension("WEBGL_multi_draw")),
+  };
+}
 
 export function createRenderQuality(mobile, apply) {
   const levels = mobile ? HANDHELD : DESKTOP;
   const budget = 1 / 60;
   let level = 0, forced = false, changes = 0;
-  let seconds = 0, frames = 0, overloaded = 0, quiet = 0;
+  let seconds = 0, frames = 0, overloaded = 0, quiet = 0, severe = 0;
   let sinceChange = Infinity, sinceRaise = Infinity, recovery = 8;
 
   function resetSamples() {
-    seconds = frames = overloaded = quiet = 0;
+    seconds = frames = overloaded = quiet = severe = 0;
   }
 
   function set(next) {
@@ -26,10 +37,23 @@ export function createRenderQuality(mobile, apply) {
   return {
     update(dt) {
       if (forced) return;
-      if (!(dt > 0) || dt > 0.25) {
+      if (!(dt > 0) || !Number.isFinite(dt)) {
         resetSamples();
         return;
       }
+      // Require consecutive slow frames so a single compile or resume hitch
+      // cannot change the quality. Sustained frames over 250 ms still count.
+      if (dt >= 0.09) {
+        severe++;
+        if (severe >= 3 && level < levels.length - 1) {
+          if (sinceRaise < 6) recovery = Math.min(64, recovery * 2);
+          set(levels.length - 1);
+          return;
+        }
+      } else {
+        severe = 0;
+      }
+      dt = Math.min(dt, 0.5);
       sinceChange += dt;
       sinceRaise += dt;
       frames++;
@@ -50,6 +74,10 @@ export function createRenderQuality(mobile, apply) {
         recovery = Math.max(8, recovery / 2);
         quiet = 0;
       }
+    },
+    startLow(lock = false) {
+      forced = lock;
+      set(levels.length - 1);
     },
     force(next) {
       if (next !== null && (!Number.isInteger(next) || !levels[next]))

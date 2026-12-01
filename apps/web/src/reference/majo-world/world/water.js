@@ -70,7 +70,7 @@ export function createWater(G, { data, noise, exterior }) {
   const ripples = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0));
   const wakes = Array.from({ length: MAX_WAKES }, () => new THREE.Vector4(0, 0, -99, 0));
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); black.needsUpdate = true;
-  // phones (core/boot.js QUALITY.mobile): a smaller mirror refreshed less often; off while the frame sheds cost ('perf:lite')
+  // Phones use a smaller mirror refreshed less often.
   const mob = !!G.quality?.mobile;
   const refl = new PlanarReflection({ level: SEA_LEVEL, scale: [0.33, 0.45, 0.60][WQ], maxWidth: mob ? 400 : [530, 840, 1280][WQ], detail: WQ });
   const lake = POI.lake;
@@ -144,7 +144,7 @@ export function createWater(G, { data, noise, exterior }) {
     }
     return w;
   }
-  let busy = false, reflSkip = 0;
+  let busy = false, reflSkip = 0, detail = 0;
   mesh.onBeforeRender = (renderer, scene, camera) => {
     if (busy || camera !== G.camera) return;
     uniforms.wData.value = exterior.bounds.z > 0 ? exterior.texture : data;
@@ -152,7 +152,7 @@ export function createWater(G, { data, noise, exterior }) {
     uniforms.wInvViewProj.value.copy(uniforms.wViewProj.value).invert();
     // refraction source: colour + depth of everything drawn before the water (opaque world + farther transparents)
     let cap = null;
-    if (WQ > 0 && water.refract) { try { cap = G.post?.captureOpaque?.(renderer); } catch (e) { cap = null; G.reportError?.('water:refract', e); } }
+    if (WQ > 0 && water.refract && detail < 2) { try { cap = G.post?.captureOpaque?.(renderer); } catch (e) { cap = null; G.reportError?.('water:refract', e); } }
     if (cap) {
       uniforms.wRefrTex.value = cap.color; uniforms.wRefrDepth.value = cap.depth; uniforms.wRefrK.value = 1;
       uniforms.wScreenInv.value.set(1 / cap.width, 1 / cap.height); uniforms.wNearFar.value.set(camera.near, camera.far);
@@ -167,17 +167,20 @@ export function createWater(G, { data, noise, exterior }) {
   let preDone = false;
   const _lastP = new THREE.Vector3(1e9, 0, 0), _lastQ = new THREE.Quaternion();
   function reflectNow(renderer, scene, camera) {
-    if (!refl) return;
+    if (!water.reflect || detail >= 1) {
+      uniforms.wReflK.value = 0;
+      return;
+    }
     // Probe after the orbit/cutscene camera has reached its final pose.
     const moved = _lastP.distanceToSquared(camera.position);
     if (++seenFrame >= 7 || moved > 36 || !refl.frames) {
       seenFrame = 0;
       seen = waterOnScreen(camera) > 0;
     }
-    const on = water.reflect && seen && camera.position.y > SEA_LEVEL + 0.004;
+    const on = seen && camera.position.y > SEA_LEVEL + 0.004;
     const was = uniforms.wReflK.value > 0;
     if (!on) {
-      uniforms.wReflK.value = water.reflect ? Math.max(0, uniforms.wReflK.value - 0.12) : 0;
+      uniforms.wReflK.value = Math.max(0, uniforms.wReflK.value - 0.12);
       return;
     }
     uniforms.wReflK.value = Math.min(1, uniforms.wReflK.value + 0.25);
@@ -322,6 +325,6 @@ export function createWater(G, { data, noise, exterior }) {
   // anything landing in the water makes rings
   G.events.on('element:applied', (e) => { if (e?.pos && Math.abs(e.pos.y - SEA_LEVEL) < 3) water.ripple(e.pos.x, e.pos.z, 0.6 + Math.min(0.8, (e.radius || 1) * 0.08)); });
   G.events.on('physics:impact', (e) => { if (e?.pos && Math.abs(e.pos.y - SEA_LEVEL) < 1.2 && e.speed > 3) water.ripple(e.pos.x, e.pos.z, Math.min(1.2, e.speed * 0.08)); });
-  if (mob) G.events.on('perf:lite', (e) => { water.reflect = !(e?.level >= 1); });
+  G.events.on('perf:lite', ({ level }) => { detail = level; });
   return water;
 }
