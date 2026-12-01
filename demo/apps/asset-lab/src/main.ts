@@ -217,7 +217,7 @@ function renderInspector() {
     const { values } = gallery.info(selected);
     for (const field of item.controls ?? []) {
       wireField(field, values[field.key], (value) => configure(item.id, { [field.key]: value }));
-      if (field.key === "elainaClip") {
+      if (field.key === "motionSet") {
         const status = document.createElement("p");
         status.className = "motion-status";
         status.setAttribute("role", "status");

@@ -1,11 +1,32 @@
 import { defaultVideoSettings, videoGroups } from "./video-settings.js";
 
-function videoSetting([id, title, options]) {
+const motionKey = "douluo.east-gate.motion.v1";
+const motionSetting = ["set", "动作来源", [["elaina", "伊蕾娜"], ["valley", "原版"]]];
+
+function storedMotion() {
+  try {
+    if (localStorage.getItem(motionKey) === "valley") return "valley";
+  } catch {
+    /* storage can be disabled */
+  }
+  return "elaina";
+}
+
+function cacheMotion(motionSet) {
+  try {
+    localStorage.setItem(motionKey, motionSet);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function settingRow(group, [id, title, options], selected) {
   const row = document.createElement("div");
   row.className = "settings-row";
   const name = document.createElement("span");
   name.className = "settings-label";
-  name.id = `video-${id}-label`;
+  name.id = `${group}-${id}-label`;
   name.textContent = title;
   const choices = document.createElement("div");
   choices.className = "settings-choices";
@@ -15,9 +36,9 @@ function videoSetting([id, title, options]) {
     const label = document.createElement("label");
     const input = document.createElement("input");
     input.type = "radio";
-    input.name = `video-${id}`;
+    input.name = `${group}-${id}`;
     input.value = value;
-    input.checked = value === "auto";
+    input.checked = value === selected;
     const text = document.createElement("span");
     text.textContent = option;
     label.append(input, text);
@@ -49,18 +70,58 @@ function scrollInRotatedGame(game, video) {
   video.addEventListener("pointercancel", end);
 }
 
-export function createGameSettings(game, resetInput, onVideoChange) {
+export function createGameSettings(game, resetInput, onVideoChange, onMotionChange) {
   const menu = game.querySelector("#game-menu");
   const toggle = menu.querySelector("#game-menu-toggle");
   const actions = menu.querySelector("#game-menu-actions");
   const panel = game.querySelector("#game-settings");
   const video = panel.querySelector("#settings-video");
+  const character = panel.querySelector("#settings-character");
+  const tabs = [...panel.querySelectorAll('[role="tab"]')];
+  const pages = [video, character];
   const close = panel.querySelector("#close-settings");
   const status = panel.querySelector("#settings-save-status");
+  let videoStatus = status.textContent;
+  let motionStatus = "";
+  let activeTab = 0;
+  function updateStatus() {
+    status.textContent = activeTab === 0 ? videoStatus : motionStatus;
+    status.hidden = !status.textContent;
+  }
+  function selectTab(index) {
+    activeTab = index;
+    for (const [i, tab] of tabs.entries()) {
+      tab.setAttribute("aria-selected", String(i === index));
+      tab.tabIndex = i === index ? 0 : -1;
+      pages[i].hidden = i !== index;
+    }
+    updateStatus();
+  }
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener("click", () => selectTab(index));
+    tab.addEventListener("keydown", (event) => {
+      const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
+        ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) ? (index + 1) % tabs.length : -1;
+      if (next === -1) return;
+      event.preventDefault();
+      selectTab(next);
+      tabs[next].focus();
+    });
+  }
   for (const [group, settings] of Object.entries(videoGroups)) {
-    panel.querySelector(`#video-${group}`).append(...settings.map(videoSetting));
+    panel.querySelector(`#video-${group}`).append(...settings.map((setting) => settingRow("video", setting, "auto")));
   }
   scrollInRotatedGame(game, video);
+
+  let motionSet = storedMotion();
+  character.append(settingRow("motion", motionSetting, motionSet));
+  character.addEventListener("change", ({ target }) => {
+    if (!target.matches('input[name="motion-set"]:checked')) return;
+    motionSet = target.value;
+    motionStatus = cacheMotion(motionSet) ? "" : "此浏览器无法保存动作设置。";
+    updateStatus();
+    onMotionChange?.(motionSet);
+  });
 
   let selected = { ...defaultVideoSettings };
   video.addEventListener("change", ({ target }) => {
@@ -115,7 +176,7 @@ export function createGameSettings(game, resetInput, onVideoChange) {
         toggle.focus({ preventScroll: true });
       }
     } else if (event.key === "Tab" && !panel.hidden) {
-      const focusable = panel.querySelectorAll("button:not(:disabled), input:checked");
+      const focusable = panel.querySelectorAll('button:not(:disabled):not([tabindex="-1"]), [role="tabpanel"]:not([hidden]) input:checked');
       const first = focusable[0], last = focusable[focusable.length - 1];
       const next = event.shiftKey && document.activeElement === first ? last
         : !event.shiftKey && document.activeElement === last ? first : null;
@@ -134,7 +195,20 @@ export function createGameSettings(game, resetInput, onVideoChange) {
         input.checked = selected[input.name.slice("video-".length)] === input.value;
       }
     },
-    setSaveStatus(message) { status.textContent = message; },
+    setSaveStatus(message) {
+      videoStatus = message;
+      updateStatus();
+    },
+    setMotionSet(value) {
+      motionSet = value;
+      cacheMotion(value);
+      for (const input of character.querySelectorAll("input")) input.checked = input.value === value;
+    },
+    setMotionSaveStatus(message) {
+      motionStatus = message;
+      updateStatus();
+    },
+    get motionSet() { return motionSet; },
     get open() { return !panel.hidden; },
   };
 }

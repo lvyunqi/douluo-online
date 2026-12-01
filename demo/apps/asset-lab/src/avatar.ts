@@ -11,6 +11,7 @@ import { buildBody, buildHair, buildOutfit, hairAtlas, hairLabels, outfitAtlas, 
 import { AvatarMotion, avatarBoneCount, avatarBoneSegmentCount, avatarJoints } from "../../web/src/avatar/motion";
 import { AvatarSurface, AvatarWardrobe, type AvatarPart } from "../../web/src/avatar/render";
 import { avatarAtlasIds, type AvatarAtlasId } from "../../web/src/avatar/wardrobe-atlas";
+import { elainaGait } from "../../web/src/avatar/elaina-gait";
 import type { ValleyAvatarRig } from "../../web/src/avatar/valley-rig";
 import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./contracts";
 import { type DouluoShared } from "./douluo-catalog";
@@ -18,6 +19,7 @@ import { HeroPreview, heroActions, type HeroAction } from "./hero-preview";
 import { loadValleyClips, valleyBoneCount, valleyClipLabels } from "./valley-assets";
 import { AvatarAtlases } from "./avatar-atlas";
 import { AvatarGaitPreview, gaitControls } from "./avatar-gait";
+import { elainaMotion } from "./elaina-assets";
 
 const eyes = new Image();
 eyes.src = eyeArt;
@@ -76,17 +78,11 @@ const viewControls = [
   toggle("bones", "显示关节", false),
 ];
 
-interface PreviewMotion {
-  labels: Record<string, string>;
-  defaultClip: string;
-  load(valley: GLTF): Promise<ReadonlyMap<string, AnimationClip>>;
-}
-
-function avatarExhibit(valley: boolean, gait = false, extraMotion?: PreviewMotion): Exhibit<DouluoShared> {
+function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
+  const motionSource = valley ? [choice("motionSet", "动作来源", "valley", { valley: "Painted Valley 原版", elaina: "伊蕾娜" })] : [];
   const motionControls = gait ? gaitControls : valley ? [
-    ...(extraMotion ? [choice("motionSet", "动作来源", "valley", { valley: "Painted Valley 原版", elaina: "伊蕾娜" })] : []),
     choice("clip", "原版动作", "Idle", valleyClipLabels),
-    ...(extraMotion ? [choice("elainaClip", "伊蕾娜动作", extraMotion.defaultClip, extraMotion.labels)] : []),
+    choice("elainaClip", "伊蕾娜动作", elainaMotion.defaultClip, elainaMotion.labels),
     range("speed", "播放倍率", 1, 0.25, 2, 0.05),
     toggle("loop", "循环播放", true),
   ] : [choice("action", "动作", "idle", heroActions)];
@@ -94,7 +90,7 @@ function avatarExhibit(valley: boolean, gait = false, extraMotion?: PreviewMotio
     choice("outfit", "服装", valley ? "hanfu" : "river", outfitLabels),
     choice("hair", "发型", valley ? "apricot" : "pony", hairLabels),
     choice("face", "脸型", valley ? "cel" : "classic", { cel: "软圆杏眼", classic: "旅者原貌" }),
-    ...motionControls, ...faceControls, ...viewControls, toggle("gaussian", "局部高斯补笔", valley),
+    ...motionSource, ...motionControls, ...faceControls, ...viewControls, toggle("gaussian", "局部高斯补笔", valley),
   ];
   const bones = valley ? valleyBoneCount : avatarBoneCount;
   const segments = valley ? valleyBoneCount - 1 : avatarBoneSegmentCount;
@@ -102,8 +98,7 @@ function avatarExhibit(valley: boolean, gait = false, extraMotion?: PreviewMotio
   id: gait ? "avatar-valley-gait" : valley ? "avatar-valley" : "avatar-modular",
   name: gait ? "女角色 · 走跑与落脚" : valley ? "斗罗素体 · Painted Valley 骨架" : "手绘卡通 · 模块化角色", category: "角色",
   description: gait ? "从慢走平滑过渡到跑步，也可单独检查跳跃和落脚。用平地或台阶检查步态，开启关节显示查看肩肘与髋膝。" : valley
-    ? extraMotion ? "使用斗罗女性素体与现有 Painted Valley 骨架。可切换 33 段原版动作与伊蕾娜动作，暂停检查关节。"
-      : "将 Painted Valley 的 65 关节和 33 段原版动作重定向到斗罗女性素体。可换装、捏脸、暂停检查肩肘与髋膝。"
+    ? "使用斗罗女性素体与现有 Painted Valley 骨架。可切换 33 段原版动作与伊蕾娜动作，暂停检查关节。"
     : "可旋转的 3D 素体。换衣、换发型，调整下颌和眼距。播放走跑跳，开启高斯补笔对比发梢和衣摆。",
   tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
   height: 20.4, width: gait ? 20 : 14.5, viewElevation: valley ? 8 : 19, controls, liveControls: true,
@@ -131,6 +126,7 @@ function avatarExhibit(valley: boolean, gait = false, extraMotion?: PreviewMotio
     let valleyAsset: GLTF | undefined;
     let extraClips: ReadonlyMap<string, AnimationClip> | undefined;
     let activeExtra: AnimationClip | undefined;
+    let sprinting = false;
     let motionStatus = "未加载";
     let status = "未加载", disposed = false;
     let lastSample: Sample = { seconds: 0, dt: 0, reset: true };
@@ -169,13 +165,18 @@ function avatarExhibit(valley: boolean, gait = false, extraMotion?: PreviewMotio
         const locomotion = gaitPreview?.sample(next) ?? next.locomotionPose;
         const clip = locomotion ? locomotion.mode === "idle" ? "Idle"
           : locomotion.mode === "run" ? "Run" : "Walk" : String(settings.clip);
-        const extra = !locomotion && settings.motionSet === "elaina" ? extraClips?.get(String(settings.elainaClip)) : undefined;
+        let authored: ReturnType<typeof elainaGait> | undefined;
+        if (locomotion && extraClips && settings.motionSet === "elaina") {
+          sprinting = locomotion.mode === "run" && (locomotion.runBlend ?? 0) >= (sprinting ? .86 : .94);
+          authored = elainaGait(locomotion, sprinting);
+        }
+        const extra = settings.motionSet === "elaina" ? extraClips?.get(authored?.clip ?? String(settings.elainaClip)) : undefined;
         const scrub = !locomotion && paused === true
           && ((extra?.name ?? clip) !== imported.clip || extra !== activeExtra || heading !== imported.yaw);
         activeExtra = extra;
         imported.sample(extra ?? clip, seconds, dt, Number(settings.speed ?? 1), locomotion?.yaw ?? heading,
-          locomotion !== undefined || settings.loop === true, reset || scrub || locomotion?.reset === true, wind,
-          next.locomotionDistance, locomotion);
+          authored?.loop ?? (locomotion !== undefined || settings.loop === true), reset || scrub || locomotion?.reset === true, wind,
+          next.locomotionDistance, locomotion, authored?.phase);
         avatar.group.rotation.y = gaitPreview && locomotion ? locomotion.yaw : locomotion ? 0 : imported.yaw;
         if (gaitPreview && locomotion) avatar.group.position.set(
           locomotion.rootX / locomotion.scale, locomotion.rootY / locomotion.scale, locomotion.rootZ / locomotion.scale);
@@ -199,13 +200,14 @@ function avatarExhibit(valley: boolean, gait = false, extraMotion?: PreviewMotio
       avatar.expression.set(blink, expression === "smile" || expression === "joy" ? 1 : 0);
     }
     function requestExtraMotion() {
-      if (!extraMotion || !valleyAsset || settings.motionSet !== "elaina" || extraClips || motionStatus === "加载中") return;
+      if (!valleyAsset || settings.motionSet !== "elaina" || extraClips || motionStatus === "加载中") return;
       motionStatus = "加载中";
-      void extraMotion.load(valleyAsset).then((clips) => {
+      void elainaMotion.load(valleyAsset).then((clips) => {
         if (disposed) return;
         extraClips = clips;
         motionStatus = "就绪";
-        if (settings.motionSet === "elaina") sample({ ...lastSample, dt: 0, reset: true });
+        if (settings.motionSet === "elaina")
+          sample({ ...lastSample, dt: 0, reset: !gaitPreview && !lastSample.locomotionPose });
       }).catch((error: unknown) => {
         if (!disposed) motionStatus = error instanceof Error ? error.message : "伊蕾娜动作加载失败";
       }).finally(() => { if (!disposed) redraw(); });
@@ -224,7 +226,7 @@ function avatarExhibit(valley: boolean, gait = false, extraMotion?: PreviewMotio
           sample({ ...lastSample, dt: 0, reset: true });
           avatar.group.visible = true;
           status = "就绪";
-          if (extraMotion) valleyAsset = asset;
+          valleyAsset = asset;
           requestExtraMotion();
         }).catch((error: unknown) => {
           if (disposed) return;
@@ -284,7 +286,7 @@ function avatarExhibit(valley: boolean, gait = false, extraMotion?: PreviewMotio
           status, bodyProfile: "female", bindHipWidth, bindShoulderWidth,
           bindThighLength, bindShinLength, bindNeckLength, headOffsetY: femaleHeadOffsetY,
           clips: imported?.readyClips ?? 0, clip: imported?.clip ?? String(settings.clip),
-          ...(extraMotion ? { motionSet: activeExtra ? "elaina" : "valley", motionStatus, elainaClips: extraClips?.size ?? 0 } : {}),
+          motionSet: activeExtra ? "elaina" : "valley", motionStatus, elainaClips: extraClips?.size ?? 0,
           clipTime: imported?.time ?? 0, duration: imported?.duration ?? 0,
           cycleDistance: imported?.cycleDistance ?? 0,
           groundOffset: imported?.floorCorrection ?? 0,
@@ -310,6 +312,5 @@ function avatarExhibit(valley: boolean, gait = false, extraMotion?: PreviewMotio
 
 export const modularAvatar = avatarExhibit(false);
 export const valleyAvatar = avatarExhibit(true);
-export const valleyMotionPreview = (motion: PreviewMotion) => avatarExhibit(true, false, motion);
 export const valleyGait = avatarExhibit(true, true);
 export const isWardrobeExhibit = (id: string) => id === modularAvatar.id || id === valleyAvatar.id || id === valleyGait.id;

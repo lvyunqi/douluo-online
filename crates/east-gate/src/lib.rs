@@ -26,6 +26,7 @@ use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 const LIMIT: usize = 32;
 const TRAVEL: u8 = 9;
 const JUMP: u8 = 11;
+const MOTION_SETTINGS: u8 = 14;
 // The shortest flight is 520 ms. Leave room for arrival jitter between two
 // ground jumps while rejecting duplicate inputs sent in the same burst.
 const JUMP_INTERVAL: Duration = Duration::from_millis(400);
@@ -329,11 +330,18 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let mut saved = (x, z);
     let mut saves = JoinSet::new();
     let mut video_saves = JoinSet::new();
+    let mut motion_saves = JoinSet::new();
     let mut jumps = realm.jumps.subscribe();
     if send(&mut socket, hello.into()).await
         && (!sequenced || send(&mut socket, Bytes::from_static(&[10, 1])).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[JUMP, 1])).await)
         && (!sequenced || send(&mut socket, video::loaded(guest.video_settings)).await)
+        && (!sequenced
+            || send(
+                &mut socket,
+                Bytes::copy_from_slice(&[MOTION_SETTINGS, u8::from(guest.original_motion)]),
+            )
+            .await)
         && send(&mut socket, first.packet(id, sequenced)).await
     {
         let mut surface = realm.terrain.subscribe();
@@ -397,6 +405,24 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                             };
                             if !send(&mut socket, video::result([lo, hi], status)).await {break}
                         }
+                        [MOTION_SETTINGS, lo, hi, source] if sequenced => {
+                            let status = match source {
+                                0 | 1 if motion_saves.is_empty() => {
+                                    let db = Arc::clone(&realm.db);
+                                    motion_saves.spawn(async move {
+                                        let status = match timeout(Duration::from_secs(3), db.save_motion_settings(id, source == 1)).await {
+                                            Ok(Ok(1)) => video::SAVED,
+                                            _ => video::UNAVAILABLE,
+                                        };
+                                        [MOTION_SETTINGS, lo, hi, status]
+                                    });
+                                    continue;
+                                }
+                                0 | 1 => video::UNAVAILABLE,
+                                _ => video::INVALID,
+                            };
+                            if !send(&mut socket, Bytes::copy_from_slice(&[MOTION_SETTINGS, lo, hi, status])).await {break}
+                        }
                         [3,_,_] => if !send(&mut socket,data).await {break},
                         [6] => {
                             let (x, z) = { let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x, p.z) };
@@ -434,6 +460,11 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                         if !send(&mut socket, video::result(request, status)).await {break}
                     }
                 }
+                result = motion_saves.join_next(), if !motion_saves.is_empty() => {
+                    if let Some(Ok(reply)) = result {
+                        if !send(&mut socket, Bytes::copy_from_slice(&reply)).await {break}
+                    }
+                }
                 _ = flush.tick(), if saves.is_empty() => {
                     let pos = {let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x,p.z)};
                     if pos != saved {
@@ -451,6 +482,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     }
     // Complete the settings write before releasing this identity to a reconnect.
     let _ = video_saves.join_next().await;
+    let _ = motion_saves.join_next().await;
     let _admission = realm.admission.lock().await;
     let player = {
         let mut room = realm.room.lock().unwrap();

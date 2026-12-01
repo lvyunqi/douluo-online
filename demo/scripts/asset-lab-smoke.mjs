@@ -491,6 +491,50 @@ try {
         assert.ok(Math.hypot(foot.x - previous[side].x, foot.z - previous[side].z) < .005);
     }
   }
+  await page.evaluate(id => assetLab.configure(id, { motionSet: "elaina", movement: "walk", surface: "flat" }), gaitId);
+  await page.waitForFunction(id => assetLab.inspect(id).metrics.motionSet === "elaina", gaitId);
+  const authoredGait = await page.evaluate(id => {
+    const info = () => assetLab.inspect(id).metrics;
+    assetLab.seek(0);
+    assetLab.step(36);
+    const walk = info();
+    const footfalls = [walk.footPlacement.feet];
+    for (let frame = 0; frame < 30; frame++) {
+      assetLab.step(1);
+      footfalls.push(info().footPlacement.feet);
+    }
+    assetLab.configure(id, { movement: "jump" });
+    assetLab.seek(0);
+    const jump = [];
+    for (let frame = 0; frame < 58; frame++) {
+      assetLab.step(1);
+      jump.push(info());
+    }
+    assetLab.configure(id, { motionSet: "valley", movement: "walk" });
+    assetLab.seek(0);
+    assetLab.step(36);
+    return { walk, footfalls, jump, restored: info() };
+  }, gaitId);
+  assert.equal(authoredGait.walk.clip, "Walk_Loop");
+  assert.equal(authoredGait.restored.clip, "Walk");
+  const roundPose = (pose) => JSON.stringify(pose, (_, value) =>
+    typeof value === "number" ? Math.round(value * 1000) / 1000 : value);
+  assert.equal(roundPose(authoredGait.restored.footPlacement), roundPose(gait.walk.footPlacement));
+  assert.notDeepEqual(authoredGait.walk.footPlacement.arms, gait.walk.footPlacement.arms);
+  for (let frame = 1; frame < authoredGait.footfalls.length; frame++) {
+    const previous = authoredGait.footfalls[frame - 1];
+    for (const [side, foot] of authoredGait.footfalls[frame].entries()) {
+      if (foot.planted && previous[side].planted) {
+        assert.ok(Math.abs(foot.y) < .005);
+        assert.ok(Math.hypot(foot.x - previous[side].x, foot.z - previous[side].z) < .005);
+      }
+    }
+  }
+  assert.deepEqual([...new Set(authoredGait.jump.map(({ clip }) => clip))],
+    ["Idle_Loop", "Jump_Start", "Jump_Loop", "Jump_Land"]);
+  assert.ok(authoredGait.jump.some(({ gaitLift, clip }) => clip === "Jump_Loop" && gaitLift > .35));
+  assert.ok(authoredGait.jump.some(({ gaitLift, clip, footPlacement }) => clip === "Jump_Land" && gaitLift === 0 &&
+    footPlacement.feet.every(({ y, planted }) => planted && Math.abs(y) < .001)));
   const frames = await page.evaluate(() => {
     assetLab.configure("sprite-hero", { profile: "male", direction: "4", action: "walk", flip: true });
     assetLab.configure("sprite-atlas", { sprite: "beast" });

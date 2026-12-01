@@ -12,6 +12,7 @@ pub(crate) struct Guest {
     pub id: i32,
     pub position: (i32, i32),
     pub video_settings: video::Settings,
+    pub original_motion: bool,
 }
 
 impl Store {
@@ -46,7 +47,7 @@ impl Store {
                 .query_one(
                     "INSERT INTO east_gate_guest (id, credential, x) VALUES ($1,$2,$3)
                  ON CONFLICT (credential) DO UPDATE SET credential=EXCLUDED.credential
-                 RETURNING id,x,z,expanded_x,expanded_z,video_settings",
+                 RETURNING id,x,z,expanded_x,expanded_z,video_settings,original_motion",
                     &[&id, &digest, &spawn],
                 )
                 .await;
@@ -61,6 +62,7 @@ impl Store {
                         id: row.get(0),
                         position,
                         video_settings: stored.and_then(video::parse).unwrap_or_default(),
+                        original_motion: row.get(6),
                     });
                 }
                 Err(e) if e.code() == Some(&SqlState::UNIQUE_VIOLATION) => continue,
@@ -96,6 +98,17 @@ impl Store {
             .await
             .map_err(|_| "video settings save".into())
     }
+
+    pub async fn save_motion_settings(&self, id: i32, original_motion: bool) -> Result<u64, String> {
+        self.connection()
+            .await?
+            .execute(
+                "UPDATE east_gate_guest SET original_motion=$2 WHERE id=$1",
+                &[&id, &original_motion],
+            )
+            .await
+            .map_err(|_| "motion settings save".into())
+    }
 }
 
 #[cfg(test)]
@@ -124,5 +137,28 @@ mod tests {
         let other = reconnect.identify(&other_credential).await.unwrap();
         assert_ne!(other.id, guest.id);
         assert_eq!(other.video_settings, video::Settings::default());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires PostgreSQL"]
+    async fn persists_motion_settings_for_the_same_guest() {
+        let credential: [u8; 32] = rand::random();
+        let store = Store::default();
+        let guest = store.identify(&credential).await.unwrap();
+        assert!(!guest.original_motion);
+        assert_eq!(store.save_motion_settings(guest.id, true).await, Ok(1));
+
+        let reconnect = Store::default();
+        let restored = reconnect.identify(&credential).await.unwrap();
+        assert_eq!(restored.id, guest.id);
+        assert!(restored.original_motion);
+        assert_eq!(restored.video_settings, video::Settings::default());
+        let other_credential: [u8; 32] = rand::random();
+        let other = reconnect.identify(&other_credential).await.unwrap();
+        assert_ne!(other.id, guest.id);
+        assert!(!other.original_motion);
+
+        assert_eq!(reconnect.save_motion_settings(guest.id, false).await, Ok(1));
+        assert!(!reconnect.identify(&credential).await.unwrap().original_motion);
     }
 }

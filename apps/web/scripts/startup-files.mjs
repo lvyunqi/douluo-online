@@ -9,6 +9,9 @@ const mapFiles = [...new Set(Object.entries(mapManifest)
   .filter(([id, { type }]) => isStartupMajoAsset(id, type, bounds))
   .map(([, { file }]) => `majo-world/${file}`))];
 
+// Animation downloads can be skipped by the player or fall back to the original set.
+const optionalMotion = /^assets\/(?:majo-elaina-actions-[^/]+\.glb|elaina-retarget-[^/]+\.js)$/;
+
 export function startupFiles() {
   return {
     name: "douluo-startup-files",
@@ -21,13 +24,15 @@ export function startupFiles() {
         let worker;
         if (bundle) {
           const walk = (name) => {
-            if (files.has(base + name)) return;
+            if (files.has(base + name) || optionalMotion.test(name)) return;
             files.add(base + name);
             const output = bundle[name];
             if (output.type !== "chunk") return;
             for (const child of [...output.imports, ...output.dynamicImports]) walk(child);
             for (const file of output.viteMetadata.importedCss) files.add(base + file);
-            for (const file of output.viteMetadata.importedAssets) files.add(base + file);
+            for (const file of output.viteMetadata.importedAssets) {
+              if (!optionalMotion.test(file)) files.add(base + file);
+            }
           };
           walk(chunk.fileName);
           for (const filename of Object.keys(bundle)) {

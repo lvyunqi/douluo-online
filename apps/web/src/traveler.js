@@ -6,13 +6,16 @@ import {
   prepareAvatarPaint,
 } from "../../../demo/apps/asset-lab/src/avatar";
 import { defaults } from "../../../demo/apps/asset-lab/src/contracts";
+import { elainaMotion } from "../../../demo/apps/asset-lab/src/elaina-assets";
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
 import { downloadAsset } from "./world/asset-download.js";
 
-export function prepareAvatar(onRetry) {
+export function prepareAvatar(onRetry, preloadElaina) {
+  const valley = loadValleyClips((url) => downloadAsset(url, onRetry));
+  if (preloadElaina) void valley.then((asset) => elainaMotion.load(asset, downloadAsset)).catch(() => {});
   return Promise.all([
-    prepareFace(), prepareAvatarPaint(assetScope), loadValleyClips((url) => downloadAsset(url, onRetry)),
+    prepareFace(), prepareAvatarPaint(assetScope), valley,
     import("../../../demo/apps/web/src/avatar/valley-rig"),
   ]);
 }
@@ -32,7 +35,7 @@ const looks = [
   ["ginkgo", "braid"],
 ];
 
-export function traveler(id, { labelLayer, peer = false } = {}) {
+export function traveler(id, { labelLayer, peer = false, motionSet = "elaina" } = {}) {
   const scope = new ResourceScope();
   const body = new Group();
   const fittedAvatar = new Group();
@@ -42,19 +45,21 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
 
   const gait = new ValleyLocomotion();
   const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
-  let specimen, ready;
+  let specimen, ready, settings;
   function loadModel() {
     if (!specimen) {
-      const settings = defaults(valleyAvatar.controls);
+      settings = defaults(valleyAvatar.controls);
       [settings.outfit, settings.hair] = looks[id % looks.length];
       settings.face = "cel";
       settings.clip = "Idle";
       settings.expression = "auto";
       settings.gaussian = true;
+      settings.motionSet = motionSet;
       specimen = valleyAvatar.mount(
         { scene: fittedAvatar, scope, assetScope, clothProfile: peer ? "peer" : "player", redraw() {} }, 0, 0,
       );
       specimen.apply(settings);
+      specimen.sample(sample);
       ready = specimen.select();
     }
     return ready;
@@ -103,13 +108,22 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
     pose,
     advancePose,
     drawPose,
+    setMotionSet(value) {
+      if (value === motionSet) return;
+      motionSet = value;
+      if (specimen) {
+        settings.motionSet = value;
+        specimen.apply(settings, { motionSet: value });
+      }
+    },
     get canJump() { return gait.canJump; },
     get lift() { return gait.pose.lift; },
     movementPace: (strength) => gait.movementPace(strength),
     startJump: (age) => gait.startJump(age),
     locomotion() {
-      const { clip, footPlacement } = specimen?.inspect() ?? {};
-      return { clip, mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
+      const { clip, clipTime, footPlacement, motionSet: activeMotionSet, motionStatus } = specimen?.inspect() ?? {};
+      return { clip, clipTime, motionSet: activeMotionSet, preferredMotionSet: motionSet, motionStatus,
+        mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
         distance: gait.distance,
         jump: gait.pose.jump && { ...gait.pose.jump, lift: gait.pose.lift }, jumps: gait.jumps, footPlacement };
     },

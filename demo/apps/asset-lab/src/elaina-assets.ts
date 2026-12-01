@@ -1,4 +1,5 @@
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import type { AnimationClip } from "three";
 import actionsUrl from "./assets/motion/majo-elaina-actions.glb?url";
 
 export const elainaPreviewClipLabels = {
@@ -15,11 +16,36 @@ export const elainaPreviewClipLabels = {
 export const defaultElainaClip = "Idle_Loop";
 
 let loading: Promise<GLTF> | undefined;
-export function loadElainaActions() {
+type ReadBytes = (url: string) => Promise<ArrayBuffer>;
+export function loadElainaActions(readBytes?: ReadBytes) {
   return loading ??= import("three/addons/loaders/GLTFLoader.js")
-    .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(actionsUrl))
+    .then(async ({ GLTFLoader }) => {
+      const loader = new GLTFLoader();
+      if (!readBytes) return loader.loadAsync(actionsUrl);
+      const url = new URL(actionsUrl, location.href);
+      return loader.parseAsync(await readBytes(url.href), new URL(".", url).href);
+    })
     .catch((error: unknown) => {
       loading = undefined;
       throw error;
     });
 }
+
+const retargeted = new WeakMap<GLTF, Promise<ReadonlyMap<string, AnimationClip>>>();
+export const elainaMotion = {
+  labels: elainaPreviewClipLabels,
+  defaultClip: defaultElainaClip,
+  load(valley: GLTF, readBytes?: ReadBytes) {
+    let result = retargeted.get(valley);
+    if (!result) {
+      result = Promise.all([import("./elaina-retarget"), loadElainaActions(readBytes)])
+        .then(([{ retargetElaina }, { animations }]) => retargetElaina(valley, animations))
+        .catch((error: unknown) => {
+          retargeted.delete(valley);
+          throw error;
+        });
+      retargeted.set(valley, result);
+    }
+    return result;
+  },
+};
