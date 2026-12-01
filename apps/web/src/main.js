@@ -5,6 +5,7 @@ import { Guests } from "./guests.js";
 import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/guest-motion.js";
 import { loadGuestNavigation } from "./world/guest-navigation.js";
 import { Controls } from "./controls.js";
+import { createGameSettings } from "./settings.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
 
@@ -32,6 +33,7 @@ export async function startGame({
     el("stick").hidden = false;
     el("jump-action").hidden = lab || !touchDevice;
     navigationHud.hidden = false;
+    if (!lab) settings.show();
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
     el("hint").textContent = touchDevice ? "轻推慢走 · 推远快走 · 前跳接奔跑" : "WASD 快走 · Z 慢走 · 空格跳跃 · 前跳接奔跑";
@@ -50,7 +52,8 @@ export async function startGame({
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
-  const controls = new Controls(canvas, el("stick"), el("jump-action"), () => gameStarted && !atlas.open);
+  const controls = new Controls(canvas, el("stick"), el("jump-action"), () => gameStarted && !atlas.open && !settings.open);
+  const settings = createGameSettings(el("game"), () => controls.reset());
   const atlas = createGameAtlas(el("game"), () => {
     controls.reset();
     quality.resetSamples();

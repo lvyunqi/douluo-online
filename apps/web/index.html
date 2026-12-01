@@ -12,6 +12,7 @@
     <title>斗罗大陆Online</title>
     <link rel="stylesheet" href="./src/style.css" />
     <link rel="stylesheet" href="./src/startup.css" />
+    <link rel="stylesheet" href="./src/settings.css" />
   </head>
   <body>
     <main id="game" aria-label="史莱克东门多人场景" inert>
@@ -41,6 +42,24 @@
         </a>
         <div id="hud-speed" role="group" aria-label="移动速度"><b id="speed-value">0.0</b> <span>m/s</span></div>
       </div>
+      <nav id="game-menu" aria-label="游戏菜单" hidden>
+        <button id="game-menu-toggle" type="button" aria-label="展开游戏菜单" aria-controls="game-menu-actions" aria-expanded="false">
+          <svg class="game-menu-diamond" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+            <path d="M14 1 22.5 14 14 27 5.5 14Z" />
+          </svg>
+        </button>
+        <div id="game-menu-actions" inert>
+          <div class="game-menu-wing game-menu-wing-start"></div>
+          <div class="game-menu-wing game-menu-wing-end">
+            <button id="open-settings" class="game-menu-action" type="button" aria-label="设置" aria-haspopup="dialog" aria-controls="game-settings">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                <path d="m10 3-.6 2.4a7 7 0 0 0-1.5.9l-2.4-.7-2 3.4 1.8 1.7a7 7 0 0 0 0 1.8L3.5 14l2 3.5 2.4-.7a7 7 0 0 0 1.5.9l.6 2.3h4l.6-2.3a7 7 0 0 0 1.5-.9l2.4.7 2-3.5-1.8-1.5a7 7 0 0 0 0-1.8L20.5 9l-2-3.4-2.4.7a7 7 0 0 0-1.5-.9L14 3Z" />
+                <circle cx="12" cy="11.5" r="2.7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </nav>
       <button id="terrain-tool" type="button" hidden>检验地形</button>
       <button id="jump-action" type="button" aria-label="跳跃" aria-keyshortcuts="Space" hidden>
         <span class="jump-face" aria-hidden="true">
@@ -74,6 +93,48 @@
 
       <section id="game-atlas" role="dialog" aria-modal="true" aria-label="斗罗星舆图" hidden>
         <button id="close-atlas" type="button">返回游戏</button>
+      </section>
+      <section id="game-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-describedby="settings-preview-note" hidden>
+        <div class="settings-panel">
+          <header class="settings-header">
+            <h1 id="settings-title">设置</h1>
+            <button id="close-settings" type="button" aria-label="关闭设置">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button>
+          </header>
+          <div class="settings-body">
+            <div class="settings-tabs" role="tablist" aria-label="设置分类">
+              <button type="button" role="tab" aria-selected="false" disabled>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                  <path d="M4 6h5m4 0h7M4 12h10m4 0h2M4 18h3m4 0h9" /><path d="M9 4v4m9 2v4m-7 2v4" />
+                </svg>
+                常规
+              </button>
+              <button id="settings-video-tab" type="button" role="tab" aria-selected="true" aria-controls="settings-video">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                  <rect x="3.5" y="4.5" width="17" height="12" rx="1.5" /><path d="M12 16.5v3m-4 0h8" />
+                </svg>
+                视频
+              </button>
+            </div>
+            <div id="settings-video" role="tabpanel" aria-labelledby="settings-video-tab">
+              <div id="video-preset" class="settings-preset"></div>
+              <section class="settings-group settings-display" aria-labelledby="video-display-title">
+                <h2 id="video-display-title">显示</h2>
+                <div id="video-display" class="settings-rows"></div>
+              </section>
+              <section class="settings-group" aria-labelledby="video-world-title">
+                <h2 id="video-world-title">场景</h2>
+                <div id="video-world" class="settings-rows"></div>
+              </section>
+              <section class="settings-group" aria-labelledby="video-light-title">
+                <h2 id="video-light-title">光效</h2>
+                <div id="video-light" class="settings-rows"></div>
+              </section>
+            </div>
+          </div>
+          <footer id="settings-preview-note" class="settings-footer">界面预览 · 选择暂不影响游戏画面</footer>
+        </div>
       </section>
     </main>
 
