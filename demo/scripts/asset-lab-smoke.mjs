@@ -278,10 +278,10 @@ try {
       assetLab.step(frames);
       return assetLab.inspect(id).metrics;
     }
-    function cycle(movement, start, samples) {
+    function cycle(movement, start, samples, frames = 2) {
       sample(movement, "flat", start);
       return Array.from({ length: samples }, () => {
-        assetLab.step(2);
+        assetLab.step(frames);
         return assetLab.inspect(id).metrics;
       });
     }
@@ -309,7 +309,7 @@ try {
       pivot.push(assetLab.inspect(id).metrics.footPlacement);
     }
     const walkCycle = cycle("walk", 25, 37).map(({ footPlacement }) => footPlacement);
-    const briskCycle = cycle("brisk", 10, 34);
+    const briskCycle = cycle("brisk", 24, 65, 1);
     const runCycle = cycle("run", 75, 21);
     return { ...samples, pivot, walkCycle, briskCycle, runCycle };
   }, gaitId);
@@ -317,14 +317,20 @@ try {
   assert.ok(gait.walk.gaitSpeed > 1);
   assert.ok(gait.walk.footPlacement.arms.every(({ abduction }) => abduction < 10));
   assert.ok(gait.briskCycle.every(({ gaitMode, gaitSpeed, jumps, footPlacement }) =>
-    gaitMode === "brisk" && gaitSpeed <= 3.01 && jumps === 0 && footPlacement.feet.some(({ planted }) => planted)));
+    gaitMode === "brisk" && gaitSpeed <= 1.66 && jumps === 0 && footPlacement.feet.some(({ planted }) => planted)));
   for (const side of [0, 1]) {
+    for (let frame = 1; frame < gait.briskCycle.length; frame++) {
+      const knee = gait.briskCycle[frame].footPlacement.feet[side].kneeBend;
+      const previous = gait.briskCycle[frame - 1].footPlacement.feet[side].kneeBend;
+      assert.ok(Math.abs(knee - previous) < 22, `Brisk knee snapped on frame ${frame}, side ${side}.`);
+    }
     assert.ok(gait.briskCycle.some(({ footPlacement: { feet, arms } }) => {
       const other = 1 - side;
       return arms[side].raise > 18 && arms[other].raise < 0 &&
         feet[other].ahead > feet[side].ahead + .10;
     }), `Brisk gait fails the opposite-arm swing on side ${side}.`);
-    assert.ok(gait.briskCycle.some(({ footPlacement: { feet } }) => feet[side].y > .085 && !feet[side].planted));
+    const clearance = Math.max(...gait.briskCycle.map(({ footPlacement }) => footPlacement.feet[side].y));
+    assert.ok(clearance > .065 && clearance < .10);
     assert.ok(gait.runCycle.some(({ footPlacement: { feet } }) => {
       const { planted, y, kneeBend, thighRaise } = feet[side];
       return !planted && y > .18 && kneeBend > 70 && thighRaise > 65;
@@ -333,6 +339,7 @@ try {
   assert.ok(gait.runCycle.every(({ gaitMode, gaitSpeed, jumps, jumpPhase }) =>
     gaitMode === "run" && gaitSpeed > 3 && jumps === 1 && jumpPhase === undefined));
   assert.ok(gait.runCycle.every(({ footPlacement }) => footPlacement.torsoAngle >= 42 && footPlacement.torsoAngle <= 48));
+  assert.ok(gait.runCycle.every(({ footPlacement }) => Math.abs(footPlacement.headPitch) < 6));
   assert.ok(gait.runCycle.some(({ footPlacement }) => footPlacement.feet.every(({ planted }) => !planted)));
   assert.equal(gait.beforeJumpLanding.gaitMode, "brisk");
   assert.ok(gait.beforeJumpLanding.jumpPhase > 0 && gait.beforeJumpLanding.jumpPhase < 1);

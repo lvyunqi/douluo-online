@@ -39,7 +39,7 @@ for (const hz of [10, 30, 60, 144]) {
   assert.equal(hold(1, 1.2), 0);
   assert.equal(gait.jumps, 0);
   assert.equal(gait.pose.mode, "brisk");
-  close(gait.pose.speed, 3);
+  close(gait.pose.speed, 1.65);
   assert.ok(gait.startJump());
   assert.ok(hold(1, .4) > .6);
   assert.equal(gait.pose.mode, "brisk");

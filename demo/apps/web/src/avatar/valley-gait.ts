@@ -3,7 +3,7 @@ import type { ValleyLocomotionPose } from "./valley-locomotion";
 const STICK_DEAD_ZONE = .08;
 const BRISK_START = .55;
 const BRISK_RELEASE = .51;
-const BRISK_PACE = .60;
+const BRISK_PACE = .33;
 const STANDING_FLIGHT = .52;
 const MOVING_FLIGHT = .84;
 const JUMP_RECOVERY = .19;
@@ -157,7 +157,7 @@ export class ValleyLocomotion {
     p.blend += ((moving ? 1 : 0) - p.blend) * -Math.expm1(-(moving ? 14 : 18) * dt);
     if (moving) {
       const stride = p.mode === "run" ? clamp(p.speed * .47, 1.15, 2.40)
-        : p.mode === "brisk" ? clamp(.56 + p.speed * .34, .92, 1.54)
+        : p.mode === "brisk" ? clamp(.53 + p.speed * .35, .90, 1.12)
         : clamp(.28 + p.speed * .44, .30, .80);
       p.stride += (stride - p.stride) * -Math.expm1(-12 * dt);
     }

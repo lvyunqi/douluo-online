@@ -81,15 +81,15 @@ function leg(mesh: AvatarMesh, clothed: boolean, fabric: string, cuff: string) {
     mesh.loft([
       ring(move(a, 0, 2.2), 1.94, 2.16, blend(ankle, shin, 0.54), cuff),
       ring(move(a, 0, 4.3), 2.20, 2.36, blend(ankle, shin, 0.85), fabric),
-      ring(between(a, k, 0.46), clothed ? 3.18 : 2.66, clothed ? 3.36 : 2.69, shin, fabric),
-      ring(between(k, a, 0.14), clothed ? 3.25 : 2.66, clothed ? 3.39 : 2.63, blend(shin, thigh, 0.12), fabric),
-      ring(k, clothed ? 3.27 : 2.66, clothed ? 3.41 : 2.6, blend(shin, thigh, 0.52), fabric),
-      ring(between(k, t, 0.14), clothed ? 3.39 : 2.76, clothed ? 3.47 : 2.78, blend(shin, thigh, 0.88), fabric),
-      ring(between(k, t, 0.54), clothed ? 3.73 : 3.03, clothed ? 3.65 : 3.31, thigh, fabric),
+      ring(move(between(a, k, 0.61), 0, 0, -.30), clothed ? 3.02 : 2.61, clothed ? 3.22 : 2.75, shin, fabric),
+      ring(between(k, a, 0.16), clothed ? 2.72 : 2.34, clothed ? 2.87 : 2.47, blend(shin, thigh, 0.12), fabric),
+      ring(move(k, 0, 0, .15), clothed ? 2.83 : 2.43, clothed ? 3.01 : 2.61, blend(shin, thigh, 0.50), fabric),
+      ring(between(k, t, 0.16), clothed ? 3.10 : 2.73, clothed ? 3.22 : 2.80, blend(shin, thigh, 0.88), fabric),
+      ring(between(k, t, 0.58), clothed ? 3.72 : 3.22, clothed ? 3.68 : 3.29, thigh, fabric),
       clothed
         ? ring(move(t, Math.sign(cx - t[0]) * 2.6, 5), 3.46, 3.6, blend(thigh, joints.pelvis, 0.64), fabric)
         : ring(move(t, 0, shortsCuff + 1.25), 2.87, 3.05, thigh, fabric),
-    ]);
+    ], 16);
   }
 }
 
@@ -103,17 +103,16 @@ function academyLegs(mesh: AvatarMesh, socks: string) {
   for (const [thigh, shin, ankle] of joints.legs) {
     const t = heroBindPoint(thigh), k = heroBindPoint(shin), a = heroBindPoint(ankle);
     const cuff = between(k, t, 0.21);
-    const knee = blend(shin, thigh, 0.46);
     mesh.loft([
       ring(move(a, 0, 1.75), 1.92, 2.12, blend(ankle, shin, 0.54), socks),
       ring(move(a, 0, 4.1), 2.22, 2.36, blend(ankle, shin, 0.85), socks),
-      ring(between(a, k, 0.57), 2.80, 2.94, shin, socks),
-      ring(between(k, a, 0.14), 2.81, 2.88, blend(shin, thigh, 0.12), socks),
-      ring(k, 2.82, 2.80, knee, socks),
-      ring(between(k, t, 0.12), 2.91, 2.91, blend(shin, thigh, 0.85), socks),
-      ring(cuff, 2.98, 3.02, knee, socks),
-      ring(move(cuff, 0, 0.24), 2.91, 2.95, knee, pigment.skin),
-      ring(between(k, t, 0.65), 3.00, 3.11, thigh, pigment.skin),
+      ring(move(between(a, k, 0.61), 0, 0, -.30), 2.72, 2.83, shin, socks),
+      ring(between(k, a, 0.16), 2.41, 2.54, blend(shin, thigh, 0.12), socks),
+      ring(move(k, 0, 0, .15), 2.51, 2.65, blend(shin, thigh, 0.50), socks),
+      ring(between(k, t, 0.12), 2.68, 2.76, blend(shin, thigh, 0.80), socks),
+      ring(cuff, 2.93, 3.02, thigh, socks),
+      ring(move(cuff, 0, 0.24), 2.88, 2.97, thigh, pigment.skin),
+      ring(between(k, t, 0.65), 3.28, 3.34, thigh, pigment.skin),
       ring(move(t, 0, -2), 2.86, 3.05, thigh, pigment.skin),
     ]);
   }
@@ -130,10 +129,10 @@ function boot(mesh: AvatarMesh, tall: boolean, tint: string) {
       ring(move(a, 0, -0.4, 0.66), 2.25, 3.03, ankle, tint),
       ...(tall ? [
         ring(move(a, 0, 2.1, 0.48), 2.63, 3.17, blend(ankle, shin, 0.3), tint),
-        ring(move(a, 0, 4.9, 0.26), 3.05, 3.32, blend(ankle, shin, 0.72), tint),
+        ring(move(a, 0, 4.9, 0.20), 2.76, 3.01, blend(ankle, shin, 0.72), tint),
       ] : []),
-      ring(move(a, 0, tall ? 7.6 : 2.6, 0.05), tall ? 3.36 : 2.32, tall ? 3.44 : 2.36, tall ? shin : ankle, tint),
-      ring(move(a, 0, tall ? 8.33 : 3.1, 0.05), tall ? 3.34 : 2.29, tall ? 3.42 : 2.33, tall ? shin : ankle, tall ? pigment.leather : pigment.seam),
+      ring(move(a, 0, tall ? 7.6 : 2.6, 0.05), tall ? 3.06 : 2.32, tall ? 3.22 : 2.36, tall ? shin : ankle, tint),
+      ring(move(a, 0, tall ? 8.33 : 3.1, 0), tall ? 3.08 : 2.29, tall ? 3.24 : 2.33, tall ? shin : ankle, tall ? pigment.leather : pigment.seam),
     ], 14);
   }
 }
