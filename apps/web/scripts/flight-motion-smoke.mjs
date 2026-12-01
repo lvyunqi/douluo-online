@@ -11,16 +11,16 @@ const point = { x: -23700, z: 31400 };
 const route = [
   [1, 0, 0, 0, TAKEOFF, 14000],
   [45, 0, 127, 127, BOOST, 0],
-  [60, 70, 127, 0, BOOST, 0],
-  [90, 0, -127, -127, 0, 0],
+  [60, -60, 127, 0, BOOST, 0],
+  [140, 0, -127, -127, 0, 0],
   [45, 0, 0, 0, LAND, 0],
 ];
 const checkpoints = [
   [-23700, 31400, 2042, 14000, 14000, 0, 0, 1],
   [-21574, 31762, 3270, 14000, 14000, 0, 2275, 1],
-  [-17221, 33987, 3457, 5599, 6853, 5119, 2578, 1],
-  [-16365, 35404, 1034, 4745, 4748, 5, 0, 1],
-  [-16365, 35404, 993, 4745, 4748, 0, 0, 0],
+  [-16673, 31349, 3457, 21046, 19991, -4387, 2578, 1],
+  [-15262, 30484, 1252, 21772, 21769, -5, 0, 1],
+  [-15262, 30484, 1211, 21772, 21769, 0, 0, 0],
 ];
 const prediction = new GuestPrediction({ free: () => true });
 prediction.reset(point.x, point.z, 65520);
@@ -48,4 +48,12 @@ air.sample(motion, 50, 50, sample);
 assert.equal(sample.y, 21.5);
 assert.ok(Math.abs(Math.abs(sample.heading) - Math.PI) < 1e-5);
 assert.ok(!air.push(220, 0, 200, { ...point.flight, mode: 1, y: 2300 }));
+const lake = { x: -26400, z: 31800 };
+advanceFlight(lake, space, 0, 0, 0, TAKEOFF, 5236);
+for (let i = 0; i < 185; i++) advanceFlight(lake, space, 0, 127, i > 12 ? -127 : 0, BOOST, 0);
+assert.ok(space.terrain(lake.x, lake.z) < space.sea);
+assert.ok(lake.flight.y >= space.sea + 42 && lake.flight.y <= space.sea + 70,
+  "predictive dive reaches and follows the lake surface");
+for (let i = 0; i < 40; i++) advanceFlight(lake, space, 0, -127, -127, LAND, 0);
+assert.equal(lake.flight.mode, 1, "braking over deep water cannot land");
 console.log(`Flight replay, landing, ack wrap and peer climb passed. Map ${map.length} B raw, ${brotliCompressSync(map).length} B Brotli.`);

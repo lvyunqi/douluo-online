@@ -235,12 +235,13 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     },
     deformation(x, z) { return world.deformOffsetAt(x, z); },
     flightGeometry({ minX, minZ, cols, rows, step }) {
+      const staticHeight = (x, z) => world.heightAt(x, z) - world.deformOffsetAt(x, z);
       const heights = [];
       for (let j = 0; j < rows; j++) {
         for (let i = 0; i < cols; i++) {
           const x = ORIGIN_X - (minZ + j * step) / 100;
           const z = ORIGIN_Z + (minX + i * step) / 100;
-          heights.push(Math.round(world.baseHeightAt(x, z) * 100));
+          heights.push(Math.round(staticHeight(x, z) * 100));
         }
       }
       const solids = [];
@@ -256,7 +257,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
           const slab = shapes === world.platforms;
           const low = slab ? top - thick : y0;
           const high = slab ? top : y1;
-          const terrain = world.baseHeightAt(x, z);
+          const terrain = staticHeight(x, z);
           solids.push([nx, nz, Math.ceil((box ? hw : r) * 100), box ? Math.ceil(hd * 100) : 0,
             box ? Math.fround((rot || 0) + Math.PI / 2) : 0,
             Math.floor((Number.isFinite(low) ? low : terrain - 10) * 100),
