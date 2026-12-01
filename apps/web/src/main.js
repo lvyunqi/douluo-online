@@ -9,192 +9,41 @@ import { createMapHud } from "./world/map-hud.js";
 import { createRenderQuality } from "./world/render-quality.js";
 
 const el = (id) => document.getElementById(id);
-const canvas = el("world"),
-  labels = el("names"),
-  status = el("status");
-function message(text) {
-  status.textContent = text;
-  status.hidden = !text;
-}
-const params = new URLSearchParams(location.search);
-const lab = params.get("view") === "assets";
-const surfaceTools = !lab && params.get("tools") === "terrain";
-const touchDevice =
-  matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
-const loading = el("loading");
-const loadMessage = el("loading-message");
-const loadFill = el("load-fill");
-const loadProgress = el("load-progress");
-const loadCount = el("load-count");
-const loadButton = el("loading-enter");
-const orientationNote = el("orientation-note");
-const packageLabels = {
-  character: "角色模型",
-  scene: "场景素材",
-  network: "多人连接",
-};
-const packageStates = { character: "loading", scene: "loading", network: "loading" };
-const packageNodes = {
-  character: el("load-character"),
-  scene: el("load-scene"),
-  network: el("load-network"),
-};
-const requiredPackages = lab ? [] : ["character", "scene", "network"];
-let loadingReady = lab;
-let gameStarted = lab;
-let typefaceRequested = false;
-const mapHud = createMapHud(el("map-hud"), touchDevice);
-mapHud.place("史莱克东门", "学院东门 · 猎魂路");
 
-el("metrics").hidden = true;
-if (lab) message("");
+export async function startGame({
+  lab, touchDevice, fail, progress, connection, network, workerFinished, place, ready,
+}) {
+  const params = new URLSearchParams(location.search);
+  const canvas = el("world"), labels = el("names"), status = el("status");
+  const surfaceTools = !lab && params.get("tools") === "terrain";
+  const mapHud = createMapHud(el("map-hud"), touchDevice);
+  mapHud.place("史莱克东门", "学院东门 · 猎魂路");
+  let gameStarted = false;
+  status.hidden = true;
 
-function scheduleTypeface() {
-  if (typefaceRequested) return;
-  typefaceRequested = true;
-  const load = async () => {
-    try {
-      await import("./ui-fonts.css");
-      await document.fonts?.load('400 14px "Douluo WenKai"', "史莱克东门");
-      document.documentElement.classList.add("ui-font-ready");
-    } catch {
-      // System CJK fonts remain available if the optional typeface cannot load.
-    }
-  };
-  if ("requestIdleCallback" in window)
-    window.requestIdleCallback(load, { timeout: 1800 });
-  else setTimeout(load, 1200);
-}
-
-function enterWorld() {
-  if (gameStarted) return;
-  gameStarted = true;
-  loading.hidden = true;
-  el("map-hud").hidden = false;
-  el("metrics").hidden = false;
-  showControls();
-  scheduleTypeface();
-}
-
-function showControls() {
-  el("planet-link").hidden = false;
-  el("terrain-tool").hidden = !surfaceTools;
-  el("hint").textContent = touchDevice ? "左侧移动 · 右侧环视" : "WASD 移动 · 拖动环视";
-  el("hint").hidden = false;
-  setTimeout(() => (el("hint").hidden = true), 7000);
-}
-
-async function enterMobileWorld() {
-  loadButton.disabled = true;
-  loadButton.textContent = "正在切换横屏";
-  try {
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen)
-      await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-  } catch {
-    // Orientation can still be requested on browsers that do not grant fullscreen.
-  }
-  try {
-    if (typeof screen.orientation?.lock === "function")
-      await screen.orientation.lock("landscape");
-  } catch {
-    // The loading view keeps a manual rotation path for browsers without orientation lock.
-  }
-  if (matchMedia("(orientation: landscape)").matches) {
-    enterWorld();
-    return;
-  }
-  loadButton.disabled = false;
-  loadButton.textContent = "竖屏继续";
-  loadButton.onclick = enterWorld;
-  orientationNote.hidden = false;
-  orientationNote.textContent = "浏览器未完成横屏切换。旋转手机后会自动进入，也可以继续游玩。";
-}
-
-function updateLoading() {
-  if (lab) return;
-  const readyCount = requiredPackages.filter(
-    (name) => packageStates[name] === "ready",
-  ).length;
-  const failed = requiredPackages.find(
-    (name) => packageStates[name] === "failed",
-  );
-  const next = requiredPackages.find(
-    (name) => packageStates[name] !== "ready",
-  );
-  for (const name of requiredPackages) {
-    const node = packageNodes[name];
-    node.dataset.state = packageStates[name];
-    node.querySelector(".package-state").textContent =
-      packageStates[name] === "ready"
-        ? "就绪"
-        : packageStates[name] === "failed"
-          ? "失败"
-            : packageStates[name] === "connecting"
-              ? "重试中"
-              : "准备中";
-  }
-  loadCount.textContent = `${readyCount} / ${requiredPackages.length}`;
-  loadFill.style.width = `${(readyCount / requiredPackages.length) * 100}%`;
-  loadProgress.setAttribute("aria-valuenow", String(readyCount));
-
-  if (failed) {
-    loadMessage.textContent = `${packageLabels[failed]}加载失败，请检查网络后重试`;
-    loadButton.hidden = false;
-    loadButton.disabled = false;
-    loadButton.textContent = "重新加载";
-    loadButton.onclick = () => location.reload();
-    orientationNote.hidden = true;
-    return;
+  function enterWorld() {
+    gameStarted = true;
+    el("map-hud").hidden = false;
+    el("metrics").hidden = lab;
+    el("stick").hidden = false;
+    el("planet-link").hidden = false;
+    el("terrain-tool").hidden = !surfaceTools;
+    el("hint").textContent = touchDevice ? "左侧移动 · 右侧环视" : "WASD 移动 · 拖动环视";
+    el("hint").hidden = false;
+    setTimeout(() => (el("hint").hidden = true), 7000);
   }
 
-  if (readyCount < requiredPackages.length) {
-    loadMessage.textContent =
-      packageStates[next] === "connecting"
-        ? "多人连接中断，正在自动重试"
-        : `正在加载${packageLabels[next]}`;
-    return;
+  function onConnectionStatus(text) {
+    status.textContent = text;
+    status.hidden = !text;
+    connection(text);
   }
 
-  loadingReady = true;
-  loading.dataset.ready = "true";
-  loadMessage.textContent = "必要资源已就绪";
-  if (!touchDevice || matchMedia("(orientation: landscape)").matches) {
-    enterWorld();
-    return;
-  }
-  loadButton.hidden = false;
-  loadButton.disabled = false;
-  loadButton.textContent = "进入横屏游戏";
-  loadButton.onclick = enterMobileWorld;
-  orientationNote.hidden = false;
-  orientationNote.textContent = "点按进入时将请求全屏与横屏显示。";
-}
-
-function setPackageState(name, state) {
-  if (lab) return;
-  packageStates[name] = state;
-  updateLoading();
-}
-
-function onConnectionStatus(text) {
-  message(text);
-  if (!loadingReady && text) setPackageState("network", "connecting");
-}
-
-addEventListener("orientationchange", () => {
-  if (loadingReady && touchDevice && matchMedia("(orientation: landscape)").matches)
-    enterWorld();
-});
-
-updateLoading();
-
-async function enter() {
-  canvas.style.zIndex = "1";
   const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
-  const controls = new Controls(canvas, el("stick"));
+  const controls = new Controls(canvas, el("stick"), () => gameStarted);
   const actors = new Map();
   const aim = new T.Vector3(), focus = new T.Vector3(), anchor = new T.Vector3(), boom = new T.Vector3();
   const axes = { x: 0, z: 0 }, motion = { x: 0, z: 0 };
@@ -208,7 +57,7 @@ async function enter() {
   let width = 1, height = 1, elapsed = 0, fps = 0, frameCount = 0, meter = 0;
   let previous = performance.now(), readyAt = 0, activeSurvey = "gate", playing = true;
   let cameraDistance = 0;
-  let lastPlace, arrival;
+  let lastPlace, arrival, admissionActor;
   const quality = createRenderQuality(touchDevice, (detail, scale) => region.setRenderQuality(detail, scale));
   document.addEventListener("visibilitychange", quality.resetSamples);
 
@@ -223,7 +72,7 @@ async function enter() {
     region?.resize(width, height);
   }
   resize();
-  addEventListener("resize", resize);
+  new ResizeObserver(resize).observe(canvas);
 
   function addTraveler(id) {
     const a = traveler(id, { labelLayer: labels });
@@ -277,15 +126,26 @@ async function enter() {
       actor.dispose();
       actors.delete(key);
     }
-    if (actors.has(id)) {
+    const own = actors.get(id);
+    if (own) {
       if (arrival) {
         const cleanUrl = new URL(location.href);
         cleanUrl.searchParams.delete("region");
         history.replaceState(history.state, "", cleanUrl);
         arrival = undefined;
       }
-      setPackageState("network", "ready");
-    }
+      if (!gameStarted && admissionActor !== own) {
+        admissionActor = own;
+        network(false);
+        own.ready.then(() => {
+          if (admissionActor === own && actors.get(localId) === own) network(true);
+        }).catch((error) => {
+          if (admissionActor !== own || actors.get(localId) !== own) return;
+          console.error(error);
+          fail("角色初始化失败，请重新加载");
+        });
+      }
+    } else if (!gameStarted) network(false);
   }
 
   function select(id) {
@@ -420,17 +280,20 @@ async function enter() {
   }
 
   window.eastGate = { snapshot };
-  const avatar = prepareAvatar().then(() => setPackageState("character", "ready"), (error) => {
-    setPackageState("character", "failed");
+  progress("正在加载角色模型");
+  const avatar = prepareAvatar().catch((error) => {
+    fail("角色模型加载失败，请重新加载");
     throw error;
   });
+  void avatar.catch(() => {});
+  progress("正在读取地貌与素材");
   map = await import("./world/majo-region.js");
   const initialSurvey = lab ? params.get("asset") || "gate" : "gate";
   const view = Object.hasOwn(map.surveys, initialSurvey) ? map.surveys[initialSurvey] : map.surveys.gate;
   let start = view, bufferedFrame, bufferedCrater;
   arrival = lab ? undefined : map.destinations.get(params.get("region"));
   if (arrival) {
-    el("loading-title").textContent = arrival.name;
+    place(arrival.name);
     document.title = `${arrival.name} · 斗罗大陆`;
   }
 
@@ -465,16 +328,16 @@ async function enter() {
     });
   }
   const loaded = await Promise.all([
-    map.createMajoRegion({ scene, camera, renderer, mobile: touchDevice, lab, start, progress: (label) => {
-      if (packageStates.scene === "loading") loadMessage.textContent = label;
-    } }),
+    map.createMajoRegion({
+      scene, camera, renderer, mobile: touchDevice, lab, start,
+      progress, workerFinished,
+    }),
     avatar,
     navigation,
   ]);
   region = loaded[0];
   prediction = new GuestPrediction(loaded[2]);
   resize();
-  setPackageState("scene", "ready");
   if (lab) {
     localId = 10000000;
     await addTraveler(localId).ready;
@@ -522,10 +385,6 @@ async function enter() {
       },
       capture: () => { draw(0, performance.now()); return canvas.toDataURL(); },
     };
-    loading.hidden = true;
-    el("map-hud").hidden = false;
-    scheduleTypeface();
-    showControls();
   } else {
     const [x, z, yaw, distance, pitch] = await start;
     Object.assign(controls, { yaw, distance, pitch });
@@ -544,26 +403,22 @@ async function enter() {
   }
   readyAt = performance.now();
   previous = meter = readyAt;
+  if (!lab) draw(0, readyAt);
+  ready(() => {
+    enterWorld();
+    resize();
+  });
 
   function frame(now) {
     requestAnimationFrame(frame);
     const realDt = Math.max(0, (now - previous) / 1000);
     const dt = Math.min(0.1, realDt);
     previous = now;
-    if (!playing) return;
-    if (!lab && gameStarted && !document.hidden) quality.update(realDt);
+    if (!gameStarted || !playing) return;
+    if (!lab && !document.hidden) quality.update(realDt);
     elapsed += dt;
     tick(dt, now, realDt);
     draw(dt, now);
   }
   requestAnimationFrame(frame);
 }
-
-enter().catch((error) => {
-  console.error(error);
-  if (packageStates.character !== "failed") setPackageState("scene", "failed");
-  if (lab) {
-    loading.hidden = false;
-    loadMessage.textContent = "地图加载失败，请刷新重试";
-  }
-});

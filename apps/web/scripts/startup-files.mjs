@@ -1,0 +1,51 @@
+import { readFileSync } from "node:fs";
+
+const mapManifest = JSON.parse(readFileSync(
+  new URL("../src/reference/majo-world/manifest.json", import.meta.url), "utf8",
+));
+const mapFiles = [...new Set(Object.values(mapManifest)
+  .filter(({ type }) => type === "model" || type === "texture")
+  .map(({ file }) => `majo-world/${file}`))];
+
+export function startupFiles() {
+  return {
+    name: "douluo-startup-files",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, { path, bundle, chunk, server }) {
+        if (path !== "/index.html") return;
+        const base = server?.config.base ?? "/";
+        const files = new Set(mapFiles.map((name) => base + name));
+        let worker;
+        if (bundle) {
+          const walk = (name) => {
+            if (files.has(base + name)) return;
+            files.add(base + name);
+            const output = bundle[name];
+            if (output.type !== "chunk") return;
+            for (const child of [...output.imports, ...output.dynamicImports]) walk(child);
+            for (const file of output.viteMetadata.importedCss) files.add(base + file);
+            for (const file of output.viteMetadata.importedAssets) files.add(base + file);
+          };
+          walk(chunk.fileName);
+          for (const filename of Object.keys(bundle)) {
+            if (/\/terrain-bake\.worker-[^/]+\.js$/.test(filename)) worker = base + filename;
+          }
+          // Fonts referenced from CSS are emitted as assets of the CSS bundle,
+          // while the poster URL is resolved by Vite after the HTML hooks run.
+          for (const name of [...files]) {
+            if (!name.endsWith(".css")) continue;
+            const css = String(bundle[name.slice(base.length)].source);
+            for (const [, url] of css.matchAll(/url\(["']?(\/assets\/[^)'"]+)["']?\)/g)) files.add(url);
+          }
+        }
+        return [{
+          tag: "script",
+          attrs: { id: "startup-files", type: "application/json" },
+          children: JSON.stringify({ files: [...files], worker, compiled: !!bundle }).replaceAll("<", "\\u003c"),
+          injectTo: "head",
+        }];
+      },
+    },
+  };
+}

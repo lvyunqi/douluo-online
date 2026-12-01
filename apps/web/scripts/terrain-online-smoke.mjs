@@ -51,6 +51,10 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(new URL("?region=meadow&tools=terrain", site).href, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.getElementById("loading").hidden ||
+    document.getElementById("startup-journey")?.dataset.state === "ready", undefined, { timeout: 180_000 });
+  const enter = page.getByRole("button", { name: "进入游戏", exact: true });
+  if (await enter.isVisible()) await enter.click();
   await page.waitForFunction(() => window.eastGate?.snapshot().online && document.getElementById("loading").hidden,
     undefined, { timeout: 180_000 });
   await page.waitForFunction(() => window.eastGate.terrain.events().length === 0, undefined, { timeout: 15000 });

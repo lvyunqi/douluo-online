@@ -162,12 +162,12 @@ async function loadMapAssets() {
 const desktop = { name: "med", shadowSize: 1536, density: 0.75, viewDist: 1600 };
 const handheld = { name: "low", mobile: true, shadowSize: 1024, density: 0.35, viewDist: 850, bloom: false };
 
-export async function createMajoRegion({ scene, camera, renderer, mobile, progress, lab, start }) {
+export async function createMajoRegion({ scene, camera, renderer, mobile, progress, workerFinished, lab, start }) {
   changeTrialLake(true);
   Object.assign(G, {
     scene, camera, renderer, world, mode: "play",
     quality: mobile ? handheld : desktop,
-    terrainField: prepareTerrainField(),
+    terrainField: prepareTerrainField(workerFinished),
     params: {}, settings: {}, state: { flags: {}, playTime: 0 },
     player: { pos: new T.Vector3(), vel: new T.Vector3(), speed: 0 },
   });
@@ -194,6 +194,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     progress(`正在生成${label}`);
     await system.init(G);
   }
+  progress("正在准备场景");
   terrainSystem.start();
   const woodland = createWoodland(G);
   const districts = createDistricts(G);

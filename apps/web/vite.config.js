@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
+import { startupFiles } from "./scripts/startup-files.mjs";
 
 function fieldRevision(command) {
   if (command === "build") {
@@ -24,6 +25,7 @@ function fieldRevision(command) {
 }
 
 export default defineConfig(({ command }) => ({
+  plugins: [startupFiles()],
   define: { __DOULUO_FIELD_REVISION__: JSON.stringify(fieldRevision(command)) },
   build: {
     rollupOptions: {

@@ -42,6 +42,15 @@ peer.addEventListener("message", ({ data }) => {
   }
 });
 
+async function enterGame(page) {
+  await page.waitForFunction(() => document.getElementById("loading").hidden ||
+    document.getElementById("startup-journey")?.dataset.state === "ready", undefined, { timeout: 180_000 });
+  const enter = page.getByRole("button", { name: "进入游戏", exact: true });
+  if (await enter.isVisible()) await enter.click();
+  await page.waitForFunction(() => window.eastGate?.snapshot().online && document.getElementById("loading").hidden,
+    undefined, { timeout: 180_000 });
+}
+
 try {
   const page = await browser.newPage({
     viewport: { width: 844, height: 390 },
@@ -52,8 +61,7 @@ try {
   page.on("response", (response) => { if (response.status() >= 400) errors.push(response.url()); });
   await page.goto(site.href, { waitUntil: "domcontentloaded" });
   assert.equal(await page.locator("#load-progress").count(), 1);
-  await page.waitForFunction(() => window.eastGate?.snapshot().online && document.getElementById("loading").hidden,
-    undefined, { timeout: 180_000 });
+  await enterGame(page);
   assert.ok(peerId);
   await page.waitForFunction((id) => window.eastGate.snapshot().players.some((player) => player.id === id), peerId);
   const player = await page.evaluate(() => window.eastGate.snapshot());
@@ -129,7 +137,7 @@ try {
   assert.deepEqual(player.errors, []);
   if (travel) {
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => window.eastGate?.snapshot().online, undefined, { timeout: 180_000 });
+    await enterGame(page);
     const returned = await page.evaluate(() => window.eastGate.snapshot());
     assert.equal(returned.id, player.id);
     assert.deepEqual(returned.geography, player.geography);

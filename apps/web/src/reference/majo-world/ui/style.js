@@ -261,7 +261,7 @@ export function applyFonts(root) {
  *  height on a phone held sideways (0.83 at 844×390), 0.9 on a tablet. A screen that then holds less than ~1180×660 units
  *  gets .compact (sheets clamped to the screen). A desktop window keeps the scale it always had. */
 export function applyScale(root) {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = root.clientWidth, h = root.clientHeight;
   UI.w = w; UI.h = h;
   let u = Math.max(0.6, Math.min(w / 1280, h / 720));
   if (UI.touch) u = Math.max(u, Math.min(0.9, h / 470, w / 820));

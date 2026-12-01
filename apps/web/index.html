@@ -6,14 +6,15 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0a0f1e" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>史莱克东门 · 斗罗大陆</title>
     <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/startup.css" />
   </head>
   <body>
-    <main id="game" aria-label="史莱克东门多人场景">
+    <main id="game" aria-label="史莱克东门多人场景" inert>
       <canvas id="world" aria-label="多人游戏场景"></canvas>
       <div id="names" aria-hidden="true"></div>
       <div id="map-hud" class="layer" hidden></div>
@@ -25,6 +26,7 @@
         role="group"
         aria-label="渲染帧率与网络延迟"
         data-state="waiting"
+        hidden
       >
         <span class="connection-signal" aria-hidden="true"></span>
         <span class="metric">
@@ -43,55 +45,67 @@
         正在进入东门
       </output>
 
-      <div id="stick" aria-hidden="true"></div>
+      <div id="stick" aria-hidden="true" hidden></div>
 
       <footer id="hint" hidden></footer>
+    </main>
 
-      <section id="loading" aria-labelledby="loading-title">
-        <div class="loading-card">
-          <span class="loading-seal" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none">
-              <circle cx="16" cy="16" r="12.25" />
-              <circle cx="16" cy="16" r="8.25" />
-              <path d="m16 5.5 2.8 8.1 7.7 2.4-7.7 2.4-2.8 8.1-2.8-8.1-7.7-2.4 7.7-2.4L16 5.5Z" />
-              <circle cx="16" cy="16" r="1.4" />
-            </svg>
-          </span>
-          <h2 id="loading-title">史莱克东门</h2>
-          <p id="loading-message" aria-live="polite">正在加载必要资源</p>
-
-          <ul class="loading-packages" aria-label="入场所需资源">
-            <li id="load-character" data-state="loading">
-              <span>角色模型</span><span class="package-state">准备中</span>
-            </li>
-            <li id="load-scene" data-state="loading">
-              <span>场景素材</span><span class="package-state">准备中</span>
-            </li>
-            <li id="load-network" data-state="loading">
-              <span>多人连接</span><span class="package-state">准备中</span>
-            </li>
-          </ul>
-
-          <div class="progress-meta">
-            <span>入场进度</span>
-            <output id="load-count">0 / 3</output>
-          </div>
-          <div
-            id="load-progress"
-            role="progressbar"
-            aria-label="必要资源加载进度"
-            aria-valuemin="0"
-            aria-valuemax="3"
-            aria-valuenow="0"
-          >
-            <span id="load-fill"></span>
-          </div>
-
-          <button id="loading-enter" type="button" hidden>进入横屏游戏</button>
-          <p id="orientation-note" hidden></p>
+    <div id="loading">
+      <section id="startup-notice" aria-labelledby="startup-notice-title">
+        <svg class="notice-water" viewBox="0 0 1440 460" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="ribbon-water" x1="0" x2="1" y1="1" y2="0">
+              <stop stop-color="#cce7e6" stop-opacity=".04" />
+              <stop offset=".35" stop-color="#91c9cd" stop-opacity=".30" />
+              <stop offset=".72" stop-color="#b3dbe9" stop-opacity=".23" />
+              <stop offset="1" stop-color="#d3e9f4" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <g class="notice-current" fill="url(#ribbon-water)">
+            <path d="M-140 385C230 190 329 437 666 330S1065 70 1580 141V191C1107 126 987 288 687 369S234 245-140 438Z" />
+            <path opacity=".65" d="M-140 432C229 276 408 469 738 366S1168 184 1580 215V236C1175 201 1056 309 739 396S205 309-140 460Z" />
+            <path fill="none" stroke="url(#ribbon-water)" stroke-width="2" d="M-140 398C239 217 316 451 682 347S1086 92 1580 165" />
+          </g>
+          <g class="notice-specks" fill="#8ebecb">
+            <circle cx="217" cy="318" r="2.4" /><circle cx="338" cy="337" r="1.4" />
+            <circle cx="537" cy="381" r="2.8" /><circle cx="723" cy="342" r="1.7" />
+            <circle cx="941" cy="279" r="2.5" /><circle cx="1132" cy="204" r="1.6" />
+            <circle cx="1254" cy="172" r="2.5" />
+          </g>
+        </svg>
+        <div class="notice-copy">
+          <h1 id="startup-notice-title">《健康游戏忠告》</h1>
+          <p>抵制不良游戏，拒绝盗版游戏。</p>
+          <p>注意自我保护，谨防受骗上当。</p>
+          <p>适度游戏益脑，沉迷游戏伤身。</p>
+          <p>合理安排时间，享受健康生活。</p>
         </div>
       </section>
-    </main>
-    <script type="module" src="./src/main.js"></script>
+
+      <section id="startup-journey" aria-labelledby="journey-name" data-state="loading" hidden>
+        <div class="journey-art" aria-hidden="true">
+          <img src="./src/assets/startup-poster.webp" alt="" fetchpriority="low" />
+          <div class="journey-pollen"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <header class="journey-title">
+          <h2 id="journey-name">斗罗大陆</h2>
+          <span id="loading-title">史莱克东门</span>
+        </header>
+        <div class="journey-dock">
+          <div class="journey-progress-meta">
+            <p id="loading-message" aria-live="polite">正在加载游戏</p>
+            <div class="journey-progress-numbers" aria-hidden="true">
+              <span id="load-files"></span>
+              <span id="load-count">0%</span>
+            </div>
+          </div>
+          <div id="load-progress" role="progressbar" aria-label="游戏加载进度" aria-valuenow="0">
+            <span id="load-fill"></span>
+          </div>
+        </div>
+        <button id="loading-enter" type="button" hidden><span>进入游戏</span></button>
+      </section>
+    </div>
+    <script type="module" src="./src/startup.js"></script>
   </body>
 </html>
