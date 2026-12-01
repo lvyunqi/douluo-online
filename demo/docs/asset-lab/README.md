@@ -26,7 +26,7 @@ npm run dev:lab -- --port 48179
 | --- | --- | --- |
 | 3D 素体、换装、捏脸、动态表情、37 关节和局部高斯补笔 | [手绘卡通角色展品](https://douluo.mryunqi.com/asset-lab/?asset=avatar-modular) | `avatar.ts`、`apps/web/src/avatar/`、`content/avatar-wardrobe.json` |
 | 65 关节驱动斗罗素体及原版动作切换 | [斗罗素体 · Painted Valley 骨架](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley) | `avatar.ts`、`apps/web/src/avatar/valley-rig.ts` |
-| 女角色慢走、快走、轻跃起跑和台阶落脚 | [走跑与落脚](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley-gait) | `avatar-gait.ts`、`apps/web/src/avatar/valley-gait.ts`、`apps/web/src/avatar/valley-locomotion.ts` |
+| 女角色慢走到跑步的平滑切换、跳跃和台阶落脚 | [走跑与落脚](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley-gait) | `avatar-gait.ts`、`apps/web/src/avatar/valley-gait.ts`、`apps/web/src/avatar/valley-locomotion.ts` |
 | 原版骨架、动作库和交叉淡入淡出 | [Painted Valley](https://douluo.mryunqi.com/asset-lab/?asset=painted-valley-rig) 的 65 关节与 33 段动作，[Raea 机器人示例](https://douluo.mryunqi.com/asset-lab/?asset=raea-robot-rig) 的 43 关节与 14 段动作 | `reference-motion.ts`、`assets/motion/` |
 | 男女角色、PNG 皮肤、GPU 蒙皮、两段腿部 IK、足底接触、发尾和衣摆 | `hero-female`、`hero-male`，切换待机、行走、奔跑、跳跃、挥击和表面模式 | `hero.ts`、`hero-rig.ts`、`hero-surface.ts`、`hero-motion.ts`、`hero-model.ts`、`hero-splats.ts`、`locomotion.ts` |
 | 骨骼与装备挂点 | `hero-rig`，查看运行时关节线和左右手、头顶、背部、双脚挂点 | `HeroMotion.writeBoneSegments`、`HeroMotion.socketMatrix` |
@@ -65,7 +65,7 @@ npm run dev:lab -- --port 48179
 
 原版展品选中后才下载 GLB。可逐条切换动作、调整倍率、显示骨骼，支持暂停与按秒定位。动作菜单显示中文，`configure()` 的 `clip` 仍使用 GLB 原始 ID，例如「奔跑」对应 `Run`。Painted Valley 的「固定地面位置」可切换有无根节点平移，保留转身。资产授权与版本见[第三方素材说明](../../apps/asset-lab/src/assets/motion/README.md)。
 
-`avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。平地可预览原地转身、慢走跳接奔跑、快走跳接奔跑、移动连跳及奔跑转快走。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。先 `seek(0)`，再 `step(帧数)` 可以复现同一帧。`inspect()` 返回步态相位、领跳脚 `jumpLead`、转身抬起的脚 `footPlacement.turnFoot`、脚相对身体的前后位置 `footPlacement.feet[].ahead` 和骨盆前后偏移 `footPlacement.pelvisForward`。
+`avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。平地可预览原地转身、慢走转跑、移动跳跃、落地再跳及跑步减速至慢走。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。先 `seek(0)`，再 `step(帧数)` 可以复现同一帧。`inspect()` 返回步态相位、领跳脚 `jumpLead`、转身抬起的脚 `footPlacement.turnFoot`、脚相对身体的前后位置 `footPlacement.feet[].ahead` 和骨盆前后偏移 `footPlacement.pelvisForward`。
 
 ```js
 const lab = window.assetLab

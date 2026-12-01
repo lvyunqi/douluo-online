@@ -3,9 +3,10 @@ import { ValleyLocomotion } from "../../web/src/avatar/valley-gait";
 import type { ValleyLocomotionPose } from "../../web/src/avatar/valley-rig";
 import { choice, type MountContext, type Sample, type Values } from "./contracts";
 
+const smooth = (u: number) => u * u * (3 - 2 * u);
 const movement = {
-  stand: "站立", pivot: "原地转身", walk: "慢走", brisk: "摇杆拉满 · 快走", run: "前跳接奔跑",
-  jump: "原地跳跃", walkJump: "慢走跳接奔跑", briskJump: "快走跳接奔跑", runJump: "奔跑起跳", chainJump: "落地再跳", slowDown: "奔跑转快走",
+  stand: "站立", pivot: "原地转身", walk: "慢走", walkRun: "慢走渐变跑步 · 过渡检查", run: "摇杆推满 · 奔跑",
+  jump: "原地跳跃", walkJump: "慢走跳跃", runJump: "奔跑中跳跃", chainJump: "落地再跳", slowDown: "奔跑减速至慢走",
 };
 const surfaces = { flat: "平地", stairs: "两级台阶", edge: "单脚踩台阶" };
 
@@ -14,13 +15,13 @@ export const gaitControls = [
   choice("surface", "脚下地形", "flat", surfaces),
 ];
 
-const input = { stand: 0, pivot: 0, walk: .49, brisk: 1, run: 1, jump: 0, walkJump: .26, briskJump: .72, runJump: 1, chainJump: .64, slowDown: .68 };
+const input = { stand: 0, pivot: 0, walk: .49, walkRun: .49, run: 1, jump: 0, walkJump: .26, runJump: 1, chainJump: .64, slowDown: .62 };
 const jumpAt: Partial<Record<keyof typeof input, readonly number[]>> = {
-  jump: [.24], walkJump: [.36], briskJump: [.36], run: [.18], runJump: [.18, 1.28],
+  jump: [.24], walkJump: [.36], runJump: [.18, 1.28],
   chainJump: [.24], slowDown: [.18],
 };
 const lengths: Partial<Record<keyof typeof input, number>> = {
-  brisk: 4.2, run: 8.6, walkJump: 3.4, briskJump: 5.2, runJump: 11, chainJump: 7.8, slowDown: 6.8,
+  walkRun: 14, run: 14, walkJump: 3.4, runJump: 11, chainJump: 7.8, slowDown: 6.8,
 };
 
 // Feet and probes use the same rectangular treads as the display meshes, in metres.
@@ -109,7 +110,8 @@ export class AvatarGaitPreview {
     const dt = this.reset ? 0 : frame.dt;
     this.progress += dt;
     if (this.travelled >= length) this.stopped += dt;
-    const force = this.progress < runTime ? 1 : this.travelled < length ? effort : 0;
+    const transition = this.movement === "walkRun" ? .49 + .51 * smooth(Math.min(1, this.progress / 1.35)) : effort;
+    const force = this.progress < runTime ? 1 : this.travelled < length ? transition : 0;
     const distance = Math.min(length - this.travelled, this.controller.movementPace(force) * 5 * dt);
     this.travelled += distance;
     const forward = effort ? this.travelled - length / 2 : 0;
@@ -135,7 +137,7 @@ export class AvatarGaitPreview {
   inspect() {
     const pose = this.pose;
     return pose && { gaitMode: pose.mode, gaitPhase: pose.phase, gaitSpeed: pose.speed,
-      gaitLift: pose.lift, gaitRootHeight: pose.rootY,
+      gaitLift: pose.lift, gaitRootHeight: pose.rootY, gaitRunBlend: pose.runBlend,
       jumpPhase: pose.jump?.phase, jumpBlend: pose.jump?.blend, jumpLead: pose.jump?.lead, jumps: this.controller.jumps };
   }
 }

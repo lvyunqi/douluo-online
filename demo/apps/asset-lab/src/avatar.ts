@@ -90,7 +90,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
   return {
   id: gait ? "avatar-valley-gait" : valley ? "avatar-valley" : "avatar-modular",
   name: gait ? "女角色 · 走跑与落脚" : valley ? "斗罗素体 · Painted Valley 骨架" : "手绘卡通 · 模块化角色", category: "角色",
-  description: gait ? "切换慢走、快走、轻跃起跑和跳跃。用平地或台阶检查落脚，开启关节显示查看肩肘与髋膝。" : valley
+  description: gait ? "从慢走平滑过渡到跑步，也可单独检查跳跃和落脚。用平地或台阶检查步态，开启关节显示查看肩肘与髋膝。" : valley
     ? "将 Painted Valley 的 65 关节和 33 段原版动作重定向到斗罗女性素体。可换装、捏脸、暂停检查肩肘与髋膝。"
     : "可旋转的 3D 素体。换衣、换发型，调整下颌和眼距。播放走跑跳，开启高斯补笔对比发梢和衣摆。",
   tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
