@@ -242,7 +242,7 @@ const metricNames: Record<string, string> = {
   opaqueDraws: "角色不透明批次", assemblies: "外观装配次数", faceVertices: "脸部顶点", blink: "闭眼权重", smile: "微笑权重",
   contacts: "足底接触位掩码", chains: "柔性链", nodes: "链节点", instances: "实例",
   gaitMode: "步态", gaitPhase: "步态相位", gaitSpeed: "地面速度 m/s", gaitLift: "起跑提升 m",
-  gaitRootHeight: "所处地面高程 m", gaitLaunches: "本轮起跑次数",
+  gaitRootHeight: "所处地面高程 m",
   instanceBytes: "实例属性 B", progress: "跳跃进度", y: "离地高度", lights: "发光点",
   tiles: "可见地形块", terrainTriangles: "地形三角形", heightBytes: "高度纹理 B",
   packedBytes: "静态模型块 B", wakeStations: "尾流截面", interactionBytes: "交互场 B",

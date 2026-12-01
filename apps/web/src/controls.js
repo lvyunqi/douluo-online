@@ -46,7 +46,7 @@ export class Controls {
       releaseJump();
     };
     jumpButton.addEventListener("click", (event) => { if (event.detail === 0 && canPlay()) tapJump(); });
-    const movement = /^(Key[WASDZ]|Shift(Left|Right)|Arrow(Up|Down|Left|Right))$/;
+    const movement = /^(Key[WASDZ]|Arrow(Up|Down|Left|Right))$/;
     addEventListener("keydown", (e) => {
       if (!canPlay()) return;
       if (e.code === "Space") {
@@ -140,7 +140,7 @@ export class Controls {
     const keyboard = keyX !== 0 || keyZ !== 0;
     const x = keyboard ? keyX : this.stickX, z = keyboard ? keyZ : this.stickY;
     const mag = Math.hypot(x, z);
-    const keyStrength = down("ShiftLeft", "ShiftRight") ? 1 : this.keys.has("KeyZ") ? .26 : .65;
+    const keyStrength = this.keys.has("KeyZ") ? .26 : 1;
     out.strength = keyboard ? keyStrength : Math.min(1, mag);
     const speed = mag > 0 ? movementPace(out.strength) / mag : 0;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);

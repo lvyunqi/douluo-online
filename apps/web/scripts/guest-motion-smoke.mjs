@@ -17,10 +17,10 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 for (const hz of [10, 30, 60, 144]) {
   const gait = new ValleyLocomotion();
   const dt = 1 / hz;
-  function hold(strength, seconds, speed = valleyPace(strength) * 5) {
+  function hold(strength, seconds, speed) {
     let peak = 0;
     for (let i = 0; i < Math.ceil(hz * seconds); i++)
-      peak = Math.max(peak, gait.update(dt, speed * dt, strength).lift);
+      peak = Math.max(peak, gait.update(dt, (speed ?? gait.movementPace(strength) * 5) * dt, strength).lift);
     return peak;
   }
   hold(.04, .3);
@@ -28,22 +28,35 @@ for (const hz of [10, 30, 60, 144]) {
   hold(.26, .6);
   assert.equal(gait.pose.mode, "walk");
   assert.ok(gait.pose.speed < .7);
-  hold(.65, .6);
+  hold(.54, .6);
+  assert.equal(gait.pose.mode, "walk");
+  hold(.55, .6);
   assert.equal(gait.pose.mode, "brisk");
-  assert.equal(hold(.83, .6), 0);
+  hold(.52, .6);
   assert.equal(gait.pose.mode, "brisk");
-  assert.ok(hold(1, 1.2) > .035);
+  hold(.50, .6);
+  assert.equal(gait.pose.mode, "walk");
+  assert.equal(hold(1, 1.2), 0);
+  assert.equal(gait.jumps, 0);
+  assert.equal(gait.pose.mode, "brisk");
+  close(gait.pose.speed, 3);
+  assert.ok(gait.startJump());
+  assert.ok(hold(1, .4) > .6);
+  assert.equal(gait.pose.mode, "brisk");
+  hold(1, .9);
   assert.equal(gait.pose.mode, "run");
-  assert.equal(gait.launches, 1);
-  hold(.82, .6);
+  close(gait.movementPace(1), 1);
+  hold(.9, .6);
   assert.equal(gait.pose.mode, "run");
-  assert.equal(gait.launches, 1);
   hold(1, .4, 0);
   assert.equal(gait.pose.mode, "idle");
-  assert.equal(gait.launches, 1);
   assert.ok(gait.pose.blend < .01);
-  assert.ok(hold(1, .8) > .035);
-  assert.equal(gait.launches, 2);
+  assert.equal(hold(1, .8), 0);
+  assert.equal(gait.pose.mode, "brisk");
+  assert.ok(gait.startJump());
+  hold(1, 1.3);
+  assert.equal(gait.pose.mode, "run");
+  const leadStart = gait.jumps;
   const leads = [];
   for (const strength of [1, 1, 0]) {
     if (strength === 0) hold(strength, .4);
@@ -55,7 +68,7 @@ for (const hz of [10, 30, 60, 144]) {
     let previousLift = 0;
     const takeoffDistance = gait.distance;
     for (let frame = 0; frame <= Math.ceil(hz * 1.12); frame++) {
-      const pose = gait.update(dt, valleyPace(strength) * 5 * dt, strength);
+      const pose = gait.update(dt, gait.movementPace(strength) * 5 * dt, strength);
       peak = Math.max(peak, pose.lift);
       const phase = pose.jump?.phase;
       if (phase > .86 && phase < .96) descentSpeed = Math.max(descentSpeed, (previousLift - pose.lift) / dt);
@@ -80,10 +93,9 @@ for (const hz of [10, 30, 60, 144]) {
     assert.equal(gait.canJump, true);
     assert.equal(gait.pose.jump, undefined);
     assert.equal(gait.pose.mode, strength ? "run" : "idle");
-    assert.equal(gait.launches, 2);
   }
   assert.deepEqual(leads, [leads[0], 1 - leads[0]]);
-  assert.equal(gait.jumps, 3);
+  assert.equal(gait.jumps, leadStart + 3);
   assert.ok(gait.startJump(.2));
   assert.ok(gait.update(dt, 0, 0).lift > .3);
   gait.update(dt, 0, 0, true);
@@ -106,7 +118,6 @@ for (const hz of [10, 30, 60, 144]) {
     takeStep(effort, .95);
     assert.equal(gait.pose.mode, "run");
     assert.ok(gait.pose.speed > 4.3);
-    assert.equal(gait.launches, 0);
     const released = effort === .26 ? 0 : .44;
     close(gait.movementPace(released), valleyPace(released));
     takeStep(released, .33);
@@ -125,6 +136,24 @@ for (const hz of [10, 30, 60, 144]) {
   takeStep(.65, 1, true);
   assert.equal(gait.pose.mode, "idle");
   close(gait.movementPace(.65), valleyPace(.65));
+
+  const peer = new ValleyLocomotion();
+  const peerStep = (speed, seconds) => {
+    for (let n = 0; n < Math.ceil(hz * seconds); n++) peer.update(dt, speed * dt);
+  };
+  peerStep(3.85, .65);
+  assert.equal(peer.pose.mode, "brisk");
+  peerStep(3, .65);
+  assert.ok(peer.startJump());
+  peerStep(3, .6);
+  assert.equal(peer.pose.mode, "brisk");
+  peerStep(4.8, .5);
+  assert.equal(peer.pose.mode, "run");
+  peerStep(2.7, .5);
+  assert.equal(peer.pose.mode, "brisk");
+  peer.update(dt, 0, undefined, true);
+  peerStep(4.8, .65);
+  assert.equal(peer.pose.mode, "run");
 }
 
 for (const hz of [30, 60, 120, 144]) {

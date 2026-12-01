@@ -152,7 +152,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
       if (imported) {
         const locomotion = gaitPreview?.sample(next) ?? next.locomotionPose;
         const clip = locomotion ? locomotion.mode === "idle" ? "Idle"
-          : locomotion.mode === "run" || locomotion.mode === "launch" ? "Run" : "Walk" : String(settings.clip);
+          : locomotion.mode === "run" ? "Run" : "Walk" : String(settings.clip);
         const scrub = !locomotion && paused === true && (clip !== imported.clip || heading !== imported.yaw);
         imported.sample(clip, seconds, dt, Number(settings.speed ?? 1), locomotion?.yaw ?? heading,
           locomotion !== undefined || settings.loop === true, reset || scrub || locomotion?.reset === true, wind,

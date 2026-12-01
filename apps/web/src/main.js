@@ -34,7 +34,7 @@ export async function startGame({
     navigationHud.hidden = false;
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
-    el("hint").textContent = touchDevice ? "左侧轻推慢走 · 推满奔跑 · 星芒跳跃" : "WASD 移动 · Z 慢走 · Shift 奔跑 · 空格跳跃";
+    el("hint").textContent = touchDevice ? "轻推慢走 · 推远快走 · 前跳接奔跑" : "WASD 快走 · Z 慢走 · 空格跳跃 · 前跳接奔跑";
     el("hint").hidden = false;
     setTimeout(() => (el("hint").hidden = true), 7000);
   }

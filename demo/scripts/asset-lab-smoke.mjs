@@ -278,21 +278,26 @@ try {
       assetLab.step(frames);
       return assetLab.inspect(id).metrics;
     }
+    function cycle(movement, start, samples) {
+      sample(movement, "flat", start);
+      return Array.from({ length: samples }, () => {
+        assetLab.step(2);
+        return assetLab.inspect(id).metrics;
+      });
+    }
     const samples = {
       walk: sample("walk", "flat", 36),
-      brisk: sample("brisk", "flat", 30),
-      launch: sample("run", "flat", 20),
-      run: sample("run", "flat", 31),
-      runJump: sample("runJump", "flat", 51),
-      descent: sample("runJump", "flat", 70),
-      compressed: sample("runJump", "flat", 83),
+      beforeJumpLanding: sample("run", "flat", 34),
+      runJump: sample("runJump", "flat", 102),
+      descent: sample("runJump", "flat", 118),
+      compressed: sample("runJump", "flat", 133),
       walkTakeoff: sample("walkJump", "flat", 40),
       walkRun: sample("walkJump", "flat", 80),
       briskRun: sample("briskJump", "flat", 86),
       chainFirst: sample("chainJump", "flat", 34),
       chainSecond: sample("chainJump", "flat", 98),
-      beforeSlowDown: sample("slowDown", "flat", 25),
-      afterSlowDown: sample("slowDown", "flat", 39),
+      beforeSlowDown: sample("slowDown", "flat", 66),
+      afterSlowDown: sample("slowDown", "flat", 85),
       jump: sample("jump", "flat", 30),
       land: sample("jump", "flat", 58),
       step: sample("stand", "edge", 45),
@@ -303,23 +308,36 @@ try {
       assetLab.step(4);
       pivot.push(assetLab.inspect(id).metrics.footPlacement);
     }
-    sample("walk", "flat", 25);
-    const walkCycle = [];
-    for (let i = 0; i < 30; i++) {
-      assetLab.step(2);
-      walkCycle.push(assetLab.inspect(id).metrics.footPlacement.feet);
-    }
-    return { ...samples, pivot, walkCycle };
+    const walkCycle = cycle("walk", 25, 37).map(({ footPlacement }) => footPlacement);
+    const briskCycle = cycle("brisk", 10, 34);
+    const runCycle = cycle("run", 75, 21);
+    return { ...samples, pivot, walkCycle, briskCycle, runCycle };
   }, gaitId);
   assert.equal(gait.walk.gaitMode, "walk");
+  assert.ok(gait.walk.gaitSpeed > 1);
   assert.ok(gait.walk.footPlacement.arms.every(({ abduction }) => abduction < 10));
-  assert.equal(gait.brisk.gaitMode, "brisk");
-  assert.equal(gait.launch.gaitMode, "launch");
-  assert.ok(gait.launch.gaitLift > .04);
-  assert.equal(gait.run.gaitMode, "run");
-  assert.equal(gait.run.gaitLaunches, 1);
+  assert.ok(gait.briskCycle.every(({ gaitMode, gaitSpeed, jumps, footPlacement }) =>
+    gaitMode === "brisk" && gaitSpeed <= 3.01 && jumps === 0 && footPlacement.feet.some(({ planted }) => planted)));
+  for (const side of [0, 1]) {
+    assert.ok(gait.briskCycle.some(({ footPlacement: { feet, arms } }) => {
+      const other = 1 - side;
+      return arms[side].raise > 18 && arms[other].raise < 0 &&
+        feet[other].ahead > feet[side].ahead + .10;
+    }), `Brisk gait fails the opposite-arm swing on side ${side}.`);
+    assert.ok(gait.briskCycle.some(({ footPlacement: { feet } }) => feet[side].y > .085 && !feet[side].planted));
+    assert.ok(gait.runCycle.some(({ footPlacement: { feet } }) => {
+      const { planted, y, kneeBend, thighRaise } = feet[side];
+      return !planted && y > .18 && kneeBend > 70 && thighRaise > 65;
+    }), `Run fails to lift and bend the leg on side ${side}.`);
+  }
+  assert.ok(gait.runCycle.every(({ gaitMode, gaitSpeed, jumps, jumpPhase }) =>
+    gaitMode === "run" && gaitSpeed > 3 && jumps === 1 && jumpPhase === undefined));
+  assert.ok(gait.runCycle.every(({ footPlacement }) => footPlacement.torsoAngle >= 42 && footPlacement.torsoAngle <= 48));
+  assert.ok(gait.runCycle.some(({ footPlacement }) => footPlacement.feet.every(({ planted }) => !planted)));
+  assert.equal(gait.beforeJumpLanding.gaitMode, "brisk");
+  assert.ok(gait.beforeJumpLanding.jumpPhase > 0 && gait.beforeJumpLanding.jumpPhase < 1);
   assert.equal(gait.runJump.gaitMode, "run");
-  assert.equal(gait.runJump.jumps, 1);
+  assert.equal(gait.runJump.jumps, 2);
   assert.ok(gait.runJump.gaitLift > .9);
   assert.ok(gait.runJump.footPlacement.feet.every(({ planted }) => !planted));
   function checkOppositeArm(sample) {
@@ -341,7 +359,7 @@ try {
   checkOppositeArm(gait.walkTakeoff);
   for (const sample of [gait.walkRun, gait.briskRun]) {
     assert.equal(sample.gaitMode, "run");
-    assert.equal(sample.gaitLaunches, 0);
+    assert.equal(sample.jumps, 1);
     assert.ok(sample.gaitSpeed > 3);
     assert.ok(sample.footPlacement.torsoLean > 20);
     assert.ok(sample.footPlacement.arms.every(({ raise }) => raise < -25));
@@ -378,12 +396,19 @@ try {
   assert.ok(gait.step.footPlacement.feet.every(({ planted }) => planted));
   const [low, high] = gait.step.footPlacement.feet.map(({ y }) => y).sort((a, b) => a - b);
   assert.ok(Math.abs(low) < .01 && Math.abs(high - .14) < .01);
-  assert.ok(gait.walkCycle.every(feet => feet.some(({ planted }) => planted)));
-  for (const side of [0, 1])
-    assert.ok(gait.walkCycle.some(feet => feet[side].y > .065 && !feet[side].planted && feet[1 - side].planted));
+  assert.ok(gait.walkCycle.every(({ feet }) => feet.some(({ planted }) => planted)));
+  for (const side of [0, 1]) {
+    assert.ok(gait.walkCycle.some(({ feet }) => feet[side].y > .09 && !feet[side].planted && feet[1 - side].planted));
+    assert.ok(gait.walkCycle.some(({ feet, pelvisForward }, i, cycle) => {
+      const previous = cycle[i - 1];
+      return previous && !previous.feet[side].planted && previous.pelvisForward < -.025 &&
+        feet.every(({ planted }) => planted) && pelvisForward < .04 &&
+        cycle.slice(i + 1, i + 7).some(sample => sample.feet[side].planted && sample.pelvisForward > .025);
+    }), `Weight should transfer to the newly planted foot on side ${side}.`);
+  }
   for (let frame = 1; frame < gait.walkCycle.length; frame++) {
-    const previous = gait.walkCycle[frame - 1];
-    for (const [side, foot] of gait.walkCycle[frame].entries()) {
+    const previous = gait.walkCycle[frame - 1].feet;
+    for (const [side, foot] of gait.walkCycle[frame].feet.entries()) {
       if (foot.planted && previous[side].planted)
         assert.ok(Math.hypot(foot.x - previous[side].x, foot.z - previous[side].z) < .005);
     }

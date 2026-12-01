@@ -95,7 +95,7 @@ export function traveler(id, { labelLayer } = {}) {
     locomotion() {
       const { clip, footPlacement } = specimen.inspect();
       return { clip, mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
-        launchLift: gait.pose.jump ? 0 : gait.pose.lift, launches: gait.launches, distance: gait.distance,
+        distance: gait.distance,
         jump: gait.pose.jump && { ...gait.pose.jump, lift: gait.pose.lift }, jumps: gait.jumps, footPlacement };
     },
     inspect: specimen.inspect,

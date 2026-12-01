@@ -4,7 +4,7 @@ import type { ValleyLocomotionPose } from "../../web/src/avatar/valley-rig";
 import { choice, type MountContext, type Sample, type Values } from "./contracts";
 
 const movement = {
-  stand: "站立", pivot: "原地转身", walk: "慢走", brisk: "快走", run: "轻跃起跑",
+  stand: "站立", pivot: "原地转身", walk: "慢走", brisk: "摇杆拉满 · 快走", run: "前跳接奔跑",
   jump: "原地跳跃", walkJump: "慢走跳接奔跑", briskJump: "快走跳接奔跑", runJump: "奔跑起跳", chainJump: "移动连跳", slowDown: "奔跑转快走",
 };
 const surfaces = { flat: "平地", stairs: "两级台阶", edge: "单脚踩台阶" };
@@ -14,12 +14,13 @@ export const gaitControls = [
   choice("surface", "脚下地形", "flat", surfaces),
 ];
 
-const input = { stand: 0, pivot: 0, walk: 0.24, brisk: 0.63, run: 1, jump: 0, walkJump: .26, briskJump: .63, runJump: 1, chainJump: .56, slowDown: .65 };
+const input = { stand: 0, pivot: 0, walk: .49, brisk: 1, run: 1, jump: 0, walkJump: .26, briskJump: .72, runJump: 1, chainJump: .64, slowDown: .68 };
 const jumpAt: Partial<Record<keyof typeof input, readonly number[]>> = {
-  jump: [.24], walkJump: [.36], briskJump: [.36], runJump: [.47], chainJump: [.24, 1.30],
+  jump: [.24], walkJump: [.36], briskJump: [.36], run: [.18], runJump: [.18, 1.28],
+  chainJump: [.24, 1.30], slowDown: [.18],
 };
 const lengths: Partial<Record<keyof typeof input, number>> = {
-  walkJump: 3.4, briskJump: 5.2, runJump: 7.2, chainJump: 7.8, slowDown: 3.8,
+  brisk: 4.2, run: 8.6, walkJump: 3.4, briskJump: 5.2, runJump: 11, chainJump: 7.8, slowDown: 6.8,
 };
 
 // Feet and probes use the same rectangular treads as the display meshes, in metres.
@@ -98,7 +99,7 @@ export class AvatarGaitPreview {
     const edge = this.surface === "edge";
     const effort = edge ? 0 : input[this.movement];
     const jumpTimes = edge ? undefined : jumpAt[this.movement];
-    const runTime = !edge && this.movement === "slowDown" ? .43 : 0;
+    const runTime = !edge && this.movement === "slowDown" ? 1.18 : 0;
     const length = lengths[this.movement] ?? 2.7;
     const pivot = this.movement === "pivot";
     this.reset ||= frame.reset;
@@ -132,7 +133,7 @@ export class AvatarGaitPreview {
   inspect() {
     const pose = this.pose;
     return pose && { gaitMode: pose.mode, gaitPhase: pose.phase, gaitSpeed: pose.speed,
-      gaitLift: pose.lift, gaitRootHeight: pose.rootY, gaitLaunches: this.controller.launches,
+      gaitLift: pose.lift, gaitRootHeight: pose.rootY,
       jumpPhase: pose.jump?.phase, jumpBlend: pose.jump?.blend, jumpLead: pose.jump?.lead, jumps: this.controller.jumps };
   }
 }
