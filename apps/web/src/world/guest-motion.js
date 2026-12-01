@@ -32,6 +32,8 @@ export class GuestPrediction {
 
   reset(x, z, seq = 0) {
     this.sent = this.ack = seq;
+    this.authoritativeX = x;
+    this.authoritativeZ = z;
     this.x = this.previousX = x;
     this.z = this.previousZ = z;
     this.offsetX = this.offsetZ = 0;
@@ -71,6 +73,11 @@ export class GuestPrediction {
 
   reconcile(x, z, ack) {
     if (((ack - this.ack) & 65535) > this.pending) return false;
+    // A peer moving publishes the whole room, including our unchanged base.
+    // The pending commands have already been predicted from exactly that base.
+    if (ack === this.ack && x === this.authoritativeX && z === this.authoritativeZ) return false;
+    this.authoritativeX = x;
+    this.authoritativeZ = z;
     const oldX = this.x, oldZ = this.z;
     this.x = x;
     this.z = z;

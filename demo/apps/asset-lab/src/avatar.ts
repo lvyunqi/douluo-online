@@ -118,7 +118,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
     let imported: ValleyAvatarRig | undefined;
     let status = "未加载", disposed = false;
     let lastSample: Sample = { seconds: 0, dt: 0, reset: true };
-    const cloth = scope.own(new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined,fit));
+    const cloth = scope.own(new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined, fit, context.clothProfile));
     const avatar = scope.own(new AvatarSurface(matrices, valley ? faces.cel : faces.classic, ink, atlases.uniforms, cloth, unit));
     const bonePoints = new Float32Array(segments * 6);
     const attribute = new BufferAttribute(bonePoints, 3).setUsage(DynamicDrawUsage);

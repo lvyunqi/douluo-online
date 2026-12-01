@@ -220,7 +220,7 @@ for (const hz of [30, 60, 120, 144]) {
 
 // At 10 FPS, every display frame still predicts three commands without
 // waiting for acknowledgments from a high-latency connection.
-for (const rtt of [328, 800]) {
+for (const rtt of [328, 800, 1500]) {
   const slowDisplay = new GuestPrediction(flat);
   const slowStepper = new FixedStepAccumulator(TICK_MS, 4);
   const delayedAcks = [];
@@ -282,6 +282,23 @@ close(out.x, 10.2);
 assert.equal(idle.push(10000, 0, 10200), true);
 idle.sample(out, 10060, 1000 / 60);
 assert.equal(out.x, 10000);
+
+// Peers moving must not repeatedly replay our outstanding commands. A
+// correction with the same acknowledgment but a different base still counts.
+{
+  let advances = 0;
+  const counted = new GuestPrediction({ advance(p, dx, dz) {
+    advances++;
+    flat.advance(p, dx, dz);
+  } });
+  counted.reset(0, 0, 0);
+  counted.step(127, 0, () => true);
+  for (let i = 0; i < 12; i++) counted.reconcile(0, 0, 0);
+  assert.equal(advances, 1);
+  counted.reconcile(4, 0, 0);
+  assert.equal(advances, 2);
+  assert.equal(counted.x, 21);
+}
 
 const predicted = new GuestPrediction(flat);
 predicted.reset(0, 0, 65534);

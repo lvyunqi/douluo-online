@@ -72,6 +72,12 @@ export async function startGame({
     return feet ? { x: feet.x, z: feet.z, yaw: controls.yaw } : null;
   });
   const actors = new Map();
+  const present = new Set();
+  const peerQueue = [];
+  const peerView = new T.Frustum(), viewMatrix = new T.Matrix4();
+  const peerBounds = new T.Sphere(new T.Vector3(), 2.4);
+  const peerAnimation = { frames: 0, visible: 0, poses: 0, mounts: 0, cpuMs: 0 };
+  let frameMean = 1 / 60;
   const aim = new T.Vector3(), focus = new T.Vector3(), anchor = new T.Vector3(), boom = new T.Vector3();
   const axes = { x: 0, z: 0, strength: 0 }, motion = { x: 0, z: 0 };
   const probe = new T.Vector3();
@@ -118,7 +124,8 @@ export async function startGame({
   new ResizeObserver(resize).observe(canvas);
 
   function addTraveler(id) {
-    const a = traveler(id, { labelLayer: labels });
+    const a = traveler(id, { labelLayer: labels, peer: id !== localId });
+    a.lastPoseAt = -Infinity;
     scene.add(a.body);
     actors.set(id, a);
     return a;
@@ -154,7 +161,7 @@ export async function startGame({
   function setActors(frame, id, reset, serverTick, ack, receivedAt) {
     localId = id;
     const time = frame.length ? snapshotClock.push(serverTick, receivedAt, reset) : 0;
-    const present = new Set();
+    present.clear();
     for (const p of frame) {
       present.add(p.id);
       let actor = actors.get(p.id);
@@ -162,7 +169,8 @@ export async function startGame({
         actor = addTraveler(p.id);
         actor.name.classList.toggle("mine", p.id === id);
         actor.body.rotation.y = controls.yaw + Math.PI;
-        map.mapPosition(actor.body.position, p.x / 100, p.z / 100);
+        if (p.id === id) map.mapPosition(actor.body.position, p.x / 100, p.z / 100);
+        else actor.body.position.set(map.ORIGIN_X - p.z / 100, 0, map.ORIGIN_Z + p.x / 100);
         actor.trail = p.id === id ? null : new GuestTrail();
         actor.motionReset = true;
       }
@@ -273,9 +281,15 @@ export async function startGame({
       }
       anchor.copy(actor.body.position).y += 2.25 + actor.lift;
       anchor.project(camera);
-      actor.name.hidden = lab || anchor.z > 1 || anchor.z < -1 || Math.abs(anchor.x) > 1.1 || Math.abs(anchor.y) > 1.1;
-      if (!actor.name.hidden)
-        actor.name.style.transform = `translate(${Math.round((anchor.x * 0.5 + 0.5) * width)}px,${Math.round((0.5 - anchor.y * 0.5) * height)}px) translate(-50%,-100%)`;
+      const hidden = lab || anchor.z > 1 || anchor.z < -1 || Math.abs(anchor.x) > 1.1 || Math.abs(anchor.y) > 1.1;
+      if (actor.name.hidden !== hidden) actor.name.hidden = hidden;
+      if (hidden) continue;
+      const px = Math.round((anchor.x * .5 + .5) * width), py = Math.round((.5 - anchor.y * .5) * height);
+      if (actor.labelX !== px || actor.labelY !== py) {
+        actor.labelX = px;
+        actor.labelY = py;
+        actor.name.style.transform = `translate(${px}px,${py}px) translate(-50%,-100%)`;
+      }
     }
     geometryResidency?.beginFrame(now);
     region.draw(dt, elapsed, own?.body.position ?? focus);
@@ -340,12 +354,20 @@ export async function startGame({
     const renderTime = snapshotClock.sample(now);
     const visualLimit = renderScale < .75 ? 65 : 100;
     const focusX = own?.body.position.x ?? focus.x, focusZ = own?.body.position.z ?? focus.z;
+    frameMean += (Math.min(realDt, .25) - frameMean) * .1;
+    const constrained = frameMean > .033;
+    peerQueue.length = 0;
+    peerAnimation.visible = 0;
+    peerAnimation.frames++;
+    if (actors.size <= 1) return;
+    peerView.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const [id, actor] of actors) {
       if (id === localId) continue;
       const pos = actor.body.position;
       const x = (pos.z - map.ORIGIN_Z) * 100;
       const z = (map.ORIGIN_X - pos.x) * 100;
-      actor.trail.sample(motion, renderTime, dt * 1000);
+      // Snapshot time advances on the wall clock even when a render frame is slow.
+      actor.trail.sample(motion, renderTime, realDt * 1000);
       const nextX = map.ORIGIN_X - motion.z / 100, nextZ = map.ORIGIN_Z + motion.x / 100;
       const limit = actor.body.visible ? visualLimit + 8 : visualLimit;
       const rangeSquared = (nextX - focusX) ** 2 + (nextZ - focusZ) ** 2;
@@ -356,19 +378,46 @@ export async function startGame({
         pos.z = nextZ;
         continue;
       }
-      actor.body.visible = true;
       const dx = motion.x - x, dz = motion.z - z;
       const distance = Math.hypot(dx, dz) / 100;
-      const reset = actor.motionReset || distance > Math.max(1, dt * 10);
-      if (!reset && distance > .0001) turn(actor, dx, dz, turnBlend);
-      map.mapPosition(pos, motion.x / 100, motion.z / 100, reset ? -Infinity : pos.y);
+      const relocated = actor.motionReset || distance > Math.max(1, realDt * 10);
+      if (relocated || distance > .0001) map.mapPosition(pos, motion.x / 100, motion.z / 100, relocated ? -Infinity : pos.y);
+      peerBounds.center.copy(pos).y += 1.25;
+      const reset = relocated || !actor.body.visible;
+      actor.body.visible = peerView.intersectsSphere(peerBounds);
+      actor.motionReset = false;
+      if (!actor.body.visible) continue;
+      peerAnimation.visible++;
+      if (distance > .0001 && !relocated) turn(actor, dx, dz, turnBlend);
       if (!reset && actor.canJump && actor.jumpAt !== undefined && renderTime >= actor.jumpAt) {
         actor.startJump((renderTime - actor.jumpAt) / 1000);
         actor.jumpAt = undefined;
       }
-      actor.pose(dt, reset ? 0 : distance, reset, undefined, rangeSquared < 22 ** 2 ? region.footGround : undefined, realDt);
-      actor.motionReset = false;
+      actor.advancePose(dt, reset ? 0 : distance, reset, undefined, rangeSquared < 22 ** 2 ? region.footGround : undefined, realDt);
+      const interval = rangeSquared > 22 ** 2 ? 90 : constrained ? 50 : 1000 / 60;
+      const age = now - actor.lastPoseAt;
+      if (reset || age >= interval - 1) {
+        actor.posePriority = reset ? Infinity : age / interval;
+        peerQueue.push(actor);
+      }
     }
+    // A join burst must not build five rigs in a snapshot callback. Give the
+    // oldest due pose the next slot; everyone still advances position and jump time.
+    peerQueue.sort((a, b) => b.posePriority - a.posePriority);
+    const began = performance.now(), budgetMs = constrained ? 3 : 5;
+    let mounted = false;
+    for (const actor of peerQueue) {
+      if (!actor.hasModel) {
+        if (mounted) continue;
+        mounted = true;
+        peerAnimation.mounts++;
+      }
+      actor.drawPose();
+      actor.lastPoseAt = now;
+      peerAnimation.poses++;
+      if (performance.now() - began >= budgetMs) break;
+    }
+    peerAnimation.cpuMs += performance.now() - began;
   }
 
   function snapshot() {
@@ -381,7 +430,9 @@ export async function startGame({
       gpu,
       geometryResidency: geometryResidency?.stats(),
       snapshotBufferMs: snapshotClock.delay,
-      players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray(), lift: a.lift })),
+      peerAnimation: { ...peerAnimation },
+      players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray(), lift: a.lift,
+        visible: a.body.visible, lastPoseAt: Number.isFinite(a.lastPoseAt) ? a.lastPoseAt : null })),
       movement: prediction && { pending: prediction.pending, distance: prediction.distance,
         correction: Math.hypot(prediction.offsetX, prediction.offsetZ) / 100,
         gait: actors.get(localId)?.locomotion() },
