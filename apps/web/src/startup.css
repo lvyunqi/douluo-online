@@ -12,6 +12,10 @@ body:has(#startup-notice:not([hidden])) { background: #fff; }
 }
 
 #loading {
+  --startup-safe-top: env(safe-area-inset-top);
+  --startup-safe-right: env(safe-area-inset-right);
+  --startup-safe-bottom: env(safe-area-inset-bottom);
+  --startup-safe-left: env(safe-area-inset-left);
   position: fixed;
   z-index: 10;
   background: #fff;
@@ -130,8 +134,8 @@ body:has(#startup-notice:not([hidden])) { background: #fff; }
 
 .journey-title {
   position: absolute;
-  top: max(38px, calc(env(safe-area-inset-top) + 22px));
-  left: max(var(--journey-edge), calc(env(safe-area-inset-left) + 16px));
+  top: max(38px, calc(var(--startup-safe-top) + 22px));
+  left: max(var(--journey-edge), calc(var(--startup-safe-left) + 16px));
   text-shadow: 0 3px 18px #0c1f1bcb;
 }
 
@@ -158,9 +162,9 @@ body:has(#startup-notice:not([hidden])) { background: #fff; }
 .journey-dock {
   position: absolute;
   z-index: 2;
-  inset: auto max(var(--journey-edge), calc(env(safe-area-inset-right) + 16px))
-    max(var(--journey-bottom), calc(env(safe-area-inset-bottom) + 12px))
-    max(var(--journey-edge), calc(env(safe-area-inset-left) + 16px));
+  inset: auto max(var(--journey-edge), calc(var(--startup-safe-right) + 16px))
+    max(var(--journey-bottom), calc(var(--startup-safe-bottom) + 12px))
+    max(var(--journey-edge), calc(var(--startup-safe-left) + 16px));
   pointer-events: none;
 }
 
@@ -249,7 +253,7 @@ body:has(#startup-notice:not([hidden])) { background: #fff; }
   position: absolute;
   inset: 0;
   width: 100%;
-  padding: 0 16px calc(max(var(--journey-bottom), env(safe-area-inset-bottom)) + 71px);
+  padding: 0 16px calc(max(var(--journey-bottom), var(--startup-safe-bottom)) + 71px);
   border: 0;
   background: transparent;
   color: inherit;
@@ -292,6 +296,21 @@ body:has(#startup-notice:not([hidden])) { background: #fff; }
 #game.landscape-fallback #status { top: 48px; max-width: calc(100% - 32px); }
 #game.landscape-fallback #hint { top: auto; bottom: 14px; }
 
+/* Rotate the opening layout before the first paint, without a fullscreen request. */
+@media (orientation: portrait) and (pointer: coarse) {
+  #loading {
+    --startup-safe-top: env(safe-area-inset-right);
+    --startup-safe-right: env(safe-area-inset-bottom);
+    --startup-safe-bottom: env(safe-area-inset-left);
+    --startup-safe-left: env(safe-area-inset-top);
+    inset: 0 auto auto 0;
+    width: 100dvh;
+    height: 100dvw;
+    transform: translateX(100dvw) rotate(90deg);
+    transform-origin: top left;
+  }
+}
+
 @media (max-width: 600px) {
   #startup-notice-title { font-size: 1.95rem; }
   .notice-copy p { font-size: 1rem; }
@@ -301,11 +320,12 @@ body:has(#startup-notice:not([hidden])) { background: #fff; }
   .journey-art img { object-position: 57% 52%; }
 }
 
-@media (max-height: 430px) {
+@media (max-height: 430px), (orientation: portrait) and (pointer: coarse) and (max-width: 430px) {
   #startup-notice-title { margin-bottom: 12px; font-size: 1.9rem; }
   .notice-copy p { font-size: 1rem; line-height: 1.68; }
   #startup-journey { --journey-edge: 24px; --journey-bottom: 14px; }
-  .journey-title { top: max(20px, env(safe-area-inset-top)); }
+  .journey-title { top: max(20px, var(--startup-safe-top)); }
   .journey-title h2 { font-size: 2.75rem; }
-  #loading-enter { padding-bottom: calc(max(var(--journey-bottom), env(safe-area-inset-bottom)) + 59px); }
+  .journey-art img { object-position: 50% 52%; }
+  #loading-enter { padding-bottom: calc(max(var(--journey-bottom), var(--startup-safe-bottom)) + 59px); }
 }
