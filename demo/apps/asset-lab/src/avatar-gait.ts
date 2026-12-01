@@ -3,7 +3,10 @@ import { ValleyLocomotion, valleyPace } from "../../web/src/avatar/valley-gait";
 import type { ValleyLocomotionPose } from "../../web/src/avatar/valley-rig";
 import { choice, type MountContext, type Sample, type Values } from "./contracts";
 
-const movement = { stand: "站立", walk: "慢走", brisk: "快走", run: "轻跃起跑" };
+const movement = {
+  stand: "站立", walk: "慢走", brisk: "快走", run: "轻跃起跑",
+  jump: "原地跳跃", briskJump: "快走起跳", runJump: "奔跑起跳",
+};
 const surfaces = { flat: "平地", stairs: "两级台阶", edge: "单脚踩台阶" };
 
 export const gaitControls = [
@@ -11,7 +14,8 @@ export const gaitControls = [
   choice("surface", "脚下地形", "flat", surfaces),
 ];
 
-const input = { stand: 0, walk: 0.24, brisk: 0.63, run: 1 };
+const input = { stand: 0, walk: 0.24, brisk: 0.63, run: 1, jump: 0, briskJump: 0.63, runJump: 1 };
+const jumpAt: Partial<Record<keyof typeof input, number>> = { jump: .24, briskJump: .36, runJump: .47 };
 
 // Feet and probes use the same rectangular treads as the display meshes, in metres.
 const treads = {
@@ -84,23 +88,27 @@ export class AvatarGaitPreview {
   };
 
   sample(frame: Sample) {
-    const stationary = this.surface === "edge" || this.movement === "stand";
-    const effort = stationary ? 0 : input[this.movement];
-    const speed = valleyPace(effort) * 5;
-    const length = 2.7;
-    const wait = 0.42;
+    const edge = this.surface === "edge";
+    const effort = edge ? 0 : input[this.movement];
+    const startJump = edge ? undefined : jumpAt[this.movement];
+    const runJump = this.movement === "runJump";
+    const speed = valleyPace(effort) * (runJump ? 3.3 : 5);
+    const length = runJump ? 3.55 : 2.7;
     const movingTime = speed ? length / speed : Infinity;
+    const loop = !speed && startJump !== undefined ? 1.45 : movingTime + .42;
     this.reset ||= frame.reset;
     if (this.reset) this.progress = 0;
     const prev = this.progress;
     this.progress += this.reset ? 0 : frame.dt;
-    if (this.progress >= movingTime + wait) {
+    if (this.progress >= loop) {
       this.progress = 0;
       this.reset = true;
     }
     const distance = this.reset ? 0 : (Math.min(this.progress, movingTime) - Math.min(prev, movingTime)) * speed;
     const force = this.progress < movingTime ? effort : 0;
-    const forward = stationary ? 0 : Math.min(this.progress, movingTime) * speed - length / 2;
+    const forward = speed ? Math.min(this.progress, movingTime) * speed - length / 2 : 0;
+    if (!this.reset && startJump !== undefined && prev < startJump && this.progress >= startJump)
+      this.controller.startJump(this.progress - startJump);
     const pose = this.controller.update(this.reset ? 0 : frame.dt, distance, force, this.reset);
     pose.rootX = this.x * this.scale + this.sin * forward;
     pose.rootZ = this.z * this.scale + this.cos * forward;
@@ -116,6 +124,7 @@ export class AvatarGaitPreview {
   inspect() {
     const pose = this.pose;
     return pose && { gaitMode: pose.mode, gaitPhase: pose.phase, gaitSpeed: pose.speed,
-      gaitLift: pose.lift, gaitRootHeight: pose.rootY, gaitLaunches: this.controller.launches };
+      gaitLift: pose.lift, gaitRootHeight: pose.rootY, gaitLaunches: this.controller.launches,
+      jumpPhase: pose.jump?.phase, jumpBlend: pose.jump?.blend, jumps: this.controller.jumps };
   }
 }

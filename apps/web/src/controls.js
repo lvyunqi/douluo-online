@@ -8,7 +8,8 @@ export class Controls {
   stickX = 0;
   stickY = 0;
   keys = new Set();
-  constructor(canvas, stick, canPlay) {
+  jumpUntil = -Infinity;
+  constructor(canvas, stick, jumpButton, canPlay) {
     const trail = createTouchTrail(stick.querySelector("#touch-trail"));
     const resetStick = () => {
       this.stickX = this.stickY = 0;
@@ -20,10 +21,27 @@ export class Controls {
       resetStick();
       this.orbitId = null;
       this.keys.clear();
+      this.jumpUntil = -Infinity;
+      jumpButton.classList.remove("is-pressed");
     };
+    const queueJump = () => {
+      if (canPlay()) this.jumpUntil = performance.now() + 160;
+    };
+    jumpButton.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !canPlay()) return;
+      jumpButton.setPointerCapture(event.pointerId);
+      jumpButton.classList.add("is-pressed");
+      queueJump();
+    });
+    jumpButton.addEventListener("lostpointercapture", () => jumpButton.classList.remove("is-pressed"));
+    jumpButton.addEventListener("click", (event) => { if (event.detail === 0) queueJump(); });
     const movement = /^(Key[WASDZ]|Shift(Left|Right)|Arrow(Up|Down|Left|Right))$/;
     addEventListener("keydown", (e) => {
-      if (canPlay() && movement.test(e.code)) {
+      if (!canPlay()) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (!e.repeat) queueJump();
+      } else if (movement.test(e.code)) {
         e.preventDefault();
         this.keys.add(e.code);
       }
@@ -98,6 +116,11 @@ export class Controls {
         Math.min(16, this.distance + Math.sign(e.deltaY) * 0.8),
       );
     };
+  }
+  takeJump(now) {
+    const queued = now <= this.jumpUntil;
+    this.jumpUntil = -Infinity;
+    return queued;
   }
   sample(out) {
     const down = (a, b) => Number(this.keys.has(a) || this.keys.has(b));

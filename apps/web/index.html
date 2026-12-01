@@ -42,6 +42,16 @@
         <div id="hud-speed" role="group" aria-label="移动速度"><b id="speed-value">0.0</b> <span>m/s</span></div>
       </div>
       <button id="terrain-tool" type="button" hidden>检验地形</button>
+      <button id="jump-action" type="button" aria-label="跳跃" aria-keyshortcuts="Space" hidden>
+        <span class="jump-face" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none" focusable="false">
+            <path fill="currentColor" d="M15.5 3.5c1.6 8.4 4.4 11.2 12.5 12.5-8.1 1.3-10.9 4.1-12.5 12.5C14 20.1 11.1 17.3 3 16c8.1-1.3 11-4.1 12.5-12.5Z"/>
+            <path stroke="#8496a4" stroke-opacity=".6" stroke-width=".65" d="M15.5 10v12m-6-6h12"/>
+            <path stroke="currentColor" stroke-width="1.15" stroke-linecap="round" d="M26.5 4v5m-2.5-2.5h5"/>
+            <circle cx="5.5" cy="24.5" r=".9" fill="currentColor" opacity=".8"/>
+          </svg>
+        </span>
+      </button>
 
       <div
         id="metrics"

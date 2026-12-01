@@ -2,7 +2,10 @@ import type { ValleyLocomotionPose } from "./valley-locomotion";
 
 const LAUNCH_TIME = .24;
 const LAUNCH_HOLD = .15;
+const JUMP_FLIGHT = .52;
+const JUMP_RECOVERY = .17;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const smooth = (u: number) => u * u * (3 - 2 * u);
 
 // Keep the full 5 m/s command range while giving short thumb movements more room.
 export function valleyPace(strength: number) {
@@ -20,20 +23,40 @@ export class ValleyLocomotion {
   };
   distance = 0;
   launches = 0;
+  jumps = 0;
   #held = 0;
   #still = 0;
   #stopDistance = 0;
   #takeoff = 0;
   #landing = 0;
+  #jumpStart = false;
+  #jumpAge = -1;
+  #jumpLanding = 0;
+  #jump = { phase: 0, blend: 0, moving: 0 };
 
-  update(dt: number, distance: number, strength?: number, reset = false) {
+  get canJump() { return this.#jumpAge < 0; }
+
+  startJump(age = 0) {
+    if (!this.canJump || age < 0 || age >= JUMP_FLIGHT) return false;
+    this.#jumpAge = age;
+    this.#jumpStart = true;
+    this.#jumpLanding = (Math.floor(this.pose.phase * 2) + 1) * .5 % 1;
+    this.#jump.moving = clamp(this.pose.speed / 4.8, 0, 1);
+    this.jumps++;
+    return true;
+  }
+
+  update(dt: number, distance: number, strength?: number, reset = false, jumpDt = dt) {
     const p = this.pose;
     p.reset = reset;
     if (reset) {
       p.mode = "idle";
       p.phase = p.blend = p.lift = p.speed = p.launchProgress = 0;
       p.stride = .30;
-      this.distance = this.launches = this.#held = this.#still = this.#stopDistance = 0;
+      p.jump = undefined;
+      this.#jumpAge = -1;
+      this.#jumpStart = false;
+      this.distance = this.launches = this.jumps = this.#held = this.#still = this.#stopDistance = 0;
       return p;
     }
     if (dt <= 0) return p;
@@ -48,7 +71,31 @@ export class ValleyLocomotion {
     const brisk = strength === undefined ? p.speed >= (p.mode === "walk" ? 1.38 : 1.15)
       : strength >= (p.mode === "walk" ? .46 : .41) && p.speed > .95;
 
-    if (!moving) {
+    const previousJumpAge = this.#jumpAge;
+    if (this.#jumpAge >= 0 && !this.#jumpStart) this.#jumpAge += jumpDt;
+    this.#jumpStart = false;
+    const jumpLanded = previousJumpAge >= 0 && previousJumpAge < JUMP_FLIGHT && this.#jumpAge >= JUMP_FLIGHT;
+    const jumping = this.#jumpAge >= 0 && this.#jumpAge < JUMP_FLIGHT + JUMP_RECOVERY;
+    if (!jumping && previousJumpAge >= 0) {
+      this.#jumpAge = -1;
+      p.jump = undefined;
+      p.lift = 0;
+      if (jumpLanded) p.phase = this.#jumpLanding;
+    }
+    if (jumping) {
+      const age = this.#jumpAge;
+      const phase = this.#jump.phase = Math.min(1, age / JUMP_FLIGHT);
+      this.#jump.blend = smooth(Math.min(1, age / .09)) *
+        (1 - smooth(clamp((age - JUMP_FLIGHT) / JUMP_RECOVERY, 0, 1)));
+      p.jump = this.#jump;
+      p.lift = (.40 + .10 * this.#jump.moving) * 4 * phase * (1 - phase);
+      p.launchProgress = 0;
+      if (jumpLanded) {
+        p.phase = this.#jumpLanding;
+        this.#stopDistance = 0;
+      }
+      p.mode = !moving ? "idle" : wantsRun ? "run" : brisk ? "brisk" : "walk";
+    } else if (!moving) {
       if (p.mode !== "idle") this.#stopDistance = (Math.ceil(p.phase * 2) * .5) - p.phase;
       p.mode = "idle";
     } else if (running && wantsRun) {
@@ -70,6 +117,7 @@ export class ValleyLocomotion {
     }
 
     p.blend += ((moving ? 1 : 0) - p.blend) * -Math.expm1(-(moving ? 14 : 18) * dt);
+    if (p.jump && p.jump.phase < 1) return p;
     if (p.mode === "launch") {
       p.phase = (this.#takeoff + (this.#landing - this.#takeoff) * p.launchProgress) % 1;
       const airborne = clamp((p.launchProgress - .12) / .88, 0, 1);
@@ -84,7 +132,7 @@ export class ValleyLocomotion {
           : p.mode === "brisk" ? clamp(p.speed * .61, .87, 1.72)
           : clamp(.28 + p.speed * .44, .30, .80);
         p.stride = stride;
-        if (!landed) p.phase = (p.phase + distance / stride) % 1;
+        if (!landed && !jumpLanded) p.phase = (p.phase + distance / stride) % 1;
       } else if (this.#stopDistance > 0) {
         const step = Math.min(this.#stopDistance, dt * 1.6);
         p.phase = (p.phase + step) % 1;

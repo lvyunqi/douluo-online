@@ -283,6 +283,9 @@ try {
       brisk: sample("brisk", "flat", 30),
       launch: sample("run", "flat", 20),
       run: sample("run", "flat", 31),
+      runJump: sample("runJump", "flat", 42),
+      jump: sample("jump", "flat", 30),
+      land: sample("jump", "flat", 58),
       step: sample("stand", "edge", 45),
     };
   }, gaitId);
@@ -293,6 +296,15 @@ try {
   assert.ok(gait.launch.gaitLift > .04);
   assert.equal(gait.run.gaitMode, "run");
   assert.equal(gait.run.gaitLaunches, 1);
+  assert.equal(gait.runJump.gaitMode, "run");
+  assert.equal(gait.runJump.jumps, 1);
+  assert.ok(gait.runJump.gaitLift > .4);
+  assert.ok(gait.runJump.footPlacement.feet.every(({ planted }) => !planted));
+  assert.ok(gait.runJump.footPlacement.arms.every(({ raise }) => raise > 10));
+  assert.equal(gait.jump.gaitMode, "idle");
+  assert.ok(gait.jump.gaitLift > .35);
+  assert.equal(gait.land.gaitLift, 0);
+  assert.ok(gait.land.footPlacement.feet.every(({ planted }) => planted));
   assert.notEqual(gait.step.footPlacement.stepFoot, null);
   assert.ok(gait.step.footPlacement.feet.every(({ planted }) => planted));
   const [low, high] = gait.step.footPlacement.feet.map(({ y }) => y).sort((a, b) => a - b);

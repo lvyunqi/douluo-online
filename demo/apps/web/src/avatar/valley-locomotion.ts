@@ -14,6 +14,8 @@ export interface ValleyLocomotionPose {
   yaw: number;
   scale: number;
   groundAt?: (x: number, z: number, referenceY: number) => number;
+  /** Phase reaches one at ground contact. Blend fades out while gait resumes. */
+  jump?: { phase: number; blend: number; moving: number };
   reset?: boolean;
 }
 
@@ -29,11 +31,11 @@ const clamp01 = (x: number) => MathUtils.clamp(x, 0, 1);
 const ease = (x: number) => x * x * (3 - 2 * x);
 
 const style = {
-  idle:   { stance: .64, stride: .56, clearance: .040, swing: .09, elbow: .15, lean: 0 },
-  walk:   { stance: .64, stride: .70, clearance: .043, swing: .135, elbow: .17, lean: .008 },
-  brisk:  { stance: .52, stride: 1.42, clearance: .052, swing: .20, elbow: .22, lean: .040 },
-  launch: { stance: .42, stride: 1.50, clearance: .055, swing: .23, elbow: .28, lean: .084 },
-  run:    { stance: .25, stride: 2.40, clearance: .076, swing: .33, elbow: .43, lean: .117 },
+  idle:   { stance: .64, stride: .56, clearance: .040, swing: .09, elbow: .15, lean: 0, armOffset: .014 },
+  walk:   { stance: .64, stride: .70, clearance: .043, swing: .135, elbow: .17, lean: .008, armOffset: .014 },
+  brisk:  { stance: .52, stride: 1.42, clearance: .052, swing: .27, elbow: .29, lean: .040, armOffset: .064 },
+  launch: { stance: .42, stride: 1.50, clearance: .055, swing: .19, elbow: .28, lean: .084, armOffset: .085 },
+  run:    { stance: .25, stride: 2.40, clearance: .076, swing: .26, elbow: .47, lean: .195, armOffset: -.25 },
 };
 
 class Limb {
@@ -58,6 +60,8 @@ class Foot extends Limb {
   goal = new Vector3();
   idleGoal = new Vector3();
   ankle = new Vector3();
+  takeoff = new Vector3();
+  takeoffPitch = 0;
   planted = false;
   swinging = false;
   pitch = 0;
@@ -107,10 +111,14 @@ export class ValleyGaitRig {
   private st = 0;
   private scale = 1;
   private pelvisY = 0;
+  private previousLift = 0;
+  private torsoLean = 0;
   private idleTime = 0;
   private idleStep = -1;
   private idleSupport = -1;
   private wasIdle = true;
+  private wasAirborne = false;
+  private jumpLead = 0;
 
   constructor(root: Joint, private readonly pelvis: Joint, spine: readonly Joint[], clavicles: Pair<Joint>,
     legs: Pair<Chain>, arms: Pair<Chain>, toes: Pair<Joint>, private readonly soleY: number, private readonly soleCenter: number) {
@@ -263,6 +271,47 @@ export class ValleyGaitRig {
     }
   }
 
+  private jumpTargets(pose: ValleyLocomotionPose, jump: NonNullable<ValleyLocomotionPose["jump"]>, reset: boolean) {
+    const touchingDown = jump.phase >= 1;
+    const tuck = ease(clamp01(jump.phase / .26));
+    const extend = ease(clamp01((jump.phase - .60) / .40));
+    const center = this.soleCenter * this.scale;
+    const moving = jump.moving;
+    this.idleTime = 0;
+    this.idleStep = this.idleSupport = -1;
+    if (!this.wasAirborne) this.jumpLead = pose.phase < .5 ? 1 : 0;
+    for (let i = 0; i < 2; i++) {
+      const foot = this.feet[i];
+      const lead = i === this.jumpLead;
+      const lateral = foot.chain[2].authored.x * this.scale;
+      if (!this.wasAirborne) {
+        const dx = foot.point.x - this.x, dz = foot.point.z - this.z;
+        if (reset) foot.takeoff.set(lateral, 0, center);
+        else foot.takeoff.set(this.ct * dx - this.st * dz, foot.point.y - pose.rootY, this.st * dx + this.ct * dz);
+        foot.takeoffPitch = reset ? 0 : foot.pitch;
+      }
+      const heldAhead = center + (lead ? .042 + .17 * moving : -.045 - .16 * moving);
+      const landingAhead = center + moving * (lead ? .17 : -.11);
+      const forward = MathUtils.lerp(MathUtils.lerp(foot.takeoff.z, heldAhead, tuck), landingAhead, extend);
+      this.toWorld(foot.point, MathUtils.lerp(foot.takeoff.x, lateral, tuck), forward, pose.rootY);
+      const ground = this.ground(pose, foot.point.x, foot.point.z);
+      const heldHeight = lead ? .062 + .047 * moving : .085 + .083 * moving;
+      const landingHeight = ground - pose.rootY + (lead ? 0 : .045 * moving);
+      foot.point.y += pose.lift + MathUtils.lerp(MathUtils.lerp(foot.takeoff.y, heldHeight, tuck), landingHeight, extend);
+      foot.point.y = Math.max(ground, foot.point.y);
+      foot.pitch = MathUtils.lerp(MathUtils.lerp(foot.takeoffPitch, lead ? -.04 : .15, tuck), 0, extend);
+      foot.planted = touchingDown && (lead || moving === 0);
+      foot.weight = Number(foot.planted);
+      foot.swinging = !foot.planted;
+      if (touchingDown) {
+        foot.phase = (pose.phase + i * .5) % 1;
+        foot.liftoff = Math.min(this.settings.stance, foot.phase);
+        foot.start.copy(foot.point);
+      }
+    }
+    this.wasAirborne = !touchingDown;
+  }
+
   private setWorldRotation(joint: Joint, world: Quaternion) {
     const parent = joint.node.parent!;
     this.parentRotation.setFromRotationMatrix(parent.matrixWorld).invert();
@@ -320,21 +369,32 @@ export class ValleyGaitRig {
     settings.swing = MathUtils.lerp(settings.swing, target.swing, mix);
     settings.elbow = MathUtils.lerp(settings.elbow, target.elbow, mix);
     settings.lean = MathUtils.lerp(settings.lean, target.lean, mix);
+    settings.armOffset = MathUtils.lerp(settings.armOffset, target.armOffset, mix);
     const idle = pose.mode === "idle";
     const blend = clamp01(pose.blend);
-    if (idle) this.idleTargets(pose, dt, reset);
+    const jump = pose.jump;
+    if (reset || !jump) this.wasAirborne = false;
+    const jumping = jump && (jump.phase < 1 || this.wasAirborne);
+    if (jumping) this.jumpTargets(pose, jump, reset);
+    else if (idle) this.idleTargets(pose, dt, reset);
     else this.stepTargets(pose, settings, reset);
-    this.wasIdle = idle;
+    this.wasIdle = idle && !jumping;
 
-    const wave = Math.cos(pose.phase * TAU) * blend;
-    const wag = Math.sin(pose.phase * TAU) * blend;
+    const jumpMix = clamp01(jump?.blend ?? 0);
+    const movingJump = jump?.moving ?? 0;
+    const angle = pose.phase * TAU;
+    const wave = Math.cos(angle) * blend;
+    const twistWave = wave * (1 - jumpMix);
+    const rollWave = Math.sin(angle) * blend * (1 - jumpMix);
+    const lean = MathUtils.lerp(settings.lean * blend, .035 + movingJump * .042, jumpMix);
+    this.torsoLean = lean;
     for (let i = 0; i < this.spine.length; i++) {
       const { joint, rest, pitchAxis, rollAxis, twistAxis } = this.spine[i];
-      const pitch = i === 0 ? settings.lean * .55 : i < 4 ? settings.lean * .24 : -settings.lean * .11;
-      const twist = (i === 0 ? .029 : i === 3 ? -.066 : 0) * wave;
-      const roll = (i === 0 ? .012 : i === 3 ? -.016 : 0) * wag;
-      joint.node.quaternion.slerp(rest, i > 3 ? .90 : 1)
-        .multiply(this.q.setFromAxisAngle(pitchAxis, pitch * blend))
+      const pitch = lean * (i === 0 ? .55 : i < 4 ? .24 : -.11);
+      const twist = (i === 0 ? .029 : i === 3 ? -.066 : 0) * twistWave;
+      const roll = (i === 0 ? .012 : i === 3 ? -.016 : 0) * rollWave;
+      joint.node.quaternion.slerp(rest, i > 3 ? .90 + .1 * jumpMix : 1)
+        .multiply(this.q.setFromAxisAngle(pitchAxis, pitch))
         .multiply(this.q.setFromAxisAngle(twistAxis, twist))
         .multiply(this.q.setFromAxisAngle(rollAxis, roll));
     }
@@ -342,7 +402,8 @@ export class ValleyGaitRig {
     for (const { joint, rest } of this.toes) joint.node.quaternion.copy(rest);
 
     this.pelvis.node.updateWorldMatrix(false, false);
-    let bodyY = pose.lift + (this.idleStep < 0 ? 0 : .031);
+    const brace = jump ? ease(clamp01((jump.phase - .89) / .11)) * jumpMix : 0;
+    let bodyY = pose.lift + (this.idleStep < 0 ? 0 : .031) - brace * (.023 + .012 * movingJump);
     let reachY = Infinity;
     let plantedY = Infinity;
     for (const foot of this.feet) {
@@ -358,7 +419,9 @@ export class ValleyGaitRig {
       if (foot.planted) plantedY = Math.min(plantedY, ceiling);
     }
     bodyY = Math.max(pose.lift - .12, Math.min(bodyY, reachY));
-    this.pelvisY = reset ? bodyY : MathUtils.lerp(this.pelvisY, bodyY, -Math.expm1(-22 * dt));
+    const previousY = this.pelvisY + (jump ? pose.lift - this.previousLift : 0);
+    this.pelvisY = reset ? bodyY : MathUtils.lerp(previousY, bodyY, -Math.expm1(-22 * dt));
+    this.previousLift = pose.lift;
     this.pelvisY = Math.min(this.pelvisY, Math.max(pose.lift - .125, plantedY));
     this.pelvis.node.position.addScaledVector(this.rootUp, this.pelvisY / this.scale);
     this.pelvis.node.updateWorldMatrix(false, false);
@@ -369,13 +432,15 @@ export class ValleyGaitRig {
       this.solveFoot(this.feet[i]);
       const arm = this.arms[i];
       const [shoulder, elbow, wrist] = arm.chain;
-      // Hang the upper arm close to the ribcage. Give the elbow a softer forward swing.
+      // Let the arms trail on the run and counterbalance from the front during a jump.
       const sign = i * 2 - 1;
       const depth = sign * wave;
-      const raise = .014 + settings.swing * depth;
-      const spread = .108 + .027 * blend + .018 * Math.max(0, -depth);
+      const airborneRaise = .26 + .06 * movingJump + (i === this.jumpLead ? -.07 : .065) * movingJump;
+      const airborneSpread = .17 + .045 * movingJump;
+      const raise = MathUtils.lerp(.014 + (settings.armOffset - .014) * blend + settings.swing * depth, airborneRaise, jumpMix);
+      const spread = MathUtils.lerp(.108 + .027 * blend + .018 * Math.max(0, -depth), airborneSpread, jumpMix);
       this.aim(shoulder, arm.first, this.v.set(sign * spread, -Math.cos(raise), Math.sin(raise)));
-      const flexion = raise + settings.elbow + Math.max(0, depth) * .13;
+      const flexion = raise + MathUtils.lerp(settings.elbow + Math.max(0, depth) * .13, .32, jumpMix);
       this.aim(elbow, arm.last, this.v.set(sign * (spread * .57 - .035), -Math.cos(flexion), Math.sin(flexion)));
       this.rotation.setFromUnitVectors(arm.last, this.v).multiply(wrist.orientation);
       this.setWorldRotation(wrist, this.rotation);
@@ -401,6 +466,7 @@ export class ValleyGaitRig {
       arms: this.armRaises.map((raise, i) => ({ raise: raise * RAD_TO_DEG, abduction: this.armSpreads[i] * RAD_TO_DEG })),
       stepFoot: this.idleStep < 0 ? null : this.idleStep,
       pelvisOffset: this.pelvisY,
+      torsoLean: this.torsoLean * RAD_TO_DEG,
     };
   }
 }

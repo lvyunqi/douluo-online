@@ -18,12 +18,14 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::sync::{watch, Semaphore};
+use tokio::sync::{broadcast, watch, Semaphore};
 use tokio::task::JoinSet;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 const LIMIT: usize = 32;
 const TRAVEL: u8 = 9;
+const JUMP: u8 = 11;
+const JUMP_INTERVAL: Duration = Duration::from_millis(600);
 // Limit catch-up to 400 ms. Supersede old commands if WebSocket stalls.
 const INPUT_BACKLOG: usize = 12;
 use navigation::Navigation;
@@ -33,6 +35,7 @@ struct SequencedInput {
     received: u16,
     acknowledged: u16,
     queue: VecDeque<(u16, [i8; 2])>,
+    last_jump: Option<Instant>,
 }
 
 impl SequencedInput {
@@ -130,6 +133,21 @@ struct Room {
 }
 
 impl Room {
+    fn jump(&mut self, id: i32, now: Instant) -> Option<Bytes> {
+        let input = self.players.get_mut(&id)?.sequenced.as_mut()?;
+        if input
+            .last_jump
+            .is_some_and(|last| now.duration_since(last) < JUMP_INTERVAL)
+        {
+            return None;
+        }
+        input.last_jump = Some(now);
+        let mut packet = [JUMP; 9];
+        packet[1..5].copy_from_slice(&id.to_le_bytes());
+        packet[5..9].copy_from_slice(&self.tick.to_le_bytes());
+        Some(Bytes::copy_from_slice(&packet))
+    }
+
     fn travel(&mut self, id: i32, route: u8, nav: &Navigation) -> Option<((i32, i32), u16)> {
         let (x, z) = navigation::arrival(route)?;
         let player = self.players.get_mut(&id)?;
@@ -166,6 +184,7 @@ struct Realm {
     room: Arc<Mutex<Room>>,
     db: Arc<store::Store>,
     frames: watch::Receiver<Arc<Frame>>,
+    jumps: broadcast::Sender<Bytes>,
     navigation: Arc<Navigation>,
     terrain: Arc<terrain::TerrainEvents>,
     slots: Arc<Semaphore>,
@@ -176,6 +195,7 @@ struct Realm {
 pub fn router() -> Router {
     let room = Arc::new(Mutex::new(Room::default()));
     let (publish, frames) = watch::channel(Arc::new(Frame::default()));
+    let (jumps, _) = broadcast::channel(LIMIT * 2);
     let world = Arc::clone(&room);
     let navigation = Arc::new(Navigation::load());
     let nav = Arc::clone(&navigation);
@@ -205,6 +225,7 @@ pub fn router() -> Router {
             room,
             db: Arc::default(),
             frames,
+            jumps,
             navigation,
             terrain: Arc::default(),
             slots: Arc::new(Semaphore::new(LIMIT)),
@@ -302,8 +323,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     hello.extend(id.to_le_bytes());
     let mut saved = (x, z);
     let mut saves = JoinSet::new();
+    let mut jumps = realm.jumps.subscribe();
     if send(&mut socket, hello.into()).await
         && (!sequenced || send(&mut socket, Bytes::from_static(&[10, 1])).await)
+        && (!sequenced || send(&mut socket, Bytes::from_static(&[JUMP, 1])).await)
         && send(&mut socket, first.packet(id, sequenced)).await
     {
         let mut surface = realm.terrain.subscribe();
@@ -331,6 +354,12 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                             let input = room.players.get_mut(&id).unwrap().sequenced.as_mut().unwrap();
                             if !input.enqueue(seq, [dx as i8, dz as i8]) {break;}
                         }
+                        [JUMP] if sequenced => {
+                            let packet = realm.room.lock().unwrap().jump(id, Instant::now());
+                            if let Some(packet) = packet {
+                                let _ = realm.jumps.send(packet);
+                            }
+                        }
                         [TRAVEL, lo, hi, route] if sequenced => {
                             let arrival = {
                                 let mut room = realm.room.lock().unwrap();
@@ -355,6 +384,13 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                     if result.is_err() {break}
                     let frame = realm.frames.borrow_and_update().clone();
                     if !send(&mut socket,frame.packet(id, sequenced)).await {break}
+                }
+                result = jumps.recv(), if sequenced => {
+                    match result {
+                        Ok(packet) => if !send(&mut socket, packet).await {break},
+                        Err(broadcast::error::RecvError::Lagged(_)) => {}
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    }
                 }
                 result = surface.changed() => {
                     if result.is_err() {break}
@@ -399,7 +435,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
 mod movement_tests {
     use super::{
         navigation, travel_reply, Navigation, Player, Room, SequencedInput, INPUT_BACKLOG,
+        JUMP_INTERVAL,
     };
+    use std::time::Duration;
+    use tokio::time::Instant;
 
     #[test]
     fn consumes_exactly_one_command_and_confirms_stationary_ticks() {
@@ -439,6 +478,38 @@ mod movement_tests {
         assert_eq!(input.queue.len(), INPUT_BACKLOG);
         assert_eq!(input.take(), Some([1, 0]));
         assert_eq!(input.acknowledged, 0);
+    }
+
+    #[test]
+    fn broadcasts_only_rate_limited_sequenced_jumps_with_the_current_tick() {
+        let id = 10_000_000_i32;
+        let mut room = Room {
+            tick: 123,
+            ..Room::default()
+        };
+        for player_id in [id, id + 1] {
+            room.players.insert(
+                player_id,
+                Player {
+                    sequenced: Some(SequencedInput::default()),
+                    ..Player::default()
+                },
+            );
+        }
+        room.players.insert(id - 1, Player::default());
+        let now = Instant::now();
+        assert!(room.jump(id - 1, now).is_none());
+        let jump = room.jump(id, now).unwrap();
+        assert_eq!(jump.len(), 9);
+        assert_eq!(jump[0], 11);
+        assert_eq!(&jump[1..5], &id.to_le_bytes());
+        assert_eq!(&jump[5..], &123_u32.to_le_bytes());
+        assert!(room.jump(id + 1, now).is_some());
+        assert!(room.jump(id, now + Duration::from_millis(599)).is_none());
+        room.tick += 18;
+        let next = room.jump(id, now + JUMP_INTERVAL).unwrap();
+        assert_eq!(&next[5..], &141_u32.to_le_bytes());
+        assert!(!room.dirty);
     }
 
     #[test]

@@ -27,11 +27,12 @@ export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
-  constructor(onFrame, onStatus, arrival, onTerrain) {
+  constructor(onFrame, onStatus, arrival, onTerrain, onJump) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
     this.arrival = arrival;
     this.onTerrain = onTerrain;
+    this.onJump = onJump;
     this.backoff = 500;
     addEventListener("pagehide", () => {
       this.suspended = true;
@@ -61,6 +62,7 @@ export class Guests {
     this.id = 0;
     this.ready = false;
     this.canTravel = false;
+    this.canJump = false;
     this.probeAt = -Infinity;
     this.rtt = 0;
     socket.binaryType = "arraybuffer";
@@ -82,6 +84,12 @@ export class Guests {
         this.id = view.getUint32(1, true);
       if (type === 10 && view.byteLength === 2)
         this.canTravel = view.getUint8(1) === 1;
+      if (type === 11) {
+        if (view.byteLength === 2) this.canJump = view.getUint8(1) === 1;
+        else if (this.ready && view.byteLength === 9)
+          this.onJump(view.getUint32(1, true), view.getUint32(5, true));
+        return;
+      }
       if (type === 9 && view.byteLength >= 4) {
         const pending = this.travelRequest;
         if (pending?.id !== view.getUint16(1, true)) return;
@@ -167,6 +175,12 @@ export class Guests {
   testTerrain() {
     if (!this.ready || this.socket.readyState !== WebSocket.OPEN) return false;
     this.socket.send(Uint8Array.of(6));
+    return true;
+  }
+  jump() {
+    if (!this.ready || !this.canJump || this.travelRequest || this.socket.readyState !== WebSocket.OPEN ||
+        this.socket.bufferedAmount > 2048) return false;
+    this.socket.send(Uint8Array.of(11));
     return true;
   }
   command = (seq, dx, dz) => {

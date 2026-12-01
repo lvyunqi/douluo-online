@@ -65,7 +65,7 @@ npm run dev:lab -- --port 48179
 
 原版展品选中后才下载 GLB。可逐条切换动作、调整倍率、显示骨骼，支持暂停与按秒定位。动作菜单显示中文，`configure()` 的 `clip` 仍使用 GLB 原始 ID，例如「奔跑」对应 `Run`。Painted Valley 的「固定地面位置」可切换有无根节点平移，保留转身。资产授权与版本见[第三方素材说明](../../apps/asset-lab/src/assets/motion/README.md)。
 
-`avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。选平地可以看慢走、快走和起跑。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。对比同一姿态时先 `seek(0)`，再 `step(帧数)`，用 `inspect()` 查看步态、速度、起跑次数和落脚信息。
+`avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。平地可预览慢走、快走、轻跃起跑，以及原地、快走和奔跑起跳。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。对比同一姿态时先 `seek(0)`，再 `step(帧数)`，用 `inspect()` 查看步态、跳跃进度和落脚信息。
 
 ```js
 const lab = window.assetLab

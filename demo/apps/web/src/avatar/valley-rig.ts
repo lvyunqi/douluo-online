@@ -242,7 +242,8 @@ export class ValleyAvatarRig {
     }
     const playing = this.playing!;
     const advance = cycle > 0 && distance !== undefined ? distance / cycle * next.duration : dt * speed;
-    const time = pose && pose.mode !== "idle" ? pose.phase * next.duration : playing.time + advance;
+    const airborne = pose?.jump && pose.jump.phase < 1;
+    const time = pose && pose.mode !== "idle" ? pose.phase * next.duration : playing.time + (airborne ? 0 : advance);
     playing.time = loop ? wrap(time, next.duration) : Math.min(time, next.duration);
     this.mixer.update(0);
     this.fadeTime = Math.min(transition, this.fadeTime + dt);

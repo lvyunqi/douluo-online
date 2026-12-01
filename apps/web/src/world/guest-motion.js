@@ -123,6 +123,10 @@ export class SnapshotClock {
 
   get delay() { return BASE_BUFFER_MS + this.jitter; }
 
+  timeOfTick(tick) {
+    return ((tick - this.origin) >>> 0) * TICK_MS;
+  }
+
   push(tick, receivedAt, reset) {
     if (reset || this.origin === undefined) {
       this.origin = tick;
@@ -133,7 +137,7 @@ export class SnapshotClock {
       this.jitter = 0;
       return 0;
     }
-    const time = ((tick - this.origin) >>> 0) * TICK_MS;
+    const time = this.timeOfTick(tick);
     if (time <= this.latest) return time;
     const elapsed = Math.max(0, receivedAt - this.receivedAt);
     const transit = receivedAt - time;

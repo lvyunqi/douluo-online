@@ -56,8 +56,8 @@ export function traveler(id, { labelLayer } = {}) {
   const gait = new ValleyLocomotion();
   const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
 
-  const pose = (dt, distance, reset = false, strength, groundAt) => {
-    const motion = gait.update(dt, distance, strength, reset);
+  const pose = (dt, distance, reset = false, strength, groundAt, jumpDt) => {
+    const motion = gait.update(dt, distance, strength, reset, jumpDt);
     motion.rootX = body.position.x;
     motion.rootY = body.position.y;
     motion.rootZ = body.position.z;
@@ -88,10 +88,14 @@ export function traveler(id, { labelLayer } = {}) {
     name,
     ready,
     pose,
+    get canJump() { return gait.canJump; },
+    get lift() { return gait.pose.lift; },
+    startJump: (age) => gait.startJump(age),
     locomotion() {
       const { clip, footPlacement } = specimen.inspect();
       return { clip, mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
-        launchLift: gait.pose.lift, launches: gait.launches, distance: gait.distance, footPlacement };
+        launchLift: gait.pose.jump ? 0 : gait.pose.lift, launches: gait.launches, distance: gait.distance,
+        jump: gait.pose.jump && { ...gait.pose.jump, lift: gait.pose.lift }, jumps: gait.jumps, footPlacement };
     },
     inspect: specimen.inspect,
     dispose() {

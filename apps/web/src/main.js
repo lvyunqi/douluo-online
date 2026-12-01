@@ -30,10 +30,11 @@ export async function startGame({
     el("hud-vitals").hidden = lab;
     el("hud-speed").hidden = lab;
     el("stick").hidden = false;
+    el("jump-action").hidden = lab || !touchDevice;
     navigationHud.hidden = false;
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
-    el("hint").textContent = touchDevice ? "左侧轻推慢走 · 推满奔跑 · 右侧环视" : "WASD 移动 · Z 慢走 · Shift 奔跑";
+    el("hint").textContent = touchDevice ? "左侧轻推慢走 · 推满奔跑 · 星芒跳跃" : "WASD 移动 · Z 慢走 · Shift 奔跑 · 空格跳跃";
     el("hint").hidden = false;
     setTimeout(() => (el("hint").hidden = true), 7000);
   }
@@ -49,7 +50,7 @@ export async function startGame({
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
-  const controls = new Controls(canvas, el("stick"), () => gameStarted && !atlas.open);
+  const controls = new Controls(canvas, el("stick"), el("jump-action"), () => gameStarted && !atlas.open);
   const atlas = createGameAtlas(el("game"), () => {
     controls.reset();
     quality.resetSamples();
@@ -147,7 +148,10 @@ export async function startGame({
       actor.x = p.x / 100;
       actor.z = p.z / 100;
       if (p.id !== id) {
-        if (actor.trail.push(p.x, p.z, time)) actor.motionReset = true;
+        if (actor.trail.push(p.x, p.z, time)) {
+          actor.motionReset = true;
+          actor.jumpAt = undefined;
+        }
       } else if (reset) {
         resetLocal(p.x, p.z);
         map.mapPosition(actor.body.position, actor.x, actor.z);
@@ -186,6 +190,12 @@ export async function startGame({
         });
       }
     } else if (!gameStarted) network(false);
+  }
+
+  function queueRemoteJump(id, tick) {
+    if (id === localId || snapshotClock.origin === undefined) return;
+    const actor = actors.get(id);
+    if (actor) actor.jumpAt = snapshotClock.timeOfTick(tick);
   }
 
   function select(id) {
@@ -236,7 +246,7 @@ export async function startGame({
         if (!actor.name.hidden) actor.name.hidden = true;
         continue;
       }
-      anchor.copy(actor.body.position).y += 2.25;
+      anchor.copy(actor.body.position).y += 2.25 + actor.lift;
       anchor.project(camera);
       actor.name.hidden = lab || anchor.z > 1 || anchor.z < -1 || Math.abs(anchor.x) > 1.1 || Math.abs(anchor.y) > 1.1;
       if (!actor.name.hidden)
@@ -287,7 +297,8 @@ export async function startGame({
       const travelled = prediction.sample(motion, step.alpha, dt);
       map.mapPosition(pos, motion.x / 100, motion.z / 100, pos.y);
       turn(own, prediction.dx, prediction.dz, turnBlend);
-      own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround);
+      if (!own.motionReset && own.canJump && controls.takeJump(now) && (!transport || transport.jump())) own.startJump();
+      own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround, realDt);
       own.motionDistance = travelled;
       own.motionReset = false;
     }
@@ -316,7 +327,11 @@ export async function startGame({
       const reset = actor.motionReset || distance > Math.max(1, dt * 10);
       if (!reset && distance > .0001) turn(actor, dx, dz, turnBlend);
       map.mapPosition(pos, motion.x / 100, motion.z / 100, reset ? -Infinity : pos.y);
-      actor.pose(dt, reset ? 0 : distance, reset, undefined, rangeSquared < 22 ** 2 ? region.footGround : undefined);
+      if (!reset && actor.jumpAt !== undefined && renderTime >= actor.jumpAt) {
+        actor.startJump((renderTime - actor.jumpAt) / 1000);
+        actor.jumpAt = undefined;
+      }
+      actor.pose(dt, reset ? 0 : distance, reset, undefined, rangeSquared < 22 ** 2 ? region.footGround : undefined, realDt);
       actor.motionReset = false;
     }
   }
@@ -330,7 +345,7 @@ export async function startGame({
       quality: quality.snapshot(),
       gpu,
       snapshotBufferMs: snapshotClock.delay,
-      players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray() })),
+      players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray(), lift: a.lift })),
       movement: prediction && { pending: prediction.pending, distance: prediction.distance,
         correction: Math.hypot(prediction.offsetX, prediction.offsetZ) / 100,
         gait: actors.get(localId)?.locomotion() },
@@ -380,7 +395,7 @@ export async function startGame({
       const now = performance.now() / 1000;
       if (region) applyCrater(event, now);
       else bufferedCrater = [event, now];
-    });
+    }, queueRemoteJump);
   }
   const loaded = await Promise.all([
     map.createMajoRegion({
