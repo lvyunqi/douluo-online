@@ -50,21 +50,33 @@ for (const hz of [10, 30, 60, 144]) {
     const takeoffPhase = gait.pose.phase;
     assert.ok(gait.startJump());
     assert.equal(gait.startJump(), false);
-    let peak = 0, landed = false;
-    for (let frame = 0; frame <= Math.ceil(hz * .8); frame++) {
+    let peak = 0, landed = false, landingDistance = 0;
+    let descentSpeed = 0, nearGroundSpeed = 0;
+    let previousLift = 0;
+    const takeoffDistance = gait.distance;
+    for (let frame = 0; frame <= Math.ceil(hz * 1.12); frame++) {
       const pose = gait.update(dt, valleyPace(strength) * 5 * dt, strength);
       peak = Math.max(peak, pose.lift);
+      const phase = pose.jump?.phase;
+      if (phase > .76 && phase < .85) descentSpeed = Math.max(descentSpeed, (previousLift - pose.lift) / dt);
+      if (phase > .97 && phase < 1) nearGroundSpeed = Math.max(nearGroundSpeed, (previousLift - pose.lift) / dt);
+      previousLift = pose.lift;
       if (pose.jump?.phase < 1) assert.equal(pose.phase, takeoffPhase);
       if (pose.jump?.phase === 1) {
         assert.equal(pose.lift, 0);
         if (!landed && strength) {
           leads.push(pose.jump.lead);
           assert.equal(pose.phase, pose.jump.lead * .5);
+          landingDistance = gait.distance - takeoffDistance - 5 * dt;
         }
         landed = true;
       }
     }
-    assert.ok(landed && (strength ? peak >= .67 && peak <= .71 : peak >= .38 && peak <= .40));
+    assert.ok(landed && (strength ? peak >= .94 && peak <= .96 : peak >= .38 && peak <= .40));
+    if (strength) {
+      assert.ok(landingDistance >= 4.4 && landingDistance <= 4.5 + 5 * dt);
+      if (hz >= 60) assert.ok(nearGroundSpeed > 0 && nearGroundSpeed < descentSpeed * .85);
+    }
     assert.equal(gait.canJump, true);
     assert.equal(gait.pose.jump, undefined);
     assert.equal(gait.pose.mode, strength ? "run" : "idle");

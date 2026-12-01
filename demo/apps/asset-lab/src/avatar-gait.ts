@@ -16,7 +16,7 @@ export const gaitControls = [
 
 const input = { stand: 0, walk: 0.24, brisk: 0.63, run: 1, jump: 0, briskJump: 0.63, runJump: 1, chainJump: .56, slowDown: .65 };
 const jumpAt: Partial<Record<keyof typeof input, readonly number[]>> = {
-  jump: [.24], briskJump: [.36], runJump: [.47], chainJump: [.24, 1.02],
+  jump: [.24], briskJump: [.36], runJump: [.47], chainJump: [.24, 1.30],
 };
 
 // Feet and probes use the same rectangular treads as the display meshes, in metres.
@@ -93,10 +93,9 @@ export class AvatarGaitPreview {
     const edge = this.surface === "edge";
     const effort = edge ? 0 : input[this.movement];
     const jumpTimes = edge ? undefined : jumpAt[this.movement];
-    const runJump = this.movement === "runJump";
     const runTime = !edge && this.movement === "slowDown" ? .43 : 0;
-    const speed = valleyPace(effort) * (runJump ? 3.3 : 5);
-    const length = runJump || runTime || this.movement === "chainJump" ? 3.8 : 2.7;
+    const speed = valleyPace(effort) * 5;
+    const length = this.movement === "runJump" ? 7.2 : this.movement === "chainJump" ? 4.6 : runTime ? 3.8 : 2.7;
     const runDistance = runTime * 5;
     const movingTime = speed ? runTime + (length - runDistance) / speed : Infinity;
     const loop = !speed && jumpTimes ? 1.45 : movingTime + .42;

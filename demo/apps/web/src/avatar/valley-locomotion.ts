@@ -15,7 +15,7 @@ export interface ValleyLocomotionPose {
   scale: number;
   groundAt?: (x: number, z: number, referenceY: number) => number;
   /** Phase reaches one at ground contact. Blend fades out while gait resumes. */
-  jump?: { phase: number; blend: number; moving: number; lead: 0 | 1 };
+  jump?: { phase: number; blend: number; recovery: number; moving: number; lead: 0 | 1 };
   reset?: boolean;
 }
 
@@ -230,11 +230,12 @@ export class ValleyGaitRig {
       const center = this.soleCenter * pose.scale;
       const dx = foot.point.x - pose.rootX, dz = foot.point.z - pose.rootZ;
       const newCycle = phase < foot.phase;
+      const outOfReach = foot.planted && dx * dx + dz * dz > (.48 ** 2);
       foot.phase = phase;
       // Once a foot swings, only its next cycle can start a new stance.
       // Both legs keep the same half-cycle spacing while the duty ratio changes.
-      if (phase < duty && !flying && (!foot.swinging || reset || newCycle)) {
-        if (!foot.planted || reset || newCycle || dx * dx + dz * dz > FOOT_REACH * FOOT_REACH) {
+      if (phase < duty && !flying && (reset || newCycle || (!foot.swinging && !outOfReach))) {
+        if (!foot.planted || reset || newCycle) {
           this.toWorld(foot.point, lateral, center + touchdown - stride * phase, pose.rootY);
           this.setGround(pose, foot.point);
         }
@@ -300,7 +301,7 @@ export class ValleyGaitRig {
         foot.takeoffPitch = reset ? 0 : foot.pitch;
       }
       // Project the leading heel forward while the other leg trails from the hip.
-      const airborneAhead = center + (lead ? .40 : -.30) * extent;
+      const airborneAhead = center + (lead ? .42 : -.31) * extent;
       const landingAhead = center + (lead ? .20 : -.15) * extent;
       const forward = MathUtils.lerp(MathUtils.lerp(foot.takeoff.z, airborneAhead, spread), landingAhead, land);
       this.toWorld(foot.point, MathUtils.lerp(foot.takeoff.x, lateral, spread), forward, pose.rootY);
@@ -407,8 +408,12 @@ export class ValleyGaitRig {
     const wave = Math.cos(angle) * blend;
     const twistWave = wave * (1 - jumpMix);
     const rollWave = Math.sin(angle) * blend * (1 - jumpMix);
+    const float = jump ? ease(clamp01((jump.phase - .43) / .32)) * (1 - .35 * ease(clamp01((jump.phase - .86) / .14))) : 0;
     const brace = jump ? ease(clamp01((jump.phase - .84) / .16)) * jumpMix : 0;
-    const lean = MathUtils.lerp(settings.lean * blend, .022 + movingJump * .065, jumpMix) + brace * .06;
+    const recovery = jump?.recovery ?? 0;
+    // The support leg absorbs the impact, then straightens with zero terminal velocity.
+    const compression = 6.75 * recovery * (1 - recovery) ** 2;
+    const lean = MathUtils.lerp(settings.lean * blend, .022 + movingJump * (.076 - .065 * float), jumpMix) + brace * .045 + compression * .045;
     this.torsoLean = lean;
     for (let i = 0; i < this.spine.length; i++) {
       const { joint, rest, pitchAxis, rollAxis, twistAxis } = this.spine[i];
@@ -427,7 +432,7 @@ export class ValleyGaitRig {
     this.pelvisForward = reset ? balance : MathUtils.lerp(this.pelvisForward, balance, -Math.expm1(-20 * dt));
     this.pelvis.node.position.addScaledVector(this.rootForward, this.pelvisForward / this.scale);
     this.pelvis.node.updateWorldMatrix(false, false);
-    let bodyY = pose.lift + (this.idleStep < 0 ? 0 : .031) - brace * (.023 + .012 * movingJump);
+    let bodyY = pose.lift + (this.idleStep < 0 ? 0 : .031) - brace * (.012 + .007 * movingJump) - compression * (.042 + .025 * movingJump);
     let reachY = Infinity;
     let plantedY = Infinity;
     for (const foot of this.feet) {
@@ -459,12 +464,13 @@ export class ValleyGaitRig {
       // Let the arms trail on the run and counterbalance from the front during a jump.
       const sign = i * 2 - 1;
       const depth = sign * wave;
-      const airborneRaise = .26 + .09 * movingJump + (i === this.jumpLead ? -.075 : .09) * movingJump + brace * .08;
-      const airborneSpread = .17 + .045 * movingJump;
+      const airborneRaise = .29 + (.12 + (i === this.jumpLead ? -.075 : .09) * (1 - .55 * float)) * movingJump
+        + float * (.075 + .16 * movingJump);
+      const airborneSpread = .16 + .052 * movingJump + float * (.10 + .44 * movingJump);
       const raise = MathUtils.lerp(.014 + (settings.armOffset - .014) * blend + settings.swing * depth, airborneRaise, jumpMix);
       const spread = MathUtils.lerp(.108 + .027 * blend + .018 * Math.max(0, -depth), airborneSpread, jumpMix);
       this.aim(shoulder, arm.first, this.v.set(sign * spread, -Math.cos(raise), Math.sin(raise)));
-      const flexion = raise + MathUtils.lerp(settings.elbow + Math.max(0, depth) * .13, .32, jumpMix);
+      const flexion = raise + MathUtils.lerp(settings.elbow + Math.max(0, depth) * .13, .35 - .20 * float, jumpMix);
       this.aim(elbow, arm.last, this.v.set(sign * (spread * .57 - .035), -Math.cos(flexion), Math.sin(flexion)));
       this.rotation.setFromUnitVectors(arm.last, this.v).multiply(wrist.orientation);
       this.setWorldRotation(wrist, this.rotation);

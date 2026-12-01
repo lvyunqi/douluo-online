@@ -283,9 +283,11 @@ try {
       brisk: sample("brisk", "flat", 30),
       launch: sample("run", "flat", 20),
       run: sample("run", "flat", 31),
-      runJump: sample("runJump", "flat", 42),
-      chainFirst: sample("chainJump", "flat", 33),
-      chainSecond: sample("chainJump", "flat", 80),
+      runJump: sample("runJump", "flat", 51),
+      descent: sample("runJump", "flat", 70),
+      compressed: sample("runJump", "flat", 86),
+      chainFirst: sample("chainJump", "flat", 34),
+      chainSecond: sample("chainJump", "flat", 98),
       beforeSlowDown: sample("slowDown", "flat", 25),
       afterSlowDown: sample("slowDown", "flat", 39),
       jump: sample("jump", "flat", 30),
@@ -302,9 +304,13 @@ try {
   assert.equal(gait.run.gaitLaunches, 1);
   assert.equal(gait.runJump.gaitMode, "run");
   assert.equal(gait.runJump.jumps, 1);
-  assert.ok(gait.runJump.gaitLift > .6);
+  assert.ok(gait.runJump.gaitLift > .9);
   assert.ok(gait.runJump.footPlacement.feet.every(({ planted }) => !planted));
   assert.ok(gait.runJump.footPlacement.arms.every(({ raise }) => raise > 10));
+  assert.ok(gait.descent.gaitLift > 0 && gait.descent.gaitLift < gait.runJump.gaitLift);
+  assert.ok(gait.descent.footPlacement.arms.every(({ abduction, raise }) => abduction > 25 && raise > 25));
+  assert.equal(gait.compressed.gaitLift, 0);
+  assert.ok(gait.compressed.footPlacement.pelvisOffset < -.025);
   for (const [sample, jumps] of [[gait.chainFirst, 1], [gait.chainSecond, 2]]) {
     assert.equal(sample.jumps, jumps);
     assert.ok(sample.gaitLift > .55);

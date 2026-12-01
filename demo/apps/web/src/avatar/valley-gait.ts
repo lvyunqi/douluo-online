@@ -3,10 +3,21 @@ import type { ValleyLocomotionPose } from "./valley-locomotion";
 const LAUNCH_TIME = .24;
 const LAUNCH_HOLD = .15;
 const STANDING_FLIGHT = .52;
-const MOVING_FLIGHT = .65;
-const JUMP_RECOVERY = .14;
+const MOVING_FLIGHT = .89;
+const JUMP_RECOVERY = .19;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const smooth = (u: number) => u * u * (3 - 2 * u);
+
+function jumpArc(phase: number, apex: number) {
+  if (phase < apex) {
+    const remaining = 1 - phase / apex;
+    return 1 - remaining * remaining;
+  }
+  const descent = (phase - apex) / (1 - apex);
+  const fall = descent * descent;
+  // Match the ascent's flat tangent at the apex and ease the descent into contact.
+  return 1 - fall * (1 + fall * (1 - descent));
+}
 
 // Keep the full 5 m/s command range while giving short thumb movements more room.
 export function valleyPace(strength: number) {
@@ -36,7 +47,7 @@ export class ValleyLocomotion {
   #jumpFlight = STANDING_FLIGHT;
   #jumpHeight = .40;
   #nextJumpLead?: 0 | 1;
-  #jump = { phase: 0, blend: 0, moving: 0, lead: 0 as 0 | 1 };
+  #jump = { phase: 0, blend: 0, recovery: 0, moving: 0, lead: 0 as 0 | 1 };
 
   get canJump() { return this.#jumpAge < 0; }
 
@@ -82,8 +93,8 @@ export class ValleyLocomotion {
       const lead = this.#nextJumpLead ?? (p.phase < .5 ? 1 : 0);
       this.#jump.lead = lead;
       this.#jump.moving = movingJump ? clamp(.28 + takeoffSpeed * .145, 0, 1) : 0;
-      this.#jumpFlight = movingJump ? .57 + .08 * this.#jump.moving : STANDING_FLIGHT;
-      this.#jumpHeight = movingJump ? .51 + .20 * this.#jump.moving : .40;
+      this.#jumpFlight = movingJump ? .62 + (MOVING_FLIGHT - .62) * this.#jump.moving : STANDING_FLIGHT;
+      this.#jumpHeight = movingJump ? .56 + .40 * this.#jump.moving : .40;
       this.#jumpLanding = lead * .5;
       if (movingJump) this.#nextJumpLead = lead === 0 ? 1 : 0;
     } else if (this.#jumpAge >= 0) this.#jumpAge += jumpDt;
@@ -99,10 +110,10 @@ export class ValleyLocomotion {
     if (jumping) {
       const age = this.#jumpAge;
       const phase = this.#jump.phase = Math.min(1, age / flight);
-      this.#jump.blend = smooth(Math.min(1, age / .09)) *
-        (1 - smooth(clamp((age - flight) / JUMP_RECOVERY, 0, 1)));
+      const recovery = this.#jump.recovery = jumpLanded ? 0 : clamp((age - flight) / JUMP_RECOVERY, 0, 1);
+      this.#jump.blend = smooth(Math.min(1, age / .09)) * (1 - smooth(recovery));
       p.jump = this.#jump;
-      p.lift = this.#jumpHeight * 4 * phase * (1 - phase);
+      p.lift = this.#jumpHeight * jumpArc(phase, this.#jump.moving ? .43 : .5);
       p.launchProgress = 0;
       if (jumpLanded) {
         p.phase = this.#jumpLanding;
