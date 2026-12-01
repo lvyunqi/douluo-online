@@ -4,7 +4,7 @@ import { Batch, buildModelParts } from "../../reference/majo-world/world/flora/b
 import { SPECIES } from "../../reference/majo-world/world/flora/species.js";
 import { ATLAS_HALF } from "../../reference/majo-world/data/atlas.js";
 import { destinations } from "./ground-chart.js";
-import { CHART_NORTH_Z0 } from "./coordinates.js";
+import { chartNorth } from "./coordinates.js";
 import { alpineWeight, snowLine } from "./biome.js";
 
 const PITCH = 13;
@@ -42,7 +42,7 @@ export function createWoodland(G) {
     if (Math.max(Math.abs(x), Math.abs(z)) > ATLAS_HALF + 14 && seed < density &&
         !inTown && G.world.roadDist(x, z) > 5 && G.world.riverDist(x, z, 12) > 8) {
       const y = G.world.heightAt(x, z);
-      const north = CHART_NORTH_Z0 - z;
+      const north = chartNorth(z);
       const alpine = alpineWeight(y, north);
       const polar = smoothstep(26_000, 31_000, north);
       const treeLine = snowLine(north) - 45 - 65 * seed + 129 * polar;

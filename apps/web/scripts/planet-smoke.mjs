@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "../../../demo/node_modules/playwright-core/index.mjs";
-import { FACES, RADIUS, surfacePoint, tileAddress, toContinent, toSphere } from "../src/world/planet/coordinates.js";
+import { CONTINENT_SCALE, FACES, RADIUS, places, surfacePoint, tileAddress, toContinent, toSphere } from "../src/world/planet/coordinates.js";
 import { continentalHeight } from "../src/world/planet/continent.js";
+import { chartLocation, chartPosition } from "../src/world/planet/ground-chart.js";
 
 const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
 for (let face = 0; face < 6; face++) {
@@ -20,12 +21,22 @@ for (let face = 0; face < 6; face++) {
     assert.ok(Number.isFinite(dot(point, up)));
   }
 }
-const shrek = toSphere(13500, 2250);
-assert.ok(Math.abs(Math.hypot(...shrek) - 1) < 1e-12);
-assert.ok(Math.hypot(...toContinent(...shrek).map((v, i) => v - [13500, 2250][i])) < 1e-8);
-assert.equal(tileAddress(shrek).level, 9);
-assert.ok(continentalHeight(13500, 2250) > 0);
-assert.ok(continentalHeight(RADIUS * Math.PI, 0) < 0);
+assert.equal(CONTINENT_SCALE, 4.5);
+assert.ok(continentalHeight(...toContinent(-1, 0, 0)) < 0);
+for (const place of places) {
+  const [x, z] = chartPosition(place.east, place.north);
+  const location = chartLocation(x, z);
+  const unit = toSphere(place.east, place.north);
+  const [east, north] = toContinent(...unit);
+  const angle = Math.atan2(Math.hypot(unit[1], unit[2]), unit[0]);
+  assert.ok(Math.abs(Math.hypot(...unit) - 1) < 1e-12);
+  assert.ok(Math.hypot(east - place.east, north - place.north) < 1e-8);
+  assert.ok(Math.abs(angle - Math.hypot(east, north) * CONTINENT_SCALE / RADIUS) < 1e-12);
+  assert.ok(Math.abs(location.east - place.east) < 1e-9, `${place.id} east coordinate`);
+  assert.ok(Math.abs(location.north - place.north) < 1e-9, `${place.id} north coordinate`);
+  assert.deepEqual(location.tile, tileAddress(unit));
+  assert.ok(continentalHeight(place.east, place.north) > 0, `${place.id} must remain on land`);
+}
 
 const url = new URL("planet.html", process.env.DOULUO_URL || "http://127.0.0.1:5179/");
 const out = resolve(import.meta.dirname, "../../../artifacts/map-qa");
@@ -51,6 +62,33 @@ try {
     if (process.env.DOULUO_VERIFY_ROADS) assert.equal(report.roads, 11);
     await page.screenshot({ path: `${out}/planet-${id}.jpg`, type: "jpeg", quality: 86 });
     console.log(id, report.tiles);
+  }
+  for (const id of ["lingdou", "oak", "far-north"]) {
+    const place = places.find((place) => place.id === id);
+    const point = toSphere(place.east, place.north);
+    assert.notEqual(tileAddress(point).face, 0);
+    const { report, landPixels } = await page.evaluate(async (id) => {
+      const lab = window.planetLab;
+      lab.select(id);
+      const report = lab.step(55);
+      const source = new Image();
+      source.src = lab.capture();
+      await source.decode();
+      const canvas = document.createElement("canvas");
+      const size = canvas.width = canvas.height = 24;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(source, (source.width - size) / 2, (source.height - size) / 2, size, size, 0, 0, size, size);
+      const pixels = ctx.getImageData(0, 0, size, size).data;
+      let landPixels = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 1] > pixels[i + 2]) landPixels++;
+      }
+      return { report, landPixels: landPixels / (size * size) };
+    }, id);
+    assert.equal(report.selected, id);
+    const distance = Math.hypot(...report.camera);
+    assert.ok(report.camera.every((axis, index) => Math.abs(axis / distance - point[index]) < 1e-9));
+    assert.ok(landPixels > 0.75, `${id} center should render land, got ${landPixels}`);
   }
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForFunction(() => document.getElementById("planet").width === 844);

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep, noise2, fbm, ridged, distToPolyline } from '../core/util.js';
 import { WORLD, VEIL, POI, MOUNTAIN, MOAT, RIVERS, ROADS, FLATTEN, ANCHORS, SKY_ISLES, BRIDGES, ROUTE_RELIEF, STONE_LANTERNS, GREAT_LANTERNS } from '../data/world.js';
 import { veilAt, veilDist, moonDirAt, daylightAt, SUN_DIR } from './veil.js';
-import { AUTHORED_CORE, causeway, extensionWeight, outerGround, ORIGIN_Z } from '../../../world/planet/ground-chart.js';
+import { AUTHORED_CORE, causeway, causewayDistance, causewayHeight, extensionWeight, outerGround } from '../../../world/planet/ground-chart.js';
 import { districtRoad } from '../../../world/planet/district-layout.js';
 import { trunkRoadDistance, shapeRoadBed } from '../../../world/planet/roads.js';
 import { createPolylineField } from '../../../world/polyline-field.js';
@@ -60,8 +60,7 @@ export function riverDist(x, z, cap = Infinity) {
 }
 /** Distance to the nearest footpath centreline (metres). Paths are ~3 m wide. */
 export function roadDist(x, z, cap = Infinity) {
-  let d = cap;
-  if (x > 2280 && x < 3560) d = Math.min(d, Math.abs(z - ORIGIN_Z));
+  let d = Math.min(cap, causewayDistance(x, z));
   if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return Math.min(d, districtRoad(x, z), trunkRoadDistance(x, z));
   if (d <= 30) return roadField(x, z, d);
   for (const r of ROADS) d = Math.min(d, distToPolyline(x, z, r.pts));
@@ -321,10 +320,12 @@ export function baseHeightAt(x, z) {
   }
   const weight = extensionWeight(x, z);
   const outer = shapeRoadBed(x, z, outerGround(x, z));
-  if (weight >= 1) return cascadeGround(x, z, outer);
-  const h = poolBed(x, z, naturalHeightAt(x, z));
-  const joined = lerp(h, outer, weight);
-  return lerp(joined, Math.max(joined, 17 + (x - 2370) * 0.014), causeway(x, z));
+  const joined = weight >= 1 ? cascadeGround(x, z, outer) : lerp(poolBed(x, z, naturalHeightAt(x, z)), outer, weight);
+  const approach = causeway(x, z);
+  if (!approach) return joined;
+  const grade = causewayHeight(x);
+  const cut = smoothstep(AUTHORED_CORE, 2770, x);
+  return lerp(joined, lerp(Math.max(joined, grade), grade, cut), approach);
 }
 
 // Rock-held pools (landforms/pools.js) lie on a hillside with their water at the lowest point of their rim. The slope

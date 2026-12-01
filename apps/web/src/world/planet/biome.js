@@ -1,5 +1,5 @@
 import { smoothstep } from "../../reference/majo-world/core/util.js";
-import { CHART_NORTH_Z0 } from "./coordinates.js";
+import { CONTINENT_SCALE, MAP_ORIGIN_NORTH, ORIGIN_Z } from "./coordinates.js";
 
 const WARM = 8500, COLD = 24600;
 const WARM_SNOW_LINE = 1170, NORTH_SNOW_DROP = 310;
@@ -18,7 +18,7 @@ export function alpineWeight(height, north) {
 
 export const BIOME_GLSL = /* glsl */`
 float worldSnowLine(vec2 p) {
-  float north = ${CHART_NORTH_Z0.toFixed(1)} - p.y;
+  float north = ${MAP_ORIGIN_NORTH.toFixed(1)} + (${ORIGIN_Z.toFixed(1)} - p.y) / ${CONTINENT_SCALE.toFixed(1)};
   return ${WARM_SNOW_LINE.toFixed(1)} - ${NORTH_SNOW_DROP.toFixed(1)} *
     smoothstep(${WARM.toFixed(1)}, ${COLD.toFixed(1)}, north) - ${POLAR_SNOW_DROP.toFixed(1)} *
     smoothstep(${POLAR_EDGE.toFixed(1)}, ${POLAR_COAST.toFixed(1)}, north);

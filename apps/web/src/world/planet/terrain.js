@@ -1,5 +1,5 @@
 import * as T from "three";
-import { RADIUS, TILE_LEVEL, surfacePoint, toContinent } from "./coordinates.js";
+import { CONTINENT_QUERY_ANGLE, CONTINENT_SCALE, RADIUS, TILE_LEVEL, surfacePoint, toContinent } from "./coordinates.js";
 import { continentalHeight } from "./continent.js";
 import { snowLine } from "./biome.js";
 
@@ -34,6 +34,7 @@ const stone = new T.Color("#90948c");
 const snow = new T.Color("#e8ecdc");
 const paint = new T.Color();
 const direction = [0, 0, 0];
+const CONTINENT_QUERY_DOT = Math.cos(CONTINENT_QUERY_ANGLE);
 const blend = T.MathUtils.smoothstep;
 
 function makeMesh(tile, material) {
@@ -48,13 +49,14 @@ function makeMesh(tile, material) {
     let metres = -210;
     let shade = 1;
     let frost = 0;
-    if (direction[0] >= 0.91) {
+    if (direction[0] >= CONTINENT_QUERY_DOT) {
       const [east, north] = toContinent(...direction);
       metres = continentalHeight(east, north);
       const line = snowLine(north);
       frost = blend(metres, line - 40, line + 220);
       if (metres > -60) {
-        const rise = continentalHeight(east - 220, north + 260) - continentalHeight(east + 220, north - 260);
+        const sample = 220 / CONTINENT_SCALE;
+        const rise = continentalHeight(east - sample, north + sample) - continentalHeight(east + sample, north - sample);
         shade = T.MathUtils.clamp(1 - rise / 590, 0.57, 1.18);
       }
     }
@@ -131,7 +133,7 @@ export class PlanetTerrain {
     this.candidates.length = 0;
     this.position = camera.position;
     this.eye = this.position.length();
-    this.pixels = pixelsHigh / (2 * Math.tan(T.MathUtils.degToRad(camera.fov * 0.5)));
+    this.pixels = pixelsHigh * camera.zoom / (2 * Math.tan(T.MathUtils.degToRad(camera.fov * 0.5)));
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.matrix);
     this.next.clear();

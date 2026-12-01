@@ -1,3 +1,4 @@
+use crate::navigation::expand_saved_position;
 use rand::random_range;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -39,12 +40,18 @@ impl Store {
                 .query_one(
                     "INSERT INTO east_gate_guest (id, credential, x) VALUES ($1,$2,$3)
                  ON CONFLICT (credential) DO UPDATE SET credential=EXCLUDED.credential
-                 RETURNING id,x,z",
+                 RETURNING id,x,z,expanded_x,expanded_z",
                     &[&id, &digest, &spawn],
                 )
                 .await;
             match row {
-                Ok(row) => return Ok((row.get(0), row.get(1), row.get(2))),
+                Ok(row) => {
+                    let position = match (row.get(3), row.get(4)) {
+                        (Some(x), Some(z)) => (x, z),
+                        _ => expand_saved_position(row.get(1), row.get(2)),
+                    };
+                    return Ok((row.get(0), position.0, position.1));
+                }
                 Err(e) if e.code() == Some(&SqlState::UNIQUE_VIOLATION) => continue,
                 Err(_) => return Err("guest lookup".into()),
             }
@@ -56,7 +63,7 @@ impl Store {
         self.connection()
             .await?
             .execute(
-                "UPDATE east_gate_guest SET x=$2,z=$3 WHERE id=$1",
+                "UPDATE east_gate_guest SET expanded_x=$2,expanded_z=$3 WHERE id=$1",
                 &[&id, &position.0, &position.1],
             )
             .await

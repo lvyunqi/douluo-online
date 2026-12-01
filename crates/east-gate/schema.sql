@@ -4,3 +4,7 @@ CREATE TABLE IF NOT EXISTS east_gate_guest (
     x integer NOT NULL DEFAULT 0,
     z integer NOT NULL DEFAULT 0
 );
+
+ALTER TABLE east_gate_guest
+    ADD COLUMN IF NOT EXISTS expanded_x integer,
+    ADD COLUMN IF NOT EXISTS expanded_z integer;

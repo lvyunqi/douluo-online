@@ -86,13 +86,15 @@ try {
     }
   }
   if (travel === "xingluo") {
+    const wallStart = start[0] + 700;
+    const wallEnd = start[0] + 900;
     const towardHouse = setInterval(() => peer.send(Uint8Array.of(2, 127, 0)), 120);
     try {
-      await page.waitForFunction((id) => window.eastGate.snapshot().players.some(
-        (p) => p.id === id && p.x > 10257), peerId, { timeout: 20_000 });
+      await page.waitForFunction(({ id, wallStart }) => window.eastGate.snapshot().players.some(
+        (p) => p.id === id && Math.round(p.x * 100) >= wallStart), { id: peerId, wallStart }, { timeout: 20_000 });
       await page.waitForTimeout(1800);
       const stop = peerFrames.get(peerId);
-      assert.ok(stop[0] >= 1025700 && stop[0] < 1025900, `wall crossing: ${stop}`);
+      assert.ok(stop[0] >= wallStart && stop[0] < wallEnd, `wall crossing: ${stop}`);
     } finally {
       clearInterval(towardHouse);
       peer.send(Uint8Array.of(2, 0, 0));

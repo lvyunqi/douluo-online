@@ -3,9 +3,66 @@ use std::collections::HashMap;
 const CELL: i32 = 1600;
 const RADIUS: f64 = 32.0;
 // Continental chart in centimetres relative to the east gate.
-const X: (i32, i32) = (-3_675_000, 4_025_000);
-const Z: (i32, i32) = (-3_690_000, 6_510_000);
+const LEGACY_X: (i32, i32) = (-3_675_000, 4_025_000);
+const LEGACY_Z: (i32, i32) = (-3_690_000, 6_510_000);
+const fn expand(value: i32) -> i32 {
+    value * 9 / 2
+}
+const X: (i32, i32) = (expand(LEGACY_X.0), expand(LEGACY_X.1));
+const Z: (i32, i32) = (expand(LEGACY_Z.0), expand(LEGACY_Z.1));
 const ARRIVALS: &[u8] = include_bytes!("../map/arrivals.bin");
+const LEGACY_ARRIVALS: [(i32, i32); 15] = [
+    (0, 0),
+    (125_000, -990_000),
+    (-1_175_000, 1_210_000),
+    (-1_075_000, -1_890_000),
+    (1_025_000, -390_000),
+    (725_000, 4_110_000),
+    (-23_700, 31_400),
+    (-2_055_000, -90_000),
+    (-1_460_000, 960_000),
+    (848_200, -213_200),
+    (-725_000, 4_610_000),
+    (-932_500, 3_835_000),
+    (-933_700, 3_818_600),
+    (-1_433_400, 967_000),
+    (-3_035_000, 785_000),
+];
+
+pub(crate) fn expand_saved_position(x: i32, z: i32) -> (i32, i32) {
+    let x = x.clamp(LEGACY_X.0, LEGACY_X.1);
+    let z = z.clamp(LEGACY_Z.0, LEGACY_Z.1);
+    let strongest_axis = (x + 6_200).abs().max((222_400 - z).abs());
+    if strongest_axis <= 237_000 {
+        return (x, z);
+    }
+
+    // Towns and set pieces keep their original dimensions around their new arrivals.
+    let mut offset = (0.0, 0.0);
+    let mut nearest = i64::MAX;
+    for (route, &(old_x, old_z)) in LEGACY_ARRIVALS.iter().enumerate().skip(1) {
+        if route == 6 {
+            continue;
+        }
+        let (dx, dz) = (x - old_x, z - old_z);
+        let distance = i64::from(dx).pow(2) + i64::from(dz).pow(2);
+        if distance >= nearest || distance >= 48_000_i64.pow(2) {
+            continue;
+        }
+        nearest = distance;
+        let (new_x, new_z) = arrival(route as u8).unwrap();
+        let weight = ((48_000.0 - (distance as f64).sqrt()) / 24_000.0).min(1.0);
+        offset = (
+            f64::from(new_x + dx - expand(x)) * weight,
+            f64::from(new_z + dz - expand(z)) * weight,
+        );
+    }
+    let blend = (f64::from(strongest_axis - 237_000) / 114_000.0).min(1.0);
+    (
+        x + ((f64::from(expand(x) - x) + offset.0) * blend).round() as i32,
+        z + ((f64::from(expand(z) - z) + offset.1) * blend).round() as i32,
+    )
+}
 
 pub(crate) fn arrival(route: u8) -> Option<(i32, i32)> {
     let offset = usize::from(route) * 8;
@@ -141,7 +198,7 @@ impl Navigation {
 
 #[cfg(test)]
 mod tests {
-    use super::{arrival, Navigation};
+    use super::{arrival, expand_saved_position, Navigation, LEGACY_ARRIVALS, X, Z};
 
     #[test]
     fn legacy_spawn_is_playable_and_a_wall_blocks_the_village_route() {
@@ -160,19 +217,19 @@ mod tests {
         assert_eq!(nav.recover(-52_200, 438_400), (-52_200, 438_400));
         let pos = nav.recover(i32::MAX, i32::MIN);
         assert!(nav.free(pos.0, pos.1));
-        assert_eq!(pos, (4_025_000, -3_690_000));
+        assert_eq!(pos, (X.1, Z.0));
     }
 
     #[test]
     fn map_arrivals_are_bounded_and_have_free_spawn_points() {
         let nav = Navigation::load();
-        assert_eq!(arrival(1), Some((125_000, -990_000)));
+        assert_eq!(arrival(1), Some((562_500, -4_455_000)));
         assert_eq!(arrival(u8::MAX), None);
         assert_eq!(arrival(6), Some((-23_700, 31_400)));
-        assert_eq!(arrival(11), Some((-932_500, 3_835_000)));
-        assert_eq!(arrival(12), Some((-933_700, 3_818_600)));
-        assert_eq!(arrival(13), Some((-1_433_400, 967_000)));
-        assert_eq!(arrival(14), Some((-3_035_000, 785_000)));
+        assert_eq!(arrival(11), Some((-4_196_250, 17_257_500)));
+        assert_eq!(arrival(12), Some((-4_197_450, 17_241_100)));
+        assert_eq!(arrival(13), Some((-6_543_400, 4_327_000)));
+        assert_eq!(arrival(14), Some((-13_657_500, 3_532_500)));
         for route in 0..15 {
             let point = arrival(route).unwrap();
             assert_eq!(nav.recover(point.0, point.1), point);
@@ -180,6 +237,18 @@ mod tests {
         let (x, z) = arrival(4).unwrap();
         let blocked = nav.advance(x + 800, z, 400, 0);
         assert_eq!(blocked, (x + 800, z));
+    }
+
+    #[test]
+    fn existing_saves_follow_their_map_locations() {
+        for (route, &(x, z)) in LEGACY_ARRIVALS.iter().enumerate() {
+            assert_eq!(Some(expand_saved_position(x, z)), arrival(route as u8));
+        }
+        assert_eq!(expand_saved_position(130, 0), (130, 0));
+        assert_eq!(
+            expand_saved_position(-500_000, 600_000),
+            (-2_250_000, 2_700_000)
+        );
     }
 
     #[test]

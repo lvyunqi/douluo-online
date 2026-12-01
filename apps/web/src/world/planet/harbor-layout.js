@@ -5,6 +5,7 @@ export const harbor = {
   quay: { start: 148, end: 168, halfWidth: 11, top: 1.62 },
   pier: { start: 165, end: 202, halfWidth: 2.9, top: 1.62 },
   shore: 173,
+  channelEnd: 1200,
   z: -12,
   arrival: 164,
 };
@@ -24,11 +25,11 @@ function channel(east) {
 export function harborGround(east, south, ground, plateau) {
   const { quay, shore } = harbor;
   const across = Math.abs(south - channel(east));
-  const weight = smoothstep(36, 51, east) * (1 - smoothstep(213, 270, east)) *
-    (1 - smoothstep(13, 74, across));
+  const weight = smoothstep(36, 51, east) * (1 - smoothstep(850, harbor.channelEnd, east)) *
+    (1 - smoothstep(13, 100, across));
   if (!weight) return ground;
   const descent = lerp(plateau, quay.top - 0.14, smoothstep(48, quay.start, east));
-  const seabed = 0.35 * Math.max(0, east - shore);
+  const seabed = Math.min(35, 0.35 * Math.max(0, east - shore));
   return lerp(ground, descent - seabed, weight);
 }
 

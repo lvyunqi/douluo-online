@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { destinations, outerGround, ORIGIN_Z } from "../src/world/planet/ground-chart.js";
+import { destinations, GATE_ROAD_JOIN, outerGround, ORIGIN_Z } from "../src/world/planet/ground-chart.js";
 
 const links = [
   ["shrek", "forest"], ["forest", "xingluo"], ["xingluo", "white-tiger"],
@@ -8,8 +8,16 @@ const links = [
   ["oak", "mingdu"], ["dragon", "far-north"],
 ];
 const STEP = 128;
-const MIN_X = -57_344, MIN_Z = -30_720;
-const COLS = 730, ROWS = 442;
+const PADDING = 25_600;
+const destinationsOnChart = [...destinations.values()];
+const eastings = destinationsOnChart.map(({ x }) => x);
+const southings = destinationsOnChart.map(({ z }) => z);
+const MIN_X = Math.floor((Math.min(...eastings) - PADDING) / STEP) * STEP;
+const MAX_X = Math.ceil((Math.max(...eastings) + PADDING) / STEP) * STEP;
+const MIN_Z = Math.floor((Math.min(...southings) - PADDING) / STEP) * STEP;
+const MAX_Z = Math.ceil((Math.max(...southings) + PADDING) / STEP) * STEP;
+const COLS = (MAX_X - MIN_X) / STEP + 1;
+const ROWS = (MAX_Z - MIN_Z) / STEP + 1;
 const heights = new Float32Array(COLS * ROWS).fill(NaN);
 const neighbours = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 const xAt = (index) => MIN_X + (index % COLS) * STEP;
@@ -112,7 +120,7 @@ function withGrades(path) {
 }
 
 function entry(id) {
-  if (id === "shrek") return [3380, ORIGIN_Z];
+  if (id === "shrek") return [GATE_ROAD_JOIN, ORIGIN_Z];
   const { x, z } = destinations.get(id);
   return [x, z];
 }

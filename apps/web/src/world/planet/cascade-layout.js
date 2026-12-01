@@ -1,7 +1,13 @@
 import { lerp, smoothstep } from "../../reference/majo-world/core/util.js";
+import { chartPosition, MAP_ORIGIN_EAST, MAP_ORIGIN_NORTH, ORIGIN_X, ORIGIN_Z, places } from "./coordinates.js";
 
+const castle = places.find(({ id }) => id === "haotian");
+const [castleX, castleZ] = chartPosition(castle.east, castle.north);
+const eastOffset = -86, southOffset = 254;
+const sourceX = ORIGIN_X + castle.east - MAP_ORIGIN_EAST + eastOffset;
+const sourceZ = ORIGIN_Z + MAP_ORIGIN_NORTH - castle.north + southOffset;
 export const haotianCascade = {
-  x: -7462, z: -14284,
+  x: castleX + eastOffset, z: castleZ + southOffset,
   // [distance to lip, surface elevation, half width], in metres.
   creek: [[-58, 850.3, 0], [-46, 846.2, 1.9], [-34, 843.7, 2.2],
     [-18, 843, 2.4], [-4, 842.1, 2.6], [0.6, 841.8, 2.6]],
@@ -20,6 +26,15 @@ const { x: lipX, z: lipZ, creek, pool } = haotianCascade;
 const [crest, lip, halfWidth] = creek.at(-1);
 export const poolXScale = 1.12;
 export const poolZScale = 0.91;
+
+// Keep the short creek and its banks fitted to the authored fall dimensions.
+export function cascadeRelief(x, z, height, sample) {
+  const u = x - lipX, v = z - lipZ;
+  if (Math.abs(u) >= 180 || Math.abs(v) >= 110) return height;
+  const weight = 1 - smoothstep(1, 2, Math.hypot(u / 90, v / 55));
+  return weight ? lerp(height, sample(castle.east + eastOffset + u, castle.north - southOffset - v,
+    sourceX + u, sourceZ + v), weight) : height;
+}
 
 export function poolEdgeScale(x, z) {
   // Third harmonics make a stable, scalloped shoreline.

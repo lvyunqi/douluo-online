@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "../../../demo/node_modules/playwright-core/index.mjs";
-import { chartPosition, destinations } from "../src/world/planet/ground-chart.js";
+import { AUTHORED_CORE, GATE_ROAD_JOIN, chartPosition, destinations } from "../src/world/planet/ground-chart.js";
+import { CONTINENT_SCALE } from "../src/world/planet/coordinates.js";
 import { harbor } from "../src/world/planet/harbor-layout.js";
 import { snowLine } from "../src/world/planet/biome.js";
 import { haotianCascade } from "../src/world/planet/cascade-layout.js";
+import { roads } from "../src/world/planet/roads.js";
 
 const base = process.env.DOULUO_URL || "http://127.0.0.1:5179/";
 const output = resolve(import.meta.dirname, "../../../artifacts/map-qa");
@@ -101,15 +103,25 @@ try {
   assert.ok(["worker", "cache"].includes(cold), `Unexpected terrain source: ${cold}`);
   console.log("field", cold);
   if (process.env.DOULUO_VERIFY_CONTINENT) {
-    const seam = await page.evaluate(() => {
+    const seam = await page.evaluate(({ start, join }) => {
       const lab = window.assetLab;
-      return { above: lab.sample(2560.1, 62).h, below: lab.sample(2559.9, 62).h,
-        crossing: lab.probeMove(2448, 62, 240, 0), gate: lab.select("gate").geography };
-    });
+      const heights = [];
+      const z = lab.select("gate").position[2];
+      for (let x = start; x < join; x += 16) heights.push(lab.sample(x, z).h);
+      heights.push(lab.sample(join, z).h);
+      return { above: lab.sample(2560.1, z).h, below: lab.sample(2559.9, z).h,
+        joinGap: Math.abs(lab.sample(start + 0.1, z).h - lab.sample(start - 0.1, z).h),
+        crossing: lab.probeMove(2448, z, 240, 0), gate: lab.snapshot().geography, heights,
+        trunk: lab.sample(join, z).road };
+    }, { start: AUTHORED_CORE, join: GATE_ROAD_JOIN });
     assert.ok(Math.abs(seam.above - seam.below) < 0.1);
+    assert.ok(seam.joinGap < 0.1);
     assert.ok(seam.crossing.to[0] > 2560);
     assert.ok(seam.crossing.to[1] > 0);
     assert.deepEqual([seam.gate.east, seam.gate.north], [14100, 2250]);
+    assert.ok(seam.heights.every((height, i) => height > 0 && (!i || Math.abs(height - seam.heights[i - 1]) < 3)));
+    assert.ok(seam.trunk < 0.05);
+    const gate = destinations.get("shrek");
     for (const id of ["causeway", "world-forest", "world-tiandou", "world-lingdou", "world-xingluo", "world-mingdu"]) {
       const region = await page.evaluate((id) => {
         const lab = window.assetLab;
@@ -121,6 +133,14 @@ try {
       assert.ok(region.terrain.drawn > 0);
       assert.ok(region.flora.grassTriangles > 0);
       if (id === "world-forest") assert.ok(region.woodland.trees > 30);
+      const destination = id.startsWith("world-") && destinations.get(id.slice(6));
+      if (destination) {
+        const { east, north } = destination;
+        const [x, , z] = region.position;
+        assert.equal(x - gate.x, (east - gate.east) * CONTINENT_SCALE);
+        assert.equal(z - gate.z, (gate.north - north) * CONTINENT_SCALE);
+        assert.deepEqual([region.geography.east, region.geography.north], [east, north]);
+      }
       if (process.env.DOULUO_VERIFY_DISTRICTS && /^world-(?!forest)/.test(id)) {
         assert.equal(region.district?.id, id.slice(6));
         assert.ok(region.district.buildings > 8);
@@ -177,6 +197,8 @@ try {
   }
   if (process.env.DOULUO_VERIFY_HARBOR) {
     const { x, z } = destinations.get("dongyang");
+    const dock = destinations.get("dongyang-harbor");
+    assert.deepEqual([dock.x - x, dock.z - z], [harbor.arrival, harbor.z]);
     const result = await page.evaluate(({ x, z, pier }) => {
       const lab = window.assetLab;
       lab.select("world-dongyang-harbor");
@@ -214,11 +236,13 @@ try {
         return lab.step(1);
       }, id);
       assert.equal(view.district?.id, "haotian");
-      const [low, high] = id === "haotian-pass" ? [800, 830] : [765, 820];
-      assert.ok(view.position[1] > low && view.position[1] < high);
+      assert.ok(view.position[1] > 760 && view.position[1] < ridge.h);
       assert.equal(view.terrain.footingSize, 80);
       if (id === "haotian-pass") {
-        const [x, , z] = view.position;
+        const [x, y, z] = view.position;
+        const [roadX, roadZ, elevation] = roads.find(({ to }) => to === "haotian").points.at(-5);
+        assert.deepEqual([x, z], [roadX, roadZ]);
+        assert.ok(Math.abs(y - elevation / 10) < 3);
         const road = await page.evaluate(([x, z]) => window.assetLab.sample(x, z).road, [x, z]);
         assert.ok(road < 0.05);
       }
@@ -230,6 +254,9 @@ try {
     assert.deepEqual(errors, []);
   }
   if (process.env.DOULUO_VERIFY_CASCADE) {
+    const falls = destinations.get("haotian-falls");
+    const fortress = destinations.get("haotian");
+    assert.deepEqual([falls.x - fortress.x, falls.z - fortress.z], [-70, 266]);
     const result = await page.evaluate(({ x, z, pool, creek }) => {
       const lab = window.assetLab;
       lab.select("haotian-falls");
@@ -241,6 +268,7 @@ try {
         bank: lab.sample(x + pool.offset, z + pool.radius + 6) };
     }, haotianCascade);
     assert.equal(result.start.terrain.footingSize, 80);
+    assert.deepEqual([result.start.position[0], result.start.position[2]], [falls.x, falls.z]);
     assert.equal(result.start.cascade.meshes, 5);
     assert.ok(result.start.cascade.triangles <= 246);
     assert.ok(Math.abs(result.later.cascade.seconds - result.start.cascade.seconds - 1) < 1e-6);

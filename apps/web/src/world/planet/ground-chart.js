@@ -1,25 +1,21 @@
 import { fbm, lerp, noise2, smoothstep } from "../../reference/majo-world/core/util.js";
 import { continentalHeight } from "./continent.js";
-import { CHART_NORTH_Z0, places, tileAddress, toSphere } from "./coordinates.js";
+import { chartEast, chartNorth, chartPosition, MAP_ORIGIN_EAST, MAP_ORIGIN_NORTH,
+  ORIGIN_X, ORIGIN_Z, places, tileAddress, toSphere } from "./coordinates.js";
 import { harbor, harborGround } from "./harbor-layout.js";
-import { cascadeArrival } from "./cascade-layout.js";
+import { cascadeArrival, cascadeRelief } from "./cascade-layout.js";
 
-export const ORIGIN_X = 2224;
-export const ORIGIN_Z = 62;
-const GATE_EAST = 14100;
-const GATE_NORTH = CHART_NORTH_Z0 - ORIGIN_Z;
+export { chartPosition, ORIGIN_X, ORIGIN_Z };
 export const AUTHORED_CORE = 2370;
+export const GATE_ROAD_START = 2280;
+export const [GATE_ROAD_JOIN] = chartPosition(15_256, MAP_ORIGIN_NORTH);
+const GATE_ROAD_END = GATE_ROAD_JOIN + 180;
 // Route indices are part of the guest protocol. Append new destinations.
 const routes = ["shrek", "forest", "tiandou", "lingdou", "xingluo", "mingdu", "meadow",
   "dragon", "haotian", "white-tiger", "oak", "dongyang", "dongyang-harbor", "haotian-falls", "far-north"];
 
-export function chartPosition(east, north) {
-  return [ORIGIN_X + east - GATE_EAST, ORIGIN_Z + GATE_NORTH - north];
-}
-
 export function chartLocation(x, z) {
-  const east = GATE_EAST + x - ORIGIN_X;
-  const north = GATE_NORTH + ORIGIN_Z - z;
+  const east = chartEast(x), north = chartNorth(z);
   return { east, north, tile: tileAddress(toSphere(east, north)) };
 }
 
@@ -36,12 +32,12 @@ export const destinations = new Map(
     const dock = id === "dongyang-harbor";
     const place = places.find((entry) => entry.id === (dock ? "dongyang" : id));
     if (dock) {
-      const east = place.east + harbor.arrival, north = place.north - harbor.z;
-      const [x, z] = chartPosition(east, north);
-      return [id, { id, atlasId: "dongyang", name: "东阳港", detail: "东阳城 · 海港", x, z, east, north, route }];
+      const [centerX, centerZ] = chartPosition(place.east, place.north);
+      const x = centerX + harbor.arrival, z = centerZ + harbor.z;
+      return [id, { id, atlasId: "dongyang", name: "东阳港", detail: "东阳城 · 海港", x, z, route, ...chartLocation(x, z) }];
     }
-    const east = route === 0 ? GATE_EAST : place.east;
-    const north = route === 0 ? GATE_NORTH : place.north;
+    const east = route === 0 ? MAP_ORIGIN_EAST : place.east;
+    const north = route === 0 ? MAP_ORIGIN_NORTH : place.north;
     const [x, z] = chartPosition(east, north);
     return [id, { ...place, east, north, x, z, route }];
   }),
@@ -49,14 +45,17 @@ export const destinations = new Map(
 const port = destinations.get("dongyang");
 let portPlateau;
 
+function groundRelief(base, x, z) {
+  return base < 0 ? base * (1 - 0.56 * smoothstep(-24, -150, base))
+    : base + smoothstep(-30, 35, base) * (27 * fbm(x / 540, z / 540, 4) + 2 * noise2(x / 28, z / 28));
+}
+
 // Pull the outer terrain into the chart using the same coastline and relief as
 // the atlas. A short causeway continues east from the hand-authored map.
 export function outerGround(x, z) {
-  const east = GATE_EAST + x - ORIGIN_X;
-  const north = GATE_NORTH + ORIGIN_Z - z;
+  const east = chartEast(x), north = chartNorth(z);
   const base = continentalHeight(east, north);
-  let h = base < 0 ? base * (1 - 0.56 * smoothstep(-24, -150, base))
-    : base + smoothstep(-30, 35, base) * (27 * fbm(x / 540, z / 540, 4) + 2 * noise2(x / 28, z / 28));
+  let h = groundRelief(base, x, z);
   if (base >= 0) for (const place of destinations.values()) {
     if (!place.route || place.atlasId) continue;
     const dx = x - place.x, dz = z - place.z;
@@ -67,19 +66,29 @@ export function outerGround(x, z) {
     h = lerp(h, Math.max(6, plateau), flat * (place.id === "forest" ? 0.72 : 1));
   }
   const dx = x - port.x, dz = z - port.z;
-  if (dx > 36 && dx < 270 && Math.abs(dz + 6) < 80) {
+  if (dx > 36 && dx < harbor.channelEnd && Math.abs(dz - harbor.z) < 110) {
     portPlateau ??= Math.max(6, continentalHeight(port.east, port.north));
     h = harborGround(dx, dz, h, portPlateau);
   }
-  return h;
+  return cascadeRelief(x, z, h, legacyRelief);
 }
+
+const legacyRelief = (east, north, x, z) => groundRelief(continentalHeight(east, north), x, z);
 
 export function extensionWeight(x, z) {
   return smoothstep(AUTHORED_CORE, 3510, Math.max(Math.abs(x), Math.abs(z)));
 }
 
 export function causeway(x, z) {
-  if (x <= 2280 || x >= 3560) return 0;
-  const shoulder = smoothstep(2280, 2380, x) * smoothstep(3560, 3300, x);
-  return shoulder * smoothstep(38, 9, Math.abs(z - ORIGIN_Z));
+  if (x <= GATE_ROAD_START || x >= GATE_ROAD_END) return 0;
+  const shoulder = smoothstep(GATE_ROAD_START, 2380, x) * smoothstep(GATE_ROAD_END, GATE_ROAD_JOIN, x);
+  const reach = lerp(38, 500, smoothstep(AUTHORED_CORE, 2900, x));
+  return shoulder * smoothstep(reach, 9, Math.abs(z - ORIGIN_Z));
+}
+
+const joinHeight = outerGround(GATE_ROAD_JOIN, ORIGIN_Z);
+export const causewayHeight = (x) => lerp(17, joinHeight, smoothstep(AUTHORED_CORE, GATE_ROAD_JOIN, x));
+
+export function causewayDistance(x, z) {
+  return x > GATE_ROAD_START && x < GATE_ROAD_END ? Math.abs(z - ORIGIN_Z) : Infinity;
 }

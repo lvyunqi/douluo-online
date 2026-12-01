@@ -2,7 +2,7 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { installStyle, applyScale } from "../../reference/majo-world/ui/style.js";
 import "../map-hud.js";
-import { CIRCUMFERENCE, RADIUS, places, toSphere, tileAddress } from "./coordinates.js";
+import { CIRCUMFERENCE, CONTINENT_SCALE, RADIUS, places, toSphere, tileAddress } from "./coordinates.js";
 import { continentalHeight } from "./continent.js";
 import { PlanetTerrain } from "./terrain.js";
 import { chartLocation, destinations } from "./ground-chart.js";
@@ -10,7 +10,7 @@ import { roads } from "./roads.js";
 
 const el = (id) => document.getElementById(id);
 const root = el("atlas"), canvas = el("planet");
-const camera = new T.PerspectiveCamera(43, 1, 0.0003, 9);
+const camera = new T.PerspectiveCamera(43, 1, 0.0003, 12);
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 const scene = new T.Scene();
 scene.background = new T.Color("#182940");
@@ -66,7 +66,7 @@ const controls = new OrbitControls(camera, canvas);
 controls.enablePan = false;
 controls.enableDamping = true;
 controls.minDistance = 1.013;
-controls.maxDistance = 3.8;
+controls.maxDistance = 7;
 controls.rotateSpeed = 0.39;
 controls.zoomSpeed = 0.63;
 
@@ -88,6 +88,12 @@ const projected = new T.Vector3(), viewFrom = new T.Vector3(), viewTo = new T.Ve
 const rotation = new T.Quaternion(), currentRotation = new T.Quaternion();
 const center = new T.Vector3(1, 0, 0);
 
+function overviewZoom(distance) {
+  const radius = 1.014;
+  const angularSlope = radius / Math.sqrt(distance * distance - radius * radius);
+  return 0.79 * Math.min(1, camera.aspect) * Math.tan(T.MathUtils.degToRad(camera.fov * 0.5)) / angularSlope;
+}
+
 function select(id, animate = true) {
   const marker = markers.find((place) => place.id === id);
   if (!marker && id !== "continent" && id !== "globe") throw new RangeError("Unknown planet location");
@@ -102,15 +108,17 @@ function select(id, animate = true) {
   el("enter-harbor").hidden = id !== "dongyang";
   el("enter-falls").hidden = id !== "haotian";
   viewTo.copy(marker?.unit ?? center);
-  const distance = id === "globe" ? 3.35 : marker ? 1.062 :
-    1 + Math.max(0.57, 0.38 * height / width);
+  const distance = id === "globe" ? 3.35 : marker ? 1.062 : 6.7;
+  const zoom = marker ? 1 : overviewZoom(distance);
   if (animate) {
     viewFrom.copy(camera.position).normalize();
     rotation.setFromUnitVectors(viewFrom, viewTo);
-    motion = { start: performance.now(), from: camera.position.length(), distance };
+    motion = { start: performance.now(), from: camera.position.length(), distance, fromZoom: camera.zoom, zoom };
   } else {
     motion = null;
     camera.position.copy(viewTo).multiplyScalar(distance);
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
     controls.update();
   }
   requestDraw();
@@ -122,6 +130,8 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(width, height, false);
   camera.aspect = width / Math.max(1, height);
+  if (!motion && (selected === "globe" || selected === "continent") && camera.position.length() >= 1.5)
+    camera.zoom = overviewZoom(camera.position.length());
   camera.updateProjectionMatrix();
   applyScale(root);
   if (playing) requestDraw();
@@ -133,6 +143,8 @@ function draw(now) {
     const t = T.MathUtils.smoothstep(now - motion.start, 0, 500);
     currentRotation.identity().slerp(rotation, t);
     camera.position.copy(viewFrom).applyQuaternion(currentRotation).multiplyScalar(T.MathUtils.lerp(motion.from, motion.distance, t));
+    camera.zoom = T.MathUtils.lerp(motion.fromZoom, motion.zoom, t);
+    camera.updateProjectionMatrix();
     if (t >= 1) motion = null;
   }
   controls.update();
@@ -185,7 +197,7 @@ select(places.some(({ id }) => id === initialPlace) ? initialPlace : "continent"
 void import("../../ui-fonts.css");
 
 function snapshot() {
-  return { ready, selected, radius: RADIUS, circumference: CIRCUMFERENCE,
+  return { ready, selected, radius: RADIUS, circumference: CIRCUMFERENCE, continentScale: CONTINENT_SCALE,
     camera: camera.position.toArray(), tiles: terrain.stats(), roads: roads.length };
 }
 
@@ -193,7 +205,7 @@ window.planetLab = {
   list: () => places.map(({ id, name, east, north }) => ({ id, name, east, north })),
   select: (id) => select(id, false),
   sample(east, north) {
-    if (!Number.isFinite(east) || !Number.isFinite(north) || Math.hypot(east, north) > CIRCUMFERENCE / 2)
+    if (!Number.isFinite(east) || !Number.isFinite(north) || Math.hypot(east, north) > CIRCUMFERENCE / (2 * CONTINENT_SCALE))
       throw new RangeError("Map coordinates are outside the antipode");
     const point = toSphere(east, north);
     return { point, tile: tileAddress(point), height: continentalHeight(east, north) };
