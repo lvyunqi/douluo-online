@@ -45,7 +45,15 @@
       <nav id="game-menu" aria-label="游戏菜单" hidden>
         <button id="game-menu-toggle" type="button" aria-label="展开游戏菜单" aria-controls="game-menu-actions" aria-expanded="false">
           <svg class="game-menu-diamond" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-            <path d="M14 1 22.5 14 14 27 5.5 14Z" />
+            <defs>
+              <linearGradient id="menu-diamond-light" x1="20%" y1="0%" x2="70%" y2="100%">
+                <stop offset="0" stop-color="#fff" />
+                <stop offset="1" stop-color="#e1ebef" />
+              </linearGradient>
+            </defs>
+            <path fill="url(#menu-diamond-light)" d="M14 1 22.5 14 14 27 5.5 14Z" />
+            <path fill="#9cb3bf" fill-opacity=".48" d="M14 1 22.5 14 14 27 12.5 13Z" />
+            <path fill="#b4c8ce" fill-opacity=".24" d="M5.5 14 12.5 13 14 27Z" />
           </svg>
         </button>
         <div id="game-menu-actions" inert>

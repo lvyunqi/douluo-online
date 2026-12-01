@@ -42,11 +42,14 @@
 }
 
 #game-menu-toggle .game-menu-diamond {
-  width: 28px;
-  height: 28px;
-  fill: #fff;
-  filter: drop-shadow(0 2px 4px #0009);
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 1px 2px #14202c90);
   transition: transform .3s cubic-bezier(.2, .75, .24, 1);
+}
+
+@media (pointer: coarse), (max-height: 460px) {
+  #game-menu-toggle .game-menu-diamond { width: 18px; height: 18px; }
 }
 
 #game-menu-toggle[aria-expanded="true"] .game-menu-diamond { transform: rotate(90deg); }
