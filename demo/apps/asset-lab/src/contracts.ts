@@ -1,5 +1,5 @@
 import type { ResourceScope } from "@worldforge/web";
-import type { PerspectiveCamera, Scene } from "three";
+import type { Object3D, PerspectiveCamera, Scene } from "three";
 import type { ValleyLocomotionPose } from "../../web/src/avatar/valley-rig";
 
 export type Value = number | string | boolean;
@@ -52,6 +52,7 @@ export interface Sample {
 }
 
 export interface Specimen {
+  contactAnchor?: Object3D;
   select?(): void | Promise<void>;
   apply?(values: Values, patch: Values): void;
   sample?(sample: Sample): void;

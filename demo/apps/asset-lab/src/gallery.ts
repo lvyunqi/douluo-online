@@ -138,8 +138,24 @@ export class Gallery<Shared> {
       };
       this.platforms.setMatrixAt(index, position.makeTranslation(x, -0.8, z));
       this.platforms.setColorAt(index, neutral);
-      size.set(Math.min(31, half * 1.65), 1, Math.min(23, half * 1.28));
-      contacts.setMatrixAt(index, position.makeScale(size.x, size.y, size.z).setPosition(x, 0.05, z));
+      const anchor = stall.instance?.contactAnchor;
+      if (anchor) {
+        const previous = new Vector3(Infinity, Infinity, Infinity);
+        let visible = false;
+        common.beforeDraw(() => {
+          if (visible === anchor.visible && previous.equals(anchor.position)) return;
+          visible = anchor.visible;
+          previous.copy(anchor.position);
+          position.makeScale(visible ? half * .85 : 0, 1, visible ? half * .62 : 0);
+          contacts.setMatrixAt(index, position.setPosition(previous.x, previous.y + .05, previous.z));
+          contacts.instanceMatrix.addUpdateRange(index * 16, 16);
+          contacts.instanceMatrix.needsUpdate = true;
+        });
+        contacts.setMatrixAt(index, position.makeScale(0, 1, 0).setPosition(x, .05, z));
+      } else {
+        size.set(Math.min(31, half * 1.65), 1, Math.min(23, half * 1.28));
+        contacts.setMatrixAt(index, position.makeScale(size.x, size.y, size.z).setPosition(x, .05, z));
+      }
       stall.instance?.apply?.(stall.values, stall.values);
       this.samples.push(stall);
       this.registry.set(definition.id, stall);

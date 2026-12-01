@@ -180,6 +180,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
       avatar.expression.set(blink, expression === "smile" || expression === "joy" ? 1 : 0);
     }
     return {
+      contactAnchor: gaitPreview ? avatar.group : undefined,
       select() {
         selected = true;
         requestPaint();
