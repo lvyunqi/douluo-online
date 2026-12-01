@@ -50,7 +50,23 @@ export const floraSystem = {
     const farModels = { shroom: buildFarParts('shroom') };
 
     // ---- placement
-    const raw = scatter(W, Q.density ?? 1);
+    const density = Q.density ?? 1;
+    const placementDensity = G.floraPlacementDensity ?? density;
+    const raw = scatter(W, placementDensity);
+    // Keep the same solid props on every client. Thin decorative instances after placement.
+    if (density < placementDensity) {
+      const keep = density / placementDensity;
+      for (const [key, instances] of raw) {
+        if (SPECIES[key]?.kind !== 'plant') continue;
+        let write = 0;
+        for (let read = 0; read < instances.length; read += STRIDE) {
+          if (instances[read + STRIDE - 1] > keep) continue;
+          if (write !== read) instances.copyWithin(write, read, read + STRIDE);
+          write += STRIDE;
+        }
+        instances.length = write;
+      }
+    }
     let total = 0;
     for (const [key, arr] of raw) {
       const def = SPECIES[key];

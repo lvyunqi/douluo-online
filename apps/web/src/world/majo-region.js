@@ -27,6 +27,7 @@ import { createFlightEffects } from "./flight-effects.js";
 export { ORIGIN_X, ORIGIN_Z, chartLocation, destinations };
 const dongyang = destinations.get("dongyang");
 const dock = destinations.get("dongyang-harbor");
+const lowScenery = new Set(["bench", "log-pile", "barrel", "fence", "haystack", "hay-bale", "fold-wall", "shore-rock"]);
 
 export function mapPosition(out, x, z, feet = -Infinity) {
   const px = ORIGIN_X - z;
@@ -143,6 +144,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   Object.assign(G, {
     scene, camera, renderer, world, mode: "play",
     quality: mobile ? handheld : desktop,
+    floraPlacementDensity: desktop.density,
     terrainField: prepareTerrainField(workerFinished),
     params: {}, settings: {}, state: { flags: {}, playTime: 0 },
     player: { pos: new T.Vector3(), vel: new T.Vector3(), speed: 0 },
@@ -257,7 +259,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         for (const shape of shapes) {
           const { x, z, box, hw, hd, r, rot, y0, y1, top, thick } = shape;
           if (shape.dead) continue;
-          if (shape.tag === "flora") continue;
+          if (shape.tag === "flora" && !shape.prop) continue;
           const nx = Math.round((z - ORIGIN_Z) * 100), nz = Math.round((ORIGIN_X - x) * 100);
           const slab = shapes === world.platforms;
           const low = slab ? top - thick : y0;
@@ -275,13 +277,14 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     cameraClearance,
     navigationWalls() {
       return world.colliders.filter((wall) => {
-        if (wall.dead || wall.tag === "flora" || wall.tag === "district") return false;
+        if (wall.dead || wall.tag === "district" || (wall.tag === "flora" && !wall.prop)) return false;
         const ground = world.heightAt(wall.x, wall.z);
-        return wall.y1 > ground + 0.65 && wall.y0 < ground + 1.74;
-      }).map(({ x, z, box, hw, hd, rot, r }) => ({
+        const low = wall.prop || lowScenery.has(wall.tag);
+        return wall.y1 > ground + (low ? 0.2 : 0.65) && wall.y0 < ground + 1.74;
+      }).map(({ x, z, box, hw, hd, rot, r, prop, tag }) => ({
         x: z - ORIGIN_Z, z: ORIGIN_X - x,
         halfX: box ? hw : r, halfZ: box ? hd : 0,
-        yaw: box ? (rot || 0) + Math.PI / 2 : 0,
+        yaw: box ? (rot || 0) + Math.PI / 2 : 0, prop: prop ?? tag,
       }));
     },
     stats() {
@@ -314,6 +317,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       position.z = z;
       position.y = world.groundAt(x, z, y);
       world.resolveCollisions(position, 0.32, 1.74);
+      woodland.resolveCollisions(position, 0.32, 1.74);
       position.y = world.groundAt(position.x, position.z, y);
     },
   };

@@ -325,6 +325,8 @@ function fenceRun(site, x0, z0, x1, z1, m = WD.old, post = 2.4) {
       const xn = x0 + (x1 - x0) * (k + 1) / n, zn = z0 + (z1 - z0) * (k + 1) / n, yn = site.h(xn, zn);
       // split rails: rough six-sided poles, a little sag and twist each
       for (const hy of [0.45, 0.88]) site.add(T < 2 ? rod(x, y + hy, z, xn, yn + hy - 0.02, zn, 0.055, m, 6) : beam(x, y + hy, z, xn, yn + hy, zn, 0.07, 0.09, m));
+      site.colBox((x + xn) / 2, (z + zn) / 2, L / (2 * n), 0.07,
+        Math.atan2(z - zn, xn - x), Math.min(y, yn) - 0.12, Math.max(y, yn) + 0.94, 'fence');
     }
   }
 }
@@ -337,6 +339,7 @@ function stack(site, x, z, ry, n, len) { // log pile: bark-dark logs, pale cut e
     if (T < 2) for (const s of [-1, 1]) { const e = cyl(rr - 0.015, rr - 0.015, 0.02, WD.light, lx, ly, dz + s * (len / 2 + 0.005), 9); e.rotation.x = Math.PI / 2; g.add(e); }
   }
   for (const s of [-1, 1]) g.add(rod(s * (n * 0.19 + 0.12), -0.2, 0, s * (n * 0.19 + 0.16), 1.0, 0, 0.05, WD.old, 5));
+  site.colBox(x, z, n * 0.19 + 0.05, len / 2, ry, y - 0.1, y + 1.03, 'log-pile');
   return g;
 }
 /** haystack: a bellied rick on a low drum, a darker thatched cap, a pole through the top and two bands of rope */
@@ -348,6 +351,7 @@ function hay(site, x, z, s = 1) {
   const c = new THREE.Mesh(new THREE.LatheGeometry(cap, seg), RF.thatch); c.position.set(x, y - 0.05, z); c.castShadow = c.receiveShadow = true; site.add(c);
   site.add(rod(x, y + 2.6 * s, z, x + 0.05, y + 3.4 * s, z, 0.05, WD.old, 5));
   if (T < 2) for (const by of [1.1, 1.75]) site.add(torus((by < 1.5 ? 1.6 : 1.3) * s, 0.025, M.rope(), x, y - 0.05 + by * s, z, 4, 20)).rotation.x = Math.PI / 2;
+  site.colCyl(x, z, 1.5 * s, y - 0.12, y + 2.7 * s, 'haystack');
 }
 
 // ---------------------------------------------------------------- large
@@ -818,12 +822,15 @@ function bridgeRuin(site, r) {
       // parapets of coping stones, one fallen gap
       for (const s of [-1, 1]) for (let j = 0; j < 8; j++) {
         if (s > 0 && j === 5) continue;
-        block(site.root, ST.old, x - 6 + 0.75 + j * 1.5, top + 0.35, s * 1.35, 1.46, 0.7, 0.32, 0, 0.05);
+        const railX = x - 6 + 0.75 + j * 1.5;
+        block(site.root, ST.old, railX, top + 0.35, s * 1.35, 1.46, 0.7, 0.32, 0, 0.05);
+        site.colBox(railX, s * 1.35, 0.73, 0.16, 0, top, top + 0.7, 'bridge-rail');
       }
       site.platBox(x, 0, 6, 1.4, 0, top, 1);
     } else {
       // stump of the pier, coursed, and fallen voussoirs in the water
       coursedPier(site.root, ST.grey, x + 5.5, -3, 0, 2.0, 3.0, top + 3, T, jr, true);
+      site.colBox(x + 5.5, 0, 1, 1.5, 0, -3, top - 0.5);
       for (let k = 0; k < 7; k++) {
         const vx = x + (r() - 0.5) * 8, vy = -1.6 + r() * 0.8, vz = (r() - 0.5) * 5, ry = r() * 3, rx = r(), rz = r();
         const v = new THREE.Mesh(voussoirGeo(half, 0.62, 19, k % 5, 3.0), ST.grey); v.castShadow = v.receiveShadow = true;
@@ -836,6 +843,7 @@ function bridgeRuin(site, r) {
   }
   // the middle pier with pointed cutwaters up- and downstream
   coursedPier(site.root, ST.grey, 0, -3, 0, 2.4, 3.2, top + 3, T, jr);
+  site.colBox(0, 0, 1.2, 1.6, 0, -3, top);
   if (T < 2) for (const s of [-1, 1]) { const cw = cyl(0.01, 1.7, top + 2.6, ST.grey, 0, (top - 3) / 2 + 1.3 - 0.01, s * 1.6, 4); cw.scale.set(1, 1, 0.75); cw.rotation.y = Math.PI / 4; site.add(cw); }
   site.colBox(-6, 0, 6, 1.5, 0, top - 3.2, top);
 }
@@ -845,6 +853,7 @@ function barrel(site, x, y, z, rad, h, m = WD.wood) {
   const prof = [[0, 0], [rad * 0.88, 0], [rad, h * 0.5], [rad * 0.88, h], [0, h]].map(([a, b]) => new THREE.Vector2(a, b));
   const b = new THREE.Mesh(new THREE.LatheGeometry(prof, seg), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; site.add(b);
   if (T < 2) for (const t of [0.18, 0.82]) site.add(torus(rad * (0.88 + 0.12 * Math.sin(t * Math.PI)) + 0.01, 0.025, iron, x, y + h * t, z, 4, seg)).rotation.x = Math.PI / 2;
+  site.colCyl(x, z, rad, y - 0.1, y + h, 'barrel');
 }
 /** a clay flower pot with a clump of herbs or flowers */
 function pot(site, x, y, z, k) {
@@ -857,7 +866,9 @@ function hermitCottage(site, r) {
   fenceRun(site, -6, 4, 4, 7.5); fenceRun(site, 4, 7.5, 6.5, 3);
   stack(site, -4.2, -3.2, 0.2, 5, 2.4);
   for (let k = 0; k < 6; k++) { const x = -3 + k * 1.3, z = 5.2; lmTier() < 2 ? pot(site, x, site.h(x, z), z, k) : site.add(cyl(0.3, 0.24, 0.4, ST.sand, x, site.h(x, z) + 0.2, z, 7)); }
-  put(site, 'sculpt_lm_bench', 3.5, site.h(3.5, 3.2), 3.2, 0.3, 0, 0, 1.6 / 1.9, 1, 1) || B(site, 1.6, 0.45, 0.5, WD.old, 3.5, site.h(3.5, 3.2) + 0.45, 3.2, 0.3); // bench
+  const benchY = site.h(3.5, 3.2);
+  put(site, 'sculpt_lm_bench', 3.5, benchY, 3.2, 0.3, 0, 0, 1.6 / 1.9, 1, 1) || B(site, 1.6, 0.45, 0.5, WD.old, 3.5, benchY + 0.45, 3.2, 0.3);
+  site.colBox(3.5, 3.2, 0.8, 0.25, 0.3, benchY - 0.1, benchY + 0.65, 'bench');
   barrel(site, -5.5, site.h(-5.5, 1), 1, 0.6, 0.75, WD.old); // water butt
 }
 function farmstead(site, ctx, l, r) {
@@ -869,7 +880,9 @@ function farmstead(site, ctx, l, r) {
   stack(site, -5.5, -5, 0.1, 4, 2.6);
   farmCart(site, 8, 4, 0.4);
   // the yard well: a rubble wellhead with its plank lid half off (lm_well b)
-  put(site, 'sculpt_lm_well_b', -4, site.h(-4, 7), 7, 0.6) || site.add(cyl(0.9, 1.0, 0.9, ST.grey, -4, site.h(-4, 7) + 0.45, 7, 12));
+  const wellY = site.h(-4, 7);
+  put(site, 'sculpt_lm_well_b', -4, wellY, 7, 0.6) || site.add(cyl(0.9, 1.0, 0.9, ST.grey, -4, wellY + 0.45, 7, 12));
+  site.colCyl(-4, 7, 0.95, wellY - 0.15, wellY + 0.9, 'well');
 }
 /** a four-wheeled farm cart by the barn: plank bed with side boards, spoked wheels on axles, a drawbar down */
 function farmCart(site, cx, cz, ry) {
@@ -887,6 +900,7 @@ function farmCart(site, cx, cz, ry) {
     }
   }
   g.add(beam(0, 0.7, 1.55, 0, 0.05, 3.2, 0.09, 0.09, WD.dark));   // drawbar resting on the ground
+  site.colBox(cx, cz, 0.98, 1.5, ry, cy - 0.1, cy + 1.15, 'cart');
 }
 function stoneCircle(site, r) {
   for (let k = 0; k < 13; k++) {

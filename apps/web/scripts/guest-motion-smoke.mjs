@@ -331,4 +331,28 @@ for (let n = 0; n < 90; n++) navigation.advance(wall, 17, 0);
 assert.ok(wall.x >= 4_613_200 && wall.x < 4_613_400);
 assert.ok(navigation.free(wall.x, wall.z));
 
+// Authored scenery centers in map centimeters. Each path starts 3 m away.
+for (const [name, x, z, dx, dz] of [
+  ["tree trunk", 724, 6812, 0, 15],
+  ["boulder", -51059, -4014, 15, 0],
+  ["dry-stone wall", 17113, -4540, 14, 5],
+  ["wood fence", 12502, -11384, -4, 14],
+  ["hay bale", -17206, -10079, 15, 0],
+  ["farm cart", 19480, 106819, 15, 0],
+]) {
+  assert.ok(!navigation.free(x, z), name);
+  for (const side of [-1, 1]) {
+    const pos = { x: x + side * dx * 20, z: z + side * dz * 20 };
+    assert.ok(navigation.free(pos.x, pos.z), name);
+    for (let step = 0; step < 40; step++) navigation.advance(pos, -side * dx, -side * dz);
+    assert.ok(side * ((pos.x - x) * dx + (pos.z - z) * dz) > 0, name);
+    assert.ok(navigation.free(pos.x, pos.z), name);
+  }
+}
+
+const farmGate = { x: -29515, z: -6473 };
+assert.ok(!navigation.free(-29777, -6873) && !navigation.free(-29053, -6633));
+for (let step = 0; step < 40; step++) navigation.advance(farmGate, 5, -14);
+assert.deepEqual(farmGate, { x: -29315, z: -7033 });
+
 console.log("Guest prediction, packet jitter, gait changes, distance, sequence wrap and world collision passed.");
