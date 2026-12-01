@@ -11,7 +11,7 @@ import { createRenderQuality, renderDevice } from "./world/render-quality.js";
 const el = (id) => document.getElementById(id);
 
 export async function startGame({
-  lab, touchDevice, fail, progress, connection, network, workerFinished, place, ready,
+  lab, touchDevice, fail, progress, connection, network, workerFinished, ready,
 }) {
   const params = new URLSearchParams(location.search);
   const canvas = el("world"), labels = el("names"), status = el("status");
@@ -329,10 +329,6 @@ export async function startGame({
   const view = Object.hasOwn(map.surveys, initialSurvey) ? map.surveys[initialSurvey] : map.surveys.gate;
   let start = view, bufferedFrame, bufferedCrater;
   arrival = lab ? undefined : map.destinations.get(params.get("region"));
-  if (arrival) {
-    place(arrival.name);
-    document.title = `${arrival.name} · 斗罗大陆`;
-  }
 
   function applyCrater(event, receivedAt) {
     const now = performance.now() / 1000;

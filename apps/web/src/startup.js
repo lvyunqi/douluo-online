@@ -168,9 +168,6 @@ Promise.all([gameModule, firstPaint]).then(([{ startGame }]) => {
       connectionMessage = text;
       update();
     },
-    place(name) {
-      document.getElementById("loading-title").textContent = name;
-    },
     async ready(onEnter) {
       await presentation;
       files.sync();
