@@ -7,13 +7,17 @@ export class Controls {
   keys = new Set();
   constructor(canvas, stick, canPlay) {
     const thumb = stick.lastElementChild;
-    const reset = () => {
+    const resetStick = () => {
       this.stickX = this.stickY = 0;
-      this.stickId = this.orbitId = null;
-      this.keys.clear();
+      this.stickId = null;
       stick.classList.remove("active");
       stick.removeAttribute("style");
       thumb.removeAttribute("style");
+    };
+    const reset = () => {
+      resetStick();
+      this.orbitId = null;
+      this.keys.clear();
     };
     const movement = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/;
     addEventListener("keydown", (e) => {
@@ -25,6 +29,7 @@ export class Controls {
     addEventListener("keyup", (e) => this.keys.delete(e.code));
     addEventListener("blur", reset);
     addEventListener("orientationchange", reset);
+    document.addEventListener("fullscreenchange", reset);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) reset();
     });
@@ -82,16 +87,13 @@ export class Controls {
         this.lastY = py;
       }
     };
-    canvas.onlostpointercapture = (e) => {
-      if (e.pointerId === this.stickId) {
-        this.stickId = null;
-        this.stickX = this.stickY = 0;
-        stick.classList.remove("active");
-        stick.removeAttribute("style");
-        thumb.removeAttribute("style");
-      }
+    const endPointer = (e) => {
+      if (e.pointerId === this.stickId) resetStick();
       if (e.pointerId === this.orbitId) this.orbitId = null;
     };
+    canvas.onpointerup = endPointer;
+    canvas.onpointercancel = endPointer;
+    canvas.onlostpointercapture = endPointer;
     canvas.onwheel = (e) => {
       if (!canPlay()) return;
       e.preventDefault();

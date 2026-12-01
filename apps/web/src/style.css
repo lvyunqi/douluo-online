@@ -80,6 +80,31 @@ canvas,
   font-size: 22px;
 }
 
+#game-fullscreen {
+  position: absolute;
+  z-index: 3;
+  right: calc(78px + env(safe-area-inset-right, 0px));
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid rgba(236, 217, 164, 0.48);
+  border-radius: 10px;
+  background: rgba(10, 15, 30, 0.88);
+  color: var(--ivory);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#game-fullscreen:focus-visible { outline: 2px solid var(--brass-light); outline-offset: 3px; }
+#game-fullscreen:disabled { cursor: wait; }
+
+#game.landscape-fallback #game-fullscreen {
+  right: calc(78px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(28px + env(safe-area-inset-left, 0px));
+}
+
 #map-hud .hud-tracker {
   width: calc(var(--u) * 206);
   margin-top: 0;
