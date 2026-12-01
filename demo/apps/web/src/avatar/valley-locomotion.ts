@@ -316,7 +316,8 @@ export class ValleyGaitRig {
       foot.swinging = !foot.planted;
       if (touchingDown) {
         foot.phase = (pose.phase + i * .5) % 1;
-        foot.liftoff = Math.min(this.settings.stance, foot.phase);
+        // The trailing foot starts its next swing from the landing pose.
+        foot.liftoff = foot.phase;
         foot.start.copy(foot.point);
       }
     }
