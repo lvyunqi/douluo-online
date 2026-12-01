@@ -37,7 +37,7 @@
           <div class="tt"></div>
           <div class="ob"></div>
         </div>
-        <a id="planet-link" href="/planet.html" aria-label="打开斗罗星舆图" aria-haspopup="dialog" aria-controls="game-atlas" aria-expanded="false">
+        <a id="planet-link" href="/planet.html" aria-label="打开斗罗星地图" aria-haspopup="dialog" aria-controls="game-atlas" aria-expanded="false">
           <canvas id="local-minimap" aria-hidden="true"></canvas>
         </a>
         <div id="hud-speed" role="group" aria-label="移动速度"><b id="speed-value">0.0</b> <span>m/s</span></div>
@@ -136,8 +136,10 @@
 
       <footer id="hint" hidden></footer>
 
-      <section id="game-atlas" role="dialog" aria-modal="true" aria-label="斗罗星舆图" hidden>
-        <button id="close-atlas" type="button">返回游戏</button>
+      <section id="game-atlas" role="dialog" aria-modal="true" aria-label="斗罗星地图" hidden>
+        <button id="close-atlas" type="button" aria-label="返回游戏">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m11 6-6 6 6 6M5 12h14" /></svg>
+        </button>
       </section>
       <section id="game-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
         <div class="settings-panel">

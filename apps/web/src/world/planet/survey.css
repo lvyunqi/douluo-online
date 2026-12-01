@@ -2,8 +2,8 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 45%, #23374b, #17273a 49%, #0e1929 87%);
-  color: var(--atlas-ink);
+  background: linear-gradient(158deg, #213544, #101b2b 72%);
+  color: var(--hud-text);
   font-family: var(--atlas-font);
   --atlas-gutter-left: calc(var(--atlas-edge) + env(safe-area-inset-left, 0px));
   --atlas-gutter-right: calc(var(--atlas-edge) + env(safe-area-inset-right, 0px));
@@ -18,18 +18,22 @@
   --atlas-gutter-bottom: var(--atlas-edge);
 }
 
+#atlas-stars,
 #planet,
 #city-markers {
   position: absolute;
   inset: 0;
 }
 
+#atlas-stars,
 #planet {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  touch-action: none;
 }
+
+#atlas-stars { pointer-events: none; }
+#planet { touch-action: none; }
 
 #city-markers { pointer-events: none; isolation: isolate; }
 
@@ -62,12 +66,12 @@
   pointer-events: none;
 }
 
-.atlas-embedded .atlas-title { margin-inline-start: calc(var(--atlas-back-width) + 13px); }
+.atlas-embedded .atlas-title { margin-inline-start: calc(var(--atlas-back-width) + 10px); }
 
 .atlas-title h1 {
   margin: 0;
-  color: var(--atlas-ink);
-  font: 600 clamp(19px, 4.7vmin, 32px)/1.2 var(--atlas-font);
+  color: var(--hud-text);
+  font: 600 clamp(20px, 4.9vmin, 32px)/1.2 var(--atlas-font);
   letter-spacing: .08em;
   text-shadow: 0 2px 8px #0a1524;
   white-space: nowrap;
@@ -86,9 +90,10 @@
 
 .atlas-actions,
 .atlas-place {
-  border: 1px solid var(--atlas-line);
   border-radius: 13px;
-  background: var(--atlas-panel);
+  background: var(--game-surface);
+  color: var(--game-surface-ink);
+  box-shadow: 0 5px 18px #0a152440;
   pointer-events: auto;
 }
 
@@ -96,7 +101,7 @@
   display: flex;
   flex: none;
   gap: 3px;
-  padding: 3px;
+  padding: 4px;
 }
 
 .atlas-actions button,
@@ -108,47 +113,78 @@
   text-decoration: none;
   cursor: pointer;
   touch-action: manipulation;
+  transition: none;
 }
 
 .atlas-actions button {
-  padding-inline: clamp(9px, 2vmin, 16px);
-  color: #dddfe3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: clamp(8px, 2vmin, 15px);
+  color: var(--game-surface-muted);
   background: transparent;
   white-space: nowrap;
 }
 
-.atlas-actions button[aria-pressed="true"] {
-  color: var(--atlas-ink);
-  background: #e0ebf328;
+.atlas-actions svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.atlas-actions button:hover { color: #fff; background: #e0ebf324; }
+.atlas-actions button:active { background: #cbe0e57a; }
+
+.atlas-actions button[aria-pressed="true"] {
+  color: var(--game-surface-accent);
+  background: var(--game-surface-selected);
+}
 
 .atlas-place {
-  inline-size: clamp(148px, 25vw, 216px);
+  inline-size: clamp(152px, 23vw, 216px);
   max-inline-size: 100%;
   padding: clamp(9px, 2.65vmin, 16px);
 }
 
 .atlas-place h2 { margin: 0; font: 600 clamp(17px, 3.6vmin, 23px)/1.2 var(--atlas-font); }
-.atlas-place-name p { margin: 3px 0 0; color: #c7d4e2; font-size: 13px; line-height: 1.4; }
+.atlas-place-name p { margin: 3px 0 0; color: var(--game-surface-muted); font-size: 13px; line-height: 1.4; }
 
 .atlas-destinations { display: grid; gap: 4px; }
 .atlas-destinations:has(> :not([hidden])) { margin-block-start: 8px; }
 
 .atlas-destinations :is(a, button) {
-  display: grid;
-  place-items: center;
-  padding: 4px 8px;
-  color: #fff0cf;
-  background: #f9dfa725;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  color: var(--game-surface-accent);
+  background: var(--game-surface-selected);
 }
 
-.atlas-destinations :is(a, button):hover { background: #f9dfa73b; }
+.atlas-destinations :is(a, button)::after {
+  content: "";
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-end: 2px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+.atlas-destinations :is(a, button):not(:disabled):active { background: #b9d7de; }
 .atlas-destinations button:disabled { opacity: .65; cursor: wait; }
 
-#travel-status { margin: 7px 0 0; color: #ffe3a9; font-size: 12px; line-height: 1.4; }
+@media (hover: hover) {
+  .atlas-actions button[aria-pressed="false"]:hover { background: #cbe0e57a; }
+  .atlas-destinations :is(a, button):not(:disabled):hover { background: #b9d7de; }
+}
+
+#travel-status { margin: 7px 0 0; color: var(--game-surface-accent); font-size: 12px; line-height: 1.4; }
 #travel-status:empty { margin: 0; }
 
 .atlas-marker {
@@ -160,7 +196,7 @@
   block-size: 44px;
   padding: 0 6px;
   border: 0;
-  color: var(--atlas-ink);
+  color: var(--hud-text);
   background: none;
   font: 600 clamp(12px, 2.8vmin, 15px)/1.2 var(--atlas-font);
   text-shadow: 0 1px 4px #0b1723, 0 2px 8px #0b1723;
@@ -174,17 +210,21 @@
   content: "";
   width: 8px;
   height: 8px;
-  border: 1px solid #ffe6b0;
-  border-radius: 50%;
-  background: #223749;
+  border: 1px solid #fffdf4d9;
+  border-radius: 2px;
+  background: #223c46;
   box-shadow: 0 0 0 2px #172635b8;
+  transform: rotate(45deg);
 }
 
-.atlas-marker[aria-current]::before { background: #fff1ca; }
-.atlas-marker:hover { color: #ffeab9; }
-#atlas :is(button, a):focus-visible { outline: 2px solid var(--atlas-focus); outline-offset: 1px; }
+.atlas-marker[aria-current]::before { background: #d1f2f8; }
+.atlas-marker:hover { color: #ddf5ff; }
+#atlas :is(button, a):focus-visible { outline: 2px solid var(--hud-text); outline-offset: 2px; }
+#atlas .atlas-dock :is(button, a):focus-visible { outline-color: var(--game-surface-accent); outline-offset: -2px; }
 
-@media (max-width: 370px) and (orientation: portrait) {
-  .atlas-dock { flex-direction: column; }
-  .atlas-actions { align-self: center; }
+@media (max-width: 410px) and (orientation: portrait) {
+  .atlas-dock { flex-direction: column-reverse; gap: 8px; }
+  .atlas-actions { align-self: stretch; }
+  .atlas-actions button { flex: 1; justify-content: center; }
+  .atlas-place { inline-size: 172px; }
 }

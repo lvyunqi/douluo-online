@@ -94,10 +94,10 @@
 #game-menu-toggle[aria-expanded="true"] + #game-menu-actions .game-menu-action { pointer-events: auto; }
 
 #game-settings {
-  --settings-text: #19333b;
-  --settings-muted: #415b63;
-  --settings-accent: #1d5462;
-  --settings-selected: #cbe0e5cc;
+  --settings-text: var(--game-surface-ink);
+  --settings-muted: var(--game-surface-muted);
+  --settings-accent: var(--game-surface-accent);
+  --settings-selected: var(--game-surface-selected);
   --settings-line: #35586225;
   --settings-padding: clamp(15px, 3vmin, 30px);
   position: absolute;
@@ -120,7 +120,7 @@
   max-height: min(100%, 660px);
   overflow: hidden;
   border-radius: 13px;
-  background: linear-gradient(117deg, #fbfdf9ed, #eaf3f3e3 72%);
+  background: var(--game-surface);
   box-shadow: 0 14px 46px #0003;
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);

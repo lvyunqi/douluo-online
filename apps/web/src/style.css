@@ -13,11 +13,13 @@
   --jade: #8fc7aa;
   --atlas-font: "Douluo WenKai", "Microsoft YaHei", sans-serif;
   --atlas-edge: clamp(12px, 3.2vmin, 26px);
-  --atlas-back-width: 96px;
-  --atlas-ink: #fff7e8;
-  --atlas-panel: #122032e8;
-  --atlas-line: #f4e1bb47;
-  --atlas-focus: #ffe3a9;
+  --atlas-back-width: 44px;
+  --hud-text: #fffdf4;
+  --game-surface: linear-gradient(117deg, #fbfdf9ed, #eaf3f3e3 72%);
+  --game-surface-ink: #19333b;
+  --game-surface-muted: #415b63;
+  --game-surface-accent: #1d5462;
+  --game-surface-selected: #cbe0e5cc;
 }
 
 * {
@@ -47,7 +49,6 @@ body {
   --hud-left: env(safe-area-inset-left, 0px);
   --hud-inset: clamp(16px, 4vmin, 32px);
   --minimap-size: clamp(86px, 22vmin, 150px);
-  --hud-text: #fffdf4;
   --hud-small: clamp(11px, 1.9vmin, 13px);
   --hud-bar-width: clamp(110px, 24vmin, 168px);
   --action-size: clamp(52px, 15vmin, 68px);
@@ -214,7 +215,7 @@ body {
   position: absolute;
   inset: 0;
   z-index: 8;
-  background: #0e1929;
+  background: #172531;
 }
 
 #game.landscape-fallback #game-atlas {
@@ -239,34 +240,36 @@ body {
   z-index: 1;
   top: calc(var(--atlas-top) + var(--atlas-edge));
   left: calc(var(--atlas-left) + var(--atlas-edge));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 44px;
+  display: grid;
+  place-items: center;
+  block-size: var(--atlas-back-width);
   inline-size: var(--atlas-back-width);
-  padding-inline: 10px;
-  border: 1px solid var(--atlas-line);
-  border-radius: 11px;
-  background: var(--atlas-panel);
-  color: var(--atlas-ink);
-  font: 600 13px/1.2 var(--atlas-font);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #13253163;
+  color: var(--hud-text);
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color .16s;
 }
 
-#close-atlas::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border: solid currentColor;
-  border-width: 0 0 1px 1px;
-  transform: rotate(45deg);
+#close-atlas svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px #14202c);
 }
 
-#close-atlas:hover { background: #243850; }
+#close-atlas:not(:disabled):active { background: #f5fbff29; }
+@media (hover: hover) {
+  #close-atlas:not(:disabled):hover { background: #f5fbff29; }
+}
 #close-atlas:disabled { opacity: .65; cursor: wait; }
-#close-atlas:focus-visible { outline: 2px solid var(--atlas-focus); outline-offset: 2px; }
+#close-atlas:focus-visible { outline: 2px solid var(--hud-text); outline-offset: 2px; }
 
 #names {
   z-index: 2;
