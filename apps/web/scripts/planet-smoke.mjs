@@ -90,6 +90,20 @@ try {
     assert.ok(report.camera.every((axis, index) => Math.abs(axis / distance - point[index]) < 1e-9));
     assert.ok(landPixels > 0.75, `${id} center should render land, got ${landPixels}`);
   }
+  const { detail, zoomedOut } = await page.evaluate(() => {
+    const lab = window.planetLab;
+    const map = document.getElementById("planet");
+    const wheel = (deltaY) => map.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY }));
+    lab.select("far-north");
+    wheel(-1000);
+    const detail = lab.step(90);
+    wheel(200);
+    return { detail, zoomedOut: lab.step() };
+  });
+  assert.ok(Math.hypot(...detail.camera) < 1.014 && detail.zoom > 1.3);
+  assert.ok(detail.tiles.level >= 10 && !detail.refining, "near terrain should finish refining beyond the overview levels");
+  assert.ok(Math.hypot(...zoomedOut.camera) > 1.12 && zoomedOut.zoom < detail.zoom,
+    "zooming out should leave the close view in one wheel gesture");
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForFunction(() => document.getElementById("planet").width === 844);
   await page.evaluate(() => { window.planetLab.select("continent"); window.planetLab.step(55); });

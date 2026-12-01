@@ -57,7 +57,10 @@ export async function startGame({
     frameCount = 0;
     previous = meter = performance.now();
     stepper.reset();
-  }, travelTo);
+  }, travelTo, () => {
+    const feet = actors.get(localId)?.body.position;
+    return feet ? { x: feet.x, z: feet.z, yaw: controls.yaw } : null;
+  });
   const actors = new Map();
   const aim = new T.Vector3(), focus = new T.Vector3(), anchor = new T.Vector3(), boom = new T.Vector3();
   const axes = { x: 0, z: 0, strength: 0 }, motion = { x: 0, z: 0 };

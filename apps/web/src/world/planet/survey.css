@@ -2,134 +2,189 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: #111b30;
+  background: radial-gradient(ellipse at 50% 45%, #23374b, #17273a 49%, #0e1929 87%);
+  color: var(--atlas-ink);
+  font-family: var(--atlas-font);
+  --atlas-gutter-left: calc(var(--atlas-edge) + env(safe-area-inset-left, 0px));
+  --atlas-gutter-right: calc(var(--atlas-edge) + env(safe-area-inset-right, 0px));
+  --atlas-gutter-top: calc(var(--atlas-edge) + env(safe-area-inset-top, 0px));
+  --atlas-gutter-bottom: calc(var(--atlas-edge) + env(safe-area-inset-bottom, 0px));
 }
 
-#planet, #city-markers {
+#atlas.atlas-embedded {
+  --atlas-gutter-left: var(--atlas-edge);
+  --atlas-gutter-right: var(--atlas-edge);
+  --atlas-gutter-top: var(--atlas-edge);
+  --atlas-gutter-bottom: var(--atlas-edge);
+}
+
+#planet,
+#city-markers {
   position: absolute;
   inset: 0;
 }
 
-#planet { width: 100%; height: 100%; }
+#planet {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  touch-action: none;
+}
 
-#city-markers { pointer-events: none; }
-.atlas-title, .atlas-place, .atlas-actions { position: absolute; margin: 0; }
+#city-markers { pointer-events: none; isolation: isolate; }
+
+#atlas-player {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  width: 25px;
+  height: 25px;
+}
+
+#atlas-player svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: white;
+  stroke: #20323b;
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 3px #0a1524);
+}
 
 .atlas-title {
-  left: max(17px, calc(env(safe-area-inset-left) + 17px));
-  top: max(12px, calc(env(safe-area-inset-top) + 12px));
-  width: 116px;
-  color: var(--brass2);
-  text-shadow: 0 2px 5px #111b30;
-}
-
-.atlas-title h1 { color: var(--star); font: 600 28px/1.25 var(--ft); letter-spacing: .14em; }
-.atlas-title p { margin: 6px 0 0; font-size: 12px; letter-spacing: .28em; }
-.atlas-title .rule { margin-top: 6px; }
-.atlas-embedded .atlas-title { top: 68px; pointer-events: none; }
-
-.atlas-place.mv-paper {
   position: absolute;
-  right: max(16px, calc(env(safe-area-inset-right) + 16px));
-  top: max(12px, calc(env(safe-area-inset-top) + 12px));
-  min-width: 138px;
-  max-width: 46%;
-  padding: 10px 15px;
-}
-
-.atlas-place h2 { margin: 0; font: 600 17px/1.4 var(--ft); }
-.atlas-place p { margin: 3px 0 0; color: var(--ink2); font-size: 12px; line-height: 1.4; }
-.atlas-place :is(a, button):not([hidden]) {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--ink2);
-  font: 600 13px/1.3 var(--ft);
-  text-underline-offset: .2em;
-}
-
-.atlas-place button {
-  padding: 0;
-  border: 0;
-  background: none;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.atlas-actions {
-  bottom: max(13px, calc(env(safe-area-inset-bottom) + 13px));
-  left: 50%;
-  transform: translateX(-50%);
+  inset-block-start: var(--atlas-gutter-top);
+  inset-inline-start: var(--atlas-gutter-left);
   display: flex;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  overflow: hidden;
-  border: 1px solid var(--hair2);
-  border-radius: 8px;
-  background: rgba(15, 21, 40, .9);
-  box-shadow: 0 3px 16px #111b3066;
-}
-
-.atlas-actions > :is(button, a) {
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  padding: 6px clamp(10px, 2.6vw, 22px);
-  border: 0;
-  color: var(--star);
-  background: none;
-  font: 600 14px/1.3 var(--ft);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.atlas-actions > :is(a, #enter-region) { color: var(--brass2); }
-.atlas-actions > * + * { border-left: 1px solid var(--hair); }
-.atlas-actions > :is(button:enabled, a):hover { background: var(--glass2); }
-.atlas-embedded button:disabled { opacity: .65; cursor: wait; }
-
-#travel-status {
-  position: absolute;
-  bottom: max(64px, calc(env(safe-area-inset-bottom) + 64px));
-  left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 7px 12px;
-  border-radius: 8px;
-  color: var(--star);
-  background: #0f1528;
-  font: 600 14px/1.3 var(--ft);
-  white-space: nowrap;
+  align-items: center;
+  min-block-size: 44px;
   pointer-events: none;
 }
 
-#travel-status:empty { padding: 0; }
+.atlas-embedded .atlas-title { margin-inline-start: calc(var(--atlas-back-width) + 13px); }
+
+.atlas-title h1 {
+  margin: 0;
+  color: var(--atlas-ink);
+  font: 600 clamp(19px, 4.7vmin, 32px)/1.2 var(--atlas-font);
+  letter-spacing: .08em;
+  text-shadow: 0 2px 8px #0a1524;
+  white-space: nowrap;
+}
+
+.atlas-dock {
+  position: absolute;
+  inset-inline: var(--atlas-gutter-left) var(--atlas-gutter-right);
+  inset-block-end: var(--atlas-gutter-bottom);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.atlas-actions,
+.atlas-place {
+  border: 1px solid var(--atlas-line);
+  border-radius: 13px;
+  background: var(--atlas-panel);
+  pointer-events: auto;
+}
+
+.atlas-actions {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  padding: 3px;
+}
+
+.atlas-actions button,
+.atlas-destinations :is(a, button) {
+  min-block-size: 44px;
+  border: 0;
+  border-radius: 8px;
+  font: 600 13px/1.2 var(--atlas-font);
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.atlas-actions button {
+  padding-inline: clamp(9px, 2vmin, 16px);
+  color: #dddfe3;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.atlas-actions button[aria-pressed="true"] {
+  color: var(--atlas-ink);
+  background: #e0ebf328;
+}
+
+.atlas-actions button:hover { color: #fff; background: #e0ebf324; }
+
+.atlas-place {
+  inline-size: clamp(148px, 25vw, 216px);
+  max-inline-size: 100%;
+  padding: clamp(9px, 2.65vmin, 16px);
+}
+
+.atlas-place h2 { margin: 0; font: 600 clamp(17px, 3.6vmin, 23px)/1.2 var(--atlas-font); }
+.atlas-place-name p { margin: 3px 0 0; color: #c7d4e2; font-size: 13px; line-height: 1.4; }
+
+.atlas-destinations { display: grid; gap: 4px; }
+.atlas-destinations:has(> :not([hidden])) { margin-block-start: 8px; }
+
+.atlas-destinations :is(a, button) {
+  display: grid;
+  place-items: center;
+  padding: 4px 8px;
+  color: #fff0cf;
+  background: #f9dfa725;
+  text-align: center;
+}
+
+.atlas-destinations :is(a, button):hover { background: #f9dfa73b; }
+.atlas-destinations button:disabled { opacity: .65; cursor: wait; }
+
+#travel-status { margin: 7px 0 0; color: #ffe3a9; font-size: 12px; line-height: 1.4; }
+#travel-status:empty { margin: 0; }
 
 .atlas-marker {
-  pointer-events: auto;
   position: absolute;
-  padding: 12px 5px;
+  inset: 0 auto auto 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  block-size: 44px;
+  padding: 0 6px;
   border: 0;
-  color: #fff7e8;
+  color: var(--atlas-ink);
   background: none;
-  font: 600 14px/1.25 var(--ft);
-  text-shadow: 0 1px 2px #142526, 0 0 4px #142526, 0 1px 8px #142526;
+  font: 600 clamp(12px, 2.8vmin, 15px)/1.2 var(--atlas-font);
+  text-shadow: 0 1px 4px #0b1723, 0 2px 8px #0b1723;
   white-space: nowrap;
   cursor: pointer;
+  touch-action: none;
+  pointer-events: auto;
 }
 
 .atlas-marker::before {
   content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 5px;
-  border: 1px solid var(--brass2);
+  width: 8px;
+  height: 8px;
+  border: 1px solid #ffe6b0;
   border-radius: 50%;
-  background: var(--night2);
-  box-shadow: 0 0 0 2px #24253188;
-  vertical-align: .15em;
+  background: #223749;
+  box-shadow: 0 0 0 2px #172635b8;
 }
 
 .atlas-marker[aria-current]::before { background: #fff1ca; }
 .atlas-marker:hover { color: #ffeab9; }
+#atlas :is(button, a):focus-visible { outline: 2px solid var(--atlas-focus); outline-offset: 1px; }
+
+@media (max-width: 370px) and (orientation: portrait) {
+  .atlas-dock { flex-direction: column; }
+  .atlas-actions { align-self: center; }
+}

@@ -47,7 +47,7 @@ export function createMapHud(root, navigation) {
   };
 }
 
-export function createGameAtlas(game, onToggle, onTravel) {
+export function createGameAtlas(game, onToggle, onTravel, getPlayer) {
   const panel = game.querySelector("#game-atlas");
   const link = game.querySelector("#planet-link");
   const back = panel.querySelector("#close-atlas");
@@ -79,7 +79,8 @@ export function createGameAtlas(game, onToggle, onTravel) {
     const url = new URL(link.href);
     url.searchParams.set("embedded", "1");
     frame = document.createElement("iframe");
-    frame.title = "斗罗星舆图";
+    frame.title = "斗罗星";
+    frame.atlasPlayer = getPlayer();
     frame.src = url.href;
     frame.addEventListener("load", ({ currentTarget }) => {
       currentTarget.contentDocument?.addEventListener("keydown", escape);

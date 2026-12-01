@@ -108,7 +108,7 @@ async function moveWithStick(page, id) {
 try {
   const page = await browser.newPage({
     viewport: verifyAtlas === "portrait" ? { width: 390, height: 844 } : { width: 844, height: 390 },
-    isMobile: true, hasTouch: true, deviceScaleFactor: 1,
+    isMobile: true, hasTouch: true, deviceScaleFactor: verifyAtlas ? 3 : 1,
   });
   const errors = [];
   let topNavigations = 0, gameSockets = 0;
@@ -129,8 +129,22 @@ try {
     const fullscreen = () => page.evaluate(() => Boolean(document.fullscreenElement));
     assert.equal(await fullscreen(), true);
     const atlas = await openAtlas(page);
-    const dimensions = await atlas.locator("#planet").evaluate((canvas) => [canvas.clientWidth, canvas.clientHeight]);
-    assert.deepEqual(dimensions, [844, 390]);
+    assert.equal(await atlas.locator("h1").textContent(), "斗罗星");
+    await atlas.locator("#atlas-player").waitFor({ state: "visible" });
+    const marker = await atlas.locator("#atlas-player").evaluate((node) =>
+      node.ownerDocument.defaultView.planetLab.snapshot().player);
+    assert.deepEqual([marker.x, marker.z], [player.position[0], player.position[2]]);
+    const canvasState = await atlas.locator("#planet").evaluate((canvas) => {
+      const pixels = canvas.getContext("2d");
+      return {
+        layout: [canvas.clientWidth, canvas.clientHeight],
+        buffer: [canvas.width, canvas.height],
+        centerAlpha: pixels?.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3],
+      };
+    });
+    assert.deepEqual(canvasState.layout, [844, 390]);
+    assert.deepEqual(canvasState.buffer, [1266, 585]);
+    assert.ok(canvasState.centerAlpha > 240, "the mobile atlas must present the planet in the center of its canvas");
     await atlas.locator("#globe").tap();
     assert.equal(await atlas.locator("#city-name").textContent(), "斗罗星");
     assert.equal(page.url(), url);
