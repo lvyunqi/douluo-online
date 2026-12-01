@@ -1,6 +1,7 @@
 mod navigation;
 mod store;
 mod terrain;
+mod video;
 
 use axum::{
     body::Bytes,
@@ -291,11 +292,13 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     };
     let admission = realm.admission.lock().await;
     let identity = timeout(Duration::from_secs(5), realm.db.identify(&key[1..33])).await;
-    let Ok(Ok((id, x, z))) = identity else {
+    let Ok(Ok(guest)) = identity else {
         drop(admission);
         let _ = send(&mut socket, Bytes::from_static(&[4, 1])).await;
         return;
     };
+    let id = guest.id;
+    let (x, z) = guest.position;
     let first = {
         let mut room = realm.room.lock().unwrap();
         if let std::collections::btree_map::Entry::Vacant(slot) = room.players.entry(id) {
@@ -323,10 +326,12 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     hello.extend(id.to_le_bytes());
     let mut saved = (x, z);
     let mut saves = JoinSet::new();
+    let mut video_saves = JoinSet::new();
     let mut jumps = realm.jumps.subscribe();
     if send(&mut socket, hello.into()).await
         && (!sequenced || send(&mut socket, Bytes::from_static(&[10, 1])).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[JUMP, 1])).await)
+        && (!sequenced || send(&mut socket, video::loaded(guest.video_settings)).await)
         && send(&mut socket, first.packet(id, sequenced)).await
     {
         let mut surface = realm.terrain.subscribe();
@@ -372,6 +377,24 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                             };
                             if !send(&mut socket, travel_reply([lo, hi], arrival)).await {break}
                         }
+                        [video::SETTINGS, lo, hi, ref values @ ..] if sequenced => {
+                            let status = match video::parse(values) {
+                                Some(settings) if video_saves.is_empty() => {
+                                    let db = Arc::clone(&realm.db);
+                                    video_saves.spawn(async move {
+                                        let status = match timeout(Duration::from_secs(3), db.save_video_settings(id, settings)).await {
+                                            Ok(Ok(1)) => video::SAVED,
+                                            _ => video::UNAVAILABLE,
+                                        };
+                                        ([lo, hi], status)
+                                    });
+                                    continue;
+                                }
+                                Some(_) => video::UNAVAILABLE,
+                                None => video::INVALID,
+                            };
+                            if !send(&mut socket, video::result([lo, hi], status)).await {break}
+                        }
                         [3,_,_] => if !send(&mut socket,data).await {break},
                         [6] => {
                             let (x, z) = { let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x, p.z) };
@@ -404,6 +427,11 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                         saved = pos;
                     }
                 }
+                result = video_saves.join_next(), if !video_saves.is_empty() => {
+                    if let Some(Ok((request, status))) = result {
+                        if !send(&mut socket, video::result(request, status)).await {break}
+                    }
+                }
                 _ = flush.tick(), if saves.is_empty() => {
                     let pos = {let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x,p.z)};
                     if pos != saved {
@@ -419,6 +447,8 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     if let Some(Ok((pos, true))) = saves.join_next().await {
         saved = pos;
     }
+    // Complete the settings write before releasing this identity to a reconnect.
+    let _ = video_saves.join_next().await;
     let _admission = realm.admission.lock().await;
     let player = {
         let mut room = realm.room.lock().unwrap();

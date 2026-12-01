@@ -20,6 +20,20 @@ jobs:
   rust:
     name: Format, build, lint, and test Rust workspace
     runs-on: ubuntu-22.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: douluo
+          POSTGRES_PASSWORD: douluo-test
+          POSTGRES_DB: douluo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U douluo -d douluo"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     defaults:
       run:
         working-directory: demo
@@ -61,6 +75,11 @@ jobs:
         run: |
           cargo test --workspace --locked
           cargo test --manifest-path ../crates/east-gate/Cargo.toml
+
+      - name: Verify PostgreSQL guest settings persistence
+        env:
+          DOULUO_DATABASE_URL: postgresql://douluo:douluo-test@127.0.0.1:5432/douluo
+        run: cargo test --manifest-path ../crates/east-gate/Cargo.toml persists_video_settings_for_the_same_guest -- --ignored
 
       - name: Build release artifacts
         run: cargo build --workspace --release --locked
