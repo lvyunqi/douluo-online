@@ -151,9 +151,7 @@ impl Space {
     fn clear(&self, x: f64, z: f64, y: f64) -> bool {
         self.cells.get(&(cell(x), cell(z))).is_none_or(|solids| {
             !solids.iter().any(|s| {
-                y < f64::from(s.high)
-                    && y + HEIGHT > f64::from(s.low)
-                    && s.inside(x, z, RADIUS)
+                y < f64::from(s.high) && y + HEIGHT > f64::from(s.low) && s.inside(x, z, RADIUS)
             })
         })
     }
@@ -296,10 +294,18 @@ fn fly(
     if throttle > 0.0 {
         let target = 15.0 * throttle + 11.0 * gust;
         let exchange = -7.5 * (f64::from(f.vy) / 100.0) / speed.max(8.0);
-        let drag = if speed > target { 0.84 } else { 1.25 + 0.92 * gust };
+        let drag = if speed > target {
+            0.84
+        } else {
+            1.25 + 0.92 * gust
+        };
         speed = (damp(speed, target, drag) + exchange * STEP).clamp(0.0, 29.0);
     } else {
-        let decel = if throttle < 0.0 { 5.5 - 14.5 * throttle } else { 5.5 };
+        let decel = if throttle < 0.0 {
+            5.5 - 14.5 * throttle
+        } else {
+            5.5
+        };
         speed = (speed - decel * STEP).max(0.0);
     }
     let moving = smooth(2.0, 15.0, speed);
@@ -309,8 +315,7 @@ fn fly(
         turn * moving * (0.65 + 0.28 * fast),
         5.6,
     );
-    let yaw_rate = -((1.0 - moving) * turn * 1.65
-        + moving * bank.tan() * 21.0 / speed.max(11.7));
+    let yaw_rate = -((1.0 - moving) * turn * 1.65 + moving * bank.tan() * 21.0 / speed.max(11.7));
     let heading = wrap(f64::from(f.heading) / 10000.0 + yaw_rate * STEP);
     let old_course = f64::from(f.course) / 10000.0;
     let course =
@@ -338,7 +343,11 @@ fn fly(
         let minimum = space.surface(nx, nz, f.y) + clearance;
         let lifted = ny.max(minimum);
         if minimum <= ny + 30
-            && space.clear((x + nx) * 0.5, (z + nz) * 0.5, f64::from(f.y + lifted) * 0.5)
+            && space.clear(
+                (x + nx) * 0.5,
+                (z + nz) * 0.5,
+                f64::from(f.y + lifted) * 0.5,
+            )
             && space.clear(nx, nz, f64::from(lifted))
         {
             blocked = false;
@@ -388,19 +397,82 @@ mod tests {
         let mut pos = (-23700, 31400);
         let mut state = None;
         let stages = [
-            (1, 0, 0, 0, TAKEOFF, 14000, [-23700, 31400, 2042, 14000, 14000, 0, 0, 1]),
-            (45, 0, 127, 127, BOOST, 0, [-21574, 31762, 3270, 14000, 14000, 0, 2275, 1]),
-            (60, 70, 127, 0, BOOST, 0, [-17221, 33987, 3457, 5599, 6853, 5119, 2578, 1]),
-            (90, 0, -127, -127, 0, 0, [-16365, 35404, 1034, 4745, 4748, 5, 0, 1]),
-            (45, 0, 0, 0, LAND, 0, [-16365, 35404, 993, 4745, 4748, 0, 0, 0]),
+            (
+                1,
+                0,
+                0,
+                0,
+                TAKEOFF,
+                14000,
+                [-23700, 31400, 2042, 14000, 14000, 0, 0, 1],
+            ),
+            (
+                45,
+                0,
+                127,
+                127,
+                BOOST,
+                0,
+                [-21574, 31762, 3270, 14000, 14000, 0, 2275, 1],
+            ),
+            (
+                60,
+                70,
+                127,
+                0,
+                BOOST,
+                0,
+                [-17221, 33987, 3457, 5599, 6853, 5119, 2578, 1],
+            ),
+            (
+                90,
+                0,
+                -127,
+                -127,
+                0,
+                0,
+                [-16365, 35404, 1034, 4745, 4748, 5, 0, 1],
+            ),
+            (
+                45,
+                0,
+                0,
+                0,
+                LAND,
+                0,
+                [-16365, 35404, 993, 4745, 4748, 0, 0, 0],
+            ),
         ];
         for (ticks, turn, throttle, rise, flags, yaw, expected) in stages {
             for _ in 0..ticks {
-                advance(&mut pos, &mut state, &space, Input { turn, throttle, rise, flags, yaw }, 0);
+                advance(
+                    &mut pos,
+                    &mut state,
+                    &space,
+                    Input {
+                        turn,
+                        throttle,
+                        rise,
+                        flags,
+                        yaw,
+                    },
+                    0,
+                );
             }
             let f = state.unwrap();
-            assert_eq!([pos.0, pos.1, f.y, i32::from(f.heading), i32::from(f.course),
-                i32::from(f.bank), i32::from(f.speed), i32::from(f.mode)], expected);
+            assert_eq!(
+                [
+                    pos.0,
+                    pos.1,
+                    f.y,
+                    i32::from(f.heading),
+                    i32::from(f.course),
+                    i32::from(f.bank),
+                    i32::from(f.speed),
+                    i32::from(f.mode)
+                ],
+                expected
+            );
         }
     }
 }

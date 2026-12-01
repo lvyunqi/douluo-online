@@ -57,6 +57,12 @@
 .flight-action-guide svg { display: block; height: 100%; stroke: currentColor; stroke-width: 1.5; }
 #stick.flight-boost #touch-trail { filter: drop-shadow(0 0 4px #ffe5a9); }
 #game:has(:is(#game-settings, #game-atlas):not([hidden])) :is(#action-wheel, #flight-notice) { visibility: hidden; }
+#game:has(#flight-gauge:not([hidden])) #hint {
+  top: auto;
+  bottom: calc(var(--hud-bottom) + 8px);
+  max-width: calc(100% - 24px);
+  white-space: normal;
+}
 
 @media (max-height: 460px), (orientation: portrait) and (pointer: coarse) {
   #flight-gauge { gap: 2px; }

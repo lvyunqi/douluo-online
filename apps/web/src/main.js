@@ -27,23 +27,30 @@ export async function startGame({
   const flightHud = createFlightHud(el("flight-gauge"), el("action-wheel"), el("stick"), el("flight-notice"));
   mapHud.place("史莱克东门", "学院东门 · 猎魂路");
   let gameStarted = false;
+  let hintTimer, shownFlightHint = false;
   status.hidden = true;
+
+  function showHint(message) {
+    const hint = el("hint");
+    clearTimeout(hintTimer);
+    hint.textContent = message;
+    hint.hidden = false;
+    hintTimer = setTimeout(() => { hint.hidden = true; }, 6200);
+  }
 
   function enterWorld() {
     gameStarted = true;
     el("map-hud").hidden = false;
     el("metrics").hidden = lab;
     el("hud-vitals").hidden = lab;
-    el("hud-speed").hidden = lab;
+    el("hud-speed").hidden = lab && !flightLab;
     el("stick").hidden = false;
     el("action-wheel").hidden = (lab && !flightLab) || !touchDevice;
     navigationHud.hidden = false;
     if (!lab) settings.show();
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
-    el("hint").textContent = touchDevice ? "左侧摇杆移动 · 星键下滑切到飞行" : "WASD 移动 · 空格跳跃 · F 起飞";
-    el("hint").hidden = false;
-    setTimeout(() => (el("hint").hidden = true), 7000);
+    showHint(touchDevice ? "左侧摇杆移动 · 星键下滑切到飞行" : "WASD 移动 · 空格跳跃 · F 起飞");
   }
 
   function onConnectionStatus(text) {
@@ -319,7 +326,8 @@ export async function startGame({
     const targetRoll = flying.mode && !controls.orbiting && !reducedMotion.matches ? -flying.bank * .14 : 0;
     cameraRoll = T.MathUtils.lerp(cameraRoll, targetRoll, -Math.expm1(-dt * 8));
     camera.rotation.set(-pitch, yaw, cameraRoll, "YXZ");
-    if (own) mapHud.position(own.body.position.x, own.body.position.z, controls.yaw, now);
+    if (own) mapHud.position(own.body.position.x, own.body.position.z,
+      flying.mode ? flying.heading + Math.PI / 2 : controls.yaw, now);
     if (!lab || flightLab) mapHud.speed(own ? flying.mode ? flying.speed : prediction.speed : 0);
     camera.updateMatrixWorld();
     for (const actor of actors.values()) {
@@ -367,6 +375,7 @@ export async function startGame({
   function stepFlight(own, now) {
     const mode = prediction.flight?.mode ?? 0;
     if (!mode && !controls.flightRequest && !labInput) return false;
+    if (!mode && controls.flightRequest && !own.canJump) return false;
     if (!(flightLab || transport?.canFly)) {
       controls.flightRequest = false;
       flightHud.notice("当前连接暂时无法起飞");
@@ -430,6 +439,11 @@ export async function startGame({
       if (wasFlying !== flying.mode) controls.jumpDeadline = undefined;
       own.airborne = !!flying.mode;
       if (flying.mode) {
+        if (!shownFlightHint) {
+          shownFlightHint = true;
+          showHint(touchDevice ? "左摇杆转向和加速 · 星键上下拖动升降"
+            : "WASD 巡航和转向 · Shift 加速 · 空格上升 · C 下降 · F 降落");
+        }
         own.body.rotation.y += wrap(flying.heading + 1.5 * Math.PI - own.body.rotation.y) * turnBlend;
         const space = prediction.flightSpace;
         flightClearance = space?.contains(prediction.x, prediction.z)
@@ -619,7 +633,6 @@ export async function startGame({
     await addTraveler(localId).ready;
     select(initialSurvey);
     if (flightLab) {
-      el("hud-speed").hidden = false;
       await loadFlightMap();
     }
     window.assetLab = {

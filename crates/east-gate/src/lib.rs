@@ -132,7 +132,8 @@ impl Player {
             (z * scale).round() as i32,
         );
         let changed = (self.x, self.z) != (next_x, next_z);
-        self.speed = (f64::from(next_x - self.x).hypot(f64::from(next_z - self.z)) * 30.0).round() as i16;
+        self.speed =
+            (f64::from(next_x - self.x).hypot(f64::from(next_z - self.z)) * 30.0).round() as i16;
         if changed {
             self.flight = None;
         }
@@ -163,7 +164,9 @@ impl Frame {
             .binary_search_by_key(&id, |&(id, _)| id)
             .map_or(0, |i| self.acknowledgments[i].1);
         let extended = flight && !self.flight.is_empty();
-        let mut bytes = Vec::with_capacity(self.legacy.len() + if extended { 7 + self.flight.len() } else { 6 });
+        let mut bytes = Vec::with_capacity(
+            self.legacy.len() + if extended { 7 + self.flight.len() } else { 6 },
+        );
         bytes.push(if extended { FLIGHT } else { 8 });
         bytes.extend_from_slice(&self.tick.to_le_bytes());
         bytes.extend_from_slice(&ack.to_le_bytes());
@@ -548,9 +551,8 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
 #[cfg(test)]
 mod movement_tests {
     use super::{
-        flight, Command,
-        navigation, travel_reply, Navigation, Player, Room, SequencedInput, INPUT_BACKLOG,
-        JUMP_INTERVAL,
+        flight, navigation, travel_reply, Command, Navigation, Player, Room, SequencedInput,
+        INPUT_BACKLOG, JUMP_INTERVAL,
     };
     use std::time::Duration;
     use tokio::time::Instant;
@@ -690,7 +692,11 @@ mod movement_tests {
         let player = room.players.get_mut(&1).unwrap();
         assert!(!player.advance(&nav, &space));
         assert_eq!((player.x, player.z), point);
-        assert!(player.sequenced.as_mut().unwrap().enqueue(0, Command::Walk([0, 127])));
+        assert!(player
+            .sequenced
+            .as_mut()
+            .unwrap()
+            .enqueue(0, Command::Walk([0, 127])));
         assert!(player.advance(&nav, &space));
         assert_eq!(player.sequenced.as_ref().unwrap().acknowledged, 0);
     }
