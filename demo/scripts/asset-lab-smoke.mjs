@@ -305,6 +305,7 @@ try {
   assert.ok(gait.jump.gaitLift > .35);
   assert.equal(gait.land.gaitLift, 0);
   assert.ok(gait.land.footPlacement.feet.every(({ planted }) => planted));
+  assert.ok(gait.land.footPlacement.feet.every(({ y }) => Math.abs(y) < .001));
   assert.notEqual(gait.step.footPlacement.stepFoot, null);
   assert.ok(gait.step.footPlacement.feet.every(({ planted }) => planted));
   const [low, high] = gait.step.footPlacement.feet.map(({ y }) => y).sort((a, b) => a - b);

@@ -6,6 +6,7 @@ on:
       - "apps/web/**"
       - "crates/east-gate/**"
       - "demo/apps/asset-lab/**"
+      - "demo/apps/web/src/avatar/**"
       - "demo/package.json"
       - "demo/package-lock.json"
       - "demo/scripts/prepare-engine.mjs"
