@@ -8,9 +8,10 @@ export class Controls {
   stickX = 0;
   stickY = 0;
   keys = new Set();
-  jumpUntil = -Infinity;
+  jumpQueuedAt = -Infinity;
   constructor(canvas, stick, jumpButton, canPlay) {
     const trail = createTouchTrail(stick.querySelector("#touch-trail"));
+    let pressUntil = 0, pressTimer;
     const resetStick = () => {
       this.stickX = this.stickY = 0;
       this.stickId = null;
@@ -21,26 +22,37 @@ export class Controls {
       resetStick();
       this.orbitId = null;
       this.keys.clear();
-      this.jumpUntil = -Infinity;
+      this.jumpQueuedAt = -Infinity;
+      clearTimeout(pressTimer);
       jumpButton.classList.remove("is-pressed");
     };
     const queueJump = () => {
-      if (canPlay()) this.jumpUntil = performance.now() + 160;
+      this.jumpQueuedAt = performance.now();
+      pressUntil = this.jumpQueuedAt + 150;
+      clearTimeout(pressTimer);
+      jumpButton.classList.add("is-pressed");
+    };
+    const releaseJump = () => {
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => jumpButton.classList.remove("is-pressed"), Math.max(0, pressUntil - performance.now()));
     };
     jumpButton.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || !canPlay()) return;
       jumpButton.setPointerCapture(event.pointerId);
-      jumpButton.classList.add("is-pressed");
       queueJump();
     });
-    jumpButton.addEventListener("lostpointercapture", () => jumpButton.classList.remove("is-pressed"));
-    jumpButton.addEventListener("click", (event) => { if (event.detail === 0) queueJump(); });
+    jumpButton.addEventListener("lostpointercapture", releaseJump);
+    const tapJump = () => {
+      queueJump();
+      releaseJump();
+    };
+    jumpButton.addEventListener("click", (event) => { if (event.detail === 0 && canPlay()) tapJump(); });
     const movement = /^(Key[WASDZ]|Shift(Left|Right)|Arrow(Up|Down|Left|Right))$/;
     addEventListener("keydown", (e) => {
       if (!canPlay()) return;
       if (e.code === "Space") {
         e.preventDefault();
-        if (!e.repeat) queueJump();
+        if (!e.repeat) tapJump();
       } else if (movement.test(e.code)) {
         e.preventDefault();
         this.keys.add(e.code);
@@ -117,10 +129,10 @@ export class Controls {
       );
     };
   }
-  takeJump(now) {
-    const queued = now <= this.jumpUntil;
-    this.jumpUntil = -Infinity;
-    return queued;
+  takeJump(now, available) {
+    if (this.jumpQueuedAt === -Infinity) return false;
+    if (available || now - this.jumpQueuedAt > 160) this.jumpQueuedAt = -Infinity;
+    return available;
   }
   sample(out) {
     const down = (a, b) => Number(this.keys.has(a) || this.keys.has(b));

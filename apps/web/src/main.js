@@ -297,7 +297,7 @@ export async function startGame({
       const travelled = prediction.sample(motion, step.alpha, dt);
       map.mapPosition(pos, motion.x / 100, motion.z / 100, pos.y);
       turn(own, prediction.dx, prediction.dz, turnBlend);
-      if (!own.motionReset && own.canJump && controls.takeJump(now) && (!transport || transport.jump())) own.startJump();
+      if (controls.takeJump(now, !own.motionReset && own.canJump) && (!transport || transport.jump())) own.startJump();
       own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround, realDt);
       own.motionDistance = travelled;
       own.motionReset = false;
