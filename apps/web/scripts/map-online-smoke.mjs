@@ -75,8 +75,9 @@ try {
     const fullscreen = () => page.evaluate(() => Boolean(document.fullscreenElement));
     assert.equal(await fullscreen(), true);
     await page.locator("#planet-link").tap();
+    await page.waitForFunction(() => document.querySelector("#game-atlas iframe")?.contentWindow?.planetLab?.snapshot().ready,
+      undefined, { timeout: 60_000 });
     const atlas = page.frameLocator("#game-atlas iframe");
-    await atlas.locator("#planet").waitFor();
     const dimensions = await atlas.locator("#planet").evaluate((canvas) => [canvas.clientWidth, canvas.clientHeight]);
     assert.deepEqual(dimensions, [844, 390]);
     await atlas.locator("#globe").tap();
