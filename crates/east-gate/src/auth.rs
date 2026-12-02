@@ -618,7 +618,12 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
             )
         });
         let stats = level.map(|level| {
-            profile::derive_modified(level, points, active_soul.map_or(10_000, |s| s.affinity_bps), bonus)
+            profile::derive_modified(
+                level,
+                points,
+                active_soul.map_or(10_000, |s| s.affinity_bps),
+                bonus,
+            )
         });
         let hp: Option<i64> = row.get(14);
         let sp: Option<i64> = row.get(15);
@@ -890,11 +895,11 @@ async fn allocate_attribute(
 ) -> Result<Json<Character>, Failure> {
     trusted(&headers)?;
     let index = match input.attribute.as_str() {
-        "strength" => 0_i32,
-        "agility" => 1,
-        "vitality" => 2,
-        "spirit" => 3,
-        "will" => 4,
+        "strength" => 1_i32,
+        "agility" => 2,
+        "vitality" => 3,
+        "spirit" => 4,
+        "will" => 5,
         _ => return Err(BAD_INPUT),
     };
     if !(1..=100).contains(&input.amount) || input.expected_revision < 0 {
@@ -905,17 +910,12 @@ async fn allocate_attribute(
     auth.charge(&db, &format!("!attribute:{account}"), 120)
         .await?;
     let changed = db.query_opt(
-        "UPDATE east_gate_player_growth g SET points=ARRAY[
-             g.points[1] + CASE WHEN $3=0 THEN $4 ELSE 0 END,
-             g.points[2] + CASE WHEN $3=1 THEN $4 ELSE 0 END,
-             g.points[3] + CASE WHEN $3=2 THEN $4 ELSE 0 END,
-             g.points[4] + CASE WHEN $3=3 THEN $4 ELSE 0 END,
-             g.points[5] + CASE WHEN $3=4 THEN $4 ELSE 0 END
-         ]::smallint[],revision=g.revision+1
+        "UPDATE east_gate_player_growth g SET points[$3::integer]=(g.points[$3::integer]+$4::integer)::smallint,
+         revision=g.revision+1
          FROM east_gate_guest p JOIN east_gate_active_session active USING(account_id)
          WHERE p.id=g.player_id AND active.digest=$5 AND p.account_id=$1 AND g.awakening_event_id IS NOT NULL
            AND g.revision=$2
-           AND g.points[1]+g.points[2]+g.points[3]+g.points[4]+g.points[5]+$4 <= 4*(g.level-1)
+           AND g.points[1]+g.points[2]+g.points[3]+g.points[4]+g.points[5]+$4::integer <= 4*(g.level-1)
          RETURNING g.player_id",
         &[&account, &input.expected_revision, &index, &i32::from(input.amount), &digest.as_slice()],
     ).await?;
