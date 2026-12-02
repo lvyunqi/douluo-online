@@ -153,6 +153,12 @@ impl Navigation {
             .is_none_or(|walls| !walls.iter().any(|wall| wall.blocks(x, z)))
     }
 
+    pub(crate) fn clear_segment(&self, from: (i32, i32), to: (i32, i32)) -> bool {
+        let (dx, dz) = (to.0 - from.0, to.1 - from.1);
+        let steps = dx.abs().max(dz.abs()).div_ceil(24).max(1);
+        (0..=steps).all(|i| self.free(from.0 + dx * i / steps, from.1 + dz * i / steps))
+    }
+
     pub(crate) fn recover(&self, x: i32, z: i32) -> (i32, i32) {
         let x = x.clamp(X.0, X.1);
         let z = z.clamp(Z.0, Z.1);

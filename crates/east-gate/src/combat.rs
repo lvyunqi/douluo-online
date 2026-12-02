@@ -1,0 +1,372 @@
+use crate::{
+    navigation::{self, Navigation},
+    profile,
+};
+use axum::body::Bytes;
+
+pub(crate) const OPCODE: u8 = 17;
+const TRIAL_RADIUS: i32 = 1_800;
+const BEAST_OFFSET: i32 = 400;
+const BEAST_REACH: i32 = 365;
+const BEAST_MAX_HP: u32 = 43_200;
+const BEAST_WINDUP: u64 = 27;
+const BEAST_RECOVERY: u64 = 60;
+const BEAST_RESPAWN: u64 = 240;
+const TRAINING_RECOVERY: u64 = 150;
+
+const ACCEPTED: u8 = 0;
+const OUTSIDE: u8 = 1;
+const AIRBORNE: u8 = 2;
+const UNAVAILABLE: u8 = 3;
+const COOLDOWN: u8 = 4;
+const NO_SPIRIT: u8 = 5;
+const OUT_OF_RANGE: u8 = 6;
+const STALE: u8 = 7;
+
+struct Skill {
+    reach: i32,
+    windup: u64,
+    cooldown: u64,
+    cost_bps: u32,
+    coefficient_bps: u32,
+    element: Option<profile::Element>,
+}
+
+const SKILLS: [Skill; 2] = [
+    Skill {
+        reach: 270,
+        windup: 4,
+        cooldown: 17,
+        cost_bps: 0,
+        coefficient_bps: 8_500,
+        element: None,
+    },
+    Skill {
+        reach: 950,
+        windup: 7,
+        cooldown: 105,
+        cost_bps: 1_600,
+        coefficient_bps: 16_500,
+        element: Some(profile::Element::Wind),
+    },
+];
+
+type Point = (i32, i32);
+
+fn distance_sq(a: Point, b: Point) -> i64 {
+    let dx = i64::from(a.0) - i64::from(b.0);
+    let dz = i64::from(a.1) - i64::from(b.1);
+    dx * dx + dz * dz
+}
+
+fn within(a: Point, b: Point, radius: i32) -> bool {
+    distance_sq(a, b) <= i64::from(radius).pow(2)
+}
+
+fn damage(power: i64, coefficient_bps: u32, defense: i64, target_level: i64) -> u32 {
+    let scale = (500 + 4 * target_level) * 100;
+    let defense_factor = (scale * 10_000 / (scale + defense)).max(4_500);
+    ((power * i64::from(coefficient_bps) * defense_factor + 50_000_000) / 100_000_000) as u32
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Cast {
+    slot: u8,
+    impact: u64,
+}
+
+pub(crate) struct Fighter {
+    stats: profile::Stats,
+    last_request: u16,
+    active: bool,
+    hp: u32,
+    sp: u32,
+    cooldowns: [u64; 2],
+    cast: Option<Cast>,
+    down_until: u64,
+}
+
+impl Default for Fighter {
+    fn default() -> Self {
+        let stats = profile::derive(1, [0; 5]);
+        Self {
+            hp: stats.max_hp_centi as u32,
+            sp: stats.max_sp_centi as u32,
+            stats,
+            last_request: 0,
+            active: false,
+            cooldowns: [0; 2],
+            cast: None,
+            down_until: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct View {
+    hp: u32,
+    sp: u32,
+    max_hp: u32,
+    max_sp: u32,
+    beast_hp: u32,
+    telegraph: u64,
+    respawn: u64,
+    cooldowns: [u64; 2],
+    cast: Option<Cast>,
+    down_until: u64,
+    hit: u16,
+}
+
+impl View {
+    pub(crate) fn packet(self, now: u64) -> Bytes {
+        let mut bytes = [0; 35];
+        bytes[..2].copy_from_slice(&[OPCODE, 1]);
+        for (slot, value) in bytes[2..26].chunks_exact_mut(4).zip([
+            self.hp, self.sp, self.beast_hp, self.max_hp, self.max_sp, BEAST_MAX_HP,
+        ]) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+        // Tenths of a second, rounded up. No countdown packets per tick.
+        for (slot, deadline) in bytes[26..32].iter_mut().zip([
+            self.telegraph, self.respawn, self.cooldowns[0], self.cooldowns[1],
+            self.down_until, self.cast.map_or(0, |cast| cast.impact),
+        ]) {
+            *slot = deadline.saturating_sub(now).div_ceil(3).min(255) as u8;
+        }
+        bytes[32] = self.cast.map_or(0, |cast| cast.slot + 1);
+        bytes[33..35].copy_from_slice(&self.hit.to_le_bytes());
+        Bytes::copy_from_slice(&bytes)
+    }
+}
+
+pub(crate) struct Trial {
+    center: Point,
+    beast: Point,
+    pub(crate) tick: u64,
+    hp: u32,
+    telegraph: u64,
+    next_attack: u64,
+    respawn: u64,
+    hit: u16,
+}
+
+impl Default for Trial {
+    fn default() -> Self {
+        let center = navigation::arrival(6).expect("missing hunting meadow arrival");
+        Self {
+            center,
+            beast: (center.0 + BEAST_OFFSET, center.1),
+            tick: 0,
+            hp: BEAST_MAX_HP,
+            telegraph: 0,
+            next_attack: 0,
+            respawn: 0,
+            hit: 0,
+        }
+    }
+}
+
+impl Trial {
+    pub(crate) fn config(&self) -> Bytes {
+        let mut bytes = [0; 12];
+        bytes[..2].copy_from_slice(&[OPCODE, 2]);
+        bytes[2..6].copy_from_slice(&self.beast.0.to_le_bytes());
+        bytes[6..10].copy_from_slice(&self.beast.1.to_le_bytes());
+        bytes[10..12].copy_from_slice(&(BEAST_REACH as u16).to_le_bytes());
+        Bytes::copy_from_slice(&bytes)
+    }
+
+    pub(crate) fn view(&self, fighter: &Fighter) -> Option<View> {
+        fighter.active.then_some(View {
+            hp: fighter.hp,
+            sp: fighter.sp,
+            max_hp: fighter.stats.max_hp_centi as u32,
+            max_sp: fighter.stats.max_sp_centi as u32,
+            beast_hp: self.hp,
+            telegraph: self.telegraph,
+            respawn: self.respawn,
+            cooldowns: fighter.cooldowns,
+            cast: fighter.cast,
+            down_until: fighter.down_until,
+            hit: self.hit,
+        })
+    }
+
+    pub(crate) fn begin_tick(&mut self) -> bool {
+        self.tick += 1;
+        if self.respawn != 0 && self.tick >= self.respawn {
+            self.hp = BEAST_MAX_HP;
+            self.respawn = 0;
+        }
+        if self.telegraph != 0 && self.tick >= self.telegraph {
+            self.telegraph = 0;
+            self.next_attack = self.tick + BEAST_RECOVERY;
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn update(
+        &mut self,
+        fighter: &mut Fighter,
+        point: Point,
+        grounded: bool,
+        beast_strikes: bool,
+        nav: &Navigation,
+    ) -> bool {
+        let active = within(point, self.center, TRIAL_RADIUS);
+        if !active && !fighter.active {
+            return false;
+        }
+        let before = self.view(fighter);
+        fighter.active = active;
+        if !fighter.active || (fighter.down_until != 0 && self.tick >= fighter.down_until) {
+            fighter.hp = fighter.stats.max_hp_centi as u32;
+            fighter.sp = fighter.stats.max_sp_centi as u32;
+            fighter.cast = None;
+            fighter.down_until = 0;
+        }
+        if fighter.active && grounded && fighter.down_until == 0 {
+            if beast_strikes && self.can_hit(point, BEAST_REACH, nav) {
+                fighter.hp = fighter.hp.saturating_sub(damage(
+                    9_500, 10_000, fighter.stats.physical_defense_centi, 1,
+                ));
+                if fighter.hp == 0 {
+                    fighter.down_until = self.tick + TRAINING_RECOVERY;
+                    fighter.cast = None;
+                }
+            }
+            if self.tick.is_multiple_of(30) && fighter.down_until == 0 {
+                fighter.sp = (fighter.sp + 450).min(fighter.stats.max_sp_centi as u32);
+            }
+        }
+        if let Some(cast) = fighter.cast {
+            if !grounded || self.tick >= cast.impact {
+                fighter.cast = None;
+                let skill = &SKILLS[usize::from(cast.slot)];
+                if grounded && self.hp > 0 && self.can_hit(point, skill.reach, nav) {
+                    let (power, defense) = match skill.element {
+                        None => (fighter.stats.physical_attack_centi, 2_500),
+                        Some(_) => (fighter.stats.soul_attack_centi, 1_800),
+                    };
+                    self.hp = self.hp.saturating_sub(damage(power, skill.coefficient_bps, defense, 1));
+                    self.hit = (self.hit.wrapping_add(2) & !1) | u16::from(cast.slot);
+                    if self.hp == 0 {
+                        self.telegraph = 0;
+                        self.respawn = self.tick + BEAST_RESPAWN;
+                    } else if self.telegraph == 0 && self.tick >= self.next_attack {
+                        self.telegraph = self.tick + BEAST_WINDUP;
+                    }
+                }
+            }
+        }
+        self.view(fighter) != before
+    }
+
+    fn can_hit(&self, point: Point, reach: i32, nav: &Navigation) -> bool {
+        within(point, self.beast, reach) && nav.clear_segment(point, self.beast)
+    }
+
+    pub(crate) fn cast(
+        &self,
+        fighter: &mut Fighter,
+        request: [u8; 2],
+        slot: u8,
+        point: Point,
+        grounded: bool,
+        nav: &Navigation,
+    ) -> Bytes {
+        let sequence = u16::from_le_bytes(request);
+        let index = usize::from(slot);
+        let status = if sequence != fighter.last_request.wrapping_add(1) {
+            STALE
+        } else {
+            fighter.last_request = sequence;
+            if !within(point, self.center, TRIAL_RADIUS) {
+                OUTSIDE
+            } else if !grounded {
+                AIRBORNE
+            } else if self.hp == 0 || fighter.down_until != 0 || index >= SKILLS.len() {
+                UNAVAILABLE
+            } else {
+                let skill = &SKILLS[index];
+                let cost = (fighter.stats.max_sp_centi as u32 * skill.cost_bps).div_ceil(10_000);
+                if fighter.cast.is_some() || self.tick < fighter.cooldowns[index] {
+                    COOLDOWN
+                } else if fighter.sp < cost {
+                    NO_SPIRIT
+                } else if !self.can_hit(point, skill.reach, nav) {
+                    OUT_OF_RANGE
+                } else {
+                    fighter.sp -= cost;
+                    fighter.cooldowns[index] = self.tick + skill.cooldown;
+                    fighter.cast = Some(Cast { slot, impact: self.tick + skill.windup });
+                    ACCEPTED
+                }
+            }
+        };
+        Bytes::copy_from_slice(&[OPCODE, 3, request[0], request[1], status])
+    }
+
+    pub(crate) fn snapshot(&self) -> (u32, u64, u64) {
+        (self.hp, self.telegraph, self.respawn)
+    }
+}
+
+pub(crate) fn leave() -> Bytes {
+    Bytes::from_static(&[OPCODE, 0])
+}
+
+impl Fighter {
+    pub(crate) fn down(&self) -> bool {
+        self.down_until != 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trial_spawn_and_basic_attack_are_reachable() {
+        let nav = Navigation::load();
+        let mut trial = Trial::default();
+        let mut fighter = Fighter::default();
+        let center = trial.center;
+        assert!(trial.can_hit(center, SKILLS[1].reach, &nav));
+        let point = (center.0 + 170, center.1);
+        assert!(trial.can_hit(point, SKILLS[0].reach, &nav));
+        trial.update(&mut fighter, point, true, false, &nav);
+        assert_eq!(trial.cast(&mut fighter, [1, 0], 0, point, true, &nav)[4], ACCEPTED);
+        assert_eq!(trial.cast(&mut fighter, [1, 0], 0, point, true, &nav)[4], STALE);
+        for _ in 0..4 {
+            trial.begin_tick();
+            trial.update(&mut fighter, point, true, false, &nav);
+        }
+        assert!(trial.hp < BEAST_MAX_HP);
+        let hp = fighter.hp;
+        for _ in 0..BEAST_WINDUP {
+            let strike = trial.begin_tick();
+            trial.update(&mut fighter, point, true, strike, &nav);
+        }
+        assert!(fighter.hp < hp);
+    }
+
+    #[test]
+    fn leaving_the_meadow_cancels_pending_impact() {
+        let nav = Navigation::load();
+        let mut trial = Trial::default();
+        let mut fighter = Fighter::default();
+        let center = trial.center;
+        trial.update(&mut fighter, center, true, false, &nav);
+        assert_eq!(trial.cast(&mut fighter, [1, 0], 1, center, true, &nav)[4], ACCEPTED);
+        trial.update(&mut fighter, (0, 0), true, false, &nav);
+        assert!(trial.view(&fighter).is_none());
+        for _ in 0..10 {
+            trial.begin_tick();
+            trial.update(&mut fighter, center, true, false, &nav);
+        }
+        assert_eq!(trial.hp, BEAST_MAX_HP);
+        assert_eq!(trial.cast(&mut fighter, [2, 0], 1, center, true, &nav)[4], COOLDOWN);
+    }
+}

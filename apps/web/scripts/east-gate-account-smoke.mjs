@@ -154,7 +154,35 @@ try {
   const restored = await connect(wsUrl, undefined, await playTicket(newcomerSession), 14);
   assert.deepEqual(find(restored), traveled);
   await birthProfile(newcomerSession);
+  await testCombat(freshPeer, restored);
   console.log("Account flow verified, including fixed first spawn, concurrent creation, travel and save compatibility.");
 } finally {
   for (const socket of sockets) socket.close();
+}
+
+async function testCombat(first, second) {
+  for (const player of [first, second]) {
+    player.socket.send(Uint8Array.of(17, 2));
+    await until(() => player.combatConfig, "combat protocol capability");
+    player.socket.send(Uint8Array.of(17, 3, 1, 0, 1));
+    await until(() => player.castReply?.id === 1, "safe zone cast is answered");
+    assert.equal(player.castReply.status, 1);
+    assert.equal(player.combat, undefined);
+    player.socket.send(Uint8Array.of(9, 51, 0, 6));
+    await until(() => player.combat, "meadow enters combat");
+    assert.equal(player.combat.sp, 15_300);
+  }
+  assert.deepEqual(first.combatConfig, second.combatConfig);
+  first.socket.send(Uint8Array.of(17, 3, 2, 0, 1));
+  await until(() => first.castReply?.id === 2 && first.combat.warning, "wind skill hits and starts a telegraph");
+  assert.equal(first.castReply.status, 0);
+  const remaining = first.combat.beastHP;
+  assert.ok(remaining < 43_200 && first.combat.sp < 15_300);
+  assert.equal(first.combat.hit & 1, 1);
+  await until(() => second.combat.beastHP === remaining, "both clients see the same beast HP");
+  first.socket.send(Uint8Array.of(17, 3, 2, 0, 1));
+  await until(() => first.castReply?.status === 7, "repeated cast is rejected");
+  first.socket.send(Uint8Array.of(9, 52, 0, 0));
+  await until(() => first.combat === null, "leaving the meadow clears combat HUD state");
+  assert.equal(second.combat.beastHP, remaining);
 }

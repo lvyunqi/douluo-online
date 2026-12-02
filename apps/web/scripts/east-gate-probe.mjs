@@ -42,6 +42,16 @@ export async function connect(url, route, credential = randomBytes(32), opcode =
     if (type === 4) state.error = v.getUint8(1);
     if (type === 12 && data.byteLength === 15) state.videoSettings = [...new Uint8Array(data, 1)];
     if (type === 12 && data.byteLength === 4) state.videoSaved = { id: v.getUint16(1, true), status: v.getUint8(3) };
+    if (type === 17) {
+      const command = v.getUint8(1);
+      if (command === 0) state.combat = null;
+      if (command === 2) state.combatConfig = { x: v.getInt32(2, true), z: v.getInt32(6, true) };
+      if (command === 3) state.castReply = { id: v.getUint16(2, true), status: v.getUint8(4) };
+      if (command === 1) state.combat = {
+        hp: v.getUint32(2, true), sp: v.getUint32(6, true), beastHP: v.getUint32(10, true),
+        warning: v.getUint8(26), hit: v.getUint16(33, true),
+      };
+    }
     if (type === 13 && data.byteLength === 2) {
       socket.send(Uint8Array.of(13));
     } else if (type === 8 || type === 13) {

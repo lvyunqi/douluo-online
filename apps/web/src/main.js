@@ -13,6 +13,7 @@ import { createFlightHud } from "./flight-hud.js";
 import { syncSoulRingAction } from "./touch-actions.js";
 import { canLand, wrap } from "./world/flight-motion.js";
 import { SoulRingCeremony } from "./world/soul-ring-ceremony.js";
+import { createCombatHud } from "./combat-hud.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -27,6 +28,7 @@ export async function startGame({
   const mapHud = createMapHud(el("map-hud"), navigationHud);
   const flightLab = lab && params.get("flight") === "1";
   const soulRingLab = lab && params.get("soul-rings") === "1";
+  const combatLab = lab && params.get("combat") === "1";
   const actionWheel = el("action-wheel");
   const flightSoulRingToggle = el("flight-soul-ring-toggle");
   flightSoulRingToggle.addEventListener("click", toggleSoulRings);
@@ -48,7 +50,6 @@ export async function startGame({
     gameStarted = true;
     el("map-hud").hidden = false;
     el("metrics").hidden = lab;
-    el("hud-vitals").hidden = lab;
     el("hud-speed").hidden = lab && !flightLab;
     el("stick").hidden = false;
     actionWheel.hidden = (lab && !flightLab && !soulRingLab) || !touchDevice;
@@ -58,6 +59,7 @@ export async function startGame({
     el("terrain-tool").hidden = !surfaceTools;
     showHint(touchDevice ? "左侧摇杆移动 · 动作键下滑飞行 / 上滑魂环"
       : "WASD 移动 · 空格跳跃 · F 起飞 · G 开关魂环");
+    if (combatLab) window.assetLab.combat();
   }
 
   function onConnectionStatus(text) {
@@ -72,6 +74,9 @@ export async function startGame({
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
+  const combat = createCombatHud(scene, (slot) =>
+    gameStarted && !lab && !atlas.open && !settings.open && !flying.mode &&
+    actors.get(localId)?.canJump && transport?.cast(slot));
   const controls = new Controls(canvas, el("stick"), actionWheel,
     () => gameStarted && !atlas.open && !settings.open, toggleSoulRings);
   let lowQualityLink = params.get("quality") === "low";
@@ -325,6 +330,7 @@ export async function startGame({
 
   function draw(dt, now) {
     const own = actors.get(localId);
+    combat.draw(map, lab ? elapsed * 1000 : now, gameStarted, !!flying.mode, atlas.open || settings.open);
     if (soulRings.active) {
       soulRings.root.visible = !!own;
       if (own) {
@@ -465,9 +471,10 @@ export async function startGame({
     const turnBlend = 1 - Math.exp(-dt * 12);
     if (own) {
       controls.sample(axes, own.movementPace);
+      if (combat.down) axes.x = axes.z = axes.strength = 0;
       const pos = own.body.position;
       for (let n = 0; n < step.steps; n++) {
-        if (stepFlight(own, now)) continue;
+        if (!combat.down && stepFlight(own, now)) continue;
         let dx = axes.z, dz = -axes.x;
         if (dx || dz) {
           // Keep local foliage and step-height constraints during input sampling.
@@ -510,9 +517,9 @@ export async function startGame({
         else if (prediction.dx || prediction.dz) turn(own, prediction.dx, prediction.dz, turnBlend);
         else turn(own, axes.z, -axes.x, turnBlend);
         const wasGrounded = own.canJump;
-        controls.tryJump(now, startLocalJump);
+        if (!combat.down) controls.tryJump(now, startLocalJump);
         own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround, realDt);
-        if (!wasGrounded && own.canJump) controls.tryJump(now, startLocalJump);
+        if (!combat.down && !wasGrounded && own.canJump) controls.tryJump(now, startLocalJump);
         flightClearance = 0;
         flightLandable = false;
       }
@@ -615,6 +622,7 @@ export async function startGame({
       geography: p && map.chartLocation(p.x, p.z),
       flight: { ...flying, clearance: flightClearance, landable: flightLandable, fov: camera.fov, roll: cameraRoll },
       soulRings: soulRings.inspect(),
+      combat: combat.snapshot(),
       soulRingLighting: region?.soulRingLighting(),
       quality: quality.snapshot(),
       gpu,
@@ -639,7 +647,7 @@ export async function startGame({
   void avatar.catch(() => {});
   progress("正在读取地貌与素材");
   map = await import("./world/majo-region.js");
-  const initialSurvey = lab ? params.get("asset") || "gate" : "gate";
+  const initialSurvey = lab ? params.get("asset") || (combatLab ? "battle-meadow" : "gate") : "gate";
   const view = Object.hasOwn(map.surveys, initialSurvey) ? map.surveys[initialSurvey] : map.surveys.gate;
   let start = view, bufferedFrame, bufferedCrater;
   arrival = lab ? undefined : map.destinations.get(params.get("region"));
@@ -680,7 +688,7 @@ export async function startGame({
         quality.configure(preferences);
       },
       status: settings.setSaveStatus,
-    });
+    }, combat.receive);
   }
   const loaded = await Promise.all([
     map.createMajoRegion({
@@ -714,6 +722,20 @@ export async function startGame({
       },
       snapshot,
       playSoulRings,
+      ...(combatLab && { combat: (changes = {}) => {
+        const meadow = map.destinations.get("meadow");
+        combat.receive({
+          type: "config", x: Math.round((meadow.z - map.ORIGIN_Z) * 100) + 400,
+          z: Math.round((map.ORIGIN_X - meadow.x) * 100), radius: 3.65,
+        }, elapsed * 1000);
+        combat.receive({
+          hp: 66_500, maxHP: 66_500, sp: 15_300, maxSP: 15_300, beastHP: 43_200,
+          beastMaxHP: 43_200, warning: 900, down: 0, cast: 0, hit: 0, cooldowns: [0, 0], ...changes,
+          type: "state",
+        }, elapsed * 1000);
+        draw(0, performance.now());
+        return combat.snapshot();
+      } }),
       sample: (x, z) => region.inspect(x, z),
       navigationWalls: () => region.navigationWalls(),
       flightGeometry: () => region.flightGeometry(),
@@ -733,6 +755,7 @@ export async function startGame({
       deformation: (x, z) => region.deformation(x, z),
       resetTime: () => {
         clearSoulRings();
+        combat.clear();
         elapsed = 0;
         region.craters.reset();
       },

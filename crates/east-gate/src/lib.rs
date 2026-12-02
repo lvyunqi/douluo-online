@@ -1,5 +1,6 @@
 mod auth;
 mod cluster;
+mod combat;
 mod flight;
 mod metrics;
 mod navigation;
@@ -46,6 +47,7 @@ const TEST_GUEST_LEGACY_ADMISSION: u8 = 16;
 // The shortest flight is 520 ms. Leave room for arrival jitter between two
 // ground jumps while rejecting duplicate inputs sent in the same burst.
 const JUMP_INTERVAL: Duration = Duration::from_millis(400);
+const COMBAT_JUMP_TIME: Duration = Duration::from_millis(520);
 // Limit catch-up to 400 ms. Supersede old commands if WebSocket stalls.
 const INPUT_BACKLOG: usize = 12;
 use navigation::Navigation;
@@ -96,9 +98,19 @@ struct Player {
     flight: Option<flight::State>,
     speed: i16,
     takeoff_point: Option<(i32, i32)>,
+    fighter: Option<combat::Fighter>,
 }
 
 impl Player {
+    fn combat_grounded(&self) -> bool {
+        self.flight.is_none_or(|f| f.mode == 0)
+            && self
+                .sequenced
+                .as_ref()
+                .and_then(|input| input.last_jump)
+                .is_none_or(|jump| jump.elapsed() >= COMBAT_JUMP_TIME)
+    }
+
     fn advance(&mut self, nav: &Navigation, space: &flight::Space) -> bool {
         let (command, acknowledged) = if let Some(input) = &mut self.sequenced {
             let Some(command) = input.take() else {
@@ -115,6 +127,10 @@ impl Player {
             }
             (Command::Walk(self.axes), false)
         };
+        if self.fighter.as_ref().is_some_and(combat::Fighter::down) {
+            self.speed = 0;
+            return acknowledged;
+        }
         let axes = match command {
             Command::Fly(input) => {
                 let mut pos = (self.x, self.z);
@@ -239,12 +255,15 @@ struct Room {
     players: BTreeMap<i32, Player>,
     dirty: bool,
     tick: u32,
+    combat: combat::Trial,
 }
 
 impl Room {
     fn jump(&mut self, id: i32, now: Instant) -> Option<Bytes> {
         let player = self.players.get_mut(&id)?;
-        if player.flight.is_some_and(|f| f.mode != 0) {
+        if player.flight.is_some_and(|f| f.mode != 0)
+            || player.fighter.as_ref().is_some_and(combat::Fighter::down)
+        {
             return None;
         }
         let input = player.sequenced.as_mut()?;
@@ -261,9 +280,16 @@ impl Room {
         Some(Bytes::copy_from_slice(&packet))
     }
 
+    fn combat_view(&self, id: i32) -> Option<combat::View> {
+        self.combat.view(self.players.get(&id)?.fighter.as_ref()?)
+    }
+
     fn travel(&mut self, id: i32, route: u8, nav: &Navigation) -> Option<((i32, i32), u16)> {
         let (x, z) = navigation::arrival(route)?;
         let player = self.players.get_mut(&id)?;
+        if player.fighter.as_ref().is_some_and(combat::Fighter::down) {
+            return None;
+        }
         let input = player.sequenced.as_mut()?;
         (player.x, player.z) = nav.recover(x, z);
         player.flight = None;
@@ -326,6 +352,7 @@ struct Realm {
     db: Arc<store::Store>,
     frames: watch::Receiver<Arc<Frame>>,
     jumps: broadcast::Sender<Bytes>,
+    combat_changes: watch::Sender<()>,
     navigation: Arc<Navigation>,
     terrain: Arc<terrain::TerrainEvents>,
     slots: Arc<Semaphore>,
@@ -378,6 +405,8 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
     let room = Arc::new(Mutex::new(Room::default()));
     let (publish, frames) = watch::channel(Arc::new(Frame::default()));
     let (jumps, _) = broadcast::channel(LIMIT * 2);
+    let (combat_changes, _) = watch::channel(());
+    let combat_updates = combat_changes.clone();
     let world = Arc::clone(&room);
     let metrics = Arc::new(Metrics::default());
     let world_metrics = Arc::clone(&metrics);
@@ -404,7 +433,11 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
             let mut room = world.lock().unwrap();
             let players = room.players.len();
             let mut moved = false;
-            for player in room.players.values_mut() {
+            let Room { players: fighters, combat, .. } = &mut *room;
+            let previous_combat = combat.snapshot();
+            let beast_strikes = combat.begin_tick();
+            let mut combat_changed = false;
+            for player in fighters.values_mut() {
                 if let Some(input) = &mut player.sequenced {
                     if let Some((_, _, queued)) = input.queue.front() {
                         world_metrics
@@ -414,6 +447,19 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                     world_metrics.dropped_inputs(std::mem::take(&mut input.dropped));
                 }
                 moved |= player.advance(&map.navigation, &map.flight);
+                let grounded = player.combat_grounded();
+                if let Some(fighter) = &mut player.fighter {
+                    combat_changed |= combat.update(
+                        fighter,
+                        (player.x, player.z),
+                        grounded,
+                        beast_strikes,
+                        &map.navigation,
+                    );
+                }
+            }
+            if combat_changed || previous_combat != combat.snapshot() {
+                combat_updates.send_replace(());
             }
             room.tick = room.tick.wrapping_add(1);
             room.dirty |= moved;
@@ -447,6 +493,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
         db,
         frames,
         jumps,
+        combat_changes,
         navigation,
         terrain: Arc::default(),
         slots: Arc::new(Semaphore::new(LIMIT)),
@@ -511,6 +558,7 @@ async fn save_position(db: &store::Store, id: i32, pos: (i32, i32), epoch: Optio
 enum ControlMessage {
     Reply(Bytes),
     Flight,
+    Combat(Bytes),
     Travel {
         request: [u8; 2],
         route: u8,
@@ -531,6 +579,8 @@ async fn write_client(
     let mut surface = realm.terrain.subscribe();
     surface.mark_changed();
     let mut flight = false;
+    let mut combat = None;
+    let mut last_combat = None;
     loop {
         let (packet, snapshot) = tokio::select! {
             biased;
@@ -544,6 +594,12 @@ async fn write_client(
                         room.snapshot()
                     };
                     (frame.packet(id, sequenced, flight, &mut nearby), true)
+                }
+                Some(ControlMessage::Combat(config)) => {
+                    let mut updates = realm.combat_changes.subscribe();
+                    updates.mark_changed();
+                    combat = Some(updates);
+                    (config, false)
                 }
                 Some(ControlMessage::Travel { request, route, applied }) => {
                     let arrival = {
@@ -579,6 +635,16 @@ async fn write_client(
                 let current = *surface.borrow_and_update();
                 let Some(packet) = current.and_then(terrain::Crater::packet) else { continue; };
                 (packet, false)
+            }
+            result = async { combat.as_mut().unwrap().changed().await }, if combat.is_some() => {
+                if result.is_err() { break; }
+                let (current, now) = {
+                    let room = realm.room.lock().unwrap();
+                    (room.combat_view(id), room.combat.tick)
+                };
+                if current == last_combat { continue; }
+                last_combat = current;
+                (current.map_or_else(combat::leave, |view| view.packet(now)), false)
             }
             result = realm.frames.changed() => {
                 if result.is_err() { break; }
@@ -726,6 +792,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         && (!sequenced || send(&mut socket, Bytes::from_static(&[JUMP, 1])).await)
         && (!sequenced || send(&mut socket, video::loaded(guest.video_settings)).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[FLIGHT, 1])).await)
+        && (!sequenced || send(&mut socket, Bytes::from_static(&[combat::OPCODE, 4])).await)
         && send(&mut socket, initial.clone()).await
         && (!guest.first_entry_pending
             || matches!(
@@ -795,6 +862,31 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                                 if let Some(packet) = packet {
                                     let _ = realm.jumps.send(packet);
                                 }
+                            }
+                            [combat::OPCODE, 2] if sequenced => {
+                                let config = {
+                                    let mut room = realm.room.lock().unwrap();
+                                    let player = room.players.get_mut(&id).unwrap();
+                                    if player.fighter.is_some() { continue; }
+                                    player.fighter = Some(combat::Fighter::default());
+                                    room.combat.config()
+                                };
+                                if out.try_send(ControlMessage::Combat(config)).is_err() { break; }
+                            }
+                            [combat::OPCODE, 3, lo, hi, slot] if sequenced => {
+                                let reply = {
+                                    let mut room = realm.room.lock().unwrap();
+                                    let Room { players, combat, .. } = &mut *room;
+                                    let player = players.get_mut(&id).unwrap();
+                                    let grounded = player.combat_grounded();
+                                    let Some(fighter) = &mut player.fighter else { continue; };
+                                    combat.cast(
+                                        fighter, [lo, hi], slot, (player.x, player.z), grounded,
+                                        &realm.navigation,
+                                    )
+                                };
+                                if out.try_send(ControlMessage::Reply(reply)).is_err() { break; }
+                                realm.combat_changes.send_replace(());
                             }
                             [TRAVEL, lo, hi, route] if sequenced => {
                                 let (applied, done) = oneshot::channel();

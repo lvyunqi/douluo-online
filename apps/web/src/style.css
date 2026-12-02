@@ -126,14 +126,74 @@ body {
 }
 
 .hud-vital-track {
+  appearance: none;
+  width: 100%;
   height: clamp(3px, .94vmin, 6px);
+  border: 0;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--hud-fill), #fffdf4db);
+  background: #16242c94;
   box-shadow: 0 1px 4px #16242cba, inset 0 1px #fffdf47a;
+}
+.hud-vital-track::-webkit-progress-bar { background: transparent; }
+.hud-vital-track::-webkit-progress-value {
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--hud-fill), #fffdf4db);
+}
+.hud-vital-track::-moz-progress-bar {
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--hud-fill), #fffdf4db);
 }
 
 .hud-vital-health { --hud-fill: #f69380db; }
 .hud-vital-spirit { --hud-fill: #9bdaf5db; }
+
+#combat-hud {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  pointer-events: none;
+  color: #fff9e9;
+  text-shadow: 0 1px 5px #14202c, 0 2px 12px #14202c;
+  font-size: var(--hud-small);
+}
+.combat-target {
+  position: absolute;
+  top: calc(var(--hud-top) + 15px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.combat-target progress { width: clamp(90px, 23vmin, 142px); height: 5px; accent-color: #ffcaa7; }
+.combat-actions {
+  position: absolute;
+  bottom: var(--action-bottom);
+  right: calc(var(--hud-right) + 10px);
+  display: grid;
+  gap: 7px;
+  pointer-events: auto;
+}
+.combat-actions button {
+  min-width: 50px;
+  min-height: 45px;
+  padding: 4px 8px;
+  border: 1px solid #fff3d488;
+  border-radius: 999px;
+  background: #263949a6;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.combat-actions button:disabled { opacity: .48; }
+#combat-notice {
+  position: absolute;
+  top: calc(var(--hud-top) + 57px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
 
 .hud-weather {
   display: flex;

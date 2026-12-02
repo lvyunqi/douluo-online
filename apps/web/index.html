@@ -20,12 +20,12 @@
       <canvas id="world" aria-label="多人游戏场景"></canvas>
       <div id="names" aria-hidden="true"></div>
       <div id="map-hud" hidden>
-        <div class="hud-vitals" id="hud-vitals" role="group" aria-label="生命和魂力（界面预览）" hidden>
+        <div class="hud-vitals" id="hud-vitals" role="group" aria-label="训练生命和魂力" hidden>
           <div class="hud-vital hud-vital-health">
-            <span>生命</span><span class="hud-vital-track" aria-hidden="true"></span>
+            <span>生命</span><progress class="hud-vital-track" aria-label="生命"></progress>
           </div>
           <div class="hud-vital hud-vital-spirit">
-            <span>魂力</span><span class="hud-vital-track" aria-hidden="true"></span>
+            <span>魂力</span><progress class="hud-vital-track" aria-label="魂力"></progress>
           </div>
         </div>
         <div class="hud-weather" role="group" aria-label="场景天气">
@@ -80,6 +80,17 @@
           </div>
         </div>
       </nav>
+      <section id="combat-hud" aria-label="猎魂练习" hidden>
+        <div class="combat-target">
+          <span id="combat-beast">风纹灵兔</span>
+          <progress id="combat-beast-hp" aria-label="魂兽生命"></progress>
+        </div>
+        <output id="combat-notice" hidden></output>
+        <div class="combat-actions">
+          <button type="button" aria-label="普攻" aria-keyshortcuts="J" title="普攻 (J)">普攻</button>
+          <button type="button" aria-label="试练魂技 风刃" aria-keyshortcuts="K" title="试练魂技 风刃 (K)">风刃</button>
+        </div>
+      </section>
       <button id="terrain-tool" type="button" hidden>检验地形</button>
       <div id="action-wheel" data-action="jump" hidden>
         <span class="action-lock-guide" aria-hidden="true">

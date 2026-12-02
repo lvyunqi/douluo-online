@@ -4,18 +4,40 @@ import { accountRequest } from "./account-api.js";
 const VIDEO_SETTINGS = 12;
 const FLIGHT = 13;
 const ACCOUNT_ADMISSION = 14;
+const COMBAT = 17;
+
+function combatPacket(view) {
+  const type = view.getUint8(1);
+  if (type === 0 && view.byteLength === 2) return { type: "leave" };
+  if (type === 2 && view.byteLength === 12) return {
+    type: "config", x: view.getInt32(2, true), z: view.getInt32(6, true),
+    radius: view.getUint16(10, true) / 100,
+  };
+  if (type === 3 && view.byteLength === 5)
+    return { type: "reply", request: view.getUint16(2, true), status: view.getUint8(4) };
+  if (type !== 1 || view.byteLength !== 35) return;
+  return {
+    type: "state", hp: view.getUint32(2, true), sp: view.getUint32(6, true),
+    beastHP: view.getUint32(10, true), maxHP: view.getUint32(14, true), maxSP: view.getUint32(18, true),
+    beastMaxHP: view.getUint32(22, true), warning: view.getUint8(26) * 100, respawn: view.getUint8(27) * 100,
+    cooldowns: [view.getUint8(28) * 100, view.getUint8(29) * 100],
+    down: view.getUint8(30) * 100, cast: view.getUint8(31) * 100, slot: view.getUint8(32),
+    hit: view.getUint16(33, true),
+  };
+}
 
 export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
-  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video) {
+  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video, onCombat) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
     this.arrival = arrival;
     this.onTerrain = onTerrain;
     this.onJump = onJump;
     this.video = video;
+    this.onCombat = onCombat;
     this.backoff = 500;
     addEventListener("pagehide", () => {
       this.suspended = true;
@@ -77,6 +99,8 @@ export class Guests {
     this.canJump = false;
     this.canFly = false;
     this.videoSupported = false;
+    this.combatSupported = false;
+    this.combatSequence = 0;
     this.probeAt = -Infinity;
     this.probePending = false;
     this.rtt = 0;
@@ -99,6 +123,17 @@ export class Guests {
       if (!(data instanceof ArrayBuffer) || !data.byteLength) return;
       const view = new DataView(data);
       const type = view.getUint8(0);
+      if (type === COMBAT && view.byteLength >= 2) {
+        if (!this.onCombat) return;
+        if (view.byteLength === 2 && view.getUint8(1) === 4) {
+          this.combatSupported = true;
+          socket.send(Uint8Array.of(COMBAT, 2));
+        } else {
+          const packet = combatPacket(view);
+          if (packet) this.onCombat(packet);
+        }
+        return;
+      }
       if (type === FLIGHT && view.byteLength === 2) {
         this.canFly = view.getUint8(1) === 1;
         if (this.canFly) socket.send(Uint8Array.of(FLIGHT));
@@ -204,6 +239,7 @@ export class Guests {
       if (this.pendingVideo) this.video?.status("设置将在重连后保存");
       this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
       this.onTerrain(null);
+      this.onCombat?.({ type: "leave" });
       this.onFrame([], this.id, true);
       this.onStatus(reason);
       this.#retry();
@@ -277,6 +313,13 @@ export class Guests {
   testTerrain() {
     if (!this.ready || this.socket.readyState !== WebSocket.OPEN) return false;
     this.socket.send(Uint8Array.of(6));
+    return true;
+  }
+  cast(slot) {
+    if (!this.ready || !this.combatSupported || this.travelRequest || this.socket.readyState !== WebSocket.OPEN ||
+        this.socket.bufferedAmount > 2048) return false;
+    const seq = this.combatSequence = (this.combatSequence + 1) & 65535;
+    this.socket.send(Uint8Array.of(COMBAT, 3, seq, seq >> 8, slot));
     return true;
   }
   jump() {

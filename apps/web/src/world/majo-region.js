@@ -29,6 +29,7 @@ import { createSoulRingWorldLight } from "./soul-ring-world-light.js";
 export { ORIGIN_X, ORIGIN_Z, chartLocation, destinations };
 const dongyang = destinations.get("dongyang");
 const dock = destinations.get("dongyang-harbor");
+const meadowArrival = destinations.get("meadow");
 const lowScenery = new Set(["bench", "log-pile", "barrel", "fence", "haystack", "hay-bale", "fold-wall", "shore-rock"]);
 
 export function mapPosition(out, x, z, feet = -Infinity) {
@@ -36,6 +37,10 @@ export function mapPosition(out, x, z, feet = -Infinity) {
   const pz = ORIGIN_Z + x;
   if (feet === -Infinity) feet = harborFooting(px - dongyang.x, pz - dongyang.z);
   return out.set(px, world.groundAt(px, pz, feet), pz);
+}
+
+export function combatGround(x, z) {
+  return world.groundAt(x, z);
 }
 
 const gate = { id: "shrek", name: "史莱克东门", detail: "学院东门 · 猎魂路" };
@@ -56,6 +61,7 @@ const surveys = {
   village: [2200, 59, 0.2, 8, 0.22],
   forest: [2077, -20, 1.48, 7, 0.24],
   meadow: [1906, -202, 1.4, 9, 0.24],
+  "battle-meadow": [meadowArrival.x, meadowArrival.z + 4, 1.1, 10, 0.34],
   lake: [1874, -174, 2.1, 9, 0.2],
   city: [-2160, -460, 0.02, 6.8, 0.15],
   causeway: [2525, ORIGIN_Z, -1.59, 9, 0.25],
@@ -64,6 +70,7 @@ export { surveys };
 export const surveyNames = {
   gate: "史莱克东门", village: "东门村舍", forest: "林间小径",
   meadow: "猎魂草场", lake: "西风湖", city: "远钟城街区",
+  "battle-meadow": "猎魂草场 · 战斗展台",
   causeway: "史莱克东驿道",
 };
 const [[roadX, roadZ], [nextX, nextZ]] = roads[0].points.slice(5, 7);
