@@ -1,7 +1,7 @@
 import { Scene } from "three";
 import { SoulRingCeremony } from "../../../../apps/web/src/world/soul-ring-ceremony.js";
 import { valleyAvatar } from "./avatar";
-import { defaults, type Control, type Exhibit, type Values } from "./contracts";
+import { defaults, toggle, type Control, type Exhibit, type Values } from "./contracts";
 import type { DouluoShared } from "./douluo-catalog";
 
 export const soulRingId = "soul-ring-ceremony";
@@ -23,10 +23,11 @@ export const soulRingExhibit: Exhibit<DouluoShared> = {
   description: "逐枚编辑或随机换纹样。暂停后输入秒数，可对照同一帧的组合。",
   tags: ["魂环", "数学线纹", "辉光", "角色"],
   height: 17, width: 40, viewElevation: 31, liveControls: true,
-  controls: soulRingSeedFields,
+  controls: [...soulRingSeedFields, toggle("showRings", "显示魂环", true)],
   mount(context, x, z) {
     let avatar: ReturnType<typeof valleyAvatar.mount>;
     let seeds = readSoulRingSeeds(defaults(soulRingSeedFields));
+    let showing = true;
     let ceremony: SoulRingCeremony | undefined;
     return {
       select() {
@@ -38,24 +39,27 @@ export const soulRingExhibit: Exhibit<DouluoShared> = {
           context.scope.defer(() => preview.removeFromParent());
           avatar = valleyAvatar.mount({ ...context, scene: preview }, 0, 0);
           avatar?.apply?.(defaults(valleyAvatar.controls), {});
-          ceremony = context.scope.own(new SoulRingCeremony(preview));
+          ceremony = context.scope.own(new SoulRingCeremony(preview, { previewLighting: true }));
           ceremony.root.scale.setScalar(valleyAvatar.height / 1.94);
-          ceremony.play(seeds, 0);
+          if (showing) ceremony.play(seeds, 0);
         }
         return avatar?.select?.();
       },
       apply(values) {
         const next = readSoulRingSeeds(values);
-        if (next.every((seed, index) => seed === seeds[index])) return;
+        const nextShowing = values.showRings === true;
+        const replay = nextShowing && (!showing || next.some((seed, index) => seed !== seeds[index]));
+        if (showing && !nextShowing) ceremony?.clearRings();
+        showing = nextShowing;
         seeds = next;
-        ceremony?.play(seeds, 0);
+        if (replay) ceremony?.play(seeds, 0);
       },
       sample(sample) {
         if (!ceremony) return;
         ceremony.update(sample.seconds * 1000);
         avatar?.sample?.(sample);
       },
-      inspect: () => ceremony?.inspect() ?? { seeds: [...seeds], rings: [] },
+      inspect: () => ceremony?.inspect() ?? { active: false, seeds: [...seeds], rings: [] },
     };
   },
 };

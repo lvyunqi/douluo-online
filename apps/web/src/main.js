@@ -10,6 +10,7 @@ import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
 import { trackGeometryResidency } from "./world/geometry-residency.js";
 import { createFlightHud } from "./flight-hud.js";
+import { syncSoulRingAction } from "./touch-actions.js";
 import { canLand, wrap } from "./world/flight-motion.js";
 import { SoulRingCeremony } from "./world/soul-ring-ceremony.js";
 
@@ -27,6 +28,8 @@ export async function startGame({
   const flightLab = lab && params.get("flight") === "1";
   const soulRingLab = lab && params.get("soul-rings") === "1";
   const actionWheel = el("action-wheel");
+  const flightSoulRingToggle = el("flight-soul-ring-toggle");
+  flightSoulRingToggle.addEventListener("click", toggleSoulRings);
   const flightHud = createFlightHud(el("flight-gauge"), actionWheel, el("stick"), el("flight-notice"));
   mapHud.place("史莱克东门", "学院东门 · 猎魂路");
   let gameStarted = false;
@@ -54,7 +57,7 @@ export async function startGame({
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
     showHint(touchDevice ? "左侧摇杆移动 · 动作键下滑飞行 / 上滑魂环"
-      : "WASD 移动 · 空格跳跃 · F 起飞 · G 试演魂环");
+      : "WASD 移动 · 空格跳跃 · F 起飞 · G 开关魂环");
   }
 
   function onConnectionStatus(text) {
@@ -70,7 +73,7 @@ export async function startGame({
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
   const controls = new Controls(canvas, el("stick"), actionWheel,
-    () => gameStarted && !atlas.open && !settings.open, () => playSoulRings());
+    () => gameStarted && !atlas.open && !settings.open, toggleSoulRings);
   let lowQualityLink = params.get("quality") === "low";
   const settings = createGameSettings(el("game"), () => controls.reset(), (preferences) => {
     lowQualityLink = false;
@@ -103,7 +106,6 @@ export async function startGame({
   let peerWakeAt = 0;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const soulRings = new SoulRingCeremony(scene);
-  let soulRingActor;
   const probe = new T.Vector3();
   const stepper = new FixedStepAccumulator(TICK_MS, 4);
   const snapshotClock = new SnapshotClock();
@@ -117,22 +119,35 @@ export async function startGame({
   let lastPlace, arrival, admissionActor;
   let renderScale = 1;
 
+  function syncSoulRingControls() {
+    actionWheel.toggleAttribute("data-soul-ring-active", soulRings.active);
+    flightSoulRingToggle.setAttribute("aria-pressed", String(soulRings.active));
+    syncSoulRingAction(actionWheel);
+  }
+
+  function toggleSoulRings() {
+    if (!gameStarted || atlas.open || settings.open) return;
+    if (soulRings.active) clearSoulRings();
+    else playSoulRings();
+  }
+
   function playSoulRings(seeds) {
     const actor = actors.get(localId);
     if (!gameStarted || !actor || atlas.open || settings.open) return;
     soulRings.reducedMotion = reducedMotion.matches;
     soulRings.root.position.copy(actor.body.position).y += actor.lift;
     const state = soulRings.play(seeds, elapsed * 1000);
-    soulRingActor = actor;
+    soulRings.root.visible = true;
     actionWheel.setAttribute("data-soul-ring-busy", "");
+    syncSoulRingControls();
     return state;
   }
 
   function clearSoulRings() {
-    if (!soulRingActor) return;
+    if (!soulRings.active) return;
     soulRings.clearRings();
-    soulRingActor = undefined;
     actionWheel.removeAttribute("data-soul-ring-busy");
+    syncSoulRingControls();
     region?.setSoulRingLight(null);
   }
   function applyQualityProfile() {
@@ -176,7 +191,6 @@ export async function startGame({
 
   function resetLocal(x, z, seq) {
     const actor = actors.get(localId);
-    clearSoulRings();
     prediction.reset(x, z, seq);
     flying.mode = controls.flightMode = 0;
     flightClearance = 0;
@@ -260,7 +274,6 @@ export async function startGame({
     }
     for (const [key, actor] of actors) {
       if (present.has(key)) continue;
-      if (actor === soulRingActor) clearSoulRings();
       scene.remove(actor.body);
       actor.dispose();
       actors.delete(key);
@@ -312,13 +325,13 @@ export async function startGame({
 
   function draw(dt, now) {
     const own = actors.get(localId);
-    if (soulRingActor) {
-      if (soulRingActor === own) {
+    if (soulRings.active) {
+      soulRings.root.visible = !!own;
+      if (own) {
         soulRings.root.position.copy(own.body.position).y += own.lift;
         if (soulRings.update(elapsed * 1000)) actionWheel.removeAttribute("data-soul-ring-busy");
         region.setSoulRingLight(soulRings.lighting, soulRings.root.position);
-        if (soulRings.expired) clearSoulRings();
-      } else clearSoulRings();
+      } else region.setSoulRingLight(null);
     }
     if (own) {
       const feet = own.body.position;

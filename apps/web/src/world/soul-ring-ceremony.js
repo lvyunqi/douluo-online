@@ -9,8 +9,6 @@ const CHEST_HEIGHT = 1.29;
 const FLOOR_HEIGHT = 0.075;
 const FIRST_INNER_RADIUS = 0.342;
 const RING_GAP = 0.014;
-const HOLD_MS = 6_000;
-const FADE_MS = 850;
 
 const YEARS = [
   { name: "十年 · 白", color: "#e6f5ff", secondary: "#ffffff", strength: 0.55, reach: 7, source: "common" },
@@ -317,7 +315,7 @@ function createRing(design) {
   return { object, halo, glow, core, flares, flareCount: nodes.length };
 }
 
-function sampleRing(ring, now, reducedMotion, opacity) {
+function sampleRing(ring, now, reducedMotion) {
   const age = now - ring.spawnAt;
   const delay = reducedMotion ? 0 : DROP_DELAY_MS;
   const duration = reducedMotion ? 320 : DROP_MS;
@@ -330,24 +328,25 @@ function sampleRing(ring, now, reducedMotion, opacity) {
     y: T.MathUtils.lerp(startHeight, FLOOR_HEIGHT, fall),
     // Positive Y rotation is counterclockwise when viewed from above with -Z at the top.
     rotation: (clockwise ? -1 : 1) * Math.max(0, age) * 0.001 * speed,
-    visible: age >= 0 && opacity > 0,
+    visible: age >= 0,
     settled: age >= duration + delay,
   };
 }
 
 export class SoulRingCeremony {
-  constructor(parent, { reducedMotion = false } = {}) {
+  constructor(parent, { reducedMotion = false, previewLighting = false } = {}) {
     this.parent = parent;
     this.reducedMotion = reducedMotion;
     this.root = new T.Group();
     this.root.name = "Soul ring ceremony";
     this.parent.add(this.root);
-    this.light = new T.PointLight("#ff3349", 0, 1, 2);
-    this.light.position.y = 0.92;
-    this.root.add(this.light);
-    this.previousColor = new T.Color();
-    this.lighting = { color: new T.Color(YEARS[0].color), accent: new T.Color(YEARS[0].color), intensity: 0, darkness: 0,
-      split: 0, reach: 1, height: 0.85, time: 0 };
+    this.previewLights = previewLighting ? Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 1, 2)) : [];
+    for (const light of this.previewLights) this.root.add(light);
+    const channel = () => ({ color: new T.Color(YEARS[0].color), reach: 0, intensity: 0 });
+    this.lighting = {
+      primary: channel(), accent: channel(), outgoing: channel(),
+      darkness: 0, darkReach: 0, axis: new T.Vector2(1, 0), height: 0.85, time: 0,
+    };
     this.rings = [];
     this.seeds = null;
     this.startAt = null;
@@ -372,18 +371,13 @@ export class SoulRingCeremony {
     return this.inspect(now);
   }
 
-  opacityAt(now) {
-    return this.startAt === null ? 0 : 1 - ease((now - this.settleAt - HOLD_MS) / FADE_MS);
-  }
-
   update(now) {
     if (!this.rings.length || !Number.isFinite(now)) return;
     this.lastAt = now;
-    const opacity = this.opacityAt(now);
     let strongest;
     for (const ring of this.rings) {
       const { design } = ring;
-      const sample = sampleRing(ring, now, this.reducedMotion, opacity);
+      const sample = sampleRing(ring, now, this.reducedMotion);
       if (!sample.visible || sample.scale === 0) {
         if (ring.mesh) ring.mesh.object.visible = false;
         continue;
@@ -401,8 +395,8 @@ export class SoulRingCeremony {
       const intensity = design.glowStrength / YEARS.at(-1).strength;
       const arrival = this.reducedMotion ? 0 : Math.exp(-((age - 1.74) ** 2) * 30) * 0.3;
       const arcTime = this.reducedMotion ? design.phase : age + design.phase;
-      const gain = opacity * (0.48 + intensity * 0.63 + arrival);
-      core.material.uniforms.gain.value = opacity * (0.86 + 0.13 * intensity);
+      const gain = 0.48 + intensity * 0.63 + arrival;
+      core.material.uniforms.gain.value = 0.86 + 0.13 * intensity;
       glow.material.uniforms.gain.value = gain * 0.48;
       halo.material.uniforms.gain.value = gain * (design.slot === 4 ? 0.64 : 0.19);
       flares.material.uniforms.gain.value = gain * 0.96;
@@ -413,7 +407,7 @@ export class SoulRingCeremony {
       strongest = ring;
     }
     if (!strongest) {
-      this.lighting.intensity = this.light.intensity = 0;
+      this.resetLighting();
       return this.complete;
     }
     const index = strongest.design.slot - 1;
@@ -422,33 +416,44 @@ export class SoulRingCeremony {
     const blend = ease((now - strongest.spawnAt) / 270);
     const height = strongest.mesh.object.position.y;
     const light = this.lighting;
-    light.color.set(year.lightColor ?? year.color);
-    if (previous) light.color.lerp(this.previousColor.set(previous.lightColor ?? previous.color), 1 - blend);
-    light.accent.set(year.lightAccent ?? year.lightColor ?? year.color);
-    light.reach = T.MathUtils.lerp(previous?.reach ?? year.reach, year.reach, blend);
-    light.intensity = opacity * T.MathUtils.lerp(previous?.strength ?? 0, year.strength, blend);
+    const { primary, accent, outgoing } = light;
+    primary.color.set(year.lightColor ?? year.color);
+    primary.reach = year.reach;
+    primary.intensity = year.darkness ? 0 : year.strength * blend;
+    accent.color.set(year.lightAccent ?? year.lightColor ?? year.color);
+    accent.reach = year.lightAccent ? year.reach * 0.88 : 0;
+    accent.intensity = year.lightAccent ? primary.intensity * 0.9 : 0;
+    outgoing.color.set(previous?.lightColor ?? previous?.color ?? year.color);
+    outgoing.reach = previous?.reach ?? 0;
+    outgoing.intensity = previous && !previous.darkness ? previous.strength * (1 - blend) : 0;
     light.darkness = T.MathUtils.lerp(previous?.darkness ?? 0, year.darkness ?? 0, blend);
+    light.darkReach = year.darkness ? year.reach : previous?.darkness ? previous.reach : 0;
+    light.axis.set(Math.cos(strongest.design.phase), Math.sin(strongest.design.phase));
     light.height = T.MathUtils.lerp(0.85, Math.max(0.85, height + 0.16), blend);
-    light.split = year.lightAccent ? 0.91 * blend : 0;
     light.time = this.reducedMotion ? 0 : (now - this.startAt) * 0.001;
-    this.light.color.copy(light.color);
-    this.light.distance = light.reach;
-    this.light.intensity = light.intensity * (1 - light.darkness) * 0.50;
-    this.light.position.y = light.height;
+    if (this.previewLights.length) {
+      this.previewLights.forEach((point, index) => {
+        const channel = [primary, accent, outgoing][index];
+        const offset = accent.intensity > 0 && index < 2 ? (index === 0 ? 1 : -1) * 0.85 : 0;
+        point.position.set(light.axis.x * offset, light.height, light.axis.y * offset);
+        point.color.copy(channel.color);
+        point.distance = channel.reach;
+        point.intensity = channel.intensity * 0.38;
+      });
+    }
     return this.complete;
   }
 
-  get complete() {
-    return this.startAt !== null && this.lastAt >= this.settleAt;
+  get active() {
+    return this.startAt !== null;
   }
 
-  get expired() {
-    return this.complete && this.opacityAt(this.lastAt) === 0;
+  get complete() {
+    return this.active && this.lastAt >= this.settleAt;
   }
 
   inspect(now = this.lastAt) {
-    const opacity = this.opacityAt(now);
-    const { color, accent, reach, intensity, darkness, split, height } = this.lighting;
+    const { primary, accent, outgoing, darkness, darkReach, axis, height } = this.lighting;
     const rings = this.rings.map((ring) => {
       const { design, spawnAt } = ring;
       return {
@@ -471,16 +476,23 @@ export class SoulRingCeremony {
         glowStrength: design.glowStrength,
         lightReach: design.lightReach,
         spawnOffsetMs: spawnAt - this.startAt,
-        ...sampleRing(ring, now, this.reducedMotion, opacity),
+        ...sampleRing(ring, now, this.reducedMotion),
       };
     });
     return {
       seeds: this.seeds && [...this.seeds],
       startedAt: this.startAt,
-      complete: this.startAt !== null && now >= this.settleAt,
-      opacity,
+      active: this.active,
+      complete: this.active && now >= this.settleAt,
+      opacity: Number(this.active),
       origin: this.root.position.toArray(),
-      light: { color: `#${color.getHexString()}`, accent: `#${accent.getHexString()}`, reach, intensity, darkness, split, height },
+      light: {
+        color: `#${primary.color.getHexString()}`, accent: `#${accent.color.getHexString()}`,
+        reach: primary.reach || darkReach, intensity: primary.intensity, darkness, height,
+        axis: axis.toArray(), accentReach: accent.reach, accentIntensity: accent.intensity,
+        outgoingColor: `#${outgoing.color.getHexString()}`, outgoingReach: outgoing.reach,
+        outgoingIntensity: outgoing.intensity, darkReach,
+      },
       settled: rings.filter((ring) => ring.settled).length,
       visible: rings.filter((ring) => ring.visible).length,
       rings,
@@ -499,19 +511,24 @@ export class SoulRingCeremony {
     this.rings = [];
     this.seeds = null;
     this.startAt = null;
-    this.light.intensity = 0;
-    this.light.distance = 1;
-    this.lighting.intensity = this.lighting.darkness = this.lighting.split = 0;
-    this.lighting.reach = 1;
-    this.lighting.height = 0.85;
-    this.lighting.time = 0;
-    this.lighting.color.set(YEARS[0].color);
-    this.lighting.accent.copy(this.lighting.color);
+    this.resetLighting();
+  }
+
+  resetLighting() {
+    const light = this.lighting;
+    for (const channel of [light.primary, light.accent, light.outgoing]) {
+      channel.color.set(YEARS[0].color);
+      channel.intensity = channel.reach = 0;
+    }
+    light.darkness = light.darkReach = light.time = 0;
+    light.height = 0.85;
+    light.axis.set(1, 0);
+    for (const point of this.previewLights) point.intensity = 0;
   }
 
   dispose() {
     this.clearRings();
     this.parent.remove(this.root);
-    this.light.dispose();
+    for (const point of this.previewLights) point.dispose();
   }
 }

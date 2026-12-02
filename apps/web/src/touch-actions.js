@@ -10,8 +10,15 @@ const ACTION_LABELS = {
   "soul-rings": "魂环",
 };
 
+export function syncSoulRingAction(wheel) {
+  if (wheel.dataset.action !== "soul-rings" || wheel.hasAttribute("data-airborne")) return;
+  const button = wheel.querySelector("#player-action");
+  button.setAttribute("aria-pressed", String(wheel.hasAttribute("data-soul-ring-active")));
+  button.setAttribute("aria-description", "点按开启或收起九枚魂环。下滑切回跳跃。");
+}
+
 export function bindTouchActions(wheel, canPlay, jump, flightControls, soulRings = () => {}) {
-  const button = wheel.querySelector("button");
+  const button = wheel.querySelector("#player-action");
   const lockGuide = wheel.querySelector(".action-lock-guide");
   const game = wheel.parentElement;
   let gesture;
@@ -36,14 +43,15 @@ export function bindTouchActions(wheel, canPlay, jump, flightControls, soulRings
     if (action === "flight") {
       setLocked(false);
     } else {
-      button.removeAttribute("aria-pressed");
       wheel.removeAttribute("data-flight-locked");
-      button.setAttribute("aria-description", action === "jump"
-        ? "点按跳跃。上滑切换魂环，下滑切换飞行。"
-        : "点按召唤九枚魂环。下滑切回跳跃。");
-      button.setAttribute("aria-keyshortcuts", action === "jump"
-        ? "Space Enter ArrowUp ArrowDown"
-        : "Space Enter ArrowUp");
+      if (action === "soul-rings") {
+        syncSoulRingAction(wheel);
+        button.setAttribute("aria-keyshortcuts", "Space Enter ArrowUp");
+      } else {
+        button.removeAttribute("aria-pressed");
+        button.setAttribute("aria-description", "点按跳跃。上滑切换魂环，下滑切换飞行。");
+        button.setAttribute("aria-keyshortcuts", "Space Enter ArrowUp ArrowDown");
+      }
     }
   }
 

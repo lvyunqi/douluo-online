@@ -146,8 +146,15 @@ function button(name: string, action: () => void) {
 function soulRingSeedTools(values: Values) {
   const actions = document.createElement("div");
   actions.className = "action-row soul-ring-actions";
-  actions.append(button("全部随机", () => playSoulRings()),
-    button("重播", () => playSoulRings(readSoulRingSeeds(gallery.info(soulRingId).values))));
+  const replay = () => playSoulRings(readSoulRingSeeds(gallery.info(soulRingId).values));
+  const visibility = button("显示魂环", () => {
+    if (gallery.info(soulRingId).values.showRings) configure(soulRingId, { showRings: false });
+    else replay();
+  });
+  const updateVisibility = (value: Values[string]) => visibility.setAttribute("aria-pressed", String(value === true));
+  bindings.set("showRings", updateVisibility);
+  updateVisibility(values.showRings);
+  actions.append(visibility, button("全部随机", () => playSoulRings()), button("重播", replay));
 
   const fields = document.createElement("fieldset");
   fields.className = "soul-ring-seeds";
@@ -441,7 +448,7 @@ function playSoulRings(seeds: readonly number[] = createSoulRingSeeds()) {
   const patch = checked(soulRingSeedFields, Object.fromEntries(entries));
   if (selected === soulRingId) seek(0);
   select(soulRingId, true);
-  const result = configure(soulRingId, patch);
+  const result = configure(soulRingId, { ...patch, showRings: true });
   setPlaying(true);
   return result;
 }

@@ -1,7 +1,9 @@
+import { syncSoulRingAction } from "./touch-actions.js";
+
 export function createFlightHud(root, wheel, stick, notice) {
   const altitude = root.querySelector("#flight-altitude");
   const phase = root.querySelector("#flight-phase");
-  const button = wheel.querySelector("button");
+  const button = wheel.querySelector("#player-action");
   let previousMode = "", lastHeight = -1, lastPhase = "", nextSample = 0;
   let noticeTimer;
   return {
@@ -27,17 +29,16 @@ export function createFlightHud(root, wheel, stick, notice) {
           const action = wheel.dataset.action;
           const flight = action === "flight";
           button.setAttribute("aria-label", flight ? "起飞" : action === "soul-rings" ? "魂环" : "跳跃");
-          button.setAttribute("aria-description", flight
+          if (action === "soul-rings") syncSoulRingAction(wheel);
+          else button.setAttribute("aria-description", flight
             ? "点按起飞，向上滑切回跳跃。"
-            : action === "soul-rings"
-              ? "点按召唤九枚魂环。下滑切回跳跃。"
-              : "上滑切换魂环，下滑切换飞行。");
+            : "上滑切换魂环，下滑切换飞行。");
           const locked = flight && wheel.hasAttribute("data-flight-locked");
           button.setAttribute("aria-keyshortcuts", flight
             ? locked ? "Space Enter ArrowRight" : "Space Enter ArrowDown ArrowLeft"
             : action === "soul-rings" ? "Space Enter ArrowUp" : "Space Enter ArrowUp ArrowDown");
           if (flight) button.setAttribute("aria-pressed", String(locked));
-          else button.removeAttribute("aria-pressed");
+          else if (action !== "soul-rings") button.removeAttribute("aria-pressed");
         }
         nextSample = 0;
       }

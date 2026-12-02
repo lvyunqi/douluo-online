@@ -490,17 +490,18 @@ const CLAMP_DIRECT = /* glsl */`
 const CLAMP_FINAL = /* glsl */`
 {
   vec3 mvLit = outgoingLight - totalEmissiveRadiance;
-  if (mvSoulStrength.x + mvSoulStrength.y > 0.0) {
+  if (mvSoulOrigin.w > 0.0) {
     vec3 toSurface = vMvWorld - mvSoulOrigin.xyz;
     float dist = length(toSurface);
     if (dist < mvSoulOrigin.w) {
-      float attenuation = mvSoulAttenuation(toSurface, dist);
+      float visibility = mvSoulVisibility(toSurface);
       float facing = max(0.0, dot(mvWN, -toSurface / max(dist, 0.01)));
-      float bounce = 0.22 + 0.78 * facing;
+      float bounce = 0.25 + 0.75 * facing;
       vec3 surfaceInk = 0.18 + 0.82 * diffuseColor.rgb;
-      mvLit += surfaceInk * mvSoulSpectrum(toSurface) * (mvSoulStrength.x * attenuation * bounce * 0.51);
-      float shade = min(0.77, mvSoulStrength.y * attenuation * (0.50 + 0.63 * facing) * 2.9);
+      float shade = mvSoulStrength.y * mvSoulFalloff(dist, mvSoulRanges.w) * visibility * (0.31 + 0.43 * facing);
       mvLit *= mix(vec3(1.0), vec3(0.17, 0.18, 0.24), shade);
+      vec3 castLight = mvSoulIrradiance(toSurface, dist, false) * (0.33 * bounce * visibility);
+      mvLit += surfaceInk * castLight * mvRollK(castLight, 0.24, 0.68);
     }
   }
   outgoingLight = mvLit * mvRollK( mvLit, 0.85, 1.5 ) + totalEmissiveRadiance;

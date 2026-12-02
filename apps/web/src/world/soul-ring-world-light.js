@@ -12,6 +12,9 @@ export const soulLightUniforms = {
   mvSoulOrigin: { value: new T.Vector4() },
   mvSoulColor: { value: new T.Color() },
   mvSoulAccent: { value: new T.Color() },
+  mvSoulOutgoing: { value: new T.Vector4() },
+  mvSoulRanges: { value: new T.Vector4() },
+  mvSoulAxis: { value: new T.Vector2(1, 0) },
   mvSoulStrength: { value: new T.Vector4() },
   mvSoulOcclusion: { value: null },
 };
@@ -19,7 +22,8 @@ export const soulLightUniforms = {
 export const SOUL_LIGHT_GLSL = /* glsl */`
 uniform vec4 mvSoulOrigin;
 uniform vec3 mvSoulColor, mvSoulAccent;
-uniform vec4 mvSoulStrength;
+uniform vec4 mvSoulStrength, mvSoulOutgoing, mvSoulRanges;
+uniform vec2 mvSoulAxis;
 uniform sampler2D mvSoulOcclusion;
 float mvSoulAngle(vec3 delta) {
   return atan(delta.z, delta.x);
@@ -29,17 +33,29 @@ float mvSoulVisibility(vec3 delta) {
   if (range < 0.28) return 1.0;
   float bearing = fract(mvSoulAngle(delta) / 6.2831853 + 1.0);
   float occlusion = texture2D(mvSoulOcclusion, vec2(bearing, 0.5)).r * ${MAX_REACH.toFixed(1)};
-  return 1.0 - 0.83 * smoothstep(occlusion + 0.24, occlusion + 1.5 + 0.055 * range, range);
+  return 1.0 - 0.92 * smoothstep(occlusion + 0.24, occlusion + 1.35 + 0.055 * range, range);
 }
-vec3 mvSoulSpectrum(vec3 delta) {
-  if (mvSoulStrength.z == 0.0 || dot(delta.xz, delta.xz) < 0.00001) return mvSoulColor;
-  float lobes = 0.5 + 0.5 * cos(2.0 * mvSoulAngle(delta) - mvSoulStrength.w);
-  return mix(mvSoulColor, mvSoulAccent, mvSoulStrength.z * smoothstep(0.28, 0.72, lobes));
+vec2 mvSoulWeights(vec3 direction, bool discrete) {
+  if (mvSoulStrength.z <= 0.0) return vec2(1.0, 0.0);
+  float bearing = dot(direction.xz, mvSoulAxis) / max(length(direction.xz), 0.8);
+  if (discrete) return smoothstep(vec2(0.12), vec2(0.9), vec2(bearing, -bearing));
+  // Surface colors take over from each other at the seam without losing total weight.
+  float primary = smoothstep(-0.48, 0.48, bearing);
+  return vec2(primary, 1.0 - primary);
 }
-float mvSoulAttenuation(vec3 delta, float distanceToLight) {
-  float relative = distanceToLight / mvSoulOrigin.w;
-  return (1.0 - smoothstep(0.08, 1.0, relative)) *
-    mix(0.28, 1.0, exp2(-distanceToLight / 3.4)) * mvSoulVisibility(delta);
+float mvSoulFalloff(float distanceToLight, float reach) {
+  float relative = distanceToLight / max(0.01, reach);
+  float near = distanceToLight / 5.0;
+  return (1.0 - smoothstep(0.04, 1.0, relative)) * (0.10 + 0.90 / (1.0 + near * near));
+}
+vec3 mvSoulIrradiance(vec3 direction, float distanceToLight, bool discrete) {
+  vec2 weights = mvSoulWeights(direction, discrete);
+  vec3 light = mvSoulColor * (mvSoulStrength.x * weights.x * mvSoulFalloff(distanceToLight, mvSoulRanges.x));
+  if (mvSoulStrength.z > 0.0)
+    light += mvSoulAccent * (mvSoulStrength.z * weights.y * mvSoulFalloff(distanceToLight, mvSoulRanges.y));
+  if (mvSoulOutgoing.a > 0.0)
+    light += mvSoulOutgoing.rgb * (mvSoulOutgoing.a * mvSoulFalloff(distanceToLight, mvSoulRanges.z));
+  return light;
 }
 `;
 
@@ -94,58 +110,83 @@ function sampleOcclusion(world, at, texture, ranges) {
 
 function createShafts() {
   const positions = [], ribbon = [], variation = [], indices = [];
-  for (let index = 0; index < 16; index++) {
-    const angle = (index + .26 * Math.sin(index * 4.8)) / 16 * TAU;
-    const reach = .49 + .43 * (.5 + .5 * Math.sin(index * 2.399));
-    const lift = .12 + .48 * (.5 + .5 * Math.cos(index * 2.399 + 1));
-    const weight = .52 + .48 * (.5 + .5 * Math.sin(index * 3.122 + 1));
+  const count = 8, sections = 6;
+  for (let index = 0; index < count; index++) {
+    const angle = (index + .31 * Math.sin(index * 2.4 + .7)) / count * TAU;
+    const reach = .5 + .5 * (.5 + .5 * Math.sin(index * 2.4 + .4));
+    const lift = .08 + .24 * (.5 + .5 * Math.cos(index * 2.4 + 1));
+    const weight = .48 + .52 * (.5 + .5 * Math.cos(index * 3.1 + .5));
+    const spread = .75 + .55 * (.5 + .5 * Math.sin(index * 1.9));
     const first = positions.length / 3;
-    for (const [along, across] of [[0, -1], [0, 1], [1, -1], [1, 1]]) {
-      positions.push(Math.cos(angle), lift, Math.sin(angle));
-      ribbon.push(along, across);
-      variation.push(reach, weight);
+    for (let section = 0; section <= sections; section++) {
+      for (const across of [-1, 1]) {
+        positions.push(Math.cos(angle), lift, Math.sin(angle));
+        ribbon.push(section / sections, across);
+        variation.push(reach, weight, spread);
+      }
     }
-    indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
+    for (let section = 0; section < sections; section++) {
+      const left = first + section * 2;
+      indices.push(left, left + 1, left + 2, left + 2, left + 1, left + 3);
+    }
   }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("ribbon", new T.Float32BufferAttribute(ribbon, 2));
-  geometry.setAttribute("variation", new T.Float32BufferAttribute(variation, 2));
+  geometry.setAttribute("variation", new T.Float32BufferAttribute(variation, 3));
   geometry.setIndex(indices);
   const material = new T.ShaderMaterial({
-    uniforms: soulLightUniforms,
+    uniforms: { ...soulLightUniforms, mvSoulShadowPass: { value: false } },
+    blending: T.AdditiveBlending,
     transparent: true, depthWrite: false, toneMapped: false, side: T.DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */`
       uniform vec4 mvSoulOrigin, mvSoulStrength;
-      attribute vec2 ribbon, variation;
+      attribute vec2 ribbon;
+      attribute vec3 variation;
       varying vec2 vRibbon;
       varying vec3 vDelta;
+      varying vec3 vBeamDirection;
       varying float vBright;
       void main() {
         vRibbon = ribbon;
         vBright = variation.y;
-        float turn = 0.055 * sin(mvSoulStrength.w * .58 + variation.x * 19.0);
-        vec3 axis = vec3(position.x * cos(turn) - position.z * sin(turn), position.y,
-          position.x * sin(turn) + position.z * cos(turn));
-        float range = clamp(mvSoulOrigin.w * 0.32, 2.5, 15.0) * variation.x;
-        vec3 center = axis * (0.42 + ribbon.x * range);
-        vec3 across = cross(normalize(axis), normalize(cameraPosition - mvSoulOrigin.xyz - center + vec3(0.0, .001, 0.0)));
-        vDelta = center + across * ribbon.y * (0.10 + ribbon.x * (0.46 + 0.028 * range));
+        float turn = 0.035 * sin(mvSoulStrength.w * 0.36 + variation.x * 19.0);
+        vec3 axis = normalize(vec3(position.x * cos(turn) - position.z * sin(turn), position.y,
+          position.x * sin(turn) + position.z * cos(turn)));
+        vBeamDirection = axis * 8.0;
+        float range = clamp(mvSoulOrigin.w * 0.39, 4.0, 18.0) * variation.x;
+        float distance = 0.75 + (0.1 + ribbon.x) * range;
+        vec3 across = cross(axis, cameraPosition - mvSoulOrigin.xyz);
+        if (dot(across, across) < 0.01) across = vec3(-axis.z, 0.0, axis.x);
+        float width = variation.z * (0.63 + ribbon.x * 1.75 + distance * 0.11);
+        vDelta = axis * distance + normalize(across) * ribbon.y * width;
         gl_Position = projectionMatrix * viewMatrix * vec4(mvSoulOrigin.xyz + vDelta, 1.0);
       }
     `,
     fragmentShader: /* glsl */`
       varying vec2 vRibbon;
       varying vec3 vDelta;
+      varying vec3 vBeamDirection;
       varying float vBright;
+      uniform bool mvSoulShadowPass;
       ${SOUL_LIGHT_GLSL}
       void main() {
-        float across = 1.0 - smoothstep(0.0, 1.0, abs(vRibbon.y));
-        float along = smoothstep(0.025, 0.21, vRibbon.x) * (1.0 - smoothstep(0.34, 1.0, vRibbon.x));
-        float stripes = 0.87 + 0.13 * sin(vRibbon.x * 15.0 - mvSoulStrength.w * 1.9);
-        float mist = mvSoulVisibility(vDelta) * along * across * across * stripes * vBright;
-        float gain = min(0.36, mvSoulStrength.x * 0.059 + mvSoulStrength.y * 0.65);
-        gl_FragColor = vec4(mvSoulSpectrum(vDelta), gain * mist);
+        float across = 1.0 - smoothstep(0.14, 1.0, abs(vRibbon.y));
+        float along = smoothstep(0.0, 0.31, vRibbon.x) * (1.0 - smoothstep(0.38, 1.0, vRibbon.x));
+        vec3 side = vec3(-vDelta.z, 0.0, vDelta.x) * 0.045;
+        float aperture = 0.5 * mvSoulVisibility(vDelta) +
+          0.25 * (mvSoulVisibility(vDelta - side) + mvSoulVisibility(vDelta + side));
+        float mist = smoothstep(0.17, 0.96, aperture) * along * across * vBright;
+        float distanceToLight = length(vDelta);
+        if (mvSoulShadowPass) {
+          float gain = 0.32 * mvSoulStrength.y * mvSoulFalloff(distanceToLight, mvSoulRanges.w);
+          gl_FragColor = vec4(0.012, 0.014, 0.022, gain * mist);
+        } else {
+          vec3 spectrum = mvSoulIrradiance(vBeamDirection, distanceToLight, true);
+          float peak = max(spectrum.r, max(spectrum.g, spectrum.b));
+          float gain = min(0.19, peak * 0.064);
+          gl_FragColor = vec4(spectrum / max(peak, 0.001), gain * mist);
+        }
         #include <colorspace_fragment>
       }
     `,
@@ -155,7 +196,13 @@ function createShafts() {
   mesh.frustumCulled = false;
   mesh.renderOrder = 8;
   mesh.visible = false;
-  return mesh;
+  const shadow = mesh.clone();
+  shadow.name = "Soul ring shadow shafts";
+  shadow.renderOrder = 7;
+  shadow.material = material.clone();
+  shadow.material.blending = T.NormalBlending;
+  shadow.material.uniforms = { ...soulLightUniforms, mvSoulShadowPass: { value: true } };
+  return { shafts: mesh, shadow };
 }
 
 export function createSoulRingWorldLight(scene, world) {
@@ -165,35 +212,43 @@ export function createSoulRingWorldLight(scene, world) {
   texture.image.data.fill(255);
   texture.needsUpdate = true;
   soulLightUniforms.mvSoulOcclusion.value = texture;
-  const { mvSoulOrigin, mvSoulColor, mvSoulAccent, mvSoulStrength } = soulLightUniforms;
+  const { mvSoulOrigin, mvSoulColor, mvSoulAccent, mvSoulStrength, mvSoulOutgoing, mvSoulRanges, mvSoulAxis } = soulLightUniforms;
   const ranges = new Float32Array(DIRECTIONS);
   const last = new T.Vector4();
   let blocked = 0, firstBlock = MAX_REACH, lastAt = -Infinity;
-  const shafts = createShafts();
-  scene.add(shafts);
+  const { shafts, shadow } = createShafts();
+  scene.add(shadow, shafts);
   return {
     update(light, origin) {
-      if (!light?.intensity) {
+      if (!light || !(light.primary.intensity || light.accent.intensity || light.outgoing.intensity || light.darkness)) {
+        mvSoulOrigin.value.w = 0;
         mvSoulStrength.value.set(0, 0, 0, 0);
-        shafts.visible = false;
+        mvSoulOutgoing.value.w = 0;
+        shafts.visible = shadow.visible = false;
         last.w = 0;
         return;
       }
-      const at = mvSoulOrigin.value.set(origin.x, origin.y + light.height, origin.z, light.reach);
-      mvSoulColor.value.copy(light.color);
-      mvSoulAccent.value.copy(light.accent);
-      mvSoulStrength.value.set(light.intensity * (1 - light.darkness), light.intensity * light.darkness * .22,
-        light.split, light.time);
+      const { primary, accent, outgoing, darkness, darkReach, axis, height, time } = light;
+      const rangeByColor = mvSoulRanges.value.set(primary.intensity ? primary.reach : 0, accent.intensity ? accent.reach : 0,
+        outgoing.intensity ? outgoing.reach : 0, darkness ? darkReach : 0);
+      const reach = Math.max(rangeByColor.x, rangeByColor.y, rangeByColor.z, rangeByColor.w);
+      const at = mvSoulOrigin.value.set(origin.x, origin.y + height, origin.z, reach);
+      mvSoulColor.value.copy(primary.color);
+      mvSoulAccent.value.copy(accent.color);
+      mvSoulOutgoing.value.set(outgoing.color.r, outgoing.color.g, outgoing.color.b, outgoing.intensity);
+      mvSoulAxis.value.copy(axis);
+      mvSoulStrength.value.set(primary.intensity, darkness, accent.intensity, time);
       if (!last.w || Math.abs(at.w - last.w) > 2 || Math.hypot(at.x - last.x, at.y - last.y, at.z - last.z) > .58 ||
-          Math.abs(light.time - lastAt) > .32) {
+          Math.abs(time - lastAt) > .32) {
         ({ blocked, firstBlock } = sampleOcclusion(world, at, texture, ranges));
         last.copy(at);
-        lastAt = light.time;
+        lastAt = time;
       }
-      shafts.visible = light.intensity > .88;
-      shafts.material.blending = light.darkness > .5 ? T.NormalBlending : T.AdditiveBlending;
+      shafts.visible = Math.max(primary.intensity, accent.intensity, outgoing.intensity) > .75;
+      shadow.visible = darkness > .025;
     },
     inspect: () => ({ blockedDirections: last.w ? blocked : 0, directionSamples: DIRECTIONS,
-      firstBlock: last.w && blocked ? firstBlock : null, shafts: shafts.visible }),
+      firstBlock: last.w && blocked ? firstBlock : null, shafts: shafts.visible || shadow.visible,
+      coloredShafts: shafts.visible, shadowShafts: shadow.visible }),
   };
 }

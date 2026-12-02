@@ -121,15 +121,23 @@
               </span>
               <span class="action-face action-soul-rings">
                 <svg viewBox="0 0 32 32" fill="none" focusable="false">
-                  <ellipse cx="16" cy="16" rx="12.1" ry="4.7" stroke="currentColor" stroke-opacity=".48" transform="rotate(-18 16 16)"/>
-                  <ellipse cx="16" cy="16" rx="10" ry="4" stroke="currentColor" stroke-opacity=".82" transform="rotate(22 16 16)"/>
-                  <ellipse cx="16" cy="16" rx="7.5" ry="3" stroke="currentColor" stroke-width="1.15" transform="rotate(-48 16 16)"/>
-                  <path d="M5.4 16h3.1m15 0h3.1M16 4.7v3.1m0 16.4v3.1" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-                  <circle cx="16" cy="16" r="1.25" fill="currentColor"/>
+                  <defs>
+                    <g id="soul-ring-action-icon">
+                      <ellipse cx="16" cy="16" rx="12.1" ry="4.7" stroke="currentColor" stroke-opacity=".48" transform="rotate(-18 16 16)"/>
+                      <ellipse cx="16" cy="16" rx="10" ry="4" stroke="currentColor" stroke-opacity=".82" transform="rotate(22 16 16)"/>
+                      <ellipse cx="16" cy="16" rx="7.5" ry="3" stroke="currentColor" stroke-width="1.15" transform="rotate(-48 16 16)"/>
+                      <path d="M5.4 16h3.1m15 0h3.1M16 4.7v3.1m0 16.4v3.1" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                      <circle cx="16" cy="16" r="1.25" fill="currentColor"/>
+                    </g>
+                  </defs>
+                  <use href="#soul-ring-action-icon"/>
                 </svg>
               </span>
             </span>
           </span>
+        </button>
+        <button id="flight-soul-ring-toggle" class="action-soul-rings" type="button" aria-label="魂环" aria-pressed="false">
+          <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false"><use href="#soul-ring-action-icon"/></svg>
         </button>
         <span class="action-indicator" aria-hidden="true"></span>
         <span class="flight-action-guide" aria-hidden="true">
