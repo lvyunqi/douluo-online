@@ -61,4 +61,4 @@ location ^~ /api/v1/ {
 ## 约束
 
 - Rust 格式检查、构建和测试仍由 GitHub Actions 完成。
-- Chrome 取景和联机检查在本地运行。对线上版本运行 `node apps/web/scripts/map-online-smoke.mjs`。
+- Chrome 取景和联机检查在本地运行。地图联机回归需要[启用游客测试 API](guest-test-api.md)的测试节点。

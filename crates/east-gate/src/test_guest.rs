@@ -11,11 +11,14 @@ impl TestGuests {
     }
 
     pub(crate) fn accepts(self, proof: &[u8]) -> bool {
-        self.0.is_some_and(|token| bool::from(token.as_slice().ct_eq(proof)))
+        self.0
+            .is_some_and(|token| bool::from(token.as_slice().ct_eq(proof)))
     }
 
     pub(crate) fn authorizes(self, headers: &HeaderMap) -> bool {
-        headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok())
+        headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
             .and_then(|value| value.strip_prefix("Bearer "))
             .and_then(decode::<16>)
             .is_some_and(|proof| self.accepts(&proof))

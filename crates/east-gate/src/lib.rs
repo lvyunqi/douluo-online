@@ -619,7 +619,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let credential = match key.as_ref() {
         [ACCOUNT_ADMISSION, data @ ..] if matches!(data.len(), 32 | 33) => data,
         [TEST_GUEST_ADMISSION | TEST_GUEST_LEGACY_ADMISSION, data @ ..]
-            if matches!(data.len(), 48 | 49) && realm.test_guests.accepts(&data[..16]) => &data[16..],
+            if matches!(data.len(), 48 | 49) && realm.test_guests.accepts(&data[..16]) =>
+        {
+            &data[16..]
+        }
         [1 | 7 | TEST_GUEST_ADMISSION | TEST_GUEST_LEGACY_ADMISSION, ..] => {
             let _ = send(&mut socket, Bytes::from_static(&[4, 5])).await;
             return;

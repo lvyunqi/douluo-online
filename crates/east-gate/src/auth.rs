@@ -1,3 +1,4 @@
+use super::test_guest::{decode, TestGuests};
 use super::{
     profile,
     store::{credential_digest, Store},
@@ -22,7 +23,6 @@ use tokio::{
 };
 use tokio_postgres::{error::SqlState, Client};
 use unicode_normalization::UnicodeNormalization;
-use super::test_guest::{decode, TestGuests};
 
 const COOKIE: &str = "__Host-douluo";
 const DUMMY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$MDEyMzQ1Njc4OWFiY2RlZg$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
