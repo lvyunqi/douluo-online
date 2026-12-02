@@ -29,7 +29,9 @@ enum Skill {
 
 use Skill::{Blade, Cyclone, Dash, Guard, Hunt, Pounce, Rend, Return, Roar, Sprint};
 
-const SKILLS: [Skill; 10] = [Sprint, Rend, Dash, Pounce, Blade, Return, Roar, Guard, Hunt, Cyclone];
+const SKILLS: [Skill; 10] = [
+    Sprint, Rend, Dash, Pounce, Blade, Return, Roar, Guard, Hunt, Cyclone,
+];
 
 #[derive(Clone, Copy)]
 struct Spec {
@@ -55,7 +57,14 @@ impl Skill {
             Hunt => (17, 33, 248, 1_100, 0, 0),
             Cyclone => (37, 102, 312, 390, 390, 6_800),
         };
-        Spec { impact, duration, cooldown, reach, width, power }
+        Spec {
+            impact,
+            duration,
+            cooldown,
+            reach,
+            width,
+            power,
+        }
     }
 }
 
@@ -75,8 +84,16 @@ impl Action {
     fn blade_point(self, age: u64, flight: u64) -> Point {
         let t = age.min(flight) as f64 / flight as f64;
         let returning = self.skill == Return;
-        let progress = if returning { 1.0 - (2.0 * t - 1.0).abs() } else { t };
-        let bend = if returning { (t * std::f64::consts::TAU).sin() * 0.23 } else { 0.0 };
+        let progress = if returning {
+            1.0 - (2.0 * t - 1.0).abs()
+        } else {
+            t
+        };
+        let bend = if returning {
+            (t * std::f64::consts::TAU).sin() * 0.23
+        } else {
+            0.0
+        };
         let dx = f64::from(self.end.0 - self.origin.0);
         let dz = f64::from(self.end.1 - self.origin.1);
         (
@@ -98,9 +115,11 @@ pub(crate) struct Frame {
 
 impl Frame {
     pub(super) fn changed(self, previous: Self, motion_sample: bool) -> bool {
-        self.action != previous.action || self.moving != previous.moving ||
-            self.marked != previous.marked || self.shield != previous.shield ||
-            (motion_sample && (self.position, self.yaw) != (previous.position, previous.yaw))
+        self.action != previous.action
+            || self.moving != previous.moving
+            || self.marked != previous.marked
+            || self.shield != previous.shield
+            || (motion_sample && (self.position, self.yaw) != (previous.position, previous.yaw))
     }
 
     pub(super) fn pack(self, bytes: &mut [u8], now: u64) -> usize {
@@ -114,11 +133,16 @@ impl Frame {
             let spec = action.skill.spec();
             bytes[16] = action.skill as u8;
             for (slot, ticks) in bytes[17..23].chunks_exact_mut(2).zip([
-                action.elapsed(now), spec.impact, spec.duration,
+                action.elapsed(now),
+                spec.impact,
+                spec.duration,
             ]) {
                 slot.copy_from_slice(&((ticks * 1000 / 30) as u16).to_le_bytes());
             }
-            for (slot, coord) in bytes[23..31].chunks_exact_mut(4).zip([action.origin.0, action.origin.1]) {
+            for (slot, coord) in bytes[23..31]
+                .chunks_exact_mut(4)
+                .zip([action.origin.0, action.origin.1])
+            {
                 slot.copy_from_slice(&coord.to_le_bytes());
             }
             bytes[31..33].copy_from_slice(&((action.end.0 - action.origin.0) as i16).to_le_bytes());
@@ -186,7 +210,10 @@ fn towards(from: Point, to: Point, step: i32) -> Point {
     let dx = f64::from(to.0 - from.0);
     let dz = f64::from(to.1 - from.1);
     let factor = f64::from(step) / dx.hypot(dz).max(1.0);
-    (from.0 + (dx * factor).round() as i32, from.1 + (dz * factor).round() as i32)
+    (
+        from.0 + (dx * factor).round() as i32,
+        from.1 + (dz * factor).round() as i32,
+    )
 }
 
 fn point_on(from: Point, to: Point, t: f64) -> Point {
@@ -198,7 +225,11 @@ fn point_on(from: Point, to: Point, t: f64) -> Point {
 
 fn limited(origin: Point, end: Point, nav: &Navigation) -> Point {
     // Sample both the rim and obstacles, stopping at the last legal point.
-    let steps = (end.0 - origin.0).abs().max((end.1 - origin.1).abs()).div_euclid(20) + 1;
+    let steps = (end.0 - origin.0)
+        .abs()
+        .max((end.1 - origin.1).abs())
+        .div_euclid(20)
+        + 1;
     let mut last = origin;
     for i in 1..=steps {
         let point = point_on(origin, end, f64::from(i) / f64::from(steps));
@@ -227,20 +258,29 @@ fn heading(origin: Point, point: Point, fallback: i16) -> i16 {
     if origin == point {
         return fallback;
     }
-    (f64::from(point.1 - origin.1).atan2(f64::from(origin.0 - point.0)) * 1000.0).round()
-        as i16
+    (f64::from(point.1 - origin.1).atan2(f64::from(origin.0 - point.0)) * 1000.0).round() as i16
 }
 
 impl Wolf {
     pub(super) fn warning(&self) -> u64 {
-        self.frame.action.map_or(0, |action| action.start + action.skill.spec().impact)
+        self.frame
+            .action
+            .map_or(0, |action| action.start + action.skill.spec().impact)
     }
 
     fn reset(&mut self) {
-        *self = Self { hit: self.hit, ..Self::default() };
+        *self = Self {
+            hit: self.hit,
+            ..Self::default()
+        };
     }
 
-    pub(super) fn advance(&mut self, now: u64, targets: impl Iterator<Item = Target>, nav: &Navigation) {
+    pub(super) fn advance(
+        &mut self,
+        now: u64,
+        targets: impl Iterator<Item = Target>,
+        nav: &Navigation,
+    ) {
         if self.respawn != 0 {
             if now >= self.respawn {
                 self.reset();
@@ -253,21 +293,32 @@ impl Wolf {
         let previous = self.target;
         let position = self.frame.position;
         let mut crowd = 0;
-        let target = targets.filter(|target| contains(target.point)).filter_map(|target| {
-            let distance = distance_sq(position, target.point);
-            crowd += u8::from(distance <= 450_i64.pow(2));
-            let retained = previous.is_some_and(|current| current.id == target.id);
-            if distance > i64::from(if retained { 2_100 } else { AGGRO }).pow(2) {
-                return None;
-            }
-            let priority = if target.id == self.frame.marked { 4 } else if retained { 2 } else { 1 };
-            Some((distance / priority, target))
-        }).min_by_key(|(score, target)| (*score, target.id)).map(|(_, target)| target);
+        let target = targets
+            .filter(|target| contains(target.point))
+            .filter_map(|target| {
+                let distance = distance_sq(position, target.point);
+                crowd += u8::from(distance <= 450_i64.pow(2));
+                let retained = previous.is_some_and(|current| current.id == target.id);
+                if distance > i64::from(if retained { 2_100 } else { AGGRO }).pow(2) {
+                    return None;
+                }
+                let priority = if target.id == self.frame.marked {
+                    4
+                } else if retained {
+                    2
+                } else {
+                    1
+                };
+                Some((distance / priority, target))
+            })
+            .min_by_key(|(score, target)| (*score, target.id))
+            .map(|(_, target)| target);
         self.target = target;
         self.frame.moving = false;
         if target.is_some() {
             self.last_seen = now;
-        } else if now.saturating_sub(self.last_seen) > 90 && position == CENTER && self.hp != MAX_HP {
+        } else if now.saturating_sub(self.last_seen) > 90 && position == CENTER && self.hp != MAX_HP
+        {
             self.reset();
             return;
         }
@@ -277,7 +328,12 @@ impl Wolf {
             let age = action.elapsed(now);
             if age < spec.duration {
                 if matches!(action.skill, Sprint | Dash | Pounce) {
-                    let windup = spec.impact - match action.skill { Pounce => 13, Dash => 8, _ => 11 };
+                    let windup = spec.impact
+                        - match action.skill {
+                            Pounce => 13,
+                            Dash => 8,
+                            _ => 11,
+                        };
                     let t = age.saturating_sub(windup) as f64 / (spec.impact - windup) as f64;
                     self.frame.position = point_on(action.origin, action.end, t.min(1.0));
                 }
@@ -306,7 +362,12 @@ impl Wolf {
             }
             self.frame.action = None;
             self.frame.shield = 0;
-            self.ready = now + if matches!(action.skill, Cyclone | Pounce) { 10 } else { 4 };
+            self.ready = now
+                + if matches!(action.skill, Cyclone | Pounce) {
+                    10
+                } else {
+                    4
+                };
         }
 
         let Some(target) = target else {
@@ -316,8 +377,9 @@ impl Wolf {
         self.frame.yaw = heading(position, target.point, self.frame.yaw);
         let distance = (distance_sq(position, target.point) as f64).sqrt() as i32;
         let retreating = previous.is_some_and(|old| {
-            old.id == target.id && distance_sq(position, old.point) + i64::from(distance) * 18
-                < distance_sq(position, target.point)
+            old.id == target.id
+                && distance_sq(position, old.point) + i64::from(distance) * 18
+                    < distance_sq(position, target.point)
         });
         if now >= self.ready && distance <= AGGRO && nav.clear_segment(position, target.point) {
             if let Some(skill) = self.choose(now, distance, crowd, retreating) {
@@ -328,7 +390,13 @@ impl Wolf {
         }
         let too_close = distance < 145;
         if distance > 215 || too_close {
-            let speed = if now < self.sprint_ends { 17 } else if self.frame.marked != 0 { 13 } else { 10 };
+            let speed = if now < self.sprint_ends {
+                17
+            } else if self.frame.marked != 0 {
+                13
+            } else {
+                10
+            };
             self.walk(target.point, if too_close { -speed } else { speed }, nav);
             if too_close {
                 self.frame.yaw = heading(position, target.point, self.frame.yaw);
@@ -338,37 +406,51 @@ impl Wolf {
 
     fn choose(&self, now: u64, distance: i32, crowd: u8, retreating: bool) -> Option<Skill> {
         let wounded = self.hp * 2 <= MAX_HP;
-        SKILLS.into_iter().filter_map(|skill| {
-            let spec = skill.spec();
-            if now < self.cooldowns[skill as usize - 1] {
-                return None;
-            }
-            let mut score = match skill {
-                Sprint if (380..=1_150).contains(&distance) => 44 + i32::from(retreating) * 18,
-                Rend if distance <= 244 => 56,
-                Dash if (320..=875).contains(&distance) => 55 + i32::from(retreating) * 17,
-                Pounce if (255..=735).contains(&distance) => 58,
-                Blade if (430..=1_130).contains(&distance) => 63,
-                Return if (270..=835).contains(&distance) => 57 + i32::from(retreating) * 8,
-                Roar if distance <= 485 => 49 + i32::from(crowd.saturating_sub(1)) * 10,
-                Guard if distance < 440 && self.last_hit != 0 && now.saturating_sub(self.last_hit) < 65 => {
-                    59 + i32::from(wounded) * 11
+        SKILLS
+            .into_iter()
+            .filter_map(|skill| {
+                let spec = skill.spec();
+                if now < self.cooldowns[skill as usize - 1] {
+                    return None;
                 }
-                Hunt if (350..=1_100).contains(&distance) && self.frame.marked == 0 => 51,
-                Cyclone if distance <= 365 => 53 + i32::from(wounded) * 18 + i32::from(crowd.saturating_sub(1)) * 12,
-                _ => return None,
-            };
-            score += match (self.last_skill, skill) {
-                (Some(Hunt), Sprint | Dash) | (Some(Sprint), Rend | Pounce)
-                | (Some(Dash | Pounce), Rend | Roar) | (Some(Rend | Roar), Cyclone)
-                | (Some(Blade), Dash | Return) | (Some(Return), Pounce) => 22,
-                (Some(last), next) if last == next => -40,
-                _ => 0,
-            };
-            // A ready skill earns a bounded preference as it waits for a valid opening.
-            score += (now.saturating_sub(self.cooldowns[skill as usize - 1]) / 25).min(16) as i32;
-            Some((score, spec.cooldown, skill))
-        }).max_by_key(|(score, cooldown, _)| (*score, *cooldown)).map(|(_, _, skill)| skill)
+                let mut score = match skill {
+                    Sprint if (380..=1_150).contains(&distance) => 44 + i32::from(retreating) * 18,
+                    Rend if distance <= 244 => 56,
+                    Dash if (320..=875).contains(&distance) => 55 + i32::from(retreating) * 17,
+                    Pounce if (255..=735).contains(&distance) => 58,
+                    Blade if (430..=1_130).contains(&distance) => 63,
+                    Return if (270..=835).contains(&distance) => 57 + i32::from(retreating) * 8,
+                    Roar if distance <= 485 => 49 + i32::from(crowd.saturating_sub(1)) * 10,
+                    Guard
+                        if distance < 440
+                            && self.last_hit != 0
+                            && now.saturating_sub(self.last_hit) < 65 =>
+                    {
+                        59 + i32::from(wounded) * 11
+                    }
+                    Hunt if (350..=1_100).contains(&distance) && self.frame.marked == 0 => 51,
+                    Cyclone if distance <= 365 => {
+                        53 + i32::from(wounded) * 18 + i32::from(crowd.saturating_sub(1)) * 12
+                    }
+                    _ => return None,
+                };
+                score += match (self.last_skill, skill) {
+                    (Some(Hunt), Sprint | Dash)
+                    | (Some(Sprint), Rend | Pounce)
+                    | (Some(Dash | Pounce), Rend | Roar)
+                    | (Some(Rend | Roar), Cyclone)
+                    | (Some(Blade), Dash | Return)
+                    | (Some(Return), Pounce) => 22,
+                    (Some(last), next) if last == next => -40,
+                    _ => 0,
+                };
+                // A ready skill earns a bounded preference as it waits for a valid opening.
+                score +=
+                    (now.saturating_sub(self.cooldowns[skill as usize - 1]) / 25).min(16) as i32;
+                Some((score, spec.cooldown, skill))
+            })
+            .max_by_key(|(score, cooldown, _)| (*score, *cooldown))
+            .map(|(_, _, skill)| skill)
     }
 
     fn start(&mut self, skill: Skill, target: Point, now: u64, nav: &Navigation) {
@@ -376,7 +458,10 @@ impl Wolf {
         let origin = self.frame.position;
         let aim = if origin == target {
             let yaw = f64::from(self.frame.yaw) / 1000.0;
-            (origin.0 - (yaw.cos() * 100.0).round() as i32, origin.1 + (yaw.sin() * 100.0).round() as i32)
+            (
+                origin.0 - (yaw.cos() * 100.0).round() as i32,
+                origin.1 + (yaw.sin() * 100.0).round() as i32,
+            )
         } else {
             target
         };
@@ -392,7 +477,12 @@ impl Wolf {
             Sprint | Dash | Pounce => limited(origin, towards(origin, aim, reach), nav),
             _ => towards(origin, aim, reach),
         };
-        self.frame.action = Some(Action { skill, start: now, origin, end });
+        self.frame.action = Some(Action {
+            skill,
+            start: now,
+            origin,
+            end,
+        });
         self.cooldowns[skill as usize - 1] = now + spec.cooldown;
         self.last_skill = Some(skill);
         self.blade_blocked = false;
@@ -414,10 +504,14 @@ impl Wolf {
     }
 
     pub(super) fn strike(&self, fighter: &mut Fighter, point: Point, now: u64, nav: &Navigation) {
-        let Some(action) = self.frame.action.filter(|_| contains(point)) else { return; };
+        let Some(action) = self.frame.action.filter(|_| contains(point)) else {
+            return;
+        };
         let spec = action.skill.spec();
         let age = action.elapsed(now);
-        let Some(after) = age.checked_sub(spec.impact) else { return; };
+        let Some(after) = age.checked_sub(spec.impact) else {
+            return;
+        };
         let (from, to, pulse) = match action.skill {
             Blade | Return => {
                 let flight = if action.skill == Blade { 17 } else { 42 };
@@ -426,9 +520,15 @@ impl Wolf {
                 }
                 let from = action.blade_point(after.saturating_sub(1), flight);
                 let to = action.blade_point(after, flight);
-                (from, to, u8::from(action.skill == Return && after > flight / 2))
+                (
+                    from,
+                    to,
+                    u8::from(action.skill == Return && after > flight / 2),
+                )
             }
-            Cyclone if matches!(after, 0 | 15 | 30) => (action.origin, action.origin, (after / 15) as u8),
+            Cyclone if matches!(after, 0 | 15 | 30) => {
+                (action.origin, action.origin, (after / 15) as u8)
+            }
             Pounce if after == 0 => (action.end, action.end, 0),
             Rend | Dash | Roar if after == 0 => (action.origin, action.end, 0),
             _ => return,
@@ -440,13 +540,18 @@ impl Wolf {
         };
         let bit = 1 << pulse;
         if inside
-            && fighter.wolf_hit.is_none_or(|(start, bits)| start != action.start || bits & bit == 0)
+            && fighter
+                .wolf_hit
+                .is_none_or(|(start, bits)| start != action.start || bits & bit == 0)
             && nav.clear_segment(from, point)
         {
-            let (_, bits) = fighter.wolf_hit
-                .filter(|(start, _)| *start == action.start).unwrap_or((action.start, 0));
+            let (_, bits) = fighter
+                .wolf_hit
+                .filter(|(start, _)| *start == action.start)
+                .unwrap_or((action.start, 0));
             fighter.wolf_hit = Some((action.start, bits | bit));
-            let element = (!matches!(action.skill, Rend | Pounce)).then_some(profile::Element::Wind);
+            let element =
+                (!matches!(action.skill, Rend | Pounce)).then_some(profile::Element::Wind);
             fighter.take_damage(spec.power, 10_000, element, now);
         }
     }
@@ -478,7 +583,11 @@ mod tests {
 
     #[test]
     fn all_ten_skills_are_selected_under_their_combat_conditions() {
-        let mut wolf = Wolf { hp: MAX_HP / 2, last_hit: 10, ..Wolf::default() };
+        let mut wolf = Wolf {
+            hp: MAX_HP / 2,
+            last_hit: 10,
+            ..Wolf::default()
+        };
         for skill in SKILLS {
             wolf.cooldowns = [100; SKILLS.len()];
             wolf.cooldowns[skill as usize - 1] = 0;

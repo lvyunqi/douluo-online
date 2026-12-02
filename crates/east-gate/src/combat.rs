@@ -251,7 +251,14 @@ impl Trial {
 
     pub(crate) fn view(&self, fighter: &Fighter) -> Option<View> {
         let (beast_hp, beast_max_hp, telegraph, respawn, hit, wolf) = match fighter.area? {
-            Area::Meadow => (self.hp, BEAST_MAX_HP, self.telegraph, self.respawn, self.hit, None),
+            Area::Meadow => (
+                self.hp,
+                BEAST_MAX_HP,
+                self.telegraph,
+                self.respawn,
+                self.hit,
+                None,
+            ),
             Area::Wolf => (
                 self.wolf.hp,
                 wolf::MAX_HP,
@@ -288,11 +295,7 @@ impl Trial {
         }
     }
 
-    pub(crate) fn advance_wolf(
-        &mut self,
-        targets: impl Iterator<Item = Target>,
-        nav: &Navigation,
-    ) {
+    pub(crate) fn advance_wolf(&mut self, targets: impl Iterator<Item = Target>, nav: &Navigation) {
         self.wolf.advance(self.tick, targets, nav);
     }
 
@@ -374,17 +377,18 @@ impl Trial {
                         hit = (hit * fighter.stats.crit_multiplier_bps + 5_000) / 10_000;
                     }
                     if area == Some(Area::Wolf) {
-                        self.wolf.take_damage(point, hit as u32, cast.slot, self.tick);
+                        self.wolf
+                            .take_damage(point, hit as u32, cast.slot, self.tick);
                     } else {
                         self.hp = self.hp.saturating_sub(hit as u32);
-                    self.hit = (self.hit.wrapping_add(2) & !1) | u16::from(cast.slot);
-                    if self.hp == 0 {
-                        self.telegraph = 0;
-                        self.respawn = self.tick + BEAST_RESPAWN;
-                        defeated = true;
-                    } else if self.telegraph == 0 && self.tick >= self.next_attack {
-                        self.telegraph = self.tick + BEAST_WINDUP;
-                    }
+                        self.hit = (self.hit.wrapping_add(2) & !1) | u16::from(cast.slot);
+                        if self.hp == 0 {
+                            self.telegraph = 0;
+                            self.respawn = self.tick + BEAST_RESPAWN;
+                            defeated = true;
+                        } else if self.telegraph == 0 && self.tick >= self.next_attack {
+                            self.telegraph = self.tick + BEAST_WINDUP;
+                        }
                     }
                 }
             }
@@ -412,8 +416,11 @@ impl Trial {
     ) -> bool {
         match area {
             Some(Area::Meadow) => self.hp > 0 && self.can_hit(point, reach, nav),
-            Some(Area::Wolf) => self.wolf.hp > 0 && within(point, self.wolf.frame.position, reach)
-                && nav.clear_segment(point, self.wolf.frame.position),
+            Some(Area::Wolf) => {
+                self.wolf.hp > 0
+                    && within(point, self.wolf.frame.position, reach)
+                    && nav.clear_segment(point, self.wolf.frame.position)
+            }
             None => false,
         }
     }
@@ -476,15 +483,23 @@ impl Trial {
     }
 
     pub(crate) fn snapshot(&self) -> (u32, u64, u64, u16, wolf::Frame) {
-        (self.hp, self.telegraph, self.respawn, self.wolf.hit, self.wolf.frame)
+        (
+            self.hp,
+            self.telegraph,
+            self.respawn,
+            self.wolf.hit,
+            self.wolf.frame,
+        )
     }
 
     pub(crate) fn should_publish(&self, previous: (u32, u64, u64, u16, wolf::Frame)) -> bool {
         let (hp, telegraph, respawn, wolf_hit, wolf_frame) = previous;
         (self.hp, self.telegraph, self.respawn, self.wolf.hit) != (hp, telegraph, respawn, wolf_hit)
-            || self.wolf.frame.changed(wolf_frame, self.tick.is_multiple_of(3))
+            || self
+                .wolf
+                .frame
+                .changed(wolf_frame, self.tick.is_multiple_of(3))
     }
-
 }
 
 pub(crate) fn movement(speed_bps: u16) -> Bytes {
