@@ -1,4 +1,5 @@
 import { accountRequest } from "./account-api.js";
+import { showGrowth, attributeNames, qualityNames, formNames, mutationNames, talent } from "./growth.js";
 
 const $ = (id) => document.getElementById(id);
 const credentials = $("credentials");
@@ -32,11 +33,6 @@ const labels = {
 };
 const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 });
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
-const attributeNames = ["力量", "敏捷", "体魄", "精神", "意志"];
-const attributeKeys = ["strength", "agility", "vitality", "spirit", "will"];
-const qualityNames = { waste: "废武魂", common: "普通武魂", excellent: "优秀武魂", top: "顶级武魂", divine: "神级武魂" };
-const formNames = { beast: "兽武魂", tool: "器武魂", body: "本体武魂" };
-const mutationNames = { none: "稳定觉醒", beneficial: "良性变异", unstable: "异变武魂" };
 let register = false;
 let busy = false;
 let pendingAdmissionError;
@@ -69,7 +65,7 @@ function showLogin(signUp = false) {
   currentCharacter = undefined;
   leaveCreator();
   if (awakeningScreen) awakeningScreen.hidden = true;
-  if (startupAccount) startupAccount.hidden = false;
+  if (startupAccount) { startupAccount.hidden = false; startupLoading.hidden = false; }
   register = signUp;
   show(credentials);
   $("choose-login").setAttribute("aria-pressed", !register);
@@ -101,7 +97,11 @@ function renderProfile(character) {
     ? `${character.title} ${character.level} 级` : "等待武魂觉醒"}`;
   if (awakenLink) awakenLink.hidden = character.awakened;
   enterGame.hidden = !character.awakened;
-  renderGrowth(character);
+  showGrowth(profile.querySelector(".character-growth"), character, (updated) => {
+    currentCharacter = updated;
+    if (updated) renderProfile(updated);
+    else void refresh(false);
+  });
   const stats = $("character-stats");
   stats.replaceChildren();
   stats.hidden = !character.awakened;
@@ -135,190 +135,47 @@ function renderProfile(character) {
   }));
 }
 
-function renderGrowth(character) {
-  const title = $("character-growth-title");
-  const souls = $("character-souls");
-  const progress = $("character-xp");
-  const experience = $("character-xp-label");
-  const gate = $("character-gate");
-  const controls = $("attribute-controls");
-  const points = $("attribute-points");
-  const section = title.closest(".character-growth");
-  section.hidden = !character.awakened;
-  controls.replaceChildren();
-  souls.replaceChildren();
-  if (!character.awakened) return;
-
-  title.textContent = `${character.title} · ${character.level} 级`;
-  const need = character.xp_to_next_level ?? 0;
-  progress.max = Math.max(1, need);
-  progress.value = Math.min(character.xp_into_level, need);
-  experience.textContent = character.level >= 150 ? "已达到当前版本等级上限"
-    : character.next_gate?.available ? "已到突破关口，溢出经验不累计"
-      : `${number.format(character.xp_into_level)} / ${number.format(need)} 魂力经验`;
-
-  const next = character.next_gate;
-  if (!next) gate.textContent = "当前没有待突破的关口。";
-  else if (next.kind === "level_cap") gate.textContent = "已达到当前版本的 150 级上限。";
-  else if (next.kind === "soul_ring") {
-    const remaining = Math.max(0, next.level - character.level);
-    gate.textContent = remaining
-      ? `第 ${next.ring_slot} 魂环 · ${next.level} 级突破 · 还需 ${remaining} 级${next.minimum_years ? ` · 建议最低 ${number.format(next.minimum_years)} 年` : ""}`
-      : `已到 ${next.level} 级瓶颈，吸收第 ${next.ring_slot} 魂环后继续修炼${next.minimum_years ? ` · 建议最低 ${number.format(next.minimum_years)} 年` : ""}`;
-  } else if (next.kind === "divine_trial") {
-    gate.textContent = `第九魂环齐备后，完成 ${next.level} 级神级晋升试炼。`;
-  } else if (next.available) {
-    gate.textContent = `已到 ${next.level} 级神级关口，需要完成试炼并获得 ${next.seals_required} 枚神性环印。`;
-  } else if (character.level >= next.level) {
-    gate.textContent = `${next.level} 级神级试炼已完成，可以继续修炼。`;
-  } else {
-    gate.textContent = `下一个神级关口：${next.level} 级 · 需要 ${next.seals_required} 枚神性环印。`;
-  }
-
-  for (const soul of character.martial_souls) {
-    const card = document.createElement("div");
-    card.className = "character-soul";
-    const name = node("strong", soul.name);
-    const quality = node("span", qualityNames[soul.quality] ?? soul.quality);
-    const detail = node("small", `${formNames[soul.form] ?? soul.form} · ${soul.role} · 先天满魂力 ${soul.innate_level} 级 · ${mutationNames[soul.mutation] ?? soul.mutation}`);
-    if (soul.innate_level > 10) detail.append(node("small", " · 神级武魂先天突破"));
-    const rings = character.soul_rings.filter((ring) => ring.weapon_slot === soul.slot_no);
-    const ringList = node("small", rings.length
-      ? `已吸收 ${rings.length} / 9 枚魂环 · ${rings.map((ring) => `${ring.ring_slot}环 ${number.format(ring.years)}年`).join("、")}`
-      : "尚未吸收魂环");
-    card.append(name, quality, detail, ringList);
-    souls.append(card);
-  }
-
-  for (const reward of character.pending_soul_rings) {
-    const card = document.createElement("div");
-    card.className = "character-soul character-soul-reward";
-    const name = node("strong", `第 ${reward.ring_slot} 魂环 · ${number.format(reward.years)} 年`);
-    const source = node("span", "待吸收");
-    const detail = node("small", "魂兽猎场获得 · 吸收后开启下一阶段修炼");
-    const absorb = node("button", "吸收魂环");
-    absorb.type = "button";
-    absorb.className = "soul-ring-absorb";
-    absorb.addEventListener("click", () => absorbSoulRing(reward.event_id, absorb));
-    card.append(name, source, detail, absorb);
-    souls.append(card);
-  }
-
-  points.textContent = `剩余 ${character.free_attribute_points} 点`;
-  for (let index = 0; index < attributeNames.length; index += 1) {
-    const row = document.createElement("div");
-    row.className = "attribute-row";
-    const label = node("span", attributeNames[index]);
-    const value = node("output", number.format(character.stats.primary_eighths[index] / 8));
-    const add = node("button", "+1");
-    add.type = "button";
-    add.disabled = character.free_attribute_points === 0;
-    add.setAttribute("aria-label", `增加${attributeNames[index]}`);
-    add.addEventListener("click", () => allocateAttribute(attributeKeys[index], add));
-    row.append(label, value, add);
-    controls.append(row);
-  }
-}
-
-async function allocateAttribute(attribute, button) {
-  if (busy || !currentCharacter || currentCharacter.free_attribute_points < 1) return;
-  const message = $("attribute-status");
-  busy = true;
-  button.disabled = true;
-  message.hidden = false;
-  message.textContent = "正在保存…";
-  message.dataset.error = "false";
-  try {
-    await accountRequest("characters/allocate", {
-      attribute, amount: 1, expected_revision: currentCharacter.revision,
-    });
-    await refresh(false);
-    message.textContent = "属性已保存。";
-  } catch (error) {
-    message.textContent = error.message;
-    message.dataset.error = "true";
-  } finally {
-    busy = false;
-  }
-}
-
-async function absorbSoulRing(rewardEventId, button) {
-  if (busy || !currentCharacter) return;
-  const message = $("attribute-status");
-  busy = true;
-  button.disabled = true;
-  message.hidden = false;
-  message.textContent = "正在吸收魂环…";
-  message.dataset.error = "false";
-  try {
-    await accountRequest("characters/rings/absorb", {
-      reward_event_id: rewardEventId, expected_revision: currentCharacter.revision,
-    });
-    await refresh(false);
-    message.textContent = "魂环已吸收，新的修炼阶段已开启。";
-  } catch (error) {
-    message.textContent = error.message;
-    message.dataset.error = "true";
-  } finally {
-    busy = false;
-  }
-}
-
-async function showAwakening(character) {
-  if (!awakeningScreen) return;
-  if (creatorScreen && !creatorScreen.hidden) leaveCreator();
+function showAwakening(character) {
+  leaveCreator();
   startupAccount.hidden = true;
+  startupLoading.hidden = true;
   awakeningScreen.hidden = false;
   currentCharacter = character;
-  const result = $("awakening-result");
-  const action = $("awakening-action");
-  const odds = awakeningScreen.querySelector(".awakening-odds");
-  const description = $("awakening-description");
+  const button = $("awakening-action");
+  const logout = $("awakening-logout");
   const status = $("awakening-status");
-  if (character.awakened) {
-    displayAwakening(character);
-    description.textContent = "武魂已觉醒，先天魂力、品质与成长路线已经记录。";
-    action.textContent = "进入斗罗大陆";
-    action.disabled = false;
-    odds.hidden = true;
-    action.onclick = () => {
-      awakeningScreen.hidden = true;
-      if (startupLoading) startupLoading.hidden = false;
-      admit();
-    };
-    return;
-  }
-  result.hidden = true;
+  const odds = awakeningScreen.querySelector(".awakening-odds");
+  $("awakening-result").hidden = true;
+  $("awakening-description").textContent = "触碰觉醒石，感应你的武魂。";
+  status.hidden = true;
   odds.hidden = false;
-  action.textContent = "开始觉醒";
-  action.disabled = false;
-  action.onclick = async () => {
-    action.disabled = true;
-    action.textContent = "武魂正在回应…";
+  button.disabled = false;
+  button.textContent = "开始觉醒";
+  button.onclick = async () => {
+    button.disabled = logout.disabled = true;
+    button.textContent = "感应中…";
     status.hidden = true;
     try {
       const awakened = await accountRequest("characters/awaken", {});
       currentCharacter = awakened;
       displayAwakening(awakened);
-      description.textContent = "觉醒结果已与角色绑定。品质影响修炼效率，各类武魂都能成长到相同上限。";
-      action.textContent = "进入斗罗大陆";
-      odds.hidden = true;
-      await refresh(false);
-      currentCharacter = awakened;
-      action.disabled = false;
-      action.onclick = () => {
+      renderProfile(awakened);
+      $("awakening-description").textContent = "武魂已记录在你的角色档案中。";
+      button.textContent = "进入斗罗大陆";
+      button.onclick = () => {
         awakeningScreen.hidden = true;
-        if (startupLoading) startupLoading.hidden = false;
+        startupLoading.hidden = false;
         admit();
       };
     } catch (error) {
-      action.textContent = "重试觉醒";
-      action.disabled = false;
+      button.textContent = "重试觉醒";
       status.textContent = error.message;
       status.hidden = false;
+    } finally {
+      button.disabled = logout.disabled = false;
     }
   };
-  $("awakening-title").focus({ preventScroll: true });
+  button.focus({ preventScroll: true });
 }
 
 function displayAwakening(character) {
@@ -327,7 +184,7 @@ function displayAwakening(character) {
   $("awakening-quality").textContent = qualityNames[soul.quality] ?? soul.quality;
   $("awakening-name").textContent = soul.name;
   $("awakening-detail").textContent = `${formNames[soul.form]} · ${soul.role} · ${mutationNames[soul.mutation]}`;
-  $("awakening-talent").textContent = `先天满魂力 ${soul.innate_level} 级${soul.innate_level > 10 ? " · 神级武魂突破" : ""}`;
+  $("awakening-talent").textContent = `${talent(soul)}${soul.innate_level > 10 ? " · 神级武魂突破" : ""}`;
   const secondSoul = $("awakening-second-soul");
   secondSoul.hidden = !second;
   if (second) {

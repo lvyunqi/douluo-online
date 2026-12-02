@@ -1,12 +1,12 @@
 //! Versioned, server-authoritative character awakening and progression rules.
 
 use rand::random_range;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub(crate) const RULES_VERSION: i16 = 1;
 const BASIS_POINTS: u16 = 10_000;
 
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct MartialSoul {
     pub(crate) slot_no: i16,
     pub(crate) soul_id: String,

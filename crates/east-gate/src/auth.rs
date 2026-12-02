@@ -478,7 +478,7 @@ struct Birth {
     catalog_version: i16,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct SoulRing {
     weapon_slot: i16,
     absorbed_level: i16,
@@ -490,7 +490,7 @@ struct SoulRing {
     second_skill_id: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct SoulRingReward {
     event_id: String,
     ring_slot: i16,
@@ -553,7 +553,15 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
          coalesce(g.rules_version,1::smallint),coalesce(g.points,'{0,0,0,0,0}'::smallint[]),
          p.birth_city_id,p.birth_point_id,p.birth_catalog_version,p.respawn_point_id,p.appearance,
          coalesce(g.active_soul_slot,1::smallint),coalesce(g.spiritual_seals,0::smallint),g.current_hp_centi,g.current_sp_centi,
-         g.awakening_event_id IS NOT NULL, east_gate_xp_needed(g.level,s.experience_multiplier_bps)
+         g.awakening_event_id IS NOT NULL, east_gate_xp_needed(g.level,s.experience_multiplier_bps),
+         (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.slot_no) FROM east_gate_player_martial_soul m WHERE m.player_id=p.id),
+         (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.weapon_slot,r.ring_slot) FROM east_gate_player_soul_ring r WHERE r.player_id=p.id),
+         (SELECT jsonb_agg(jsonb_build_object('event_id',encode(r.event_id,'hex'),'ring_slot',r.ring_slot,
+                 'years',r.years,'beast_id',r.beast_id) ORDER BY r.created_at,r.event_id)
+          FROM east_gate_player_soul_ring_reward r WHERE r.player_id=p.id),
+         (SELECT jsonb_agg(jsonb_build_array(e.element,e.damage,e.resistance)) FROM
+             (SELECT element,sum(damage_bps) damage,sum(resistance_bps) resistance FROM east_gate_element_modifier
+              WHERE player_id=p.id GROUP BY element) e)
          FROM east_gate_guest p LEFT JOIN east_gate_player_growth g ON g.player_id=p.id LEFT JOIN east_gate_player_martial_soul s ON s.player_id=g.player_id AND s.slot_no=g.active_soul_slot WHERE p.account_id=$1",
         &[&account],
     ).await?;
@@ -570,65 +578,10 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
             }),
             _ => None,
         };
-        let souls = db
-            .query(
-                "SELECT slot_no,soul_id,name,form,quality,mutation,role,innate_level,
-                    unringed_level_cap,experience_multiplier_bps,affinity_bps
-             FROM east_gate_player_martial_soul WHERE player_id=$1 ORDER BY slot_no",
-                &[&id],
-            )
-            .await?
-            .into_iter()
-            .map(|row| progression::MartialSoul {
-                slot_no: row.get(0),
-                soul_id: row.get(1),
-                name: row.get(2),
-                form: row.get(3),
-                quality: row.get(4),
-                mutation: row.get(5),
-                role: row.get(6),
-                innate_level: row.get(7),
-                unringed_level_cap: row.get(8),
-                experience_multiplier_bps: row.get(9),
-                affinity_bps: row.get(10),
-            })
-            .collect::<Vec<_>>();
-        let soul_rings = db.query(
-            "SELECT weapon_slot,ring_slot,years,beast_id,element,first_skill_id,second_skill_id,absorbed_level
-             FROM east_gate_player_soul_ring WHERE player_id=$1 ORDER BY weapon_slot,ring_slot",
-            &[&id],
-        ).await?.into_iter().map(|row| SoulRing {
-            weapon_slot: row.get(0),
-            ring_slot: row.get(1),
-            years: row.get(2),
-            beast_id: row.get(3),
-            element: row.get(4),
-            first_skill_id: row.get(5),
-            second_skill_id: row.get(6),
-            absorbed_level: row.get(7),
-        }).collect::<Vec<_>>();
-        let pending_soul_rings = db.query(
-            "SELECT encode(event_id,'hex'),ring_slot,years,beast_id FROM east_gate_player_soul_ring_reward
-             WHERE player_id=$1 ORDER BY created_at,event_id",
-            &[&id],
-        ).await?.into_iter().map(|row| {
-            SoulRingReward {
-                event_id: row.get(0),
-                ring_slot: row.get(1),
-                years: row.get(2),
-                beast_id: row.get(3),
-            }
-        }).collect::<Vec<_>>();
-        let totals = db
-            .query(
-                "SELECT element,SUM(damage_bps),SUM(resistance_bps)
-             FROM east_gate_element_modifier WHERE player_id=$1 GROUP BY element",
-                &[&id],
-            )
-            .await?
-            .into_iter()
-            .map(|row| (row.get(0), row.get(1), row.get(2)))
-            .collect::<Vec<_>>();
+        let souls = row.try_get::<_,Option<PgJson<Vec<progression::MartialSoul>>>>(18)?.map(|v| v.0).unwrap_or_default();
+        let soul_rings = row.try_get::<_,Option<PgJson<Vec<SoulRing>>>>(19)?.map(|v| v.0).unwrap_or_default();
+        let pending_soul_rings = row.try_get::<_,Option<PgJson<Vec<SoulRingReward>>>>(20)?.map(|v| v.0).unwrap_or_default();
+        let totals = row.try_get::<_,Option<PgJson<Vec<(i16,i64,i64)>>>>(21)?.map(|v| v.0).unwrap_or_default();
         let active_soul_slot = row.get(12);
         let active_soul = souls.iter().find(|soul| soul.slot_no == active_soul_slot);
         let xp_to_next_level: Option<i32> = row.get(17);

@@ -47,6 +47,7 @@ pub(crate) struct CombatProfile {
     pub(crate) current_hp_centi: i64,
     pub(crate) current_sp_centi: i64,
     pub(crate) resource_revision: i64,
+    pub(crate) revision: i64,
 }
 
 pub(crate) fn credential_digest(secret: &[u8]) -> [u8; 32] {
@@ -162,14 +163,14 @@ impl Store {
             .map_err(|_| "character lookup".into())
     }
 
-    pub async fn admission_valid(&self, id: i32, session: Option<&[u8]>) -> Result<bool, String> {
+    pub async fn admission_revision(&self, id: i32, session: Option<&[u8]>) -> Result<Option<i64>, String> {
         self.connection().await?.query_opt(
-            "SELECT 1 FROM east_gate_guest p WHERE p.id=$1 AND
+            "SELECT coalesce(g.revision,0::bigint) FROM east_gate_guest p LEFT JOIN east_gate_player_growth g ON g.player_id=p.id WHERE p.id=$1 AND
              (($2::bytea IS NULL AND p.account_id IS NULL) OR EXISTS(
                  SELECT 1 FROM east_gate_active_session s WHERE s.digest=$2 AND s.account_id=p.account_id
              ))",
             &[&id, &session],
-        ).await.map(|row| row.is_some()).map_err(|_| "admission check".into())
+        ).await.map(|row| row.map(|r| r.get(0))).map_err(|_| "admission check".into())
     }
 
     pub async fn loaded_combat_profile(&self, id: i32) -> Result<Option<CombatProfile>, String> {
@@ -178,7 +179,7 @@ impl Store {
             .await?
             .query_opt(
                 "SELECT g.level,g.points,s.affinity_bps,g.current_hp_centi,g.current_sp_centi,
-                    g.resource_revision
+                    g.resource_revision,g.revision
              FROM east_gate_player_growth g
              JOIN east_gate_player_martial_soul s
                ON s.player_id=g.player_id AND s.slot_no=g.active_soul_slot
@@ -213,6 +214,7 @@ impl Store {
                     .unwrap_or(stats.max_sp_centi)
                     .min(stats.max_sp_centi),
                 resource_revision: row.get(5),
+                revision: row.get(6),
                 stats,
             })
         })

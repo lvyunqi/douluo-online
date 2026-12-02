@@ -29,6 +29,7 @@ export function decodeNameplates(view) {
 function combatPacket(view) {
   const type = view.getUint8(1);
   if (type === 0 && view.byteLength === 2) return { type: "leave" };
+  if (type === 5 && view.byteLength === 4) return { type: "movement", bps: view.getUint16(2, true) };
   if (type === 2 && view.byteLength === 12) return {
     type: "config", x: view.getInt32(2, true), z: view.getInt32(6, true),
     radius: view.getUint16(10, true) / 100,

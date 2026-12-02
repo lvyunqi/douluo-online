@@ -415,6 +415,11 @@ impl Trial {
     }
 }
 
+pub(crate) fn movement(speed_bps: u16) -> Bytes {
+    let [lo, hi] = speed_bps.to_le_bytes();
+    Bytes::copy_from_slice(&[OPCODE,5,lo,hi])
+}
+
 pub(crate) fn leave() -> Bytes {
     Bytes::from_static(&[OPCODE, 0])
 }

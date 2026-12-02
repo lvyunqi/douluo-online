@@ -106,6 +106,8 @@ struct Player {
     fighter: Option<combat::Fighter>,
     combat_persistent: bool,
     combat_resource_revision: i64,
+    growth_revision: i64,
+    move_speed_bps: Option<u16>,
     combat_saved_vitals: Option<(u32, u32)>,
     combat_pending_revision: Option<i64>,
 }
@@ -166,7 +168,7 @@ impl Player {
             self.speed = 0;
             return acknowledged;
         }
-        let scale = (500.0 / 30.0) / x.hypot(z).max(127.0);
+        let scale = (500.0 / 30.0) * f64::from(self.move_speed_bps.unwrap_or(10_000)) / 10_000.0 / x.hypot(z).max(127.0);
         let (next_x, next_z) = nav.advance(
             self.x,
             self.z,
@@ -452,7 +454,6 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
     let world_metrics = Arc::clone(&metrics);
     let growth_db = Arc::clone(&db);
     let growth_world = Arc::clone(&room);
-    let growth_updates = combat_updates.clone();
     tokio::spawn(async move {
         let mut clock = interval(Duration::from_nanos(1_000_000_000 / 30));
         clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -567,32 +568,13 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
             }
             for player_id in defeated_players {
                 let db = Arc::clone(&growth_db);
-                let world = Arc::clone(&growth_world);
-                let updates = growth_updates.clone();
                 let event_id = rand::random::<[u8; 16]>();
                 tokio::spawn(async move {
-                    if let Ok(Some(stats)) = db
-                        .award_experience(
-                            player_id,
-                            &event_id,
-                            "training-meadow-wind-spirit-rabbit",
-                            combat::Trial::defeat_experience(),
-                            epoch,
-                        )
-                        .await
-                    {
-                        let changed = {
-                            let mut room = world.lock().unwrap();
-                            room.players
-                                .get_mut(&player_id)
-                                .and_then(|player| player.fighter.as_mut())
-                                .map(|fighter| fighter.apply_progression(stats))
-                                .is_some()
-                        };
-                        if changed {
-                            updates.send_replace(());
-                        }
+                    for attempt in 0..3 {
+                        if db.award_experience(player_id,&event_id,"training-meadow-wind-spirit-rabbit", combat::Trial::defeat_experience(),epoch).await.is_ok() { return; }
+                        tokio::time::sleep(Duration::from_millis(100 << attempt)).await;
                     }
+                    eprintln!("east-gate: experience award unavailable for {player_id}");
                 });
             }
             if players != 0 {
@@ -1026,6 +1008,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                                         ),
                                     ));
                                     if let Some(profile) = profile {
+                                        let speed = profile.stats.move_speed_bps as u16;
+                                        player.move_speed_bps = Some(speed);
+                                        player.growth_revision = profile.revision;
+                                        if out.try_send(ControlMessage::Reply(combat::movement(speed))).is_err() { break; }
                                         player.combat_persistent = true;
                                         player.combat_resource_revision = profile.resource_revision;
                                         player.combat_saved_vitals = Some((
@@ -1114,15 +1100,31 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             loop {
                 clock.tick().await;
                 let session = ticket.as_ref().map(|ticket| ticket.session.as_slice());
-                let valid = timeout(
-                    Duration::from_secs(3),
-                    realm.db.admission_valid(id, session),
-                )
-                .await;
-                if matches!(valid, Ok(Ok(false)))
-                    || (session.is_some() && !matches!(valid, Ok(Ok(true))))
-                {
-                    break;
+                let revision = match timeout(Duration::from_secs(3),realm.db.admission_revision(id,session)).await {
+                    Ok(Ok(Some(revision))) => revision,
+                    Ok(Ok(None)) => break,
+                    _ if session.is_some() => break,
+                    _ => continue,
+                };
+                let stale = realm.room.lock().unwrap().players.get(&id).is_some_and(|player| {
+                    player.combat_persistent && player.growth_revision < revision
+                });
+                if stale {
+                    if let Ok(Some(profile)) = realm.db.loaded_combat_profile(id).await {
+                        let mut room = realm.room.lock().unwrap();
+                        if let Some(player) = room.players.get_mut(&id) {
+                            if let Some(fighter) = &mut player.fighter {
+                                fighter.apply_progression(profile.stats);
+                                player.growth_revision = profile.revision;
+                                let speed = profile.stats.move_speed_bps as u16;
+                                if player.move_speed_bps != Some(speed) {
+                                    player.move_speed_bps = Some(speed);
+                                    if out.try_send(ControlMessage::Reply(combat::movement(speed))).is_err() { break; }
+                                }
+                                realm.combat_changes.send_replace(());
+                            }
+                        }
+                    }
                 }
             }
         };
