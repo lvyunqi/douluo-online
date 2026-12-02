@@ -123,12 +123,18 @@
         </button>
         <div id="game-menu-actions" inert>
           <div class="game-menu-wing game-menu-wing-start">
-            <a class="game-menu-action" href="/account.html?manage=1" aria-label="账号与角色">
+            <button id="open-player" class="game-menu-action" type="button" aria-label="人物属性" aria-haspopup="dialog" aria-controls="player-panel">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
                 <circle cx="12" cy="7.5" r="3.4" />
                 <path d="M5 20v-1.7a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6V20Z" />
               </svg>
-            </a>
+            </button>
+            <button id="open-inventory" class="game-menu-action" type="button" aria-label="背包" aria-haspopup="dialog" aria-controls="player-panel">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                <path d="M8 6V5a4 4 0 0 1 8 0v1M7 6h10a3 3 0 0 1 3 3v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a3 3 0 0 1 3-3Z" />
+                <path d="M8 11h8v6H8ZM4 11h3m10 0h3M11 11v2h2v-2" />
+              </svg>
+            </button>
           </div>
           <div class="game-menu-wing game-menu-wing-end">
             <button id="open-settings" class="game-menu-action" type="button" aria-label="设置" aria-haspopup="dialog" aria-controls="game-settings">
@@ -432,31 +438,7 @@
           <h1 id="creator-title" tabindex="-1">创建角色</h1>
           <button id="creator-logout" class="creator-text" type="button">切换账号</button>
         </header>
-        <div class="creator-stage">
-          <div id="creator-model" class="creator-model" aria-label="3D 角色预览"></div>
-          <p id="creator-preview-message" class="creator-preview-message" role="status">正在准备角色预览…</p>
-          <button id="creator-preview-retry" class="creator-text creator-preview-retry" type="button" hidden>重新加载预览</button>
-          <div class="creator-view" role="group" aria-label="预览镜头">
-            <button type="button" data-view="face" aria-pressed="true">面部</button>
-            <button type="button" data-view="full" aria-pressed="false">全身</button>
-            <button type="button" id="creator-turn" aria-label="旋转角色" title="旋转角色">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 8A8 8 0 1 0 20 16M20 4v4h-4"/></svg>
-            </button>
-          </div>
-        </div>
         <form id="character-create" class="creator-form">
-          <div class="creator-tabs" role="tablist" aria-label="外观分类">
-            <button type="button" id="creator-tab-face" role="tab" aria-controls="creator-face" aria-selected="true">面容</button>
-            <button type="button" id="creator-tab-eyes" role="tab" aria-controls="creator-eyes" aria-selected="false" tabindex="-1">眼睛</button>
-            <button type="button" id="creator-tab-hair" role="tab" aria-controls="creator-hair" aria-selected="false" tabindex="-1">发型</button>
-            <button type="button" id="creator-tab-outfit" role="tab" aria-controls="creator-outfit" aria-selected="false" tabindex="-1">衣装</button>
-          </div>
-          <div class="creator-options" id="creator-options">
-            <div id="creator-face" role="tabpanel" aria-labelledby="creator-tab-face"></div>
-            <div id="creator-eyes" role="tabpanel" aria-labelledby="creator-tab-eyes" hidden></div>
-            <div id="creator-hair" role="tabpanel" aria-labelledby="creator-tab-hair" hidden></div>
-            <div id="creator-outfit" role="tabpanel" aria-labelledby="creator-tab-outfit" hidden></div>
-          </div>
           <div class="creator-footer">
             <label class="creator-name">角色名 <input name="name" autocomplete="off" maxlength="32" placeholder="输入角色名" required /></label>
             <div class="creator-actions">

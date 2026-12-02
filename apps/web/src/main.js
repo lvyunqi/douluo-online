@@ -1,12 +1,13 @@
 import * as T from "three";
 import { FixedStepAccumulator } from "@worldforge/web";
-import { traveler, prepareAvatar } from "./traveler.js";
+import { traveler, travelerAppearance, prepareAvatar } from "./traveler.js";
 import { Guests } from "./guests.js";
 import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/guest-motion.js";
 import { loadGuestNavigation } from "./world/guest-navigation.js";
 import { clampCameraDistance, clampCameraPitch, Controls } from "./controls.js";
 import { createCombatHud } from "./combat-hud.js";
 import { createGameSettings } from "./settings.js";
+import { createPlayerPanel } from "./player-panel.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
 import { trackGeometryResidency } from "./world/geometry-residency.js";
@@ -31,7 +32,7 @@ export async function startGame({
   const soulRingLab = lab && params.get("soul-rings") === "1";
   const combatLab = lab && params.get("combat") === "1";
   const actionWheel = el("action-wheel");
-  const canPlay = () => gameStarted && !el("game").inert && !atlas.open && !settings.open;
+  const canPlay = () => gameStarted && !el("game").inert && !atlas.open && !settings.open && !playerPanel.open;
   const flightSoulRingToggle = el("flight-soul-ring-toggle");
   flightSoulRingToggle.addEventListener("click", toggleSoulRings);
   const flightHud = createFlightHud(el("flight-gauge"), actionWheel, el("stick"), el("flight-notice"));
@@ -81,12 +82,14 @@ export async function startGame({
     !lab && !flying.mode &&
     actors.get(localId)?.canJump && transport?.cast(slot));
   const controls = new Controls(canvas, el("stick"), actionWheel, canPlay, toggleSoulRings);
+  const playerPanel = createPlayerPanel(el("game"), () => controls.reset(), applyAppearance,
+    (id) => id === localId ? travelerAppearance(id, appearance) : null);
   let lowQualityLink = params.get("quality") === "low";
   const settings = createGameSettings(el("game"), () => controls.reset(), (preferences) => {
     lowQualityLink = false;
     quality.configure(preferences);
     transport?.saveVideoSettings(preferences);
-  });
+  }, (tab) => playerPanel.show(tab));
   const atlas = createGameAtlas(el("game"), () => {
     controls.reset();
     resetFrameTiming();
@@ -141,14 +144,14 @@ export async function startGame({
   }
 
   function toggleSoulRings() {
-    if (!gameStarted || atlas.open || settings.open) return;
+    if (!gameStarted || atlas.open || settings.open || playerPanel.open) return;
     if (soulRings.active) clearSoulRings();
     else playSoulRings();
   }
 
   function playSoulRings(seeds) {
     const actor = actors.get(localId);
-    if (!gameStarted || !actor || atlas.open || settings.open) return;
+    if (!gameStarted || !actor || atlas.open || settings.open || playerPanel.open) return;
     soulRings.reducedMotion = reducedMotion.matches;
     soulRings.root.position.copy(actor.body.position).y += actor.lift;
     const state = soulRings.play(seeds, elapsed * 1000);
@@ -204,6 +207,12 @@ export async function startGame({
     scene.add(a.body);
     actors.set(id, a);
     return a;
+  }
+
+  function applyAppearance(nextAppearance, id) {
+    if (id !== localId) return;
+    appearance = nextAppearance;
+    actors.get(id)?.setAppearance(appearance);
   }
 
   function resetLocal(x, z, seq) {
@@ -345,7 +354,7 @@ export async function startGame({
 
   function draw(dt, now) {
     const own = actors.get(localId);
-    combat.draw(map, lab ? elapsed * 1000 : now, gameStarted, !!flying.mode, atlas.open || settings.open);
+    combat.draw(map, lab ? elapsed * 1000 : now, gameStarted, !!flying.mode, atlas.open || settings.open || playerPanel.open);
     if (soulRings.active) {
       soulRings.root.visible = !!own;
       if (own) {
@@ -718,10 +727,10 @@ export async function startGame({
       },
       status: settings.setSaveStatus,
     }, initialTicket, (resume) => {
+      playerPanel.close();
       controls.reset();
       authenticationRequired((secret, nextAppearance) => {
-        appearance = nextAppearance;
-        actors.get(localId)?.setAppearance(appearance);
+        applyAppearance(nextAppearance, localId);
         resume(secret);
       });
     }, combat.receive);

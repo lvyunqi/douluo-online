@@ -28,6 +28,7 @@ export async function mountCharacterPreview(container, { signal } = {}) {
     input.abort();
     signal?.removeEventListener("abort", dispose);
     scope.dispose();
+    renderer?.forceContextLoss();
     renderer?.domElement.remove();
   }
 
