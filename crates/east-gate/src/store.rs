@@ -72,14 +72,32 @@ impl Store {
             .await
             .map_err(|_| "database session")?;
         // Other nodes may already be serving characters when this connection opens.
-        let migration = client.transaction().await.map_err(|_| "schema transaction")?;
-        migration.batch_execute("SELECT pg_advisory_xact_lock(35220471,1);
-            CREATE TABLE IF NOT EXISTS east_gate_schema_migration(digest bytea PRIMARY KEY)")
-            .await.map_err(|_| "schema lock")?;
+        let migration = client
+            .transaction()
+            .await
+            .map_err(|_| "schema transaction")?;
+        migration
+            .batch_execute(
+                "SELECT pg_advisory_xact_lock(35220471,1);
+            CREATE TABLE IF NOT EXISTS east_gate_schema_migration(digest bytea PRIMARY KEY)",
+            )
+            .await
+            .map_err(|_| "schema lock")?;
         let schema = include_str!("../schema.sql");
         let digest = credential_digest(schema.as_bytes());
-        let fresh = migration.execute("INSERT INTO east_gate_schema_migration VALUES ($1) ON CONFLICT DO NOTHING", &[&digest.as_slice()]).await.map_err(|_| "schema version")?;
-        if fresh == 1 { migration.batch_execute(schema).await.map_err(|_| "guest schema")?; }
+        let fresh = migration
+            .execute(
+                "INSERT INTO east_gate_schema_migration VALUES ($1) ON CONFLICT DO NOTHING",
+                &[&digest.as_slice()],
+            )
+            .await
+            .map_err(|_| "schema version")?;
+        if fresh == 1 {
+            migration
+                .batch_execute(schema)
+                .await
+                .map_err(|_| "guest schema")?;
+        }
         migration.commit().await.map_err(|_| "schema commit")?;
         let client = Arc::new(client);
         *slot = Some(client.clone());
@@ -213,7 +231,14 @@ impl Store {
             let points: Vec<i16> = row.get(1);
             let points = points.try_into().map_err(|_| "invalid combat attributes")?;
             let bonus: Vec<i64> = row.get(7);
-            let stats = profile::derive_modified(row.get(0), points, row.get(2),bonus.try_into().map_err(|_| "invalid attribute modifiers")?);
+            let stats = profile::derive_modified(
+                row.get(0),
+                points,
+                row.get(2),
+                bonus
+                    .try_into()
+                    .map_err(|_| "invalid attribute modifiers")?,
+            );
             Ok(CombatProfile {
                 elements: profile::elements(&totals),
                 current_hp_centi: row

@@ -125,7 +125,11 @@ impl Fighter {
         }
     }
 
-    pub(crate) fn apply_progression(&mut self, stats: profile::Stats,elements: [profile::ElementStat;9]) {
+    pub(crate) fn apply_progression(
+        &mut self,
+        stats: profile::Stats,
+        elements: [profile::ElementStat; 9],
+    ) {
         let old_hp = self.stats.max_hp_centi.max(1) as u64;
         let old_sp = self.stats.max_sp_centi.max(1) as u64;
         let new_hp = stats.max_hp_centi.max(1) as u64;

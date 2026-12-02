@@ -1139,7 +1139,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                         let mut room = realm.room.lock().unwrap();
                         if let Some(player) = room.players.get_mut(&id) {
                             if let Some(fighter) = &mut player.fighter {
-                                fighter.apply_progression(profile.stats,profile.elements);
+                                fighter.apply_progression(profile.stats, profile.elements);
                                 player.growth_revision = profile.revision;
                                 let speed = profile.stats.move_speed_bps as u16;
                                 if player.move_speed_bps != Some(speed) {

@@ -116,14 +116,21 @@ pub(crate) struct Stats {
 
 // Source bonuses use eighth-points. Eightieth-points preserve the 1, 3/5 and 3/10 slopes.
 pub(crate) fn derive(level: i16, points: [i16; 5]) -> Stats {
-    derive_modified(level, points, 10_000,[0;5])
+    derive_modified(level, points, 10_000, [0; 5])
 }
 
-pub(crate) fn derive_modified(level: i16, points: [i16; 5], affinity_bps: i16,bonus: [i64;5]) -> Stats {
+pub(crate) fn derive_modified(
+    level: i16,
+    points: [i16; 5],
+    affinity_bps: i16,
+    bonus: [i64; 5],
+) -> Stats {
     let l = i64::from(level);
     let affinity = i64::from(affinity_bps.clamp(9_500, 10_500));
-    let raw = std::array::from_fn(|i| ((10+i64::from(points[i]))*8 + bonus[i]).clamp(0,80_000));
-    let [str_, agi, vit, spi, wil] = raw.map(|n| n.min(800)*10 + (n-800).clamp(0,1600)*6 + (n-2400).max(0)*3);
+    let raw =
+        std::array::from_fn(|i| ((10 + i64::from(points[i])) * 8 + bonus[i]).clamp(0, 80_000));
+    let [str_, agi, vit, spi, wil] =
+        raw.map(|n| n.min(800) * 10 + (n - 800).clamp(0, 1600) * 6 + (n - 2400).max(0) * 3);
     let max_hp_centi = (500 + 35 * l) * 100 + (1000 * vit + 300 * wil + 40) / 80;
     Stats {
         level,
@@ -167,10 +174,13 @@ mod tests {
         assert_eq!(stats.move_speed_bps, 10030);
         assert_eq!(stats.control_resistance_bps, 60);
         assert_eq!(
-            derive_modified(1, [0; 5], 10_500,[0;5]).physical_attack_centi,
+            derive_modified(1, [0; 5], 10_500, [0; 5]).physical_attack_centi,
             7713
         );
-        assert_eq!(derive_modified(1,[0;5],10_000,[1,0,0,0,0]).physical_attack_centi,7663);
+        assert_eq!(
+            derive_modified(1, [0; 5], 10_000, [1, 0, 0, 0, 0]).physical_attack_centi,
+            7663
+        );
         let rows = elements(&[(4, 2000, 1000), (8, 9000, -5000)]);
         assert_eq!(rows[2].damage_bps, 0); // Water is not ice.
         assert_eq!(rows[3].damage_bps, 2000);
