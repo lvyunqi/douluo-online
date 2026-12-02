@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS east_gate_account (
 ALTER TABLE east_gate_guest
     ADD COLUMN IF NOT EXISTS account_id bigint REFERENCES east_gate_account(id),
     ADD COLUMN IF NOT EXISTS display_name text,
+    ADD COLUMN IF NOT EXISTS appearance jsonb CHECK (jsonb_typeof(appearance) = 'object'),
     ADD COLUMN IF NOT EXISTS birth_city_id text,
     ADD COLUMN IF NOT EXISTS birth_point_id text,
     ADD COLUMN IF NOT EXISTS birth_catalog_version smallint CHECK (birth_catalog_version > 0),

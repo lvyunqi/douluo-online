@@ -10,6 +10,7 @@ import { elainaMotion } from "../../../demo/apps/asset-lab/src/elaina-assets";
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
 import { ValleyFlightStance } from "../../../demo/apps/web/src/avatar/valley-flight";
+import { characterAppearance } from "./character-appearance.js";
 import { downloadAsset } from "./world/asset-download.js";
 
 export function prepareAvatar(onRetry) {
@@ -36,7 +37,7 @@ const looks = [
   ["ginkgo", "braid"],
 ];
 
-export function traveler(id, { labelLayer, peer = false } = {}) {
+export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
   const scope = new ResourceScope();
   const body = new Group();
   const fittedAvatar = new Group();
@@ -49,19 +50,24 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
   let wasFlying = false;
   const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
   let specimen, ready;
+  let look = characterAppearance(appearance);
+  function modelSettings() {
+    const settings = defaults(valleyAvatar.controls);
+    [settings.outfit, settings.hair] = looks[id % looks.length];
+    settings.face = "cel";
+    settings.clip = "Idle";
+    settings.expression = "auto";
+    settings.gaussian = true;
+    settings.motionSet = "elaina";
+    return Object.assign(settings, look);
+  }
+
   function loadModel() {
     if (!specimen) {
-      const settings = defaults(valleyAvatar.controls);
-      [settings.outfit, settings.hair] = looks[id % looks.length];
-      settings.face = "cel";
-      settings.clip = "Idle";
-      settings.expression = "auto";
-      settings.gaussian = true;
-      settings.motionSet = "elaina";
       specimen = valleyAvatar.mount(
         { scene: fittedAvatar, scope, assetScope, clothProfile: peer ? "peer" : "player", redraw() {} }, 0, 0,
       );
-      specimen.apply(settings);
+      specimen.apply(modelSettings());
       specimen.sample(sample);
       ready = specimen.select();
     }
@@ -137,6 +143,10 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
       if (value === previousName) return;
       previousName = value;
       name.textContent = value ?? idLabel;
+    },
+    setAppearance(value) {
+      look = characterAppearance(value);
+      specimen?.apply(modelSettings());
     },
     get ready() { return loadModel(); },
     get hasModel() { return !!specimen; },

@@ -21,7 +21,7 @@ use tokio::{
     sync::Semaphore,
     time::{interval, timeout, MissedTickBehavior},
 };
-use tokio_postgres::{error::SqlState, Client};
+use tokio_postgres::{error::SqlState, types::Json as PgJson, Client};
 use unicode_normalization::UnicodeNormalization;
 
 const COOKIE: &str = "__Host-douluo";
@@ -478,6 +478,7 @@ struct Birth {
 struct Character {
     id: i32,
     name: String,
+    appearance: Option<profile::Appearance>,
     level: Option<i16>,
     xp_into_level: i32,
     revision: i64,
@@ -499,7 +500,7 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Fa
     let row = db.query_opt(
         "SELECT p.id,p.display_name,g.level,coalesce(g.xp_into_level,0), coalesce(g.revision,0),
          coalesce(g.rules_version,1::smallint),coalesce(g.points,'{0,0,0,0,0}'::smallint[]),
-         p.birth_city_id,p.birth_point_id,p.birth_catalog_version,p.respawn_point_id
+         p.birth_city_id,p.birth_point_id,p.birth_catalog_version,p.respawn_point_id,p.appearance
          FROM east_gate_guest p LEFT JOIN east_gate_player_growth g ON g.player_id=p.id WHERE p.account_id=$1",
         &[&account],
     ).await?;
@@ -529,6 +530,9 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Fa
         Some(Character {
             id,
             name: row.get(1),
+            appearance: row
+                .try_get::<_, Option<PgJson<profile::Appearance>>>(11)?
+                .map(|PgJson(appearance)| appearance),
             level,
             xp_into_level: row.get(3),
             revision: row.get(4),
@@ -545,8 +549,9 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Fa
 }
 
 #[derive(Deserialize)]
-struct Name {
+struct CharacterDraft {
     name: String,
+    appearance: Option<profile::Appearance>,
 }
 
 fn display_name(input: &str) -> Result<String, Failure> {
@@ -564,10 +569,15 @@ struct CharacterId {
 async fn create_character(
     State(auth): State<Auth>,
     headers: HeaderMap,
-    Json(input): Json<Name>,
+    Json(input): Json<CharacterDraft>,
 ) -> Result<Json<CharacterId>, Failure> {
     trusted(&headers)?;
     let name = display_name(&input.name)?;
+    let appearance = input.appearance;
+    if appearance.as_ref().is_some_and(|look| !look.is_valid()) {
+        return Err(BAD_INPUT);
+    }
+    let appearance = appearance.map(PgJson);
     let db = auth.connection().await?;
     let (_, session_digest) = session(&db, &headers).await?;
     let spawn = spawn::INITIAL;
@@ -583,10 +593,11 @@ async fn create_character(
              ), created AS (
                 INSERT INTO east_gate_guest(
                     id,credential,account_id,display_name,birth_city_id,birth_point_id,
-                    birth_catalog_version,respawn_point_id,expanded_x,expanded_z,first_entry_pending
+                    birth_catalog_version,respawn_point_id,expanded_x,expanded_z,first_entry_pending,
+                    appearance
                 )
                   SELECT $2::integer,$3::bytea,account_id,$4::text,$5::text,$6::text,
-                    $7::smallint,$6::text,$8::integer,$9::integer,true FROM active
+                    $7::smallint,$6::text,$8::integer,$9::integer,true,$10::jsonb FROM active
                   WHERE NOT EXISTS(SELECT 1 FROM existing)
                   ON CONFLICT DO NOTHING RETURNING id
              ), growth AS (
@@ -594,7 +605,7 @@ async fn create_character(
              ) SELECT coalesce((SELECT player_id FROM growth),(SELECT id FROM existing)) FROM active",
             &[
                 &session_digest.as_slice(), &id, &digest.as_slice(), &name, &spawn.city_id,
-                &spawn.point_id, &spawn::CATALOG_VERSION, &x, &z,
+                &spawn.point_id, &spawn::CATALOG_VERSION, &x, &z, &appearance,
             ],
         ).await?;
         if let Some(id) = row.ok_or(LOGIN)?.get(0) {

@@ -5,6 +5,7 @@ const orientationPrompt = document.getElementById("startup-orientation");
 const notice = document.getElementById("startup-notice");
 const journey = document.getElementById("startup-journey");
 const account = document.getElementById("startup-account");
+const creator = document.getElementById("startup-creator");
 const loading = document.getElementById("loading");
 const message = document.getElementById("loading-message");
 const progress = document.getElementById("load-progress");
@@ -63,6 +64,7 @@ function stopMusic() {
 
 function showNotice() {
   loading.classList.toggle("landscape-fallback", touchStartup);
+  syncDisplayMode();
   notice.hidden = false;
   // Start counting after the notice has had a frame to paint.
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(showJourney, 3000)));
@@ -116,6 +118,7 @@ function update() {
 
 function syncDisplayMode() {
   game.classList.toggle("landscape-fallback", started && (touchStartup || touchLab && touchDevice) && !landscape.matches);
+  creator.classList.toggle("landscape-fallback", touchStartup && !landscape.matches);
 }
 
 async function requestLandscape() {
@@ -223,12 +226,13 @@ const firstPaint = new Promise((resolve) => {
 });
 const gameModule = import("./main.js");
 
-async function prepareGame(initialTicket) {
+async function prepareGame(initialTicket, appearance) {
   const [{ startGame }] = await Promise.all([gameModule, firstPaint]);
   return startGame({
     lab,
     touchDevice,
     initialTicket,
+    appearance,
     authenticationRequired(resume) {
       resumeAdmission = resume;
       admitting = false;
@@ -279,7 +283,7 @@ function gameFailed(error) {
 if (lab) {
   void prepareGame().catch(gameFailed);
 } else {
-  account.addEventListener("account-enter", async () => {
+  account.addEventListener("account-enter", async ({ detail }) => {
     if (admitting) return;
     admitting = true;
     entryRequested = false;
@@ -288,6 +292,7 @@ if (lab) {
     phase = "正在连接并准备游戏";
     update();
     playMusic();
+    const appearance = detail?.appearance;
     let secret;
     try {
       ({ secret } = await accountRequest("characters/play-ticket", {}));
@@ -306,14 +311,14 @@ if (lab) {
     if (resumeAdmission) {
       const resume = resumeAdmission;
       resumeAdmission = undefined;
-      resume(secret);
+      resume(secret, appearance);
       if (started) {
         stopMusic();
         loading.hidden = true;
         game.inert = false;
       }
     } else {
-      void prepareGame(secret).catch(gameFailed);
+      void prepareGame(secret, appearance).catch(gameFailed);
     }
   });
   Promise.all([gameModule, firstPaint, presentation, files.preload()]).then(() => {

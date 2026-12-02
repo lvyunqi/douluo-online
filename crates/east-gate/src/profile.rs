@@ -1,4 +1,44 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Appearance {
+    outfit: String,
+    hair: String,
+    face: String,
+    jaw: f64,
+    eyes: f64,
+    cheeks: f64,
+    chin: f64,
+    nose: f64,
+    skin: String,
+}
+
+impl Appearance {
+    pub(crate) fn is_valid(&self) -> bool {
+        let outfit = matches!(
+            self.outfit.as_str(),
+            "training" | "river" | "forest" | "ember" | "ginkgo" | "hanfu" | "academy"
+        );
+        let hair = matches!(
+            self.hair.as_str(),
+            "pony"
+                | "short"
+                | "ginkgo"
+                | "braid"
+                | "twin"
+                | "bob"
+                | "ribbon"
+                | "apricot"
+                | "swallow"
+        );
+        let face = matches!(self.face.as_str(), "cel" | "classic");
+        let shape = [self.jaw, self.eyes, self.cheeks, self.chin, self.nose]
+            .into_iter()
+            .all(|value| (-1.0..=1.0).contains(&value));
+        let skin = matches!(self.skin.as_str(), "natural" | "fair" | "warm" | "tan" | "deep");
+        outfit && hair && face && shape && skin
+    }
+}
 
 #[derive(Clone, Copy, Serialize)]
 #[repr(u8)]

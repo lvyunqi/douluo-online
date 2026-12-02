@@ -12,11 +12,15 @@ body:has(#startup-orientation:not([hidden]), #startup-notice:not([hidden])) { ba
   overflow: hidden;
 }
 
-#loading {
+#loading,
+#startup-creator {
   --startup-safe-top: env(safe-area-inset-top);
   --startup-safe-right: env(safe-area-inset-right);
   --startup-safe-bottom: env(safe-area-inset-bottom);
   --startup-safe-left: env(safe-area-inset-left);
+}
+
+#loading {
   position: fixed;
   z-index: 10;
   background: #fff;
@@ -488,7 +492,8 @@ body:has(#startup-orientation:not([hidden]), #startup-notice:not([hidden])) { ba
 
 /* Keep the notice and loading screen horizontal if native rotation is unavailable. */
 @media (orientation: portrait) {
-  #loading.landscape-fallback {
+  #loading.landscape-fallback,
+  #startup-creator.landscape-fallback {
     --startup-safe-top: env(safe-area-inset-right);
     --startup-safe-right: env(safe-area-inset-bottom);
     --startup-safe-bottom: env(safe-area-inset-left);

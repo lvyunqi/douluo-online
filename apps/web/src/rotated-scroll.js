@@ -1,8 +1,9 @@
 // The CSS landscape fallback rotates the game 90°. A swipe toward its top then moves screen-right.
-export function bindRotatedScroll(game, panel) {
+export function bindRotatedScroll(game, panel, ignore) {
   let gesture;
   panel.addEventListener("pointerdown", (event) => {
-    if (gesture || event.pointerType !== "touch" || !game.classList.contains("landscape-fallback")) return;
+    if (gesture || event.pointerType !== "touch" || !game.classList.contains("landscape-fallback") ||
+        ignore && event.target.closest(ignore)) return;
     gesture = { id: event.pointerId, x: event.clientX, top: panel.scrollTop, dragging: false };
   });
   panel.addEventListener("pointermove", (event) => {

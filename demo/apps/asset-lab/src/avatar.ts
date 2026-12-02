@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, SRGBColorSpace, Texture, type AnimationClip } from "three";
+import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, LineBasicMaterial, LineSegments, SRGBColorSpace, Texture, type AnimationClip } from "three";
 import type { ResourceScope } from "@worldforge/web";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import eyeArt from "../../web/src/assets/avatar-eyes.png";
@@ -64,7 +64,17 @@ const bindThighLength = bindLength(thigh, knee);
 const bindShinLength = bindLength(knee, ankle);
 const bindNeckLength = bindLength(avatarJoints.neck, avatarJoints.head);
 
+export const avatarSkinTones = {
+  natural: "#fbd4b5", fair: "#f9ded1", warm: "#e9b68e", tan: "#b87958", deep: "#88543e",
+};
+const skinLabels = { natural: "原色", fair: "瓷白", warm: "暖杏", tan: "浅棕", deep: "深棕" };
+const naturalSkin = new Color(avatarSkinTones.natural);
+const skinTint = Object.fromEntries(Object.entries(avatarSkinTones).map(([id, color]) => {
+  const tone = new Color(color);
+  return [id, new Color(tone.r / naturalSkin.r, tone.g / naturalSkin.g, tone.b / naturalSkin.b)];
+}));
 const faceControls = [
+  choice("skin", "肤色", "natural", skinLabels),
   choice("expression", "表情", "auto", { auto: "自然眨眼", neutral: "自然", smile: "微笑", blink: "闭眼", joy: "笑眼" }),
   range("jaw", "下颌宽度", 0, -1, 1, 0.05),
   range("eyes", "眼距", 0, -1, 1, 0.05),
@@ -270,6 +280,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
           if (selected) requestPaint();
           assemblies++;
         }
+        avatar.skinTint.copy(skinTint[String(values.skin)] ?? skinTint.natural);
         avatar.shape.set(Number(values.jaw), Number(values.eyes));
         avatar.sculpt.set(Number(values.cheeks), Number(values.chin), Number(values.nose));
         avatar.accents.visible = values.gaussian === true;
@@ -295,6 +306,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
           footPlacement: imported?.locomotionState(),
         } : { action: motion!.action, pose: motion!.phase, height: preview!.lift }),
         blink: avatar.expression.x, smile: avatar.expression.y,
+        skin: String(settings.skin),
         faceStyle: String(settings.face), faceVertices: avatar.face.geometry.attributes.position.count,
         wardrobePaint: paintPacks.length > 0 && paintPacks.every(id => atlases.ready(id)),
         cloth: cloth.active,

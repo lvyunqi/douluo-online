@@ -76,6 +76,7 @@ try {
   const { data: profile } = await api("auth/me", 200, undefined, session);
   assert.equal(profile.character.id, guest.id);
   assert.equal(profile.character.name, "水月");
+  assert.equal(profile.character.appearance, null);
   assert.equal(profile.character.level, null);
   assert.equal(profile.character.stats, null);
   assert.equal(profile.character.birth, null);
@@ -124,9 +125,16 @@ try {
 
   const newcomer = await api("auth/register", 204, { login: login + "_new", password });
   const newcomerSession = token(newcomer.cookie);
+  assert.equal((await api("auth/me", 200, undefined, newcomerSession)).data.character, null);
   await api("characters/play-ticket", 409, {}, newcomerSession);
+  const appearance = {
+    outfit: "ginkgo", hair: "swallow", face: "cel", skin: "tan",
+    jaw: -0.25, eyes: 0.5, cheeks: 0, chin: 0.25, nose: -0.5,
+  };
+  await api("characters", 400, { name: "无效角色", appearance: { ...appearance, jaw: 2 } }, newcomerSession);
+  await api("characters", 400, { name: "无效角色", appearance: { ...appearance, skin: "unsupported" } }, newcomerSession);
   const [{ data: character }, { data: retry }] = await Promise.all(
-    [1, 2].map(() => api("characters", 200, { name: "新角色" }, newcomerSession)),
+    [1, 2].map(() => api("characters", 200, { name: "新角色", appearance }, newcomerSession)),
   );
   assert.match(String(character.id), /^\d{8}$/);
   assert.notEqual(character.id, guest.id);
@@ -143,8 +151,13 @@ try {
     assert.equal(data.character.respawn_point_id, birth.point_id);
     return data.character;
   }
-  assert.equal((await birthProfile(newcomerSession)).name, "新角色");
-  await birthProfile(otherSession);
+  const newcomerProfile = await birthProfile(newcomerSession);
+  assert.equal(newcomerProfile.name, "新角色");
+  assert.deepEqual(newcomerProfile.appearance, appearance);
+  assert.equal((await birthProfile(otherSession)).appearance, null);
+  await api("characters", 200, { name: "重复建角", appearance: { ...appearance, hair: "bob" } }, newcomerSession);
+  const reLogin = await api("auth/login", 204, { login: login + "_new", password });
+  assert.deepEqual((await birthProfile(token(reLogin.cookie))).appearance, appearance);
   const fresh = await connect(wsUrl, 2, await playTicket(newcomerSession), 14);
   const freshPeer = await connect(wsUrl, undefined, await playTicket(otherSession), 14);
   assert.deepEqual(find(fresh), { id: character.id, x: 0, z: 0 });

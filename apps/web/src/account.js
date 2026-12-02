@@ -4,19 +4,23 @@ const $ = (id) => document.getElementById(id);
 const credentials = $("credentials");
 const reset = $("reset");
 const create = $("character-create");
+const createLink = $("character-create-link");
+const creatorScreen = $("startup-creator");
+const creatorStatus = $("creator-status");
+const startupLoading = $("loading");
 const recovery = $("recovery");
 const panel = $("character-panel");
 const content = $("account-content");
 const retry = $("account-retry");
 const status = $("account-status");
 const profile = $("character-profile");
-const enterGame = document.querySelector(".account-enter");
+const enterGame = profile.querySelector(".account-enter");
 const startupAccount = $("startup-account");
 
 if (startupAccount) {
   enterGame.addEventListener("click", (event) => {
     event.preventDefault();
-    if (!busy) startupAccount.dispatchEvent(new Event("account-enter"));
+    if (!busy) admit();
   });
 }
 const field = (form, name) => form.elements.namedItem(name);
@@ -29,10 +33,20 @@ const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFracti
 let register = false;
 let busy = false;
 let pendingAdmissionError;
+let currentCharacter;
+let creator;
+
+function admit() {
+  startupAccount.dispatchEvent(new CustomEvent("account-enter", {
+    detail: { appearance: currentCharacter?.appearance ?? null },
+  }));
+}
 
 function notify(message = "", error = false) {
-  status.textContent = message;
-  status.dataset.error = error;
+  const target = creatorScreen && !creatorScreen.hidden ? creatorStatus : status;
+  target.textContent = message;
+  target.dataset.error = error;
+  if (target === creatorStatus) target.hidden = !message;
 }
 
 function show(view) {
@@ -44,6 +58,8 @@ function show(view) {
 }
 
 function showLogin(signUp = false) {
+  currentCharacter = undefined;
+  leaveCreator();
   register = signUp;
   show(credentials);
   $("choose-login").setAttribute("aria-pressed", !register);
@@ -54,6 +70,14 @@ function showLogin(signUp = false) {
   const password = field(credentials, "password");
   password.autocomplete = register ? "new-password" : "current-password";
   password.minLength = register ? 15 : 0;
+}
+
+function leaveCreator() {
+  if (!creatorScreen || creatorScreen.hidden) return;
+  creator.closeCreator();
+  startupLoading.hidden = false;
+  startupAccount.hidden = false;
+  creatorStatus.hidden = true;
 }
 
 function node(tag, text) {
@@ -101,12 +125,21 @@ async function refresh(autoEnter = true) {
     return;
   }
   show(panel);
-  const character = me.character;
+  const character = currentCharacter = me.character;
   profile.hidden = !character;
-  create.hidden = !!character;
+  if (createLink) createLink.hidden = !!character;
+  if (!character && creatorScreen) {
+    if (!creatorScreen.hidden) return;
+    creator ??= await import("./character-creator.js");
+    creator.openCreator();
+    startupAccount.hidden = true;
+    startupLoading.hidden = true;
+    return;
+  }
+  leaveCreator();
   if (character) {
     renderProfile(character);
-    if (startupAccount && autoEnter) startupAccount.dispatchEvent(new Event("account-enter"));
+    if (startupAccount && autoEnter) admit();
   }
 }
 
@@ -166,16 +199,21 @@ credentials.addEventListener("submit", (event) => {
     await accountRequest(signingUp ? "auth/register" : "auth/login", payload);
     credentials.reset();
     await refresh();
-    return signingUp ? "账号已创建。" : "已登录。";
+    if (creatorScreen?.hidden !== false) return signingUp ? "账号已创建。" : "已登录。";
   }, event.submitter);
 });
 
-create.addEventListener("submit", (event) => {
+create?.addEventListener("submit", (event) => {
   event.preventDefault();
+  const nameInput = field(create, "name");
+  const name = nameInput.value.trim().normalize("NFC");
+  if (!name || [...name].length > 16) {
+    notify("角色名需为 1–16 个字符。", true);
+    nameInput.focus();
+    return;
+  }
   action(async () => {
-    const name = field(create, "name").value;
-    await accountRequest("characters", { name });
-    create.reset();
+    await accountRequest("characters", { name, appearance: creator.getAppearance() });
     await refresh();
     return "角色已创建。";
   }, event.submitter);
@@ -219,12 +257,17 @@ reset.addEventListener("submit", (event) => {
   }, event.submitter);
 });
 
-$("logout").addEventListener("click", (event) => action(async () => {
-  await accountRequest("auth/logout", {});
-  clearRecovery();
-  await refresh();
-  return "已退出登录。";
-}, event.currentTarget));
+function logOut(event) {
+  action(async () => {
+    await accountRequest("auth/logout", {});
+    clearRecovery();
+    showLogin();
+    return "已退出登录。";
+  }, event.currentTarget);
+}
+
+$("logout").addEventListener("click", logOut);
+$("creator-logout")?.addEventListener("click", logOut);
 
 addEventListener("keydown", (event) => {
   if (busy || startupAccount?.hidden || content.hidden || panel.hidden || profile.hidden || event.defaultPrevented ||

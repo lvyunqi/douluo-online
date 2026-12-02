@@ -35,6 +35,7 @@ export class AvatarMesh {
   private readonly positions: number[] = [];
   private readonly colors: number[] = [];
   private readonly bindings: number[] = [];
+  private readonly skin: number[] = [];
   private readonly indices: number[] = [];
   private readonly shape: number[] = [];
   private readonly blinks: number[] = [];
@@ -46,6 +47,7 @@ export class AvatarMesh {
   private readonly palette = new Map<string, Color>();
   private readonly scale: Point;
   paint?: (point: Point) => UV;
+  skinMask?: (shade: string) => boolean;
   sculpt?: (point: Point) => Point;
 
   constructor(private readonly units: number, private readonly face = false, private readonly fit?: Fit, private readonly skinFit?: SkinFit) {
@@ -59,6 +61,7 @@ export class AvatarMesh {
     let color = this.palette.get(shade);
     if (!color) this.palette.set(shade, color = new Color(shade));
     this.colors.push(Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255));
+    this.skin.push(this.skinMask?.(shade) ? 255 : 0);
     if (typeof bone === "number") this.bindings.push(bone, bone, 0);
     else this.bindings.push(bone[0], bone[1], Math.round(bone[2] * 255));
     if (this.face) {
@@ -152,6 +155,7 @@ export class AvatarMesh {
     const normal = new BufferGeometry().setIndex(this.indices);
     normal.setAttribute("position", new BufferAttribute(Float32Array.from(this.positions), 3));
     normal.setAttribute("pigment", new BufferAttribute(Uint8Array.from(this.colors), 3, true));
+    normal.setAttribute("skinMask", new BufferAttribute(Uint8Array.from(this.skin), 1, true));
     normal.setAttribute("binding", new BufferAttribute(Uint8Array.from(this.bindings), 3));
     if (this.face) {
       normal.setAttribute("shapeX", new BufferAttribute(Float32Array.from(this.shape), 2));

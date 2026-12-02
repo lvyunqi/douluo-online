@@ -25,6 +25,7 @@ const pigment = {
 };
 export const outfitLabels = Object.fromEntries(Object.entries(wardrobe).map(([id, recipe]) => [id, recipe.name]));
 export type OutfitId = keyof typeof wardrobe;
+const isSkin = (shade: string) => shade === pigment.skin || shade === pigment.warm;
 export const hairLabels = { pony: "束马尾", short: "短发", ginkgo: "栗色低发髻", braid: "墨棕半束长发",
   twin: "靛蓝双丸子", bob: "云弧短发", ribbon: "缎带双低马尾", apricot: "杏羽翘短发", swallow: "杏羽双翘" };
 export type HairId = keyof typeof hairLabels;
@@ -37,6 +38,7 @@ function ring(at: Point, x: number, z: number, bone: Binding, color: string): Ri
 
 function neckAndHands(fit?: SkinFit) {
   const mesh = new AvatarMesh(unit, false, undefined, fit);
+  mesh.skinMask = isSkin;
   mesh.loft([
     ring([cx, 75.5, 0], 5.0, 3.7, joints.chest, pigment.warm),
     ring([cx, 77.5, 0], 4.57, 3.54, blend(joints.chest, joints.neck, 0.5), pigment.warm),
@@ -59,6 +61,7 @@ function neckAndHands(fit?: SkinFit) {
 
 function arms(fit?: SkinFit) {
   const mesh = new AvatarMesh(unit, false, undefined, fit);
+  mesh.skinMask = isSkin;
   for (const [side, [shoulder, elbow, hand]] of joints.arms.entries()) {
     const s = heroBindPoint(shoulder), e = heroBindPoint(elbow), h = heroBindPoint(hand);
     mesh.loft([
@@ -95,6 +98,7 @@ function leg(mesh: AvatarMesh, clothed: boolean, fabric: string, cuff: string) {
 
 function legs(fit?: SkinFit) {
   const mesh = new AvatarMesh(unit, false, undefined, fit);
+  mesh.skinMask = isSkin;
   leg(mesh, false, pigment.skin, pigment.warm);
   return { geometry: mesh.finish() };
 }
@@ -254,6 +258,7 @@ function skirt(mesh: AvatarMesh, front: string, back: string, trim: string, leng
 
 export function buildOutfit(id: OutfitId, fit?: SkinFit): AvatarPart {
   const mesh = new AvatarMesh(unit, false, undefined, fit);
+  mesh.skinMask = isSkin;
   const { cut, pants, coat, trim, sash, sashLight, panel } = wardrobe[id];
   const uniform = cut === "uniform";
   mesh.loft([

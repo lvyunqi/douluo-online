@@ -94,6 +94,8 @@ export function buildFace(style: FaceStyle = "classic") {
       0.88 * front * Math.exp(-(lateral ** 2) / 6 - ((y - 100) ** 2) / 8),
     ];
   };
+  const skin = () => true;
+  mesh.skinMask = skin;
   mesh.rings(profile.length, 32, (row, theta) => {
     const [y, width, radius, offset, color] = profile[row];
     const x = center + Math.cos(theta) * width;
@@ -101,8 +103,10 @@ export function buildFace(style: FaceStyle = "classic") {
   });
 
   for (const side of [-1, 1]) {
+    mesh.skinMask = skin;
     mesh.ellipsoid([center + side * 11.9, 99.4, -0.5], [1.48, 2.90, 2.05], "#e5a173", head, 10, 6);
     mesh.ellipsoid([center + side * 12.6, 99.2, 0.8], [0.59, 1.50, 0.89], "#bc775a", head, 8, 5);
+    mesh.skinMask = undefined;
     const x = center + side * 4.98;
     const pixels = (points: readonly Pixel[]) => points.map(([dx, y]) =>
       [x + side * dx, style === "cel" ? y - .13 * dx : y] as const);
@@ -114,6 +118,7 @@ export function buildFace(style: FaceStyle = "classic") {
       patch(oval(x-side*.27,102.99,.32,.34), "#fff1bb", .76, eye);
       patch(pixels([[-3.9,103.27],[-2.12,103.55],[1.24,103.76],[3.57,104.14],[4.19,104.54],[3.65,103.39],[3.34,102.58],[2.95,103.18],[-1.93,102.94],[-3.59,102.72]]), "#61343a", .83, eye);
       patch(pixels([[-2.9,106.08],[-.82,106.59],[2.58,106.93],[2.92,106.82],[-.8,106.22]]), "#92605a", .38, { eye: side });
+      mesh.skinMask = skin;
       for (const offset of [0, 0.62]) {
         patch(pixels([[2.13+offset,99.20],[2.28+offset,99.28],[2.59+offset,98.52],[2.43+offset,98.57]]), "#df9e89", .24);
       }
@@ -138,6 +143,7 @@ export function buildFace(style: FaceStyle = "classic") {
       }
     }
     patch(pixels([[-2.79, 106.30], [-1.46, 107.32], [0.17, 107.70], [2.27, 107.32], [2.88, 106.94], [0, 107.12], [-1.46, 106.87]]), "#684733", 0.3, { eye: side, grin: (x, y) => [x, y + 0.34] });
+    mesh.skinMask = skin;
     patch(oval(center + side * 7.1, 98.03, 1.66, 0.50), "#eda783", 0.17);
   }
 
@@ -150,11 +156,13 @@ export function buildFace(style: FaceStyle = "classic") {
       {at:[center,98.25,depth(center,98.25,.20)],radius:[.31,.40],bone:head,color:"#efb997"},
     ], 12);
     patch(oval(center+.13,98.51,.16,.15), "#be917c", 1.30);
+    mesh.skinMask = undefined;
     patch([[center-1.12,94.99],[center-.27,94.85],[center+.42,94.87],[center+1.0,94.96],[center+.36,94.69],[center-.33,94.68]], "#a57168", .30, { grin });
     return mesh.finish();
   }
   const noseDepth = depth(center, 99.35, 0);
   mesh.ellipsoid([center, 99.19, noseDepth - 0.17], [0.63, 0.92, 0.49], "#f3b98c", head, 12, 6);
+  mesh.skinMask = undefined;
   patch([[-3.18, 95.38], [-2.20, 95.22], [-1, 95.15], [0.20, 95.22], [1.18, 95.38], [0.19, 95.02], [-1, 94.83], [-2.19, 95.02]], "#9c5c4a", 0.27, { grin });
   patch([[-2.06, 94.51], [-1, 94.39], [0.06, 94.51], [-1, 94.22]], "#e09b81", 0.23, { grin });
   return mesh.finish();

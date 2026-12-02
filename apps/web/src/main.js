@@ -19,7 +19,7 @@ const el = (id) => document.getElementById(id);
 
 export async function startGame({
   lab, touchDevice, fail, progress, connection, network, workerFinished, ready, initialTicket,
-  authenticationRequired,
+  appearance, authenticationRequired,
 }) {
   const params = new URLSearchParams(location.search);
   const canvas = el("world"), labels = el("names"), status = el("status");
@@ -198,7 +198,8 @@ export async function startGame({
   new ResizeObserver(resize).observe(canvas);
 
   function addTraveler(id) {
-    const a = traveler(id, { labelLayer: labels, peer: id !== localId });
+    const peer = id !== localId;
+    const a = traveler(id, { labelLayer: labels, peer, appearance: peer ? null : appearance });
     a.lastPoseAt = -Infinity;
     scene.add(a.body);
     actors.set(id, a);
@@ -718,7 +719,11 @@ export async function startGame({
       status: settings.setSaveStatus,
     }, initialTicket, (resume) => {
       controls.reset();
-      authenticationRequired(resume);
+      authenticationRequired((secret, nextAppearance) => {
+        appearance = nextAppearance;
+        actors.get(localId)?.setAppearance(appearance);
+        resume(secret);
+      });
     }, combat.receive);
   }
   const loaded = await Promise.all([

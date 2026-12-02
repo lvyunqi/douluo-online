@@ -12,6 +12,8 @@ export type AvatarPart = { geometry: BufferGeometry; covers?: readonly string[];
 
 const toonVertex = `
 attribute vec3 pigment;
+attribute float skinMask;
+uniform vec3 skinTint;
 varying vec3 color;
 varying float sun;
 #ifdef AVATAR_FACE
@@ -39,7 +41,7 @@ void main(){
   #endif
   mat4 bone=skin();
   vec3 n=normalize(mat3(modelMatrix)*mat3(bone)*normal);
-  color=pigment;
+  color=pigment*mix(vec3(1.),skinTint,skinMask);
   vec4 posed=bone*vec4(p,1.);
   #ifndef AVATAR_FACE
     posed.xyz=drape(posed.xyz,p);
@@ -112,6 +114,7 @@ export class AvatarSurface {
   readonly shape = new Vector2();
   readonly sculpt = new Vector3();
   readonly expression = new Vector2();
+  readonly skinTint = new Color(1, 1, 1);
   private readonly empty = new BufferGeometry();
   readonly shell: Mesh<BufferGeometry, ShaderMaterial>;
   readonly face: Mesh<BufferGeometry, ShaderMaterial>;
@@ -126,7 +129,7 @@ export class AvatarSurface {
       defines: { BYTE_WEIGHTS: 1, ...(withFace ? { AVATAR_FACE: 1 } : {}) },
       uniforms: {
         skinDual, shape: { value: this.shape }, expression: { value: this.expression }, faceInk: { value: faceInk },
-        sculpt: { value: this.sculpt }, ...paint, ...cloth.uniforms,
+        sculpt: { value: this.sculpt }, skinTint: { value: this.skinTint }, ...paint, ...cloth.uniforms,
       },
       vertexShader: skinning + toonVertex,
       fragmentShader: toonFragment,
