@@ -56,7 +56,7 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
       <div class="player-layout">
         <aside class="player-identity" aria-label="角色身份">
           <button id="player-edit-appearance" class="player-portrait" type="button" aria-label="编辑角色外观，捏脸" aria-controls="player-appearance" disabled>
-            <img src="${avatarUrl}" alt="默认魂师头像" width="384" height="384" draggable="false" />
+            <img src="${avatarUrl}" alt="默认魂师头像" width="192" height="192" draggable="false" />
             <span class="player-portrait-edit"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 12 8-8 3 3-8 8-4 1 1-4Zm6-6 3 3"/></svg>捏脸</span>
           </button>
           <h2 id="player-name">读取角色中</h2>

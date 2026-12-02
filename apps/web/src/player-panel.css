@@ -46,11 +46,11 @@
 .player-flourish {
   position: absolute;
   z-index: -1;
-  width: clamp(130px, 25cqw, 270px);
+  width: clamp(130px, 25cqw, 210px);
   aspect-ratio: 1;
   pointer-events: none;
   background: url("./assets/ui/player-flourish.webp") center / contain no-repeat;
-  opacity: .38;
+  opacity: .3;
 }
 
 .player-flourish-top { top: -12px; right: -9px; transform: rotate(180deg); }
@@ -305,6 +305,7 @@
   .player-overview { gap: 20px; }
   .player-stat-list > div { padding-block: 7px; }
   .player-elements { margin-top: 22px; }
+  .player-element-emblem { width: min(100%, clamp(24px, 2.85cqw, 32px)); }
 }
 
 @container player-overlay (min-height: 521px) and (max-height: 740px) {
