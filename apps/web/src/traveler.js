@@ -2,11 +2,12 @@ import { CircleGeometry, Group, Mesh, MeshBasicMaterial } from "three";
 import { ResourceScope } from "@worldforge/web";
 import {
   valleyAvatar,
+  elainaWalkSet,
   prepareAvatar as prepareFace,
   prepareAvatarPaint,
 } from "../../../demo/apps/asset-lab/src/avatar";
 import { defaults } from "../../../demo/apps/asset-lab/src/contracts";
-import { elainaMotion } from "../../../demo/apps/asset-lab/src/elaina-assets";
+import { elainaWalkMotion } from "../../../demo/apps/asset-lab/src/elaina-walk-assets";
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
 import { ValleyFlightStance } from "../../../demo/apps/web/src/avatar/valley-flight";
@@ -15,7 +16,7 @@ import { downloadAsset } from "./world/asset-download.js";
 
 export function prepareAvatar(onRetry) {
   const valley = loadValleyClips((url) => downloadAsset(url, onRetry));
-  void valley.then((asset) => elainaMotion.load(asset, downloadAsset)).catch(() => {});
+  void valley.then(asset => elainaWalkMotion.load(asset, url => downloadAsset(url, onRetry))).catch(() => {});
   return Promise.all([
     prepareFace(), prepareAvatarPaint(assetScope), valley,
     import("../../../demo/apps/web/src/avatar/valley-rig"),
@@ -44,7 +45,7 @@ function modelSettings(id, look) {
   settings.clip = "Idle";
   settings.expression = "auto";
   settings.gaussian = true;
-  settings.motionSet = "elaina";
+  settings.motionSet = elainaWalkSet;
   return Object.assign(settings, look);
 }
 
@@ -66,7 +67,6 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
   const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
   let specimen, ready;
   let look = characterAppearance(appearance);
-
   function loadModel() {
     if (!specimen) {
       specimen = valleyAvatar.mount(

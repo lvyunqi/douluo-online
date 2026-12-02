@@ -17,14 +17,16 @@ export const defaultElainaClip = "Idle_Loop";
 
 let loading: Promise<GLTF> | undefined;
 type ReadBytes = (url: string) => Promise<ArrayBuffer>;
+export async function loadElainaActionFile(assetUrl: string, readBytes?: ReadBytes) {
+  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+  const loader = new GLTFLoader();
+  if (!readBytes) return loader.loadAsync(assetUrl);
+  const url = new URL(assetUrl, location.href);
+  return loader.parseAsync(await readBytes(url.href), new URL(".", url).href);
+}
+
 export function loadElainaActions(readBytes?: ReadBytes) {
-  return loading ??= import("three/addons/loaders/GLTFLoader.js")
-    .then(async ({ GLTFLoader }) => {
-      const loader = new GLTFLoader();
-      if (!readBytes) return loader.loadAsync(actionsUrl);
-      const url = new URL(actionsUrl, location.href);
-      return loader.parseAsync(await readBytes(url.href), new URL(".", url).href);
-    })
+  return loading ??= loadElainaActionFile(actionsUrl, readBytes)
     .catch((error: unknown) => {
       loading = undefined;
       throw error;

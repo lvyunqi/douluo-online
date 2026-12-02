@@ -20,6 +20,11 @@ import { loadValleyClips, valleyBoneCount, valleyClipLabels } from "./valley-ass
 import { AvatarAtlases } from "./avatar-atlas";
 import { AvatarGaitPreview, gaitControls } from "./avatar-gait";
 import { elainaMotion } from "./elaina-assets";
+import { elainaWalkMotion } from "./elaina-walk-assets";
+
+export const elainaWalkSet = "elaina-walk";
+const motionLibraries = { elaina: elainaMotion, [elainaWalkSet]: elainaWalkMotion };
+type MotionLibrary = keyof typeof motionLibraries;
 
 const eyes = new Image();
 eyes.src = eyeArt;
@@ -89,10 +94,13 @@ const viewControls = [
 ];
 
 function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
-  const motionSource = valley ? [choice("motionSet", "动作来源", "valley", { valley: "Painted Valley 原版", elaina: "伊蕾娜" })] : [];
+  const motionSource = valley ? [choice("motionSet", "动作来源", "valley", {
+    valley: "Painted Valley 原版", elaina: "伊蕾娜原版", [elainaWalkSet]: "伊蕾娜 · Motion Room 步行组合",
+  })] : [];
   const motionControls = gait ? gaitControls : valley ? [
     choice("clip", "原版动作", "Idle", valleyClipLabels),
     choice("elainaClip", "伊蕾娜动作", elainaMotion.defaultClip, elainaMotion.labels),
+    choice("walkClip", "步行组合动作", "Female_Walk", elainaWalkMotion.labels),
     range("speed", "播放倍率", 1, 0.25, 2, 0.05),
     toggle("loop", "循环播放", true),
   ] : [choice("action", "动作", "idle", heroActions)];
@@ -108,7 +116,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
   id: gait ? "avatar-valley-gait" : valley ? "avatar-valley" : "avatar-modular",
   name: gait ? "女角色 · 走跑与落脚" : valley ? "斗罗素体 · Painted Valley 骨架" : "手绘卡通 · 模块化角色", category: "角色",
   description: gait ? "从慢走平滑过渡到跑步，也可单独检查跳跃和落脚。用平地或台阶检查步态，开启关节显示查看肩肘与髋膝。" : valley
-    ? "使用斗罗女性素体与现有 Painted Valley 骨架。可切换 33 段原版动作与伊蕾娜动作，暂停检查关节。"
+    ? "可在斗罗女性素体上预览 Motion Room 步行组合、伊蕾娜原版和 Painted Valley 动作，暂停检查关节。"
     : "可旋转的 3D 素体。换衣、换发型，调整下颌和眼距。播放走跑跳，开启高斯补笔对比发梢和衣摆。",
   tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
   height: 20.4, width: gait ? 20 : 14.5, viewElevation: valley ? 8 : 19, controls, liveControls: true,
@@ -134,10 +142,11 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
     const matrices = pose?.matrices ?? new Float32Array(avatarBoneCount * 16);
     let imported: ValleyAvatarRig | undefined;
     let valleyAsset: GLTF | undefined;
-    let extraClips: ReadonlyMap<string, AnimationClip> | undefined;
+    const libraries = new Map<MotionLibrary, ReadonlyMap<string, AnimationClip>>();
+    const loadStatus = new Map<MotionLibrary, string>();
     let activeExtra: AnimationClip | undefined;
+    let activeSet = "valley";
     let sprinting = false;
-    let motionStatus = "未加载";
     let status = "未加载", disposed = false;
     let lastSample: Sample = { seconds: 0, dt: 0, reset: true };
     const cloth = scope.own(new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined, fit, context.clothProfile));
@@ -175,16 +184,19 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
         const locomotion = gaitPreview?.sample(next) ?? next.locomotionPose;
         const clip = locomotion ? locomotion.mode === "idle" ? "Idle"
           : locomotion.mode === "run" ? "Run" : "Walk" : String(settings.clip);
-        let authored: ReturnType<typeof elainaGait> | undefined;
-        const useElaina = !locomotion?.flight && settings.motionSet === "elaina";
-        if (locomotion && extraClips && useElaina) {
+        let authored: { clip: string; phase?: number; loop: boolean } | undefined;
+        const library = settings.motionSet as MotionLibrary;
+        const extraClips = locomotion?.flight ? undefined : libraries.get(library);
+        if (locomotion && extraClips) {
           sprinting = locomotion.mode === "run" && (locomotion.runBlend ?? 0) >= (sprinting ? .86 : .94);
-          authored = elainaGait(locomotion, sprinting);
+          authored = (library === elainaWalkSet ? locomotion.walkAction : undefined) ?? elainaGait(locomotion, sprinting);
         }
-        const extra = useElaina ? extraClips?.get(authored?.clip ?? String(settings.elainaClip)) : undefined;
+        const previewClip = library === elainaWalkSet ? settings.walkClip : settings.elainaClip;
+        const extra = extraClips?.get(authored?.clip ?? String(previewClip));
         const scrub = !locomotion && paused === true
           && ((extra?.name ?? clip) !== imported.clip || extra !== activeExtra || heading !== imported.yaw);
         activeExtra = extra;
+        activeSet = extra ? library : "valley";
         imported.sample(extra ?? clip, seconds, dt, Number(settings.speed ?? 1), locomotion?.yaw ?? heading,
           authored?.loop ?? (locomotion !== undefined || settings.loop === true), reset || scrub || locomotion?.reset === true, wind,
           next.locomotionDistance, locomotion, authored?.phase);
@@ -211,16 +223,17 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
       avatar.expression.set(blink, expression === "smile" || expression === "joy" ? 1 : 0);
     }
     function requestExtraMotion() {
-      if (!valleyAsset || settings.motionSet !== "elaina" || extraClips || motionStatus === "加载中") return;
-      motionStatus = "加载中";
-      void elainaMotion.load(valleyAsset).then((clips) => {
+      const library = settings.motionSet as MotionLibrary;
+      if (!valleyAsset || !Object.hasOwn(motionLibraries, library) || libraries.has(library) || loadStatus.get(library) === "加载中") return;
+      loadStatus.set(library, "加载中");
+      void motionLibraries[library].load(valleyAsset).then((clips) => {
         if (disposed) return;
-        extraClips = clips;
-        motionStatus = "就绪";
-        if (settings.motionSet === "elaina")
+        libraries.set(library, clips);
+        loadStatus.set(library, "就绪");
+        if (settings.motionSet === library)
           sample({ ...lastSample, dt: 0, reset: !gaitPreview && !lastSample.locomotionPose });
       }).catch((error: unknown) => {
-        if (!disposed) motionStatus = error instanceof Error ? error.message : "伊蕾娜动作加载失败";
+        if (!disposed) loadStatus.set(library, error instanceof Error ? error.message : "动作加载失败");
       }).finally(() => { if (!disposed) redraw(); });
     }
     return {
@@ -248,7 +261,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
       },
       apply(values, patch = values) {
         settings = values;
-        if (patch.motionSet === "elaina") requestExtraMotion();
+        if (patch.motionSet !== undefined) requestExtraMotion();
         gaitPreview?.apply(values);
         avatar.face.geometry = faces[values.face as FaceStyle];
         const outfit = values.outfit as OutfitId;
@@ -298,7 +311,9 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
           status, bodyProfile: "female", bindHipWidth, bindShoulderWidth,
           bindThighLength, bindShinLength, bindNeckLength, headOffsetY: femaleHeadOffsetY,
           clips: imported?.readyClips ?? 0, clip: imported?.clip ?? String(settings.clip),
-          motionSet: activeExtra ? "elaina" : "valley", motionStatus, elainaClips: extraClips?.size ?? 0,
+          motionSet: activeSet, motionStatus: loadStatus.get(settings.motionSet as MotionLibrary) ?? "未加载",
+          elainaClips: libraries.get("elaina")?.size ?? (libraries.has(elainaWalkSet) ? Object.keys(elainaMotion.labels).length : 0),
+          walkClips: libraries.has(elainaWalkSet) ? Object.keys(elainaWalkMotion.labels).length : 0,
           clipTime: imported?.time ?? 0, duration: imported?.duration ?? 0,
           cycleDistance: imported?.cycleDistance ?? 0,
           groundOffset: imported?.floorCorrection ?? 0,

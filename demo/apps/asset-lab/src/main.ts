@@ -350,19 +350,19 @@ const metricNames: Record<string, string> = {
   tiles: "可见地形块", terrainTriangles: "地形三角形", heightBytes: "高度纹理 B",
   packedBytes: "静态模型块 B", wakeStations: "尾流截面", interactionBytes: "交互场 B",
   cloudProgress: "云层烘焙进度", renderPixels: "渲染像素数", droppedSteps: "丢弃模拟步", scale: "渲染比例",
-  motionStatus: "伊蕾娜动作状态", elainaClips: "伊蕾娜动作数",
+  motionStatus: "动作加载状态", elainaClips: "伊蕾娜原版动作数", walkClips: "步行组合动作数",
 };
 
 function renderMotionStatus() {
   const status = controls.querySelector<HTMLElement>(".motion-status");
   if (!status) return;
-  if (controls.dataset.motionSet !== "elaina") {
+  if (controls.dataset.motionSet === "valley") {
     status.hidden = true;
     return;
   }
   const { metrics: { motionStatus } } = gallery.info(selected);
   const text = motionStatus === "未加载" || motionStatus === "加载中"
-    ? "正在载入伊蕾娜动作，当前播放原版。"
+    ? "正在载入所选动作组合。"
     : motionStatus === "就绪" ? "" : String(motionStatus);
   status.hidden = text === "";
   if (status.textContent !== text) status.textContent = text;
@@ -709,7 +709,7 @@ async function init() {
   if (isWardrobeExhibit(selected)) {
     const look: Values = {};
     for (const field of assets.get(selected)!.controls ?? []) {
-      if (field.type !== "select" || !["outfit", "hair", "face", "motionSet", "elainaClip"].includes(field.key)) continue;
+      if (field.type !== "select" || !["outfit", "hair", "face", "motionSet", "elainaClip", "walkClip", "movement"].includes(field.key)) continue;
       const id = parameters.get(field.key);
       if (id && Object.hasOwn(field.options, id)) look[field.key] = id;
     }
