@@ -46,6 +46,13 @@ try {
         $serverDir = Join-Path $output 'server'
         Get-VerifiedArtifact 'rust-ci.yml' 'demo-server-linux' $serverDir
         $parameters.ServerPath = Join-Path $serverDir 'demo-server'
+        $gmPackage = git ls-tree -r --name-only $sha -- apps/gm/package.json
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect GM support for this commit.' }
+        if ($gmPackage) {
+            $gmDist = Join-Path $output 'gm'
+            Get-VerifiedArtifact 'rust-ci.yml' 'douluo-gm-web' $gmDist
+            $parameters.GmDistPath = $gmDist
+        }
     }
     & .\scripts\Invoke-DouluoServer.ps1 @parameters
     $live = Invoke-RestMethod -Uri 'https://douluo.mryunqi.com/COMMIT' -TimeoutSec 10

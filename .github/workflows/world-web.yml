@@ -3,8 +3,10 @@ name: Douluo world web
 on:
   push:
     paths:
+      - "apps/gm/**"
       - "apps/web/**"
       - "crates/east-gate/**"
+      - "demo/crates/**"
       - "demo/apps/asset-lab/**"
       - "demo/apps/web/src/avatar/**"
       - "demo/package.json"

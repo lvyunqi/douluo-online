@@ -20,12 +20,12 @@ npm ci
 npm run dev
 ~~~
 
-默认代理至同机 `http://127.0.0.1:7790`，可用 `GM_API_TARGET` 指定开发代理目标。Rust 产物从 GitHub Actions 下载。生产使用同一提交的 `demo-server-linux` 和 `douluo-gm-web` 产物，将网页产物解包到管理端目录，并向服务进程配置以下变量：
+默认代理至同机 `http://127.0.0.1:7790`，可用 `GM_API_TARGET` 指定开发代理目标。生产执行 `Publish-Douluo.ps1 -IncludeServer`，使用同一提交的 `demo-server-linux` 和 `douluo-gm-web` 产物。发布脚本把管理端网页放在版本目录的 `gm-dist/`。向服务进程配置以下变量：
 
 | 变量 | 值 |
 |---|---|
 | `DOULUO_GM_BIND` | `127.0.0.1:7790`，仅支持回环地址 |
-| `DOULUO_GM_WEB` | 网页产物目录的绝对路径，缺省为工作目录下的 `gm-dist` |
+| `DOULUO_GM_WEB` | 可选的网页产物目录覆盖项。标准发布省略该变量，服务使用工作目录下的 `gm-dist` |
 | `DOULUO_GM_TOKENS` | 逗号分隔的 `操作员=凭据`，操作员使用小写英文字母、数字、下划线、连字符，凭据为 32 个随机字节的 64 位十六进制编码 |
 | `DOULUO_DATABASE_URL` | 东门服务使用的 PostgreSQL 连接串 |
 
