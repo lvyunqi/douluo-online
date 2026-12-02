@@ -2,6 +2,8 @@
 export const TAKEOFF = 1, LAND = 2, BOOST = 4;
 const CLEARANCE = 42, CEILING = 30_000, STEP = 1 / 60;
 const TAU = 2 * Math.PI;
+const MOVE_CLEAR = 0, MOVE_SLID = 1, MOVE_BLOCKED = 2;
+const FLIGHT_MOVE = new Float64Array(4);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
 const round = (x) => Math.sign(x) * Math.round(Math.abs(x));
 const damp = (x, y, k) => x + (y - x) * (1 - Math.exp(-k * STEP));
@@ -60,7 +62,7 @@ function fly(p, f, space, turn, throttle, rise, boost) {
   const yawRate = -((1 - moving) * turn * 1.65 + moving * Math.tan(bank) * 21 / Math.max(11.7, speed));
   const heading = wrap(f.heading / 10000 + yawRate * STEP);
   const oldCourse = f.course / 10000;
-  const course = wrap(oldCourse + wrap(heading - oldCourse) * (1 - Math.exp(-(10 - 6.5 * fast) * STEP)));
+  let course = wrap(oldCourse + wrap(heading - oldCourse) * (1 - Math.exp(-(10 - 6.5 * fast) * STEP)));
   const dx = Math.sin(course), dz = Math.cos(course);
   let vyTarget = rise * 9;
   const frontX = x + dx * speed * 22, frontZ = z + dz * speed * 22;
@@ -74,16 +76,36 @@ function fly(p, f, space, turn, throttle, rise, boost) {
   let nx = x + round(dx * speed * 100 * STEP), nz = z + round(dz * speed * 100 * STEP);
   let ny = Math.min(Math.max(f.y, ceiling), f.y + round(vy * 100 * STEP));
   const target = f.mode === 2 ? floor : floor + CLEARANCE;
+  let blocked = true;
   if (space.contains(nx, nz)) {
     const nextFloor = space.surface(nx, nz, f.y);
     const minimum = nextFloor + (f.mode === 2 ? 0 : CLEARANCE);
-    if (minimum <= ny + 30 && space.clear((x + nx) * .5, (z + nz) * .5, (f.y + Math.max(ny, minimum)) * .5)
-      && space.clear(nx, nz, Math.max(ny, minimum))) {
-      if (ny < minimum) { ny = minimum; vy = Math.max(0, vy); }
-    } else {
-      nx = x; nz = z; speed *= .76;
+    if (minimum <= ny + 30) {
+      const oldY = ny;
+      const lifted = Math.max(ny, minimum);
+      const result = space.resolveMove(FLIGHT_MOVE, x, z, nx - x, nz - z, f.y, lifted);
+      nx = round(FLIGHT_MOVE[0]);
+      nz = round(FLIGHT_MOVE[1]);
+      const resolvedMinimum = result === MOVE_CLEAR ? minimum :
+        space.surface(nx, nz, f.y) + (f.mode === 2 ? 0 : CLEARANCE);
+      if (resolvedMinimum <= lifted + 30) {
+        ny = Math.max(lifted, resolvedMinimum);
+        if (ny > oldY) vy = Math.max(0, vy);
+        if (result === MOVE_BLOCKED) speed *= .98;
+        else if (result === MOVE_SLID) {
+          const into = dx * FLIGHT_MOVE[2] + dz * FLIGHT_MOVE[3];
+          if (into < 0) {
+            const slideX = dx - into * FLIGHT_MOVE[2];
+            const slideZ = dz - into * FLIGHT_MOVE[3];
+            if (slideX * slideX + slideZ * slideZ > 1e-6) course = wrap(Math.atan2(slideX, slideZ));
+          }
+          speed *= .995;
+        }
+        blocked = false;
+      }
     }
-  } else {
+  }
+  if (blocked) {
     nx = x; nz = z; speed *= .76;
   }
   if (nx === x && nz === z && ny < target) { ny = target; vy = Math.max(0, vy); }
