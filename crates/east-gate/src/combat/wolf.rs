@@ -161,6 +161,40 @@ pub(crate) struct Target {
     pub(crate) point: Point,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Strike {
+    action: Action,
+    from: Point,
+    to: Point,
+    pulse: u8,
+}
+
+impl Strike {
+    pub(super) fn apply(self, fighter: &mut Fighter, point: Point, now: u64, nav: &Navigation) {
+        let Self { action, from, to, pulse } = self;
+        let spec = action.skill.spec();
+        let inside = if action.skill == Roar {
+            within(point, from, spec.reach) && facing(point, from, to, 0.5)
+        } else {
+            capsule(point, from, to, spec.width)
+        };
+        let bit = 1 << pulse;
+        let bits = fighter
+            .wolf_hit
+            .filter(|(start, _)| *start == action.start)
+            .map_or(0, |(_, bits)| bits);
+        if inside && bits & bit == 0 && nav.clear_segment(from, point) {
+            fighter.wolf_hit = Some((action.start, bits | bit));
+            let element =
+                (!matches!(action.skill, Rend | Pounce)).then_some(profile::Element::Wind);
+            fighter.take_damage(spec.power, 10_000, element, now);
+            if action.skill == Roar {
+                fighter.cast = None;
+            }
+        }
+    }
+}
+
 const SHIELD_HP: u32 = 28_000;
 
 pub(super) struct Wolf {
@@ -503,20 +537,16 @@ impl Wolf {
         }
     }
 
-    pub(super) fn strike(&self, fighter: &mut Fighter, point: Point, now: u64, nav: &Navigation) {
-        let Some(action) = self.frame.action.filter(|_| contains(point)) else {
-            return;
-        };
+    pub(super) fn strike(&self, now: u64) -> Option<Strike> {
+        let action = self.frame.action?;
         let spec = action.skill.spec();
         let age = action.elapsed(now);
-        let Some(after) = age.checked_sub(spec.impact) else {
-            return;
-        };
+        let after = age.checked_sub(spec.impact)?;
         let (from, to, pulse) = match action.skill {
             Blade | Return => {
                 let flight = if action.skill == Blade { 17 } else { 42 };
                 if after > flight || self.blade_blocked {
-                    return;
+                    return None;
                 }
                 let from = action.blade_point(after.saturating_sub(1), flight);
                 let to = action.blade_point(after, flight);
@@ -531,29 +561,14 @@ impl Wolf {
             }
             Pounce if after == 0 => (action.end, action.end, 0),
             Rend | Dash | Roar if after == 0 => (action.origin, action.end, 0),
-            _ => return,
+            _ => return None,
         };
-        let inside = if action.skill == Roar {
-            within(point, from, spec.reach) && facing(point, from, to, 0.5)
-        } else {
-            capsule(point, from, to, spec.width)
-        };
-        let bit = 1 << pulse;
-        if inside
-            && fighter
-                .wolf_hit
-                .is_none_or(|(start, bits)| start != action.start || bits & bit == 0)
-            && nav.clear_segment(from, point)
-        {
-            let (_, bits) = fighter
-                .wolf_hit
-                .filter(|(start, _)| *start == action.start)
-                .unwrap_or((action.start, 0));
-            fighter.wolf_hit = Some((action.start, bits | bit));
-            let element =
-                (!matches!(action.skill, Rend | Pounce)).then_some(profile::Element::Wind);
-            fighter.take_damage(spec.power, 10_000, element, now);
-        }
+        Some(Strike {
+            action,
+            from,
+            to,
+            pulse,
+        })
     }
 
     pub(super) fn take_damage(&mut self, source: Point, mut amount: u32, slot: u8, now: u64) {
@@ -610,12 +625,17 @@ mod tests {
         let dodge = (point.0, point.1 + 240);
         let mut dodger = Fighter::default();
         let hp = dodger.hp;
-        wolf.strike(&mut dodger, dodge, 34, &nav);
+        let strike = wolf.strike(34).unwrap();
+        strike.apply(&mut dodger, dodge, 34, &nav);
         assert_eq!(dodger.hp, hp);
-        wolf.strike(&mut dodger, point, 34, &nav);
+        strike.apply(&mut dodger, point, 34, &nav);
         let hit = dodger.hp;
         assert!(hit < hp);
-        wolf.strike(&mut dodger, point, 34, &nav);
+        wolf.take_damage(point, MAX_HP, 0, 34);
+        let mut teammate = Fighter::default();
+        strike.apply(&mut teammate, point, 34, &nav);
+        assert_eq!(teammate.hp, hit);
+        strike.apply(&mut dodger, point, 34, &nav);
         assert_eq!(dodger.hp, hit);
     }
 
@@ -629,7 +649,9 @@ mod tests {
         let mut fighter = Fighter::default();
         for tick in [47, 62, 77] {
             let hp = fighter.hp;
-            wolf.strike(&mut fighter, front, tick, &nav);
+            wolf.strike(tick)
+                .unwrap()
+                .apply(&mut fighter, front, tick, &nav);
             assert!(fighter.hp < hp);
         }
         wolf.start(Guard, front, 100, &nav);

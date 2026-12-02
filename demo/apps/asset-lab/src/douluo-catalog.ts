@@ -34,6 +34,7 @@ import { wildlifeExhibits } from "./wildlife";
 import { elainaReference, paintedValleyRig, raeaRobotRig } from "./reference-motion";
 import { soulRingExhibit } from "./soul-ring-exhibit";
 import { soulSkillExhibit } from "./soul-skills";
+import { wolfTrainingExhibit } from "./wolf-training-exhibit";
 import { choice, range, type Exhibit } from "./contracts";
 
 export interface DouluoShared {
@@ -314,7 +315,7 @@ export const catalog: readonly Exhibit<DouluoShared>[] = [
   tree("birch", 115), tree("maple", 115), tree("camphor", 115),
   ...(Object.keys(herbs) as HerbId[]).map(herb),
   paintedValleyRig, raeaRobotRig, valleyAvatar, valleyGait, eastGateAmbient, elainaReference, soulRingExhibit, soulSkillExhibit,
-  ...wildlifeExhibits, ...fantasyCreatureExhibits, ...soulBeastExhibits,
+  ...wildlifeExhibits, ...fantasyCreatureExhibits, ...soulBeastExhibits, wolfTrainingExhibit,
   shrekLifeTreeExhibit,
   shrekPavilionExhibit,
   shrekStatuesExhibit,

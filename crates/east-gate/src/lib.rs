@@ -504,7 +504,8 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
             combat.advance_wolf(
                 fighters.iter().filter_map(|(&id, player)| {
                     let fighter = player.fighter.as_ref()?;
-                    (!fighter.down() && player.combat_grounded()).then_some(combat::Target {
+                    let on_foot = player.flight.is_none_or(|flight| flight.mode == 0);
+                    (!fighter.down() && on_foot).then_some(combat::Target {
                         id,
                         point: (player.x, player.z),
                     })

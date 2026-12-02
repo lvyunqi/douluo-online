@@ -6,6 +6,7 @@ import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/gue
 import { loadGuestNavigation } from "./world/guest-navigation.js";
 import { clampCameraDistance, clampCameraPitch, Controls } from "./controls.js";
 import { createCombatHud } from "./combat-hud.js";
+import { wolfTrialSample } from "./world/soul-beasts/wolf-training-skills.js";
 import { createGameSettings } from "./settings.js";
 import { createPlayerPanel } from "./player-panel.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
@@ -810,7 +811,6 @@ export async function startGame({
         },
       }),
       ...(combatLab && { async wolf(skill = 5, age = 0) {
-        const { wolfTrialSample } = await import("./world/soul-beasts/wolf-training-skills.js");
         const arrival = map.destinations.get("shrek-wolf-trial");
         const x = Math.round((arrival.z - map.ORIGIN_Z) * 100);
         const z = Math.round((map.ORIGIN_X - arrival.x + 17) * 100);

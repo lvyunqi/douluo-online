@@ -87,13 +87,14 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
   const ringGeo = scope.own(new RingGeometry(0.90, 1, 40).rotateX(-Math.PI / 2));
   const ring = (color) => new Mesh(ringGeo, scope.own(windMaterial(color)));
   const focus = ring(0x8df2df);
-  const pulse = ring(0x8bf8ec);
+  const roarGeo = scope.own(new RingGeometry(0.80, 1, 28, 1, Math.PI / 6, TAU / 3).rotateX(-Math.PI / 2));
+  const roarWaves = Array.from({ length: 3 }, () => new Mesh(roarGeo, scope.own(windMaterial(0x8bf8ec))));
   const shadow = new Mesh(scope.own(new RingGeometry(0, 1, 24).rotateX(-Math.PI / 2)), scope.own(windMaterial(0x152324)));
   shadow.material.opacity = 0.20;
   const guard = new Mesh(scope.own(new CylinderGeometry(1.38, 1.56, 1.34, 28, 1, true, -Math.PI / 3, TAU / 3)),
     scope.own(windMaterial(0x6cead4)));
   const fxLayer = new Group();
-  root.add(shadow, body, fxLayer, danger.mesh, focus, pulse, guard);
+  root.add(shadow, body, fxLayer, danger.mesh, focus, guard, ...roarWaves);
   scene.add(root);
   const effects = new Map();
   const finalPosition = new Vector3();
@@ -133,11 +134,12 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
   }
 
   return {
-    update({ state, map, now, receivedAt, playerPosition }) {
+    update({ state, map, now, receivedAt, playerPosition, reset = false }) {
       const frame = state.wolf;
       seconds = now / 1000;
       const dt = lastAt === undefined ? 0 : Math.min(0.1, Math.max(0, seconds - lastAt));
       lastAt = seconds;
+      if (reset) initialized = false;
       alive = state.beastHP > 0;
       root.visible = alive;
       if (!alive) {
@@ -164,6 +166,7 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
         seen = frame;
       }
       const actionTime = action ? Math.min(action.duration, action.elapsed + Math.max(0, now - receivedAt)) / 1000 : 0;
+      const impact = action?.impact / 1000;
       const oldX = body.position.x, oldZ = body.position.z;
       if (!initialized) {
         yaw = frame.yaw;
@@ -173,6 +176,11 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
         const smoothing = 1 - Math.exp(-dt * 20);
         body.position.lerp(finalPosition, smoothing);
         yaw += Math.atan2(Math.sin(frame.yaw - yaw), Math.cos(frame.yaw - yaw)) * smoothing;
+      }
+      if (skill?.travel) {
+        const t = clamp(1 + (actionTime - impact) * 30 / skill.travel);
+        body.position.set(origin[0] + (target[0] - origin[0]) * t,
+          origin[1] + (target[1] - origin[1]) * t, origin[2] + (target[2] - origin[2]) * t);
       }
       const distance = Math.hypot(body.position.x - oldX, body.position.z - oldZ);
       if (frame.moving && dt > 0) phase += Math.min(distance, dt * 7) * 2.72 / BODY_SCALE;
@@ -188,7 +196,6 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
       }
       const clip = GALE_WOLF_ACTIONS[motion];
       const contact = skill?.flight ? clip?.active[0][0] : clip?.active[0][1];
-      const impact = action?.impact / 1000;
       const length = clip?.duration ?? CLIP_DURATION[motion] ?? 1;
       motionSeconds = action && contact
         ? actionTime < impact ? contact * actionTime / impact
@@ -219,12 +226,15 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
         focus.position.set(victim?.x ?? target[0], (victim?.y ?? target[1]) + 0.08, victim?.z ?? target[2]);
         focus.material.opacity = 0.38 + 0.34 * Math.sin(seconds * 11) ** 2;
       }
-      pulse.visible = action?.skill === 7 && after >= 0 && after < 0.48;
-      if (pulse.visible) {
-        const p = after / 0.48;
-        pulse.position.set(origin[0], origin[1] + 0.1, origin[2]);
-        pulse.scale.setScalar(0.6 + 4.5 * p);
-        pulse.material.opacity = (1 - p) * 0.6;
+      for (let i = 0; i < roarWaves.length; i++) {
+        const wave = roarWaves[i], p = (after - i * 0.07) / 0.38;
+        wave.visible = action?.skill === 7 && p >= 0 && p < 1;
+        if (wave.visible) {
+          wave.position.set(origin[0], origin[1] + 0.075 * (i + 1), origin[2]);
+          wave.rotation.y = Math.atan2(origin[0] - target[0], origin[2] - target[2]);
+          wave.scale.setScalar(0.55 + (Math.hypot(target[0] - origin[0], target[2] - origin[2]) - 0.55) * p);
+          wave.material.opacity = (1 - p) * (0.58 - i * 0.09);
+        }
       }
 
       if (effect) {
@@ -245,6 +255,7 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
     inspect() {
       return { visible: alive, position: body.position.toArray(), motion, skill: reportedSkill,
         splats: actor.count, warning: danger.mesh.visible && alive, guard: guard.visible && alive,
+        roar: alive && roarWaves.some((wave) => wave.visible), marked: alive && focus.visible,
         effect: effect?.inspect() };
     },
     dispose() {

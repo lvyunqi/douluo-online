@@ -47,7 +47,7 @@ function decodeWolf(view) {
   return frame;
 }
 
-function combatPacket(view) {
+export function combatPacket(view) {
   const type = view.getUint8(1);
   if (type === 0 && view.byteLength === 2) return { type: "leave" };
   if (type === 5 && view.byteLength === 4) return { type: "movement", bps: view.getUint16(2, true) };

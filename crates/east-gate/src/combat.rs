@@ -215,6 +215,7 @@ pub(crate) struct Trial {
     respawn: u64,
     hit: u16,
     wolf: wolf::Wolf,
+    wolf_strike: Option<wolf::Strike>,
 }
 
 pub(crate) struct Update {
@@ -235,6 +236,7 @@ impl Default for Trial {
             respawn: 0,
             hit: 0,
             wolf: wolf::Wolf::default(),
+            wolf_strike: None,
         }
     }
 }
@@ -297,6 +299,7 @@ impl Trial {
 
     pub(crate) fn advance_wolf(&mut self, targets: impl Iterator<Item = Target>, nav: &Navigation) {
         self.wolf.advance(self.tick, targets, nav);
+        self.wolf_strike = self.wolf.strike(self.tick);
     }
 
     pub(crate) fn begin_tick(&mut self) -> bool {
@@ -355,7 +358,11 @@ impl Trial {
                 Some(Area::Meadow) if beast_strikes && self.can_hit(point, BEAST_REACH, nav) => {
                     fighter.take_damage(9_500, 10_000, None, self.tick);
                 }
-                Some(Area::Wolf) => self.wolf.strike(fighter, point, self.tick, nav),
+                Some(Area::Wolf) => {
+                    if let Some(strike) = self.wolf_strike {
+                        strike.apply(fighter, point, self.tick, nav);
+                    }
+                }
                 _ => {}
             }
         }

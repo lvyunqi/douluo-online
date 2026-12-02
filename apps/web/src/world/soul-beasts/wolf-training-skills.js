@@ -33,6 +33,7 @@ export function wolfTrialSample(skill, elapsed, x = 0, z = 0) {
     beastHP: 235_000, beastMaxHP: 235_000, warning: Math.max(0, impact - elapsed),
     down: 0, cast: 0, hit: 0, cooldowns: [0, 0],
     wolf: { x, z: Math.round(z - distance * t), yaw: -Math.PI / 2, moving: false,
-      marked: 0, shield: skill === 8 && elapsed >= impact ? 1 : 0, action },
+      marked: 0, shield: skill === 8 && elapsed >= impact && elapsed <= duration ? 1 : 0,
+      action: elapsed <= duration ? action : undefined },
   };
 }

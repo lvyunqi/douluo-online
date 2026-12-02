@@ -46,7 +46,7 @@ jobs:
         working-directory: demo
         run: |
           npm ci --no-audit --no-fund
-          npm run build:lab
+          DOULUO_STAGE_WORLD_LAB=1 npm run build:lab
           mkdir -p ../apps/web/dist/asset-lab
           cp -R artifacts/asset-lab/. ../apps/web/dist/asset-lab/
       - name: Verify and compress the web package
