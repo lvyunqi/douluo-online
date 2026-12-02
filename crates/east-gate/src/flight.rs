@@ -14,7 +14,7 @@ const BOOST: u8 = 4;
 const COLLISION_SEARCH_STEPS: usize = 8;
 const COLLISION_SKIN: f64 = 1.0;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MoveResult {
     Clear,
     Slid,
