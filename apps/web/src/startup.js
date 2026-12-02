@@ -11,6 +11,9 @@ const progress = document.getElementById("load-progress");
 const count = document.getElementById("load-count");
 const button = document.getElementById("loading-enter");
 const buttonText = button.firstElementChild;
+const music = document.getElementById("loading-music");
+const musicToggle = document.getElementById("loading-music-toggle");
+const musicUrl = `${import.meta.env.BASE_URL}audio/loading-kaze-to-iku-michi.m4a`;
 const theme = document.querySelector('meta[name="theme-color"]');
 const game = document.getElementById("game");
 const params = new URLSearchParams(location.search);
@@ -33,6 +36,26 @@ let journeyShown = false;
 let accountShown = false;
 let admitting = false;
 let resumeAdmission;
+let musicEnabled = true;
+
+function playMusic() {
+  if (lab || !musicEnabled || journey.hidden || loading.hidden) return;
+  if (!music.hasAttribute("src") || music.error) music.src = musicUrl;
+  // Browsers can require a gesture. The loading screen button can retry playback.
+  void music.play().catch(() => {});
+}
+
+function hideJourney() {
+  journey.hidden = true;
+  music.pause();
+}
+
+function stopMusic() {
+  if (!music.hasAttribute("src")) return;
+  music.pause();
+  music.removeAttribute("src");
+  music.load();
+}
 
 function showNotice() {
   loading.classList.toggle("landscape-fallback", touchStartup);
@@ -47,6 +70,7 @@ function showJourney() {
   theme.content = "#203733";
   journeyShown = true;
   update();
+  playMusic();
 }
 
 function update() {
@@ -60,7 +84,7 @@ function update() {
     return;
   }
   if (!lab && journeyShown && preloadReady && filesReady && !accountShown && !failure) {
-    journey.hidden = true;
+    hideJourney();
     account.hidden = false;
     files.stop();
     void import("./account.js").catch((error) => {
@@ -68,6 +92,7 @@ function update() {
       account.hidden = true;
       journey.hidden = false;
       fail("账号界面加载失败，请重新加载");
+      playMusic();
     });
     accountShown = true;
   }
@@ -104,6 +129,7 @@ async function requestLandscape() {
 function openGame() {
   started = true;
   files.stop();
+  stopMusic();
   syncDisplayMode();
   game.inert = false;
   loading.hidden = true;
@@ -116,6 +142,15 @@ button.addEventListener("click", () => {
     location.reload();
   }
 });
+musicToggle.hidden = lab;
+musicToggle.addEventListener("click", () => {
+  musicEnabled = music.paused;
+  if (musicEnabled) playMusic();
+  else music.pause();
+});
+music.addEventListener("play", () => musicToggle.setAttribute("aria-pressed", "true"));
+music.addEventListener("pause", () => musicToggle.setAttribute("aria-pressed", "false"));
+music.addEventListener("error", () => musicToggle.setAttribute("aria-pressed", "false"));
 landscape.addEventListener("change", syncDisplayMode);
 document.addEventListener("fullscreenchange", syncDisplayMode);
 
@@ -171,7 +206,7 @@ async function prepareGame(initialTicket) {
       networkReady = false;
       game.inert = true;
       loading.hidden = false;
-      journey.hidden = true;
+      hideJourney();
       account.hidden = false;
       account.dispatchEvent(new CustomEvent("account-admission-failed", {
         detail: "账号状态已变更，请确认后重试。",
@@ -221,13 +256,14 @@ if (lab) {
     journey.hidden = false;
     phase = "正在连接并准备游戏";
     update();
+    playMusic();
     let secret;
     try {
       ({ secret } = await accountRequest("characters/play-ticket", {}));
       if (!/^[0-9a-f]{64}$/.test(secret ?? "")) throw new Error("入场凭据无效");
     } catch (error) {
       admitting = false;
-      journey.hidden = true;
+      hideJourney();
       account.hidden = false;
       account.dispatchEvent(new CustomEvent("account-admission-failed", {
         detail: error.status === 401 || error.status === 409
@@ -240,6 +276,7 @@ if (lab) {
       resumeAdmission = undefined;
       resume(secret);
       if (started) {
+        stopMusic();
         loading.hidden = true;
         game.inert = false;
       }

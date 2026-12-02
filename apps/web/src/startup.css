@@ -390,6 +390,31 @@ body:has(#startup-orientation:not([hidden]), #startup-notice:not([hidden])) { ba
 #loading-enter:focus-visible span { outline: 2px solid #fff2ce; outline-offset: 4px; }
 #loading-enter:disabled { cursor: wait; }
 
+#loading-music-toggle {
+  position: absolute;
+  z-index: 2;
+  top: max(16px, calc(var(--startup-safe-top) + 8px));
+  right: max(var(--journey-edge), calc(var(--startup-safe-right) + 16px));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #ffeeaf80;
+  border-radius: 6px;
+  background: #192e2ad9;
+  color: #fff8da;
+  font: 500 .82rem / 1 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#loading-music-toggle svg { width: 20px; height: 20px; }
+#loading-music-toggle[aria-pressed="false"] .music-waves,
+#loading-music-toggle[aria-pressed="true"] .music-muted { display: none; }
+#loading-music-toggle:is(:hover, :focus-visible) { background: #355549f0; }
+#loading-music-toggle:focus-visible { outline: 2px solid #fff2ce; outline-offset: 4px; }
+
 #journey-account {
   position: absolute;
   z-index: 3;

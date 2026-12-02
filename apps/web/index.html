@@ -292,6 +292,16 @@
           </div>
         </div>
         <button id="loading-enter" type="button" hidden><span>进入游戏</span></button>
+        <button id="loading-music-toggle" type="button" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 9h4l5-4v14l-5-4H4z" />
+            <path class="music-waves" d="M16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10" />
+            <path class="music-muted" d="m16 10 4 4m0-4-4 4" />
+          </svg>
+          <span>背景音乐</span>
+        </button>
+        <audio id="loading-music" preload="none" loop></audio>
       </section>
       <section id="startup-account" class="account-screen" hidden>
     <main class="account">

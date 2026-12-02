@@ -16,7 +16,7 @@ export function trackStartupFiles(images, onChange) {
       if (!entry.name.startsWith(location.origin + "/") || entry.responseStatus >= 400) continue;
       // Vite serves individual modules in development. Production has the
       // complete list of output files before any game modules are imported.
-      if (!compiled) expected.add(entry.name);
+      if (!compiled && entry.initiatorType !== "audio") expected.add(entry.name);
       complete(entry.name);
     }
   }
