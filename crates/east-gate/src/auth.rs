@@ -561,7 +561,7 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
           FROM east_gate_player_soul_ring_reward r WHERE r.player_id=p.id),
          (SELECT jsonb_agg(jsonb_build_array(e.element,e.damage,e.resistance)) FROM
              (SELECT element,sum(damage_bps) damage,sum(resistance_bps) resistance FROM east_gate_element_modifier
-              WHERE player_id=p.id GROUP BY element) e)
+              WHERE player_id=p.id GROUP BY element) e),east_gate_attribute_bonus(p.id)
          FROM east_gate_guest p LEFT JOIN east_gate_player_growth g ON g.player_id=p.id LEFT JOIN east_gate_player_martial_soul s ON s.player_id=g.player_id AND s.slot_no=g.active_soul_slot WHERE p.account_id=$1",
         &[&account],
     ).await?;
@@ -594,6 +594,8 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
             .try_get::<_, Option<PgJson<Vec<(i16, i64, i64)>>>>(21)?
             .map(|v| v.0)
             .unwrap_or_default();
+        let bonus: Vec<i64> = row.get(22);
+        let bonus = bonus.try_into().map_err(|_| UNAVAILABLE)?;
         let active_soul_slot = row.get(12);
         let active_soul = souls.iter().find(|soul| soul.slot_no == active_soul_slot);
         let xp_to_next_level: Option<i32> = row.get(17);
@@ -629,10 +631,11 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
             revision: row.get(4),
             rules_version: row.get(5),
             stats: level.map(|level| {
-                profile::derive_with_affinity(
+                profile::derive_modified(
                     level,
                     points,
                     active_soul.map_or(10_000, |s| s.affinity_bps),
+                    bonus,
                 )
             }),
             elements: profile::elements(&totals),

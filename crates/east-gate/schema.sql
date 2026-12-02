@@ -1,6 +1,3 @@
-BEGIN;
-SELECT pg_advisory_xact_lock(35220471, 1);
-
 CREATE TABLE IF NOT EXISTS east_gate_guest (
     id integer PRIMARY KEY CHECK (id BETWEEN 10000000 AND 99999999),
     credential bytea NOT NULL UNIQUE CHECK (octet_length(credential) = 32),
@@ -465,4 +462,39 @@ CREATE TABLE IF NOT EXISTS east_gate_element_modifier (
     resistance_bps integer NOT NULL DEFAULT 0,
     PRIMARY KEY (player_id, element, source_id)
 );
-COMMIT;
+
+
+-- Equipment, soul bones and permanent talents contribute independent eighth-points.
+CREATE TABLE IF NOT EXISTS east_gate_attribute_modifier (
+    player_id integer NOT NULL REFERENCES east_gate_player_growth(player_id) ON DELETE CASCADE,
+    source_id text NOT NULL CHECK (length(source_id) BETWEEN 1 AND 80),
+    strength integer NOT NULL DEFAULT 0,
+    agility integer NOT NULL DEFAULT 0,
+    vitality integer NOT NULL DEFAULT 0,
+    spirit integer NOT NULL DEFAULT 0,
+    willpower integer NOT NULL DEFAULT 0,
+    PRIMARY KEY(player_id,source_id)
+);
+
+CREATE OR REPLACE FUNCTION east_gate_attribute_bonus(p_player integer)
+RETURNS bigint[] STABLE LANGUAGE sql AS $$
+    SELECT ARRAY[coalesce(sum(strength),0),coalesce(sum(agility),0),coalesce(sum(vitality),0),
+                 coalesce(sum(spirit),0),coalesce(sum(willpower),0)]
+      FROM east_gate_attribute_modifier WHERE player_id=p_player
+$$;
+
+CREATE OR REPLACE FUNCTION east_gate_touch_modifier() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        UPDATE east_gate_player_growth SET revision=revision+1 WHERE player_id=OLD.player_id;
+    END IF;
+    IF TG_OP = 'INSERT' OR (TG_OP = 'UPDATE' AND NEW.player_id <> OLD.player_id) THEN
+        UPDATE east_gate_player_growth SET revision=revision+1 WHERE player_id=NEW.player_id;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+CREATE OR REPLACE TRIGGER east_gate_attribute_change AFTER INSERT OR UPDATE OR DELETE ON east_gate_attribute_modifier
+FOR EACH ROW EXECUTE FUNCTION east_gate_touch_modifier();
+CREATE OR REPLACE TRIGGER east_gate_element_change AFTER INSERT OR UPDATE OR DELETE ON east_gate_element_modifier
+FOR EACH ROW EXECUTE FUNCTION east_gate_touch_modifier();

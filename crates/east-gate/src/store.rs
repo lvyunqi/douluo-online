@@ -61,7 +61,7 @@ impl Store {
             return Ok(client.clone());
         }
         let url = std::env::var("DOULUO_DATABASE_URL").map_err(|_| "database configuration")?;
-        let (client, connection) = tokio_postgres::connect(&url, NoTls)
+        let (mut client, connection) = tokio_postgres::connect(&url, NoTls)
             .await
             .map_err(|_| "database connection")?;
         tokio::spawn(async move {
@@ -71,10 +71,16 @@ impl Store {
             .batch_execute("SET statement_timeout = '2500ms'")
             .await
             .map_err(|_| "database session")?;
-        client
-            .batch_execute(include_str!("../schema.sql"))
-            .await
-            .map_err(|_| "guest schema")?;
+        // Other nodes may already be serving characters when this connection opens.
+        let migration = client.transaction().await.map_err(|_| "schema transaction")?;
+        migration.batch_execute("SELECT pg_advisory_xact_lock(35220471,1);
+            CREATE TABLE IF NOT EXISTS east_gate_schema_migration(digest bytea PRIMARY KEY)")
+            .await.map_err(|_| "schema lock")?;
+        let schema = include_str!("../schema.sql");
+        let digest = credential_digest(schema.as_bytes());
+        let fresh = migration.execute("INSERT INTO east_gate_schema_migration VALUES ($1) ON CONFLICT DO NOTHING", &[&digest.as_slice()]).await.map_err(|_| "schema version")?;
+        if fresh == 1 { migration.batch_execute(schema).await.map_err(|_| "guest schema")?; }
+        migration.commit().await.map_err(|_| "schema commit")?;
         let client = Arc::new(client);
         *slot = Some(client.clone());
         Ok(client)
@@ -183,7 +189,7 @@ impl Store {
             .await?
             .query_opt(
                 "SELECT g.level,g.points,s.affinity_bps,g.current_hp_centi,g.current_sp_centi,
-                    g.resource_revision,g.revision
+                    g.resource_revision,g.revision,east_gate_attribute_bonus(g.player_id)
              FROM east_gate_player_growth g
              JOIN east_gate_player_martial_soul s
                ON s.player_id=g.player_id AND s.slot_no=g.active_soul_slot
@@ -206,7 +212,8 @@ impl Store {
         row.map(|row| {
             let points: Vec<i16> = row.get(1);
             let points = points.try_into().map_err(|_| "invalid combat attributes")?;
-            let stats = profile::derive_with_affinity(row.get(0), points, row.get(2));
+            let bonus: Vec<i64> = row.get(7);
+            let stats = profile::derive_modified(row.get(0), points, row.get(2),bonus.try_into().map_err(|_| "invalid attribute modifiers")?);
             Ok(CombatProfile {
                 elements: profile::elements(&totals),
                 current_hp_centi: row
@@ -251,26 +258,17 @@ impl Store {
         source_id: &str,
         amount: i32,
         epoch: Option<i64>,
-    ) -> Result<Option<profile::Stats>, String> {
+    ) -> Result<Option<i16>, String> {
         let row = self
             .connection()
             .await?
             .query_opt(
-                "SELECT level_after,points_after,affinity_after
-             FROM east_gate_award_experience($1,$2,$3,$4,$5)",
+                "SELECT level_after FROM east_gate_award_experience($1,$2,$3,$4,$5)",
                 &[&id, &&event_id[..], &source_id, &amount, &epoch],
             )
             .await
             .map_err(|_| "experience award")?;
-        row.map(|row| {
-            let points: Vec<i16> = row.get(1);
-            let points = points
-                .try_into()
-                .map_err(|_| "invalid experience attributes")?;
-            let level = row.get(0);
-            Ok(profile::derive_with_affinity(level, points, row.get(2)))
-        })
-        .transpose()
+        Ok(row.map(|r| r.get(0)))
     }
 
     pub async fn absorb_training_soul_ring(
@@ -481,7 +479,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(gate_stats.max_hp_centi, 98_000);
+        assert_eq!(gate_stats, 10);
         let gate = db.query_one(
             "SELECT level,xp_into_level,revision FROM east_gate_player_growth WHERE player_id=$1",
             &[&player_id],
@@ -500,7 +498,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(replay.max_hp_centi, gate_stats.max_hp_centi);
+        assert_eq!(replay, gate_stats);
         assert!(!store
             .absorb_training_soul_ring(account, &session, &experience_event, 0)
             .await
@@ -535,7 +533,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(advanced.max_hp_centi, 105_000);
+        assert_eq!(advanced, 12);
 
         // Exercise both complete progressions, including the delayed ninth ring at 99.
         for delayed in [false, true] {
@@ -572,7 +570,7 @@ mod tests {
                     .await
                     .unwrap()
                     .unwrap();
-                assert_eq!(stats.level, 10 * (ring + i16::from(delayed)));
+                assert_eq!(stats, 10 * (ring + i16::from(delayed)));
                 let revision: i64 = db
                     .query_one(
                         "SELECT revision FROM east_gate_player_growth WHERE player_id=$1",
@@ -593,7 +591,7 @@ mod tests {
                     .await
                     .unwrap()
                     .unwrap();
-                assert_eq!(i32::from(stats.level), gate);
+                assert_eq!(i32::from(stats), gate);
                 for _ in 0..2 {
                     let granted: bool = db
                         .query_one(
@@ -611,7 +609,7 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
-            assert_eq!(capped.level, 150);
+            assert_eq!(capped, 150);
         }
 
         db.execute(

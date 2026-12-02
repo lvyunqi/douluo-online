@@ -114,38 +114,36 @@ pub(crate) struct Stats {
     pub(crate) control_resistance_bps: i64,
 }
 
-// Effective attribute in 1/40 points. The three slopes are 1, 3/5 and 3/10.
-// Profile v1 uses whole allocated points and unit affinity; equipment is not active yet.
+// Source bonuses use eighth-points. Eightieth-points preserve the 1, 3/5 and 3/10 slopes.
 pub(crate) fn derive(level: i16, points: [i16; 5]) -> Stats {
-    derive_with_affinity(level, points, 10_000)
+    derive_modified(level, points, 10_000,[0;5])
 }
 
-pub(crate) fn derive_with_affinity(level: i16, points: [i16; 5], affinity_bps: i16) -> Stats {
+pub(crate) fn derive_modified(level: i16, points: [i16; 5], affinity_bps: i16,bonus: [i64;5]) -> Stats {
     let l = i64::from(level);
     let affinity = i64::from(affinity_bps.clamp(9_500, 10_500));
-    let raw = points.map(|n| 10 + i64::from(n));
-    let [str_, agi, vit, spi, wil] =
-        raw.map(|n| n.min(100) * 40 + (n - 100).clamp(0, 200) * 24 + (n - 300).max(0) * 12);
-    let max_hp_centi = (500 + 35 * l) * 100 + (1000 * vit + 300 * wil + 20) / 40;
+    let raw = std::array::from_fn(|i| ((10+i64::from(points[i]))*8 + bonus[i]).clamp(0,80_000));
+    let [str_, agi, vit, spi, wil] = raw.map(|n| n.min(800)*10 + (n-800).clamp(0,1600)*6 + (n-2400).max(0)*3);
+    let max_hp_centi = (500 + 35 * l) * 100 + (1000 * vit + 300 * wil + 40) / 80;
     Stats {
         level,
-        primary_eighths: raw.map(|n| n * 8),
+        primary_eighths: raw,
         max_hp_centi,
-        max_sp_centi: (100 + 3 * l) * 100 + (300 * spi + 200 * wil + 20) / 40,
+        max_sp_centi: (100 + 3 * l) * 100 + (300 * spi + 200 * wil + 40) / 80,
         hp_regen_combat_centi_per_second: (max_hp_centi + 1_000) / 2_000,
         hp_regen_rest_centi_per_second: (max_hp_centi + 100) / 200,
-        sp_regen_centi_per_second: 400 + (spi + wil + 8) / 16,
+        sp_regen_centi_per_second: 400 + (spi + wil + 16) / 32,
         physical_attack_centi: (60 + 4 * l) * 100
-            + (affinity * (100 * str_ + 25 * agi) + 200_000) / 400_000,
+            + (affinity * (100 * str_ + 25 * agi) + 400_000) / 800_000,
         soul_attack_centi: (60 + 4 * l) * 100
-            + (affinity * (100 * spi + 25 * wil) + 200_000) / 400_000,
-        physical_defense_centi: 200 * l + (180 * vit + 50 * wil + 20) / 40,
-        soul_defense_centi: 200 * l + (180 * wil + 50 * vit + 20) / 40,
-        crit_bps: (500 + (agi.min(8000) * 5 + 20) / 40).min(2500),
+            + (affinity * (100 * spi + 25 * wil) + 400_000) / 800_000,
+        physical_defense_centi: 200 * l + (180 * vit + 50 * wil + 40) / 80,
+        soul_defense_centi: 200 * l + (180 * wil + 50 * vit + 40) / 80,
+        crit_bps: (500 + (agi.min(16_000) * 5 + 40) / 80).min(2500),
         crit_multiplier_bps: 15000,
-        attack_speed_bps: (10_000 + (agi.min(8_000) * 7 + 20) / 40).min(13_000),
-        move_speed_bps: 10_000 + (agi.min(10_000) * 3 + 20) / 40,
-        control_resistance_bps: ((wil * 6 + 20) / 40).min(3_500),
+        attack_speed_bps: (10_000 + (agi.min(16_000) * 7 + 40) / 80).min(13_000),
+        move_speed_bps: 10_000 + (agi.min(20_000) * 3 + 40) / 80,
+        control_resistance_bps: ((wil * 6 + 40) / 80).min(3_500),
     }
 }
 
@@ -169,9 +167,10 @@ mod tests {
         assert_eq!(stats.move_speed_bps, 10030);
         assert_eq!(stats.control_resistance_bps, 60);
         assert_eq!(
-            derive_with_affinity(1, [0; 5], 10_500).physical_attack_centi,
+            derive_modified(1, [0; 5], 10_500,[0;5]).physical_attack_centi,
             7713
         );
+        assert_eq!(derive_modified(1,[0;5],10_000,[1,0,0,0,0]).physical_attack_centi,7663);
         let rows = elements(&[(4, 2000, 1000), (8, 9000, -5000)]);
         assert_eq!(rows[2].damage_bps, 0); // Water is not ice.
         assert_eq!(rows[3].damage_bps, 2000);
