@@ -3,6 +3,8 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('inventory', 'status', 'health', 'diagnose', 'deploy-web', 'rollback')]
     [string]$Action,
+    [ValidateSet('domestic', 'us')]
+    [string]$Target,
     [string]$DistPath = (Join-Path $PSScriptRoot '..\apps\web\dist'),
     [string]$ServerPath,
     [string]$ReleaseId,
@@ -12,6 +14,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $profileDirectory = Join-Path $env:USERPROFILE '.codex\douluo-server'
+$domesticDirectory = Join-Path $profileDirectory 'domestic'
+if ($Target -eq 'domestic' -or (-not $Target -and (Test-Path -LiteralPath (Join-Path $domesticDirectory 'profile.json') -PathType Leaf))) {
+    $profileDirectory = $domesticDirectory
+}
 $profilePath = Join-Path $profileDirectory 'profile.json'
 $credentialPath = Join-Path $profileDirectory 'credential.xml'
 $pythonPath = Join-Path $env:USERPROFILE '.codex\dependencies\acmecore-test-server-ops'

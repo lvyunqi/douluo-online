@@ -1,6 +1,6 @@
 # 斗罗地图发布
 
-本仓库的斗罗服务使用独立的本地发布脚本。脚本只允许访问固定业务机、固定部署目录 `/www/wwwroot/game/douluo-online` 和固定服务 `douluo-online.service`。它不读取或改写数据库配置，不在本地构建 Rust。游戏入口是域名根路径。
+本仓库的斗罗服务使用独立的本地发布脚本。发布目标取自本地加密凭据配套的配置，部署目录为 `/www/wwwroot/game/douluo-online`，服务名为 `douluo-online.service`。它不读取或改写数据库配置，不在本地构建 Rust。游戏入口是域名根路径。
 
 ## 首次配置
 
@@ -19,11 +19,16 @@
 
 凭据仅保存在当前 Windows 用户的 DPAPI 文件中，目录 ACL 只允许当前用户和 SYSTEM 访问。密码不会写入仓库、命令参数、日志或项目文档。
 
+已有的美国业务机使用 `%USERPROFILE%\.codex\douluo-server`。国内业务机的 `profile.json`、`credential.xml` 和 `known_hosts` 放在该目录的 `domestic` 子目录内。登记国内配置后，发布和状态检查默认使用国内节点。可用 `-Target domestic` 或 `-Target us` 明确选择。
+
 ## 常用操作
 
 ```powershell
 # 查看当前版本、systemd 和 6677/7788 健康状态
 & .\scripts\Invoke-DouluoServer.ps1 -Action status
+
+# 查看备用节点
+& .\scripts\Invoke-DouluoServer.ps1 -Action status -Target us
 
 # 下载当前提交的 GitHub Actions 网页产物并发布
 & .\Publish-Douluo.ps1
@@ -42,7 +47,7 @@
 
 发布过程先上传到隐藏暂存目录，再解包到 `releases/<release-id>`。网页资源放在版本目录的 `dist/`，域名根路径直接打开游戏，`/alpha/` 保留兼容入口，`/asset-lab/` 提供资产预览平台。资产实验室与游戏网页一同构建和发布。网页单独更新时沿用当前的服务端，联机代码更新时从同一提交取服务端产物。脚本原子切换 `current`，重启服务并检查网页、`/asset-lab/`、API `/health` 均返回 `200` 且 systemd active。检查失败自动回滚。
 
-该脚本发布到现有业务机。第二台机器的制品安装、Nginx 私网互联、CDN 回源和切换验证见[多节点部署教程](world-cluster.md)。
+脚本发布到选定节点后，通过正式域名核对网页版本和 API 健康。CDN 正在回源另一节点时，用 `Invoke-DouluoServer.ps1 -Action status -Target <目标>` 查看单机状态。节点私网互联、CDN 回源和接管验证见[多节点部署教程](world-cluster.md)。
 
 ## 账号入口
 

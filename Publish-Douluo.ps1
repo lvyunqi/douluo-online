@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$Commit = 'HEAD',
-    [switch]$IncludeServer
+    [switch]$IncludeServer,
+    [ValidateSet('domestic', 'us')]
+    [string]$Target
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,6 +41,7 @@ try {
         throw 'The web artifact commit does not match the requested commit.'
     }
     $parameters = @{ Action = 'deploy-web'; ReleaseId = $release; DistPath = $dist }
+    if ($Target) { $parameters.Target = $Target }
     if ($IncludeServer) {
         $serverDir = Join-Path $output 'server'
         Get-VerifiedArtifact 'rust-ci.yml' 'demo-server-linux' $serverDir
