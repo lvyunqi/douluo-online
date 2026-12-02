@@ -1,6 +1,6 @@
 # 斗罗大陆地图运行
 
-[斗罗星舆图](https://douluo.mryunqi.com/planet.html)可从 12 个地标入场。四座都城已有首批街区，也可探访龙城山门、昊天堡前庭、白虎公爵府、奥克城北境仓场、东阳港和极北之地南缘。东阳城地标向西南移约 280 m，落在原舆图点旁的陆岸。到达新地点后，角色和原游客 ID 继续使用同一份 PostgreSQL 存档。
+部署后的页面路径均相对于游戏网页域名。斗罗星舆图（`/planet.html`）可从 12 个地标入场。四座都城已有首批街区，也可探访龙城山门、昊天堡前庭、白虎公爵府、奥克城北境仓场、东阳港和极北之地南缘。东阳城地标向西南移约 280 m，落在原舆图点旁的陆岸。到达新地点后，角色和原游客 ID 继续使用同一份 PostgreSQL 存档。
 
 舆图使用等角立方球地址，行走场景使用大陆的米制投影。史莱克东门位于东 14,100 m、北 2,250 m，网络坐标以东门为原点，用有符号厘米传输。已有游客坐标可直接读入。舆图海岸线和地面共享大陆高程函数，东驿道接入原地图，并由 Hermite 曲线接平地形。
 
@@ -60,7 +60,7 @@
 
 动作参考采用《伊蕾娜》项目的共享步态相位和按关节修姿思路，以及 Blender 样例中的对侧摆臂和屈肘时序。游戏沿用已有的斗罗角色网格与 Painted Valley 骨架。[伊蕾娜动作说明](https://github.com/shoal-rat/majo-no-tabitabi/blob/ac4066ca8b966129f6d16bb1227847d45d320c76/docs/api/animation.md) · [女主角姿态修正](https://github.com/shoal-rat/majo-no-tabitabi/blob/ac4066ca8b966129f6d16bb1227847d45d320c76/src/actors/heroine-motion.js) · [Blender 步态样例](https://github.com/phiat/blender-py-animate-threejs/blob/95676869244effae5ad11216297b31fd1c259489/create_character.py#L278-L370)
 
-手机点右侧星芒、电脑按空格跳跃。原地跳双腿对称，双臂在身前微抬。移动跳躯干前倾，双腿前后伸开，前腿的对侧手臂前摆，同侧手臂后摆。下降时双臂向两侧打开保持平衡，前脚触地后由膝盖和骨盆缓冲。落地后按摇杆当前输入继续行走或跑步，连续落地再跳仍由跳跃按钮触发。原地转身由单脚支撑，另一只脚抬起跟随身体朝向。跳跃高度由本地求解，水平移动沿用固定步预测和碰撞。服务端为每次接受的跳跃广播玩家 ID 与服务器 tick，其他玩家按快照时间轴播放。[走跑与落脚展台](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley-gait)
+手机点右侧星芒、电脑按空格跳跃。原地跳双腿对称，双臂在身前微抬。移动跳躯干前倾，双腿前后伸开，前腿的对侧手臂前摆，同侧手臂后摆。下降时双臂向两侧打开保持平衡，前脚触地后由膝盖和骨盆缓冲。落地后按摇杆当前输入继续行走或跑步，连续落地再跳仍由跳跃按钮触发。原地转身由单脚支撑，另一只脚抬起跟随身体朝向。跳跃高度由本地求解，水平移动沿用固定步预测和碰撞。服务端为每次接受的跳跃广播玩家 ID 与服务器 tick，其他玩家按快照时间轴播放。走跑与落脚展台（`/asset-lab/?asset=avatar-valley-gait`）
 
 其他游客沿服务端 tick 播放，约留出 200 ms 缓冲。缺少下一份快照时停在最后确认位置。脚步沿实际水平位移推进，碰墙时停步，网络校正的位移不计入步幅。`eastGate.snapshot()` 返回显示位置、服务端位置、未确认命令数和步态累计距离。
 
@@ -68,19 +68,21 @@
 
 视频设置随当前游客身份保存在服务器，登录时恢复。流畅、均衡和高清使用固定档位。只有「自动」根据浏览器的渲染帧间隔逐档调节，连续三个帧间隔达到 90 ms 时直接降到最低档，帧率稳定后再逐档恢复。各细项选为「自动」时采用当前档位的值，手选细项优先。网络延迟在 HUD 中显示，联机移动以 30 Hz 模拟步运行。
 
-可用 [流畅模式](https://douluo.mryunqi.com/?quality=low) 临时选中手动低档，直到在设置中修改。用 `eastGate.snapshot()` 查看 `gpu`、`quality`、`renderSize` 和 `renderFeatures`。浏览器隐藏 GPU 信息时，`gpu.renderer` 只会显示通用名称。
+打开流畅模式（`/?quality=low`）会临时选中手动低档，直到在设置中修改。用 `eastGate.snapshot()` 查看 `gpu`、`quality`、`renderSize` 和 `renderFeatures`。浏览器隐藏 GPU 信息时，`gpu.renderer` 只会显示通用名称。
 
-- [史莱克东驿道](https://douluo.mryunqi.com/?view=assets&asset=causeway) · [星斗大森林](https://douluo.mryunqi.com/?view=assets&asset=world-forest) · [星罗城](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo) · [星罗广场](https://douluo.mryunqi.com/?view=assets&asset=world-xingluo-square)
+- 史莱克东驿道（`/?view=assets&asset=causeway`） · 星斗大森林（`/?view=assets&asset=world-forest`） · 星罗城（`/?view=assets&asset=world-xingluo`） · 星罗广场（`/?view=assets&asset=world-xingluo-square`）
 - `assetLab.select(id)` 选择取景点，`assetLab.setView({ yaw, pitch, distance })` 调整弧度和距离，`assetLab.snapshot()` 返回入场地形中心、当前位置、地理块、草木和渲染数据。用 `assetLab.probeMove` 复验跨块及墙体，`assetLab.capture()` 截图。
+运行联机回归前，用 `DOULUO_URL` 指定测试网页，用 `DOULUO_WSS` 指定测试环境的 WebSocket 完整地址，例如 `wss://game.example.com/alpha/play`。
+
 - `apps/web/scripts/map-smoke.mjs` 检查地形、凹坑、风草与建筑。设 `DOULUO_VERIFY_CONTINENT=1` 和 `DOULUO_VERIFY_DISTRICTS=1` 检查大陆展区。设 `DOULUO_VERIFY_TRAVEL=1` 运行 `map-online-smoke.mjs`，从两个连接验证联机位置和服务端碰撞。
 - 设 `DOULUO_VERIFY_ATLAS_TRAVEL=1` 运行 `map-online-smoke.mjs`，验证全屏舆图连续传送、摇杆恢复和位置存档。
-- 设 `DOULUO_VERIFY_LANDMARKS=1` 回归新地标、重复进入和街区缓存。可直接打开[白虎公爵府展台](https://douluo.mryunqi.com/?view=assets&asset=world-white-tiger)。
-- 设 `DOULUO_VERIFY_ROADS=1` 检查舆图路线及[史莱克至星斗驿道展台](https://douluo.mryunqi.com/?view=assets&asset=east-trunk-road)。
-- 设 `DOULUO_VERIFY_HARBOR=1` 检查东阳港道坡度、甲板落脚、栏杆与[码头展台](https://douluo.mryunqi.com/?view=assets&asset=world-dongyang-harbor)。设 `DOULUO_VERIFY_TRAVEL=dongyang-harbor` 运行联机回归，也可[直接进入东阳港](https://douluo.mryunqi.com/?region=dongyang-harbor)。
-- 设 `DOULUO_VERIFY_MOUNTAINS=1` 检查峰脊高程和城堡地基，通过[昊天山道展台](https://douluo.mryunqi.com/?view=assets&asset=haotian-pass)巡看。
-- 设 `DOULUO_VERIFY_CASCADE=1` 检查沟床、潭岸和水幕时钟。设 `DOULUO_VERIFY_TRAVEL=haotian-falls` 运行联机回归。[飞瀑展台](https://douluo.mryunqi.com/?view=assets&asset=haotian-falls) · [联机前往](https://douluo.mryunqi.com/?region=haotian-falls)
-- 设 `DOULUO_VERIFY_NORTH=1` 检查极北雪线、驿道路基和峰脊。 [极北之地展台](https://douluo.mryunqi.com/?view=assets&asset=world-far-north) · [联机前往](https://douluo.mryunqi.com/?region=far-north)
+- 设 `DOULUO_VERIFY_LANDMARKS=1` 回归新地标、重复进入和街区缓存。可直接打开白虎公爵府展台（`/?view=assets&asset=world-white-tiger`）。
+- 设 `DOULUO_VERIFY_ROADS=1` 检查舆图路线及史莱克至星斗驿道展台（`/?view=assets&asset=east-trunk-road`）。
+- 设 `DOULUO_VERIFY_HARBOR=1` 检查东阳港道坡度、甲板落脚、栏杆与码头展台（`/?view=assets&asset=world-dongyang-harbor`）。设 `DOULUO_VERIFY_TRAVEL=dongyang-harbor` 运行联机回归，也可直接进入东阳港（`/?region=dongyang-harbor`）。
+- 设 `DOULUO_VERIFY_MOUNTAINS=1` 检查峰脊高程和城堡地基，通过昊天山道展台（`/?view=assets&asset=haotian-pass`）巡看。
+- 设 `DOULUO_VERIFY_CASCADE=1` 检查沟床、潭岸和水幕时钟。设 `DOULUO_VERIFY_TRAVEL=haotian-falls` 运行联机回归。飞瀑展台（`/?view=assets&asset=haotian-falls`） · 联机前往（`/?region=haotian-falls`）
+- 设 `DOULUO_VERIFY_NORTH=1` 检查极北雪线、驿道路基和峰脊。 极北之地展台（`/?view=assets&asset=world-far-north`） · 联机前往（`/?region=far-north`）
 
-[猎魂草场联机地形测试](https://douluo.mryunqi.com/?region=meadow&tools=terrain)可在出生点附近触发一次凹坑。服务端检验触发距离，只发 15 字节的事件 ID、厘米坐标和剩余时间。浏览器按位置和 ID 算种子，重建凹坑并在 8 秒后恢复。迟到的游客收到同一事件和剩余时间。运行 `terrain-online-smoke.mjs` 检查传播、迟到重放和恢复。
+猎魂草场联机地形测试（`/?region=meadow&tools=terrain`）可在出生点附近触发一次凹坑。服务端检验触发距离，只发 15 字节的事件 ID、厘米坐标和剩余时间。浏览器按位置和 ID 算种子，重建凹坑并在 8 秒后恢复。迟到的游客收到同一事件和剩余时间。运行 `terrain-online-smoke.mjs` 检查传播、迟到重放和恢复。
 
 星球另一侧目前可在舆图查看。实际行走范围覆盖四国大陆投影区。地形破坏的联机触发在猎魂草场开放。真机帧率和整球旅行待验证。

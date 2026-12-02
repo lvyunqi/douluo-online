@@ -1,6 +1,8 @@
 # 星斗林驿 · 斗罗试玩
 
-从 10 级魂士开始，在星斗林驿向守林人接取任务，入林击败雾鹿，吸收第一枚魂环。[单人试玩](https://douluo.mryunqi.com/?mode=training) · [多人试玩](https://douluo.mryunqi.com/?mode=online) · [资产实验室](https://douluo.mryunqi.com/asset-lab/) · [飞行实验](https://douluo.mryunqi.com/asset-lab/?view=flight)
+从 10 级魂士开始，在星斗林驿向守林人接取任务，入林击败雾鹿，吸收第一枚魂环。
+
+网页部署后的入口为单人试玩（`/?mode=training`）、多人试玩（`/?mode=online`）、资产实验室（`/asset-lab/`）和飞行实验（`/asset-lab/?view=flight`）。
 
 ## 本地运行
 

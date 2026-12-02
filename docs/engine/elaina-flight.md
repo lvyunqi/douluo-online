@@ -1,6 +1,6 @@
 # 伊蕾娜飞控研究
 
-2026-12-01。参考《魔女之旅》2.0.1，提交 `ac4066ca8b966129f6d16bb1227847d45d320c76`，与斗罗正式地图采用的修订一致。斗罗对照版本为 `f0c9c34`，飞行展台使用 WorldForge v0.1.0。[上游仓库](https://github.com/shoal-rat/majo-no-tabitabi/tree/ac4066ca8b966129f6d16bb1227847d45d320c76) · [斗罗飞行展台](https://douluo.mryunqi.com/asset-lab/?view=flight)
+2026-12-01。参考《魔女之旅》2.0.1，提交 `ac4066ca8b966129f6d16bb1227847d45d320c76`，与斗罗正式地图采用的修订一致。斗罗对照版本为 `f0c9c34`，飞行展台使用 WorldForge v0.1.0。[上游仓库](https://github.com/shoal-rat/majo-no-tabitabi/tree/ac4066ca8b966129f6d16bb1227847d45d320c76) · 斗罗飞行展台（`/asset-lab/?view=flight`）
 
 建议第一段可玩航线从草甸起飞，压低高度掠过花带，连续转弯进入湖面，再拉升越过岸边的树。先让玩家关掉速度表也能感到加速、转弯和离地。易碎物随后放在同一航线旁，专门验证正撞、擦过、两人同时撞和恢复。
 

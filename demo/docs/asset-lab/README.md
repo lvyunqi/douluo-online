@@ -18,16 +18,16 @@ npm run dev:lab -- --port 48179
 
 `npm run build:lab` 生成独立静态包 `artifacts/asset-lab/`，支持子路径托管。`npm run preview:lab -- --port 48179` 用于检查生产包。GitHub Actions 将它归档为 `engine-asset-lab`。实验室入口需要 WebGL2，Canvas 2D 精灵由实际游戏的 Canvas 绘图代码生成，再展示到 WebGL2 展台。实验室自身可独立运行。
 
-线上入口为 [斗罗资产实验室](https://douluo.mryunqi.com/asset-lab/)。网页工作流会构建资产实验室，并将它放入同一网页发布包的 `dist/asset-lab/`。斗罗网页服务直接从当前版本目录提供静态文件，发布与回滚会同时切换游戏网页和资产实验室。
+部署后的资产实验室入口为 `/asset-lab/`。网页工作流会构建资产实验室，并将它放入同一网页发布包的 `dist/asset-lab/`。斗罗网页服务直接从当前版本目录提供静态文件，发布与回滚会同时切换游戏网页和资产实验室。
 
 ## 技术覆盖
 
 | 能力 | 在哪里检查 | 配方或运行模块 |
 | --- | --- | --- |
-| 3D 素体、换装、捏脸、动态表情、37 关节和局部高斯补笔 | [手绘卡通角色展品](https://douluo.mryunqi.com/asset-lab/?asset=avatar-modular) | `avatar.ts`、`apps/web/src/avatar/`、`content/avatar-wardrobe.json` |
-| 65 关节驱动斗罗素体，可切换原版与伊蕾娜动作 | [斗罗素体 · Painted Valley 骨架](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley) | `avatar.ts`、`elaina-retarget.ts`、`apps/web/src/avatar/valley-rig.ts` |
-| 女角色慢走到跑步的平滑切换、跳跃和台阶落脚 | [走跑与落脚](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley-gait) | `avatar-gait.ts`、`apps/web/src/avatar/valley-gait.ts`、`apps/web/src/avatar/valley-locomotion.ts` |
-| 原版骨架、动作库和交叉淡入淡出 | [Painted Valley](https://douluo.mryunqi.com/asset-lab/?asset=painted-valley-rig) 的 65 关节与 33 段动作，[Raea 机器人示例](https://douluo.mryunqi.com/asset-lab/?asset=raea-robot-rig) 的 43 关节与 14 段动作 | `reference-motion.ts`、`assets/motion/` |
+| 3D 素体、换装、捏脸、动态表情、37 关节和局部高斯补笔 | 手绘卡通角色展品（`/asset-lab/?asset=avatar-modular`） | `avatar.ts`、`apps/web/src/avatar/`、`content/avatar-wardrobe.json` |
+| 65 关节驱动斗罗素体，可切换原版与伊蕾娜动作 | 斗罗素体 · Painted Valley 骨架（`/asset-lab/?asset=avatar-valley`） | `avatar.ts`、`elaina-retarget.ts`、`apps/web/src/avatar/valley-rig.ts` |
+| 女角色慢走到跑步的平滑切换、跳跃和台阶落脚 | 走跑与落脚（`/asset-lab/?asset=avatar-valley-gait`） | `avatar-gait.ts`、`apps/web/src/avatar/valley-gait.ts`、`apps/web/src/avatar/valley-locomotion.ts` |
+| 原版骨架、动作库和交叉淡入淡出 | Painted Valley（`/asset-lab/?asset=painted-valley-rig`）的 65 关节与 33 段动作，Raea 机器人示例（`/asset-lab/?asset=raea-robot-rig`）的 43 关节与 14 段动作 | `reference-motion.ts`、`assets/motion/` |
 | 男女角色、PNG 皮肤、GPU 蒙皮、两段腿部 IK、足底接触、发尾和衣摆 | `hero-female`、`hero-male`，切换待机、行走、奔跑、跳跃、挥击和表面模式 | `hero.ts`、`hero-rig.ts`、`hero-surface.ts`、`hero-motion.ts`、`hero-model.ts`、`hero-splats.ts`、`locomotion.ts` |
 | 骨骼与装备挂点 | `hero-rig`，查看运行时关节线和左右手、头顶、背部、双脚挂点 | `HeroMotion.writeBoneSegments`、`HeroMotion.socketMatrix` |
 | NPC、魂兽、柔性链 | `npc-guide`、`beast-mist-deer`，调节鹿角和尾部的扰动 | `forest-art.ts`、`mist-deer.ts`、`secondary-motion.ts`、`strand-splats.ts` |

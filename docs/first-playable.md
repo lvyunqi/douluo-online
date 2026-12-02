@@ -45,7 +45,7 @@
 
 这些数值是验收目标。每次试玩附提交号、内容版本、设备、画质、固定路线及实测结果。手机由项目维护者在域名上操作，开发端用相同种子和输入回放定位问题。[手机性能预算](mobile-rendering-budgets.md)
 
-Rust 格式检查、构建、测试与可执行基准全部在 GitHub Actions 完成。正式版新增自己的路径触发，浏览器完整试玩回归在本地运行。本机取同一提交的 CI 成品，发布到业务机 `/www/wwwroot/game/douluo-online`。网页从 `https://douluo.mryunqi.com/` 根路径进入，使用 `127.0.0.1:6677`，联机服务经 `dapi.mryunqi.com` 接入 `127.0.0.1:7788`。
+Rust 格式检查、构建、测试与可执行基准全部在 GitHub Actions 完成。正式版新增自己的路径触发，浏览器完整试玩回归在本地运行。本机取同一提交的 CI 成品，发布到业务机 `/www/wwwroot/game/douluo-online`。网页入口位于部署域名的根路径，由 `127.0.0.1:6677` 提供。联机入口 `/alpha/play` 由 `127.0.0.1:7788` 提供。[部署教程](world-cluster.md)
 
 ## 地图展台
 

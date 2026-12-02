@@ -1,6 +1,6 @@
 # 斗罗联机服务多节点部署
 
-以下以两台 Ubuntu 业务机为例。正式域名保持 `douluo.mryunqi.com` 和 `dapi.mryunqi.com`。网页继续由 A 提供，游戏连接可经 A 或 B 进入同一个世界。A 先启动时会先取得主节点租约，任期失效后 B 可以接管。
+以下以两台 Ubuntu 业务机为例。网页域名用 `game.example.com` 表示，联机 API 域名用 `api.example.com` 表示。网页由 A 提供，游戏连接可经 A 或 B 进入同一个世界。A 先启动时会先取得主节点租约，任期失效后 B 可以接管。
 
 只部署一台机器时，保留现有 `DOULUO_DATABASE_URL` 和本机监听即可，参见[单机发布](deployment-local.md)。
 
@@ -9,7 +9,7 @@
 | A，现有业务机 | `10.20.0.11` | `127.0.0.1:7788` | `10.20.0.11:7790` | `api-origin-a.example.net` |
 | B，备用业务机 | `10.20.0.12` | `127.0.0.1:7788` | `10.20.0.12:7790` | `api-origin-b.example.net` |
 
-下文替换私网 IP、源站域名和 SSH 目标。节点私网用 RFC 1918 IPv4 或 IPv6 ULA，可通过 WireGuard 等方式互通。两台机的公网入口都走 HTTPS，私网 `7790` 仅放行节点互访，数据库端口仅开放给实际需要访问的机器。
+文中的域名、私网 IP 和 SSH 目标均为示例，部署时替换为自己的值。节点私网用 RFC 1918 IPv4 或 IPv6 ULA，可通过 WireGuard 等方式互通。两台机的公网入口都走 HTTPS，私网 `7790` 仅放行节点互访，数据库端口仅开放给实际需要访问的机器。
 
 ## 1. 准备共享 PostgreSQL
 
@@ -104,7 +104,7 @@ server {
 }
 ```
 
-在每台机器上处理 API 源站域名的 **HTTPS server 块**中加入以下规则。A 已有 `dapi.mryunqi.com` 的反代时，将这几条规则合入其 API 配置。为 CDN 实际使用的回源域名设置匹配的 `server_name` 和证书。
+在每台机器上处理 API 源站域名的 **HTTPS server 块**中加入以下规则。A 已有 API 反代时，将这几条规则合入其配置。为 CDN 实际使用的回源域名设置匹配的 `server_name` 和证书。
 
 ```nginx
 location ^~ /alpha/internal/ { return 404; }
@@ -192,7 +192,7 @@ B 本机 `/alpha/ready` 应返回 `200`。第二条请求未带令牌，应返�
 
 ## 5. 配置 CDN 回源
 
-在 CDN 的 `dapi.mryunqi.com` 源站组加入 A 和 B 的 **HTTPS API 源站**。先逐台检查源站的证书、可用性与内部路由拦截，再启用轮询。
+在 CDN 的 `api.example.com` 源站组加入 A 和 B 的 **HTTPS API 源站**。先逐台检查源站的证书、可用性与内部路由拦截，再启用轮询。
 
 ```bash
 # 将两个域名换成实际源站域名。从可访问源站的管理机执行。
@@ -211,9 +211,11 @@ done
 | 健康探测 | 每个源站单独探测 `GET /alpha/ready`，仅 `200` 判健康。可用较短的探测间隔，例如 5 秒、连续 2 次失败摘除，按供应商支持的设置调整。 |
 | WebSocket | `/alpha/play` 开启 WebSocket 升级。源站连接确立后，直到断开都使用该入口。 |
 | 缓存 | `/alpha/ready` 与 `/alpha/play` 走缓存旁路。 |
-| 网页源站 | `douluo.mryunqi.com` 保持现有配置。 |
+| 网页源站 | `game.example.com` 的静态资源回源 A。网页入口的 `/alpha/play` 接到同一个 API 源站组。 |
 
-`/health` 用于进程检查。CDN 用 `/alpha/ready` 判断游戏入口是否可用。备用节点定时检查当前主节点，CDN 读取最近的一次检查结果。完成配置后打开正式网页，在浏览器开发者工具的网络面板确认 `wss://dapi.mryunqi.com/alpha/play` 完成升级并能正常进入游戏。
+自建部署时，浏览器默认从网页域名连接 `/alpha/play`。可在 CDN 上给网页域名加一条路径回源规则，把这个路径路由到 API 源站组。完成配置后打开游戏，在浏览器开发者工具的网络面板确认 WebSocket 返回 `101` 并能正常进入游戏。
+
+`/health` 用于进程检查。CDN 用 `/alpha/ready` 判断游戏入口是否可用。备用节点定时检查当前主节点，CDN 读取最近的一次检查结果。
 
 ## 6. 验收接管
 
