@@ -171,7 +171,12 @@ pub(super) struct Strike {
 
 impl Strike {
     pub(super) fn apply(self, fighter: &mut Fighter, point: Point, now: u64, nav: &Navigation) {
-        let Self { action, from, to, pulse } = self;
+        let Self {
+            action,
+            from,
+            to,
+            pulse,
+        } = self;
         let spec = action.skill.spec();
         let inside = if action.skill == Roar {
             within(point, from, spec.reach) && facing(point, from, to, 0.5)
