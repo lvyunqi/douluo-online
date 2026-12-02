@@ -78,6 +78,8 @@ struct Cast {
 
 pub(crate) struct Fighter {
     stats: profile::Stats,
+    elements: [profile::ElementStat;9],
+    last_combat_tick: Option<u64>,
     last_request: u16,
     active: bool,
     hp: u32,
@@ -95,18 +97,21 @@ impl Default for Fighter {
 
 impl Fighter {
     pub(crate) fn with_stats(stats: profile::Stats) -> Self {
-        Self::with_vitals(stats, stats.max_hp_centi, stats.max_sp_centi)
+        Self::with_vitals(stats, stats.max_hp_centi, stats.max_sp_centi,profile::elements(&[]))
     }
 
     pub(crate) fn with_vitals(
         stats: profile::Stats,
         hp_centi: i64,
         sp_centi: i64,
+        elements: [profile::ElementStat;9],
     ) -> Self {
         Self {
             hp: hp_centi.clamp(0, stats.max_hp_centi) as u32,
             sp: sp_centi.clamp(0, stats.max_sp_centi) as u32,
             stats,
+            elements,
+            last_combat_tick: None,
             last_request: 0,
             active: false,
             cooldowns: [0; 2],
@@ -129,9 +134,7 @@ impl Fighter {
         (self.hp, self.sp)
     }
 
-    pub(crate) fn vital_limits(&self) -> (i64, i64) {
-        (self.stats.max_hp_centi, self.stats.max_sp_centi)
-    }
+
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -261,16 +264,26 @@ impl Trial {
         nav: &Navigation,
     ) -> Update {
         let active = within(point, self.center, TRIAL_RADIUS);
-        if !active && !fighter.active {
+        let before = self.view(fighter);
+        if fighter.hp == 0 && fighter.down_until == 0 {
+            fighter.down_until = self.tick + TRAINING_RECOVERY;
+        }
+        if self.tick.is_multiple_of(30) && fighter.down_until == 0 {
+            let in_combat = fighter.last_combat_tick.is_some_and(|t| self.tick.saturating_sub(t) < 240);
+            let regen = if in_combat { fighter.stats.hp_regen_combat_centi_per_second } else { fighter.stats.hp_regen_rest_centi_per_second };
+            fighter.hp = (fighter.hp + regen as u32).min(fighter.stats.max_hp_centi as u32);
+            fighter.sp = (fighter.sp + fighter.stats.sp_regen_centi_per_second as u32).min(fighter.stats.max_sp_centi as u32);
+        }
+        if !active && !fighter.active && fighter.down_until == 0 {
             return Update {
                 changed: false,
                 defeated: false,
             };
         }
-        let before = self.view(fighter);
         let mut defeated = false;
         fighter.active = active;
-        if !fighter.active || (fighter.down_until != 0 && self.tick >= fighter.down_until) {
+        if !fighter.active { fighter.cast = None; }
+        if fighter.down_until != 0 && self.tick >= fighter.down_until {
             fighter.hp = fighter.stats.max_hp_centi as u32;
             fighter.sp = fighter.stats.max_sp_centi as u32;
             fighter.cast = None;
@@ -278,19 +291,17 @@ impl Trial {
         }
         if fighter.active && grounded && fighter.down_until == 0 {
             if beast_strikes && self.can_hit(point, BEAST_REACH, nav) {
+                fighter.last_combat_tick = Some(self.tick);
                 fighter.hp = fighter.hp.saturating_sub(damage(
                     9_500,
                     10_000,
                     fighter.stats.physical_defense_centi,
-                    1,
+                    i64::from(fighter.stats.level),
                 ));
                 if fighter.hp == 0 {
                     fighter.down_until = self.tick + TRAINING_RECOVERY;
                     fighter.cast = None;
                 }
-            }
-            if self.tick.is_multiple_of(30) && fighter.down_until == 0 {
-                fighter.sp = (fighter.sp + 450).min(fighter.stats.max_sp_centi as u32);
             }
         }
         if let Some(cast) = fighter.cast {
@@ -302,9 +313,13 @@ impl Trial {
                         None => (fighter.stats.physical_attack_centi, 2_500),
                         Some(_) => (fighter.stats.soul_attack_centi, 1_800),
                     };
-                    self.hp =
-                        self.hp
-                            .saturating_sub(damage(power, skill.coefficient_bps, defense, 1));
+                    let bonus = skill.element.map_or(0, |e| fighter.elements[e as usize - 1].damage_bps);
+                    let power = (power * (10_000 + bonus) + 5_000) / 10_000;
+                    let mut hit = i64::from(damage(power,skill.coefficient_bps,defense,1));
+                    if rand::random_range(0..10_000_i64) < fighter.stats.crit_bps {
+                        hit = (hit * fighter.stats.crit_multiplier_bps + 5_000) / 10_000;
+                    }
+                    self.hp = self.hp.saturating_sub(hit as u32);
                     self.hit = (self.hit.wrapping_add(2) & !1) | u16::from(cast.slot);
                     if self.hp == 0 {
                         self.telegraph = 0;
@@ -362,7 +377,11 @@ impl Trial {
                     OUT_OF_RANGE
                 } else {
                     fighter.sp -= cost;
-                    fighter.cooldowns[index] = self.tick + skill.cooldown;
+                    fighter.last_combat_tick = Some(self.tick);
+                    let cooldown = if index == 0 {
+                        (skill.cooldown * 10_000 + fighter.stats.attack_speed_bps as u64 / 2) / fighter.stats.attack_speed_bps as u64
+                    } else { skill.cooldown };
+                    fighter.cooldowns[index] = self.tick + cooldown;
                     fighter.cast = Some(Cast {
                         slot,
                         impact: self.tick + skill.windup,

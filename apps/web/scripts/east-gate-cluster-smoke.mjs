@@ -97,6 +97,7 @@ try {
   }, 200, session)).json();
   assert.equal(id, reconnected.id);
   await until(() => reconnected.closed, "forwarded guest loses access after claim");
+  await account("b", "characters/awaken", {}, 200, session);
   const { secret } = await (await account("a", "characters/play-ticket", {}, 200, session)).json();
   const member = await connect(`ws://${addresses.a}/alpha/play`, undefined, Buffer.from(secret, "hex"), 14);
   assert.equal(member.id, id);

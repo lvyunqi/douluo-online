@@ -41,14 +41,8 @@ pub(crate) struct Ticket {
     pub credential: [u8; 32],
 }
 
-pub(crate) struct SoulRingReward {
-    pub(crate) event_id: [u8; 16],
-    pub(crate) ring_slot: i16,
-    pub(crate) years: i32,
-    pub(crate) beast_id: String,
-}
-
 pub(crate) struct CombatProfile {
+    pub(crate) elements: [profile::ElementStat;9],
     pub(crate) stats: profile::Stats,
     pub(crate) current_hp_centi: i64,
     pub(crate) current_sp_centi: i64,
@@ -188,11 +182,18 @@ impl Store {
              WHERE g.player_id=$1 AND g.level IS NOT NULL",
             &[&id],
         ).await.map_err(|_| "combat profile")?;
+        if row.is_none() { return Ok(None); }
+        let elements = self.connection().await?.query(
+            "SELECT element,sum(damage_bps),sum(resistance_bps) FROM east_gate_element_modifier WHERE player_id=$1 GROUP BY element",
+            &[&id],
+        ).await.map_err(|_| "combat elements")?;
+        let totals: Vec<_> = elements.iter().map(|r| (r.get(0),r.get(1),r.get(2))).collect();
         row.map(|row| {
             let points: Vec<i16> = row.get(1);
             let points = points.try_into().map_err(|_| "invalid combat attributes")?;
             let stats = profile::derive_with_affinity(row.get(0), points, row.get(2));
             Ok(CombatProfile {
+                elements: profile::elements(&totals),
                 current_hp_centi: row.get::<_, Option<i64>>(3)
                     .unwrap_or(stats.max_hp_centi).min(stats.max_hp_centi),
                 current_sp_centi: row.get::<_, Option<i64>>(4)
@@ -207,21 +208,18 @@ impl Store {
         &self,
         id: i32,
         revision: i64,
-        hp_centi: u32,
-        max_hp_centi: i64,
-        sp_centi: u32,
-        max_sp_centi: i64,
+        vitals: (u32,u32),
         epoch: Option<i64>,
     ) -> Result<bool, String> {
         self.connection().await?.execute(
             "UPDATE east_gate_player_growth SET
-                current_hp_centi=LEAST($3,$4),current_sp_centi=LEAST($5,$6),resource_revision=$2
+                current_hp_centi=$3,current_sp_centi=$4,resource_revision=$2
              WHERE player_id=$1 AND resource_revision<$2
-               AND ($7::bigint IS NULL OR EXISTS (
+               AND ($5::bigint IS NULL OR EXISTS (
                    SELECT 1 FROM east_gate_world_lease lease
-                   WHERE lease.world AND lease.epoch=$7 AND lease.expires_at>clock_timestamp()
+                   WHERE lease.world AND lease.epoch=$5 AND lease.expires_at>clock_timestamp() FOR SHARE
                ))",
-            &[&id,&revision,&i64::from(hp_centi),&max_hp_centi,&i64::from(sp_centi),&max_sp_centi,&epoch],
+            &[&id,&revision,&i64::from(vitals.0),&i64::from(vitals.1),&epoch],
         ).await.map(|updated| updated == 1).map_err(|_| "combat resource save".into())
     }
 
@@ -244,29 +242,6 @@ impl Store {
             let level = row.get(0);
             Ok(profile::derive_with_affinity(level, points, row.get(2)))
         }).transpose()
-    }
-
-    pub async fn drop_training_soul_ring(
-        &self,
-        id: i32,
-        event_id: &[u8; 16],
-        epoch: Option<i64>,
-    ) -> Result<Option<SoulRingReward>, String> {
-        let row = self.connection().await?.query_opt(
-            "SELECT event_id,ring_slot,years,beast_id
-             FROM east_gate_drop_training_soul_ring($1,$2,$3)",
-            &[&id, &&event_id[..], &epoch],
-        ).await.map_err(|_| "soul ring reward")?;
-        row.map(|row| {
-            let raw: Vec<u8> = row.get(0);
-            let event_id = raw.try_into().map_err(|_| "invalid soul ring reward")?;
-            Ok(SoulRingReward {
-                event_id,
-                ring_slot: row.get(1),
-                years: row.get(2),
-                beast_id: row.get(3),
-            })
-        }).transpose().map_err(str::to_owned)
     }
 
     pub async fn absorb_training_soul_ring(
@@ -452,7 +427,7 @@ mod tests {
 
         let experience_event = random::<[u8; 16]>();
         let gate_stats = store.award_experience(
-            player_id,&experience_event,"test.training",1_000,None,
+            player_id,&experience_event,"training-meadow-wind-spirit-rabbit",1_000,None,
         ).await.unwrap().unwrap();
         assert_eq!(gate_stats.max_hp_centi, 98_000);
         let gate = db.query_one(
@@ -462,16 +437,13 @@ mod tests {
         assert_eq!(gate.get::<_,i16>(0),10);
         assert_eq!(gate.get::<_,i32>(1),0);
         assert_eq!(gate.get::<_,i64>(2),1);
-        let ring_event = random::<[u8; 16]>();
-        let reward = store.drop_training_soul_ring(player_id,&ring_event,None)
-            .await.unwrap().unwrap();
-        assert_eq!(reward.ring_slot,1);
-        assert_eq!(reward.years,10);
-        assert!(!store.absorb_training_soul_ring(account,&session,&reward.event_id,0)
+        let replay = store.award_experience(player_id,&experience_event,"training-meadow-wind-spirit-rabbit",1_000,None).await.unwrap().unwrap();
+        assert_eq!(replay.max_hp_centi,gate_stats.max_hp_centi);
+        assert!(!store.absorb_training_soul_ring(account,&session,&experience_event,0)
             .await.unwrap());
-        assert!(store.absorb_training_soul_ring(account,&session,&reward.event_id,1)
+        assert!(store.absorb_training_soul_ring(account,&session,&experience_event,1)
             .await.unwrap());
-        assert!(!store.absorb_training_soul_ring(account,&session,&reward.event_id,2)
+        assert!(!store.absorb_training_soul_ring(account,&session,&experience_event,2)
             .await.unwrap());
 
         let ring_count: i64 = db.query_one(
@@ -481,14 +453,42 @@ mod tests {
         assert_eq!(ring_count,1);
         let next_event = random::<[u8; 16]>();
         let advanced = store.award_experience(
-            player_id,&next_event,"test.training",1_000,None,
+            player_id,&next_event,"training-meadow-wind-spirit-rabbit",1_000,None,
         ).await.unwrap().unwrap();
         assert_eq!(advanced.max_hp_centi,105_000);
+
+        // Exercise both complete progressions, including the delayed ninth ring at 99.
+        for delayed in [false,true] {
+            db.execute("DELETE FROM east_gate_player_soul_ring WHERE player_id=$1",&[&player_id]).await.unwrap();
+            db.execute("DELETE FROM east_gate_divine_trial WHERE player_id=$1",&[&player_id]).await.unwrap();
+            db.execute("UPDATE east_gate_player_growth SET level=1,xp_into_level=0,spiritual_seals=0 WHERE player_id=$1",&[&player_id]).await.unwrap();
+            let cap: i16 = if delayed { 20 } else { 10 };
+            db.execute("UPDATE east_gate_player_martial_soul SET unringed_level_cap=$2 WHERE player_id=$1",&[&player_id,&cap]).await.unwrap();
+            for ring in 1..=if delayed {8} else {9} {
+                let event = random::<[u8;16]>();
+                let stats = store.award_experience(player_id,&event,"training-meadow-wind-spirit-rabbit",1_000_000,None).await.unwrap().unwrap();
+                assert_eq!(stats.level,10*(ring+i16::from(delayed)));
+                let revision:i64 = db.query_one("SELECT revision FROM east_gate_player_growth WHERE player_id=$1",&[&player_id]).await.unwrap().get(0);
+                assert!(store.absorb_training_soul_ring(account,&session,&event,revision).await.unwrap());
+            }
+            for gate in [99_i32,109,119,129,139,149] {
+                let event = random::<[u8;16]>();
+                let stats = store.award_experience(player_id,&event,"test.trial",1_000_000,None).await.unwrap().unwrap();
+                assert_eq!(i32::from(stats.level),gate);
+                for _ in 0..2 {
+                    let granted:bool = db.query_one("SELECT east_gate_complete_divine_trial($1,$2,$3,NULL)",&[&player_id,&&event[..],&gate]).await.unwrap().get(0);
+                    assert!(granted);
+                }
+            }
+            let capped = store.award_experience(player_id,&random(),"test.trial",1_000_000,None).await.unwrap().unwrap();
+            assert_eq!(capped.level,150);
+        }
 
         db.execute("DELETE FROM east_gate_player_growth WHERE player_id=$1",&[&player_id])
             .await.unwrap();
         db.execute("DELETE FROM east_gate_guest WHERE id=$1",&[&player_id])
             .await.unwrap();
+        db.execute("DELETE FROM east_gate_session WHERE account_id=$1",&[&account]).await.unwrap();
         db.execute("DELETE FROM east_gate_account WHERE id=$1",&[&account])
             .await.unwrap();
     }

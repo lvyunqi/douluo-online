@@ -72,11 +72,11 @@ impl Element {
     ];
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 pub(crate) struct ElementStat {
     element: Element,
-    damage_bps: i64,
-    resistance_bps: i64,
+    pub(crate) damage_bps: i64,
+    pub(crate) resistance_bps: i64,
 }
 
 pub(crate) fn elements(totals: &[(i16, i64, i64)]) -> [ElementStat; 9] {
@@ -96,6 +96,7 @@ pub(crate) fn elements(totals: &[(i16, i64, i64)]) -> [ElementStat; 9] {
 
 #[derive(Clone, Copy, Serialize)]
 pub(crate) struct Stats {
+    pub(crate) level: i16,
     pub(crate) primary_eighths: [i64; 5],
     pub(crate) max_hp_centi: i64,
     pub(crate) max_sp_centi: i64,
@@ -131,6 +132,7 @@ pub(crate) fn derive_with_affinity(
         raw.map(|n| n.min(100) * 40 + (n - 100).clamp(0, 200) * 24 + (n - 300).max(0) * 12);
     let max_hp_centi = (500 + 35 * l) * 100 + (1000 * vit + 300 * wil + 20) / 40;
     Stats {
+        level,
         primary_eighths: raw.map(|n| n * 8),
         max_hp_centi,
         max_sp_centi: (100 + 3 * l) * 100 + (300 * spi + 200 * wil + 20) / 40,

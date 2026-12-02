@@ -507,7 +507,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                         &map.navigation,
                     );
                     combat_changed |= update.changed;
-                    if update.defeated {
+                    if update.defeated && player.combat_persistent {
                         defeated_players.push(*player_id);
                     }
                 }
@@ -521,12 +521,11 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                                 player.combat_resource_revision.saturating_add(1);
                             let revision = player.combat_resource_revision;
                             player.combat_pending_revision = Some(revision);
-                            let limits = fighter.vital_limits();
+
                             resource_saves.push((
                                 *player_id,
                                 revision,
                                 vitals,
-                                limits,
                             ));
                         }
                     }
@@ -550,19 +549,15 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                 publish.send_replace(frame);
             }
             drop(room);
-            for (player_id, revision, vitals, limits) in resource_saves {
+            for (player_id, revision, vitals) in resource_saves {
                 let db = Arc::clone(&growth_db);
                 let world = Arc::clone(&growth_world);
-                let epoch = epoch;
                 tokio::spawn(async move {
                     let saved = db
                         .save_combat_resources(
                             player_id,
                             revision,
-                            vitals.0,
-                            limits.0,
-                            vitals.1,
-                            limits.1,
+                            vitals,
                             epoch,
                         )
                         .await
@@ -582,7 +577,6 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                 let db = Arc::clone(&growth_db);
                 let world = Arc::clone(&growth_world);
                 let updates = growth_updates.clone();
-                let epoch = epoch;
                 let event_id = rand::random::<[u8; 16]>();
                 tokio::spawn(async move {
                     if let Ok(Some(stats)) = db
@@ -595,10 +589,6 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                         )
                         .await
                     {
-                        let ring_event_id = rand::random::<[u8; 16]>();
-                        let _ = db
-                            .drop_training_soul_ring(player_id, &ring_event_id, epoch)
-                            .await;
                         let changed = {
                             let mut room = world.lock().unwrap();
                             room.players
@@ -1025,6 +1015,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                                 }
                             }
                             [combat::OPCODE, 2] if sequenced => {
+                                if realm.room.lock().unwrap().players.get(&id).is_some_and(|p| p.fighter.is_some()) { continue; }
                                 let profile = match realm.db.loaded_combat_profile(id).await {
                                     Ok(profile) => profile,
                                     Err(_) => continue,
@@ -1039,6 +1030,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                                             profile.stats,
                                             profile.current_hp_centi,
                                             profile.current_sp_centi,
+                                            profile.elements,
                                         ),
                                     ));
                                     if let Some(profile) = profile {
@@ -1161,6 +1153,14 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         room.dirty = true;
         room.players.remove(&id).unwrap()
     };
+    if let Some(fighter) = &player.fighter {
+        let vitals = fighter.vitals();
+        if player.combat_persistent && (player.combat_pending_revision.is_some() || player.combat_saved_vitals != Some(vitals)) {
+            if realm.db.save_combat_resources(id, player.combat_resource_revision + 1, vitals, realm.epoch).await.is_err() {
+                eprintln!("east-gate: final combat resource save unavailable");
+            }
+        }
+    }
     let final_position = player.position_for_save();
     if final_position != saved && !save_position(&realm.db, id, final_position, realm.epoch).await {
         eprintln!("east-gate: guest position save unavailable");

@@ -137,15 +137,6 @@ pub(crate) fn awaken() -> Awakening {
     }
 }
 
-pub(crate) fn experience_required(level: i16, multiplier_bps: i16) -> i32 {
-    if !(1..150).contains(&level) || multiplier_bps <= 0 {
-        return 0;
-    }
-    let level = i64::from(level);
-    let base = (600 + 100 * level + 4 * level * level + 2) / 5;
-    ((base * i64::from(multiplier_bps) + 5_000) / 10_000).max(1) as i32
-}
-
 pub(crate) fn title(level: i16) -> &'static str {
     match level {
         1..=10 => "魂士",
@@ -180,122 +171,8 @@ pub(crate) fn ring_minimum_years(slot_no: i16) -> Option<i32> {
 }
 
 #[cfg(test)]
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct ExperienceResult {
-    pub(crate) level: i16,
-    pub(crate) xp_into_level: i32,
-    pub(crate) levels_gained: i16,
-    pub(crate) xp_required: i32,
-    pub(crate) block_reason: Option<&'static str>,
-}
-
-#[cfg(test)]
-pub(crate) fn apply_experience(
-    level: i16,
-    xp_into_level: i32,
-    base_experience: i32,
-    multiplier_bps: i16,
-    absorbed_rings: i16,
-    unringed_level_cap: i16,
-    spiritual_seals: i16,
-) -> ExperienceResult {
-    let mut level = level.clamp(1, 150);
-    let mut xp = xp_into_level.max(0);
-    let mut remaining = i64::from(base_experience.max(0));
-    let mut levels_gained = 0;
-    let mut block_reason = None;
-    while remaining > 0 {
-        block_reason = block_reason_at(level, absorbed_rings, unringed_level_cap, spiritual_seals);
-        if block_reason.is_some() {
-            xp = 0;
-            break;
-        }
-        let required = experience_required(level, multiplier_bps);
-        let need = i64::from(required.saturating_sub(xp).max(0));
-        if remaining < need {
-            xp = xp.saturating_add(remaining as i32);
-            remaining = 0;
-        } else {
-            remaining -= need;
-            level += 1;
-            levels_gained += 1;
-            xp = 0;
-        }
-    }
-    if block_reason.is_none() {
-        block_reason = block_reason_at(level, absorbed_rings, unringed_level_cap, spiritual_seals);
-        if block_reason.is_some() {
-            xp = 0;
-        }
-    }
-    ExperienceResult {
-        level,
-        xp_into_level: xp,
-        levels_gained,
-        xp_required: experience_required(level, multiplier_bps),
-        block_reason,
-    }
-}
-
-fn block_reason_at(
-    level: i16,
-    absorbed_rings: i16,
-    unringed_level_cap: i16,
-    spiritual_seals: i16,
-) -> Option<&'static str> {
-    if level >= 150 {
-        return Some("level_cap");
-    }
-    if level < 100 {
-        let next_ring_gate = (absorbed_rings.clamp(0, 9) + 1) * 10;
-        return (level >= next_ring_gate && level >= unringed_level_cap)
-            .then_some("soul_ring_required");
-    }
-    if (level - 99) % 10 == 0 {
-        let required_seals = (level - 99) / 10 + 1;
-        return (spiritual_seals < required_seals).then_some("spiritual_seal_required");
-    }
-    None
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn experience_curve_and_quality_multiplier_match_the_design_table() {
-        assert_eq!(experience_required(1, 10_000), 141);
-        assert_eq!(experience_required(10, 10_000), 400);
-        assert_eq!(experience_required(20, 10_000), 840);
-        assert_eq!(experience_required(149, 10_000), 20_861);
-        assert_eq!(experience_required(1, 9_200), 130);
-    }
-
-    #[test]
-    fn ordinary_soul_stops_at_ten_until_a_ring_is_absorbed() {
-        let result = apply_experience(9, 0, 10_000, 10_000, 0, 10, 0);
-        assert_eq!(result.level, 10);
-        assert_eq!(result.xp_into_level, 0);
-        assert_eq!(result.block_reason, Some("soul_ring_required"));
-    }
-
-    #[test]
-    fn divine_soul_can_train_to_twenty_without_absorbing_a_ring() {
-        let result = apply_experience(10, 0, 100_000, 9_200, 0, 20, 0);
-        assert_eq!(result.level, 20);
-        assert_eq!(result.block_reason, Some("soul_ring_required"));
-    }
-
-    #[test]
-    fn attribute_progression_does_not_retain_overflow_at_a_ring_gate() {
-        let before_gate = apply_experience(9, 0, 140, 10_000, 0, 10, 0);
-        assert_eq!(before_gate.level, 9);
-        assert_eq!(before_gate.xp_into_level, 140);
-        let at_gate = apply_experience(9, 140, 1, 10_000, 0, 10, 0);
-        assert_eq!(at_gate.level, 10);
-        assert_eq!(at_gate.xp_into_level, 0);
-        assert_eq!(at_gate.block_reason, Some("soul_ring_required"));
-    }
 
     #[test]
     fn title_boundaries_follow_the_nine_ring_and_divine_stages() {

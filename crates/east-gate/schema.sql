@@ -96,8 +96,7 @@ CREATE TABLE IF NOT EXISTS east_gate_player_growth (
     CHECK (array_position(points, NULL) IS NULL AND 0 <= ALL(points)),
     CHECK (points[1]+points[2]+points[3]+points[4]+points[5] <= 4*(COALESCE(level, 1)-1)),
     CHECK (level IS NOT NULL OR (xp_into_level = 0 AND current_hp_centi IS NULL AND current_sp_centi IS NULL)),
-    CHECK ((level IS NULL) = (awakening_event_id IS NULL)),
-    CHECK ((level IS NULL) = (awakening_rules_version IS NULL))
+    CHECK (awakening_event_id IS NULL OR level IS NOT NULL)
 );
 
 ALTER TABLE east_gate_player_growth
@@ -108,23 +107,6 @@ ALTER TABLE east_gate_player_growth
     ADD COLUMN IF NOT EXISTS resource_revision bigint NOT NULL DEFAULT 0 CHECK (resource_revision >= 0),
     ADD COLUMN IF NOT EXISTS awakening_event_id bytea UNIQUE CHECK (awakening_event_id IS NULL OR octet_length(awakening_event_id) = 16),
     ADD COLUMN IF NOT EXISTS awakening_rules_version smallint;
-
-DO $$ BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'east_gate_growth_awakening_event_matches_level'
-    ) THEN
-        ALTER TABLE east_gate_player_growth
-            ADD CONSTRAINT east_gate_growth_awakening_event_matches_level
-            CHECK ((level IS NULL) = (awakening_event_id IS NULL));
-    END IF;
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'east_gate_growth_awakening_version_matches_level'
-    ) THEN
-        ALTER TABLE east_gate_player_growth
-            ADD CONSTRAINT east_gate_growth_awakening_version_matches_level
-            CHECK ((level IS NULL) = (awakening_rules_version IS NULL));
-    END IF;
-END $$;
 
 CREATE TABLE IF NOT EXISTS east_gate_player_martial_soul (
     player_id integer NOT NULL REFERENCES east_gate_player_growth(player_id) ON DELETE CASCADE,
@@ -152,13 +134,14 @@ CREATE TABLE IF NOT EXISTS east_gate_player_soul_ring (
     element smallint CHECK (element BETWEEN 1 AND 9),
     first_skill_id text NOT NULL,
     second_skill_id text,
+    absorbed_level smallint NOT NULL CHECK (absorbed_level BETWEEN 10 AND 150),
     absorbed_at timestamptz NOT NULL DEFAULT now(),
     source_event_id text NOT NULL,
     PRIMARY KEY (player_id, weapon_slot, ring_slot),
     UNIQUE (player_id, source_event_id),
     FOREIGN KEY (player_id, weapon_slot)
         REFERENCES east_gate_player_martial_soul(player_id, slot_no) ON DELETE CASCADE,
-    CHECK (years < 100_000 OR second_skill_id IS NOT NULL)
+    CHECK (years < 100000 OR second_skill_id IS NOT NULL)
 );
 
 CREATE TABLE IF NOT EXISTS east_gate_player_soul_ring_reward (
@@ -175,6 +158,18 @@ CREATE TABLE IF NOT EXISTS east_gate_player_soul_ring_reward (
     UNIQUE (player_id, weapon_slot, ring_slot)
 );
 
+-- A divine soul can take its first ring from 10, or postpone it until 20.
+CREATE OR REPLACE FUNCTION east_gate_ring_gate(p_next integer, p_first_level integer)
+RETURNS integer IMMUTABLE LANGUAGE sql AS $$
+    SELECT least(99, 10 * (p_next + CASE WHEN p_first_level >= 20 THEN 1 ELSE 0 END));
+$$;
+
+CREATE OR REPLACE FUNCTION east_gate_xp_needed(p_level integer,p_multiplier integer)
+RETURNS integer IMMUTABLE STRICT LANGUAGE sql AS $$
+    SELECT CASE WHEN p_level >= 150 THEN 0 ELSE
+      greatest(1, (((600 + 100*p_level + 4*p_level*p_level + 2)/5)*p_multiplier + 5000)/10000) END;
+$$;
+
 CREATE OR REPLACE FUNCTION east_gate_drop_training_soul_ring(
     p_player_id integer,
     p_event_id bytea,
@@ -188,19 +183,23 @@ DECLARE
     v_slot smallint;
     v_weapon smallint;
     v_years integer;
+    v_first integer;
 BEGIN
     SELECT g.level,g.active_soul_slot,
            (SELECT count(*)::smallint FROM east_gate_player_soul_ring r
-            WHERE r.player_id=g.player_id AND r.weapon_slot=g.active_soul_slot) + 1
-      INTO v_level,v_weapon,v_slot
+            WHERE r.player_id=g.player_id AND r.weapon_slot=g.active_soul_slot) + 1,
+           (SELECT r.absorbed_level FROM east_gate_player_soul_ring r
+            WHERE r.player_id=g.player_id AND r.weapon_slot=g.active_soul_slot AND r.ring_slot=1)
+      INTO v_level,v_weapon,v_slot,v_first
       FROM east_gate_player_growth g
      WHERE g.player_id=p_player_id AND g.level IS NOT NULL
        AND (p_epoch IS NULL OR EXISTS (
            SELECT 1 FROM east_gate_world_lease lease
-           WHERE lease.world AND lease.epoch=p_epoch AND lease.expires_at>clock_timestamp()
+           WHERE lease.world AND lease.epoch=p_epoch AND lease.expires_at>clock_timestamp() FOR SHARE
        ))
      FOR UPDATE;
-    IF NOT FOUND OR v_slot NOT BETWEEN 1 AND 9 OR v_level < v_slot * 10 THEN
+    IF NOT FOUND OR v_slot NOT BETWEEN 1 AND 9 OR v_level < east_gate_ring_gate(v_slot,v_first)
+       OR east_gate_ring_gate(v_slot,v_first) = 99 THEN
         RETURN;
     END IF;
 
@@ -214,7 +213,7 @@ BEGIN
         player_id,event_id,weapon_slot,ring_slot,years,beast_id,element,first_skill_id
     ) VALUES (
         p_player_id,p_event_id,v_weapon,v_slot,v_years,
-        'training-meadow-wind-spirit-rabbit',9,'wind_scar'
+        'training-meadow-wind-spirit-rabbit',9,CASE WHEN v_slot=7 THEN 'martial_soul_avatar' ELSE 'wind_scar' END
     ) ON CONFLICT DO NOTHING;
     RETURN QUERY SELECT reward.event_id,reward.ring_slot,reward.years,reward.beast_id
       FROM east_gate_player_soul_ring_reward reward
@@ -243,11 +242,14 @@ DECLARE
     v_skill text;
     v_next_slot smallint;
     v_minimum integer;
+    v_first integer;
 BEGIN
     SELECT p.id,g.revision,g.level,g.active_soul_slot,r.ring_slot,r.years,r.beast_id,r.element,r.first_skill_id,
            (SELECT count(*)::smallint FROM east_gate_player_soul_ring owned
-            WHERE owned.player_id=p.id AND owned.weapon_slot=g.active_soul_slot) + 1
-      INTO v_player,v_revision,v_level,v_weapon,v_ring_slot,v_years,v_beast,v_element,v_skill,v_next_slot
+            WHERE owned.player_id=p.id AND owned.weapon_slot=g.active_soul_slot) + 1,
+           (SELECT owned.absorbed_level FROM east_gate_player_soul_ring owned
+            WHERE owned.player_id=p.id AND owned.weapon_slot=g.active_soul_slot AND owned.ring_slot=1)
+      INTO v_player,v_revision,v_level,v_weapon,v_ring_slot,v_years,v_beast,v_element,v_skill,v_next_slot,v_first
       FROM east_gate_active_session active
       JOIN east_gate_guest p ON p.account_id=active.account_id
       JOIN east_gate_player_growth g ON g.player_id=p.id
@@ -256,7 +258,7 @@ BEGIN
        AND r.event_id=p_event_id AND r.weapon_slot=g.active_soul_slot AND g.level IS NOT NULL
      FOR UPDATE OF g,r;
     IF NOT FOUND OR v_revision <> p_expected_revision OR v_ring_slot <> v_next_slot
-       OR v_level < v_ring_slot * 10 THEN
+       OR v_level < east_gate_ring_gate(v_ring_slot,v_first) OR east_gate_ring_gate(v_ring_slot,v_first)=99 THEN
         RETURN false;
     END IF;
     v_minimum := CASE
@@ -270,9 +272,9 @@ BEGIN
     END IF;
 
     INSERT INTO east_gate_player_soul_ring(
-        player_id,weapon_slot,ring_slot,years,beast_id,element,first_skill_id,second_skill_id,source_event_id
+        player_id,weapon_slot,ring_slot,years,beast_id,element,first_skill_id,second_skill_id,source_event_id,absorbed_level
     ) VALUES (
-        v_player,v_weapon,v_ring_slot,v_years,v_beast,v_element,v_skill,NULL,encode(p_event_id,'hex')
+        v_player,v_weapon,v_ring_slot,v_years,v_beast,v_element,v_skill,NULL,encode(p_event_id,'hex'),v_level
     );
     DELETE FROM east_gate_player_soul_ring_reward
      WHERE player_id=v_player AND event_id=p_event_id;
@@ -322,6 +324,7 @@ DECLARE
     v_unringed_cap smallint;
     v_affinity smallint;
     v_rings smallint;
+    v_first integer;
     v_seals smallint;
     v_remaining bigint;
     v_required bigint;
@@ -338,8 +341,10 @@ BEGIN
            s.unringed_level_cap,s.affinity_bps,
            (SELECT count(*)::smallint FROM east_gate_player_soul_ring r
             WHERE r.player_id=g.player_id AND r.weapon_slot=g.active_soul_slot),
+           (SELECT r.absorbed_level FROM east_gate_player_soul_ring r
+            WHERE r.player_id=g.player_id AND r.weapon_slot=g.active_soul_slot AND r.ring_slot=1),
            g.spiritual_seals
-      INTO v_level,v_xp,v_revision,v_points,v_multiplier,v_unringed_cap,v_affinity,v_rings,v_seals
+      INTO v_level,v_xp,v_revision,v_points,v_multiplier,v_unringed_cap,v_affinity,v_rings,v_first,v_seals
       FROM east_gate_player_growth g
       JOIN east_gate_guest p ON p.id=g.player_id
       JOIN east_gate_player_martial_soul s
@@ -347,7 +352,7 @@ BEGIN
      WHERE g.player_id=p_player_id AND g.level IS NOT NULL
        AND (p_epoch IS NULL OR EXISTS (
            SELECT 1 FROM east_gate_world_lease lease
-           WHERE lease.world AND lease.epoch=p_epoch AND lease.expires_at>clock_timestamp()
+           WHERE lease.world AND lease.epoch=p_epoch AND lease.expires_at>clock_timestamp() FOR SHARE
        ))
      FOR UPDATE OF g;
     IF NOT FOUND THEN
@@ -370,8 +375,8 @@ BEGIN
         v_reason := NULL;
         IF v_level >= 150 THEN
             v_reason := 'level_cap';
-        ELSIF v_level < 100
-          AND v_level >= (v_rings + 1) * 10
+        ELSIF v_level < 99 AND v_rings < 9
+          AND v_level >= east_gate_ring_gate(v_rings+1,v_first)
           AND v_level >= v_unringed_cap THEN
             v_reason := 'soul_ring_required';
         ELSIF v_level >= 99 AND (v_level - 99) % 10 = 0
@@ -383,8 +388,8 @@ BEGIN
             EXIT;
         END IF;
 
-        v_required := ((600 + 100 * v_level + 4 * v_level * v_level + 2)::bigint / 5);
-        v_required := GREATEST(1, (v_required * v_multiplier + 5000) / 10000);
+        EXIT WHEN v_remaining = 0;
+        v_required := east_gate_xp_needed(v_level,v_multiplier);
         v_need := GREATEST(0, v_required - v_xp);
         IF v_remaining < v_need THEN
             v_xp := v_xp + v_remaining::integer;
@@ -396,24 +401,7 @@ BEGIN
             v_level := v_level + 1;
             v_xp := 0;
         END IF;
-        EXIT WHEN v_remaining = 0;
     END LOOP;
-
-    IF v_reason IS NULL THEN
-        IF v_level >= 150 THEN
-            v_reason := 'level_cap';
-        ELSIF v_level < 100
-          AND v_level >= (v_rings + 1) * 10
-          AND v_level >= v_unringed_cap THEN
-            v_reason := 'soul_ring_required';
-        ELSIF v_level >= 99 AND (v_level - 99) % 10 = 0
-          AND v_seals < (v_level - 99) / 10 + 1 THEN
-            v_reason := 'spiritual_seal_required';
-        END IF;
-        IF v_reason IS NOT NULL THEN
-            v_xp := 0;
-        END IF;
-    END IF;
 
     UPDATE east_gate_player_growth g
        SET level=v_level,xp_into_level=v_xp,revision=g.revision+1
@@ -427,7 +415,45 @@ BEGIN
         p_player_id,p_event_id,p_source_id,p_base_experience,v_awarded::integer,
         v_level,v_xp,v_revision,v_reason
     );
+    IF p_source_id = 'training-meadow-wind-spirit-rabbit' THEN
+        PERFORM east_gate_drop_training_soul_ring(p_player_id,p_event_id,p_epoch);
+    END IF;
     RETURN QUERY SELECT v_level,v_xp,v_revision,v_reason,v_points,v_affinity;
+END;
+$$;
+
+CREATE TABLE IF NOT EXISTS east_gate_divine_trial (
+    player_id integer NOT NULL REFERENCES east_gate_player_growth(player_id) ON DELETE CASCADE,
+    seal smallint NOT NULL CHECK (seal BETWEEN 1 AND 6),
+    event_id bytea NOT NULL CHECK (octet_length(event_id)=16),
+    PRIMARY KEY (player_id,seal),
+    UNIQUE (player_id,event_id)
+);
+
+CREATE OR REPLACE FUNCTION east_gate_complete_divine_trial(
+    p_player integer,p_event bytea,p_gate integer,p_epoch bigint
+) RETURNS boolean LANGUAGE plpgsql AS $$
+DECLARE
+    g east_gate_player_growth%ROWTYPE;
+    n integer;
+BEGIN
+    SELECT * INTO g FROM east_gate_player_growth WHERE player_id=p_player AND awakening_event_id IS NOT NULL
+      AND (p_epoch IS NULL OR EXISTS (SELECT 1 FROM east_gate_world_lease
+           WHERE world AND epoch=p_epoch AND expires_at>clock_timestamp() FOR SHARE)) FOR UPDATE;
+    IF NOT FOUND OR octet_length(p_event) IS DISTINCT FROM 16 THEN RETURN false; END IF;
+    IF EXISTS (SELECT 1 FROM east_gate_divine_trial WHERE player_id=p_player AND event_id=p_event
+               AND 99+10*(seal-1)=p_gate) THEN RETURN true; END IF;
+    IF p_gate IS DISTINCT FROM g.level::integer OR p_gate <> 99+10*g.spiritual_seals OR g.spiritual_seals>=6
+    THEN RETURN false; END IF;
+    SELECT count(*) INTO n FROM east_gate_player_soul_ring WHERE player_id=p_player AND weapon_slot=g.active_soul_slot;
+    IF n=8 AND p_gate=99 AND EXISTS (SELECT 1 FROM east_gate_player_soul_ring WHERE player_id=p_player
+        AND weapon_slot=g.active_soul_slot AND ring_slot=1 AND absorbed_level>=20) THEN
+        INSERT INTO east_gate_player_soul_ring(player_id,weapon_slot,ring_slot,years,beast_id,first_skill_id,source_event_id,absorbed_level)
+          VALUES(p_player,g.active_soul_slot,9,10000,'divine_trial','divine_guard',encode(p_event,'hex'),99);
+    ELSIF n<>9 THEN RETURN false; END IF;
+    INSERT INTO east_gate_divine_trial VALUES (p_player,g.spiritual_seals+1,p_event);
+    UPDATE east_gate_player_growth SET spiritual_seals=spiritual_seals+1,revision=revision+1 WHERE player_id=p_player;
+    RETURN true;
 END;
 $$;
 

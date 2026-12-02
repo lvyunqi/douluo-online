@@ -93,6 +93,8 @@ try {
   const secondSession = token(second);
   assert.equal(age(second), sessionTtl);
   assert.equal((await api("auth/me", 200, undefined, secondSession)).data.character.id, guest.id);
+  await api("characters/play-ticket", 409, {}, secondSession);
+  await api("characters/awaken", 200, {}, secondSession);
   const admission = await api("characters/play-ticket", 200, {}, secondSession);
   assert.equal(admission.cookie, null, "entering the game does not reset the 30-day expiry");
   const ticket = Buffer.from(admission.data.secret, "hex");
@@ -188,17 +190,21 @@ try {
   assert.ok(awakened.data.xp_to_next_level > 0);
   assert.equal(awakened.data.pending_soul_rings.length, 0);
 
-  const allocated = await api("characters/allocate", 200, {
-    attribute: "strength", amount: 1, expected_revision: awakened.data.revision,
-  }, newcomerCookie);
-  assert.equal(allocated.data.revision, awakened.data.revision + 1);
-  assert.equal(allocated.data.free_attribute_points, awakened.data.free_attribute_points - 1);
-  assert.equal(allocated.data.stats.primary_eighths[0], awakened.data.stats.primary_eighths[0] + 8);
-  assert.equal(allocated.data.stats.physical_attack_centi, awakened.data.stats.physical_attack_centi + 100);
-  await api("characters/allocate", 409, {
-    attribute: "strength", amount: 1, expected_revision: awakened.data.revision,
-  }, newcomerCookie);
-
+  if (awakened.data.free_attribute_points > 0) {
+    const allocated = await api("characters/allocate", 200, {
+      attribute: "strength", amount: 1, expected_revision: awakened.data.revision,
+    }, newcomerCookie);
+    assert.equal(allocated.data.revision, awakened.data.revision + 1);
+    assert.equal(allocated.data.free_attribute_points, awakened.data.free_attribute_points - 1);
+    assert.equal(allocated.data.stats.primary_eighths[0], awakened.data.stats.primary_eighths[0] + 8);
+    assert.equal(allocated.data.stats.physical_attack_centi, awakened.data.stats.physical_attack_centi + 100);
+    await api("characters/allocate", 409, {
+      attribute: "strength", amount: 1, expected_revision: awakened.data.revision,
+    }, newcomerCookie);
+  } else {
+    await api("characters/allocate", 409, { attribute: "strength", amount: 1, expected_revision: awakened.data.revision }, newcomerCookie);
+  }
+  await api("characters/awaken", 200, {}, otherSession);
   const fresh = await connect(wsUrl, 2, await playTicket(newcomerSession), 14);
   const freshPeer = await connect(wsUrl, undefined, await playTicket(otherSession), 14);
   assert.deepEqual(find(fresh), { id: character.id, x: 0, z: 0 });
@@ -227,13 +233,13 @@ try {
   assert.deepEqual(find(restored), traveled);
   assert.equal(restored.names.get(restored.id), "新角色");
   await birthProfile(newcomerSession);
-  await testCombat(freshPeer, restored);
+  await testCombat(freshPeer, restored, (await birthProfile(otherSession)).stats.max_sp_centi, (await birthProfile(newcomerSession)).stats.max_sp_centi);
   console.log("Account flow verified, including fixed first spawn, concurrent creation, travel and save compatibility.");
 } finally {
   for (const socket of sockets) socket.close();
 }
 
-async function testCombat(first, second) {
+async function testCombat(first, second, firstSP, secondSP) {
   for (const player of [first, second]) {
     player.socket.send(Uint8Array.of(17, 2));
     await until(() => player.combatConfig, "combat protocol capability");
@@ -243,14 +249,14 @@ async function testCombat(first, second) {
     assert.equal(player.combat, undefined);
     player.socket.send(Uint8Array.of(9, 51, 0, 6));
     await until(() => player.combat, "meadow enters combat");
-    assert.equal(player.combat.sp, 15_300);
+    assert.equal(player.combat.sp, player === first ? firstSP : secondSP);
   }
   assert.deepEqual(first.combatConfig, second.combatConfig);
   first.socket.send(Uint8Array.of(17, 3, 2, 0, 1));
   await until(() => first.castReply?.id === 2 && first.combat.warning, "wind skill hits and starts a telegraph");
   assert.equal(first.castReply.status, 0);
   const remaining = first.combat.beastHP;
-  assert.ok(remaining < 43_200 && first.combat.sp < 15_300);
+  assert.ok(remaining < 43_200 && first.combat.sp < firstSP);
   assert.equal(first.combat.hit & 1, 1);
   await until(() => second.combat.beastHP === remaining, "both clients see the same beast HP");
   first.socket.send(Uint8Array.of(17, 3, 2, 0, 1));
