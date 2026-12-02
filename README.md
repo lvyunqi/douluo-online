@@ -2,7 +2,7 @@
 
 访问已部署游戏的根路径 `/` 注册或登录。每个账号可创建一个角色，角色头顶显示八位 ID。换设备登录同一账号可继续游玩。东门资产展台入口为 `/?view=assets`。网页和联机服务见 [apps/web](apps/web/) 与 [crates/east-gate](crates/east-gate/)。
 
-- [注册登录、角色档案与战斗属性](docs/accounts-and-character-profile.md) · [游客测试 API](docs/guest-test-api.md) · [首批开发计划 · 史莱克东门猎魂路](docs/first-playable.md) · [正式版总体设计](docs/game-design.md) · [角色与魂骨成长](docs/character-growth-and-balance.md) · [NPC 与任务](docs/npcs-quests-dialogue.md)
+- [注册登录、角色档案与战斗属性](docs/accounts-and-character-profile.md) · [游客测试 API](docs/guest-test-api.md) · [首批开发计划 · 多城起步与首猎](docs/first-playable.md) · [正式版总体设计](docs/game-design.md) · [角色与魂骨成长](docs/character-growth-and-balance.md) · [开放世界任务、城市出生与固定 NPC](docs/npcs-quests-dialogue.md)
 - 斗罗星舆图（`/planet.html`） · [斗罗大陆地理图 · 城市与宗门](docs/world-geography/README.md) · [斗罗星尺寸、城市间距与首区范围](docs/world-geography/world-scale.md)
 - [地图实现、展台与回归](docs/world-geography/map-runtime.md)
 - [单人试玩源码与启动方法](demo/README.md) · 资产实验室（`/asset-lab/`）
