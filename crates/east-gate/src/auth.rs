@@ -837,7 +837,10 @@ async fn awaken_character(
     trusted(&headers)?;
     let db = auth.connection().await?;
     let (account, session_digest) = session(&db, &headers).await?;
-    let awakening = progression::awaken();
+    let (rules_version, config) = crate::gm::load_awakening_config(&db)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    let awakening = progression::awaken(&config);
     let stats = profile::derive(awakening.level, [0; 5]);
     let souls = PgJson(awakening.souls);
     db.query_one(
@@ -851,7 +854,7 @@ async fn awaken_character(
          ), awakened AS (
              UPDATE east_gate_player_growth g SET
                  level=COALESCE(g.level,$2),current_hp_centi=COALESCE(g.current_hp_centi,$3),current_sp_centi=COALESCE(g.current_sp_centi,$4),
-                 awakening_event_id=$5,awakening_rules_version=$6,rules_version=$6,
+                 awakening_event_id=$5,awakening_rules_version=$6,rules_version=$8,
                  revision=revision+1
              FROM owned WHERE g.player_id=owned.player_id AND g.awakening_event_id IS NULL
              RETURNING g.player_id
@@ -874,8 +877,9 @@ async fn awaken_character(
             &stats.max_hp_centi,
             &stats.max_sp_centi,
             &awakening.event_id.as_slice(),
-            &progression::RULES_VERSION,
+            &rules_version,
             &souls,
+            &progression::RULES_VERSION,
         ],
     ).await?;
     Ok(Json(load_character(&db, account).await?.ok_or(CONFLICT)?))

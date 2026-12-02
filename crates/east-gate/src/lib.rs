@@ -2,6 +2,7 @@ mod auth;
 mod cluster;
 mod combat;
 mod flight;
+mod gm;
 mod metrics;
 mod navigation;
 mod profile;
@@ -421,6 +422,11 @@ impl WorldMap {
             test_guests: test_guest::TestGuests::from_env(),
         }
     }
+}
+
+/// Administration is served on the optional, separate loopback listener.
+pub fn gm_router() -> Option<Router> {
+    gm::router()
 }
 
 pub fn routers() -> (Router, Router) {

@@ -11,6 +11,7 @@ use axum::{
 use soul_field::{Field, Input, HZ, MAX_PACKET, SLOTS};
 use std::{
     collections::VecDeque,
+    net::SocketAddr,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -250,6 +251,19 @@ async fn main() {
     } else {
         app.fallback_service(files)
     };
+    if let Ok(gm_address) = std::env::var("DOULUO_GM_BIND") {
+        let gm_address: SocketAddr = gm_address.parse().expect("parse DOULUO_GM_BIND");
+        assert!(gm_address.ip().is_loopback(), "DOULUO_GM_BIND must use loopback");
+        let gm = east_gate::gm_router().expect("configure DOULUO_GM_TOKENS");
+        let gm_root = std::env::var("DOULUO_GM_WEB").unwrap_or_else(|_| "gm-dist".into());
+        let gm = gm.fallback_service(ServeDir::new(gm_root));
+        let gm_listener = tokio::net::TcpListener::bind(gm_address)
+            .await
+            .expect("bind DOULUO_GM_BIND");
+        tokio::spawn(async move {
+            axum::serve(gm_listener, gm).await.expect("serve GM");
+        });
+    }
     let socket = tokio::net::TcpListener::bind(&address)
         .await
         .expect("bind DEMO_BIND");
