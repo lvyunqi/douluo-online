@@ -288,11 +288,17 @@ body:has(#startup-orientation:not([hidden]), #startup-notice:not([hidden])) { ba
   text-shadow: 0 2px 6px #081c14, 0 3px 15px #081c14;
   pointer-events: auto;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 #journey-enter span { display: block; animation: journey-enter-float 2.8s ease-in-out infinite alternate; }
 #journey-enter:hover span { text-decoration: underline; text-underline-offset: .28em; }
 #journey-enter:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+@media (pointer: coarse) {
+  #journey-enter { min-width: 96px; min-height: 44px; }
+  #journey-enter:active span { opacity: .75; }
+}
 
 @keyframes journey-enter-float { to { transform: translateY(-5px); } }
 

@@ -22,6 +22,7 @@ const touchLab = lab && (params.get("flight") === "1" || params.get("soul-rings"
 const coarsePointer = matchMedia("(pointer: coarse)").matches;
 const touchStartup = !lab && coarsePointer;
 const touchDevice = coarsePointer || navigator.maxTouchPoints > 0;
+if (touchStartup) entryHint.firstElementChild.textContent = "点击进入";
 const landscape = matchMedia("(orientation: landscape)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let loadedFiles = 0;
@@ -95,7 +96,7 @@ function update() {
     accountShown = true;
   }
   journey.dataset.state = failure ? "failed" : ready ? "ready" : "loading";
-  entryHint.hidden = lab || touchStartup || !admitting || ready || !!failure;
+  entryHint.hidden = lab || !admitting || !!failure || (touchStartup ? !ready : ready);
   progress.style.setProperty("--progress", `${percent}%`);
   progress.setAttribute("aria-valuenow", String(Math.floor(percent)));
   progress.setAttribute("aria-valuetext", `${loadedFiles} / ${totalFiles} 个文件${!lab && filesReady && !ready ? "，正在准备入场" : ""}`);
@@ -104,8 +105,8 @@ function update() {
   button.hidden = !failure;
   const status = failure || (ready ? "加载完成" : connectionMessage || (enter && !networkReady ? "正在连接多人游戏" : phase));
   if (message.textContent !== status) message.textContent = status;
-  if (ready) {
-    if (entryRequested || touchStartup || reducedMotion.matches) finishEntry();
+  if (ready && !touchStartup) {
+    if (entryRequested || reducedMotion.matches) finishEntry();
     else entryTimer ??= setTimeout(finishEntry, 390);
   } else {
     clearTimeout(entryTimer);
@@ -149,12 +150,14 @@ function finishEntry() {
 }
 
 function requestEntry() {
-  entryRequested = true;
+  if (started || journey.hidden || entryHint.hidden) return;
+  if (touchStartup) finishEntry();
+  else entryRequested = true;
 }
 
 entryHint.addEventListener("click", requestEntry);
 addEventListener("keydown", (event) => {
-  if (journey.hidden || entryHint.hidden || event.defaultPrevented || event.repeat || event.isComposing ||
+  if (touchStartup || journey.hidden || entryHint.hidden || event.defaultPrevented || event.repeat || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey ||
       ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"].includes(event.key) ||
       /^F\d{1,2}$/.test(event.key) ||

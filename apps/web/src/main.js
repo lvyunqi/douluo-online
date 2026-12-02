@@ -843,7 +843,11 @@ export async function startGame({
     const realDt = Math.max(0, (now - previous) / 1000);
     const dt = Math.min(0.1, realDt);
     previous = now;
-    if (!gameStarted || !playing) return;
+    if (!gameStarted) {
+      transport?.ping();
+      return;
+    }
+    if (!playing) return;
     if (atlas.open) {
       if (prediction.flight?.mode) tick(dt, now, realDt);
       transport?.ping();
