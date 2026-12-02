@@ -35,34 +35,144 @@ struct SoulDefinition {
 }
 
 const BEAST_SOULS: [SoulDefinition; 8] = [
-    SoulDefinition { id: "beast_storm_lynx", name: "苍雷猞猁", form: "beast", role: "敏攻系" },
-    SoulDefinition { id: "beast_jade_deer", name: "青玉灵鹿", form: "beast", role: "辅助系" },
-    SoulDefinition { id: "beast_ember_falcon", name: "赤羽炎隼", form: "beast", role: "强攻系" },
-    SoulDefinition { id: "beast_iron_bear", name: "岩甲熊", form: "beast", role: "防御系" },
-    SoulDefinition { id: "beast_moon_fox", name: "月影狐", form: "beast", role: "控制系" },
-    SoulDefinition { id: "beast_frost_serpent", name: "霜纹灵蛇", form: "beast", role: "控制系" },
-    SoulDefinition { id: "beast_wind_crane", name: "逐风鹤", form: "beast", role: "敏攻系" },
-    SoulDefinition { id: "beast_spring_marten", name: "春息貂", form: "beast", role: "治疗系" },
+    SoulDefinition {
+        id: "beast_storm_lynx",
+        name: "苍雷猞猁",
+        form: "beast",
+        role: "敏攻系",
+    },
+    SoulDefinition {
+        id: "beast_jade_deer",
+        name: "青玉灵鹿",
+        form: "beast",
+        role: "辅助系",
+    },
+    SoulDefinition {
+        id: "beast_ember_falcon",
+        name: "赤羽炎隼",
+        form: "beast",
+        role: "强攻系",
+    },
+    SoulDefinition {
+        id: "beast_iron_bear",
+        name: "岩甲熊",
+        form: "beast",
+        role: "防御系",
+    },
+    SoulDefinition {
+        id: "beast_moon_fox",
+        name: "月影狐",
+        form: "beast",
+        role: "控制系",
+    },
+    SoulDefinition {
+        id: "beast_frost_serpent",
+        name: "霜纹灵蛇",
+        form: "beast",
+        role: "控制系",
+    },
+    SoulDefinition {
+        id: "beast_wind_crane",
+        name: "逐风鹤",
+        form: "beast",
+        role: "敏攻系",
+    },
+    SoulDefinition {
+        id: "beast_spring_marten",
+        name: "春息貂",
+        form: "beast",
+        role: "治疗系",
+    },
 ];
 
 const TOOL_SOULS: [SoulDefinition; 8] = [
-    SoulDefinition { id: "tool_star_blade", name: "星纹剑", form: "tool", role: "强攻系" },
-    SoulDefinition { id: "tool_cloud_bow", name: "流云弓", form: "tool", role: "敏攻系" },
-    SoulDefinition { id: "tool_spirit_bell", name: "清音铃", form: "tool", role: "控制系" },
-    SoulDefinition { id: "tool_ginkgo_tower", name: "金叶塔", form: "tool", role: "辅助系" },
-    SoulDefinition { id: "tool_wooden_shield", name: "青木盾", form: "tool", role: "防御系" },
-    SoulDefinition { id: "tool_sun_lantern", name: "曜阳灯", form: "tool", role: "辅助系" },
-    SoulDefinition { id: "tool_azure_flute", name: "碧玉箫", form: "tool", role: "治疗系" },
-    SoulDefinition { id: "tool_earth_cauldron", name: "镇岳鼎", form: "tool", role: "防御系" },
+    SoulDefinition {
+        id: "tool_star_blade",
+        name: "星纹剑",
+        form: "tool",
+        role: "强攻系",
+    },
+    SoulDefinition {
+        id: "tool_cloud_bow",
+        name: "流云弓",
+        form: "tool",
+        role: "敏攻系",
+    },
+    SoulDefinition {
+        id: "tool_spirit_bell",
+        name: "清音铃",
+        form: "tool",
+        role: "控制系",
+    },
+    SoulDefinition {
+        id: "tool_ginkgo_tower",
+        name: "金叶塔",
+        form: "tool",
+        role: "辅助系",
+    },
+    SoulDefinition {
+        id: "tool_wooden_shield",
+        name: "青木盾",
+        form: "tool",
+        role: "防御系",
+    },
+    SoulDefinition {
+        id: "tool_sun_lantern",
+        name: "曜阳灯",
+        form: "tool",
+        role: "辅助系",
+    },
+    SoulDefinition {
+        id: "tool_azure_flute",
+        name: "碧玉箫",
+        form: "tool",
+        role: "治疗系",
+    },
+    SoulDefinition {
+        id: "tool_earth_cauldron",
+        name: "镇岳鼎",
+        form: "tool",
+        role: "防御系",
+    },
 ];
 
 const BODY_SOULS: [SoulDefinition; 6] = [
-    SoulDefinition { id: "body_spirit_eyes", name: "灵眸", form: "body", role: "控制系" },
-    SoulDefinition { id: "body_jade_bones", name: "青玉骨", form: "body", role: "防御系" },
-    SoulDefinition { id: "body_frost_skin", name: "霜华肌", form: "body", role: "敏攻系" },
-    SoulDefinition { id: "body_mystic_meridians", name: "玄脉", form: "body", role: "辅助系" },
-    SoulDefinition { id: "body_sun_blood", name: "曜阳血脉", form: "body", role: "强攻系" },
-    SoulDefinition { id: "body_spring_breath", name: "春息体", form: "body", role: "治疗系" },
+    SoulDefinition {
+        id: "body_spirit_eyes",
+        name: "灵眸",
+        form: "body",
+        role: "控制系",
+    },
+    SoulDefinition {
+        id: "body_jade_bones",
+        name: "青玉骨",
+        form: "body",
+        role: "防御系",
+    },
+    SoulDefinition {
+        id: "body_frost_skin",
+        name: "霜华肌",
+        form: "body",
+        role: "敏攻系",
+    },
+    SoulDefinition {
+        id: "body_mystic_meridians",
+        name: "玄脉",
+        form: "body",
+        role: "辅助系",
+    },
+    SoulDefinition {
+        id: "body_sun_blood",
+        name: "曜阳血脉",
+        form: "body",
+        role: "强攻系",
+    },
+    SoulDefinition {
+        id: "body_spring_breath",
+        name: "春息体",
+        form: "body",
+        role: "治疗系",
+    },
 ];
 
 fn weighted_choice(weights: &[u16]) -> usize {
@@ -90,7 +200,8 @@ fn roll_soul(slot_no: i16) -> MartialSoul {
         _ => &BODY_SOULS[definition_index],
     };
     let form = definition.form;
-    let (quality, experience_multiplier_bps) = match weighted_choice(&[100, 7_200, 2_000, 650, 50]) {
+    let (quality, experience_multiplier_bps) = match weighted_choice(&[100, 7_200, 2_000, 650, 50])
+    {
         0 => ("waste", 10_800),
         1 => ("common", 10_000),
         2 => ("excellent", 9_700),
@@ -105,7 +216,8 @@ fn roll_soul(slot_no: i16) -> MartialSoul {
     let innate_level = if quality == "divine" && random_range(0..BASIS_POINTS) < 100 {
         random_range(11..=20)
     } else {
-        let level_index = weighted_choice(&[200, 400, 700, 1_000, 1_400, 1_800, 1_700, 1_300, 900, 600]);
+        let level_index =
+            weighted_choice(&[200, 400, 700, 1_000, 1_400, 1_800, 1_700, 1_300, 900, 600]);
         (level_index + 1) as i16
     };
     MartialSoul {

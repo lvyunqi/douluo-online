@@ -560,7 +560,7 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
     let character = if let Some(row) = row {
         let id: i32 = row.get(0);
         let points: Vec<i16> = row.get(6);
-        let points: [i16;5] = points.try_into().map_err(|_| UNAVAILABLE)?;
+        let points: [i16; 5] = points.try_into().map_err(|_| UNAVAILABLE)?;
         let level: Option<i16> = row.get(2);
         let birth = match (row.get(7), row.get(8), row.get(9)) {
             (Some(city_id), Some(point_id), Some(catalog_version)) => Some(Birth {
@@ -570,24 +570,29 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
             }),
             _ => None,
         };
-        let souls = db.query(
-            "SELECT slot_no,soul_id,name,form,quality,mutation,role,innate_level,
+        let souls = db
+            .query(
+                "SELECT slot_no,soul_id,name,form,quality,mutation,role,innate_level,
                     unringed_level_cap,experience_multiplier_bps,affinity_bps
              FROM east_gate_player_martial_soul WHERE player_id=$1 ORDER BY slot_no",
-            &[&id],
-        ).await?.into_iter().map(|row| progression::MartialSoul {
-            slot_no: row.get(0),
-            soul_id: row.get(1),
-            name: row.get(2),
-            form: row.get(3),
-            quality: row.get(4),
-            mutation: row.get(5),
-            role: row.get(6),
-            innate_level: row.get(7),
-            unringed_level_cap: row.get(8),
-            experience_multiplier_bps: row.get(9),
-            affinity_bps: row.get(10),
-        }).collect::<Vec<_>>();
+                &[&id],
+            )
+            .await?
+            .into_iter()
+            .map(|row| progression::MartialSoul {
+                slot_no: row.get(0),
+                soul_id: row.get(1),
+                name: row.get(2),
+                form: row.get(3),
+                quality: row.get(4),
+                mutation: row.get(5),
+                role: row.get(6),
+                innate_level: row.get(7),
+                unringed_level_cap: row.get(8),
+                experience_multiplier_bps: row.get(9),
+                affinity_bps: row.get(10),
+            })
+            .collect::<Vec<_>>();
         let soul_rings = db.query(
             "SELECT weapon_slot,ring_slot,years,beast_id,element,first_skill_id,second_skill_id,absorbed_level
              FROM east_gate_player_soul_ring WHERE player_id=$1 ORDER BY weapon_slot,ring_slot",
@@ -628,13 +633,23 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
         let active_soul = souls.iter().find(|soul| soul.slot_no == active_soul_slot);
         let xp_to_next_level: Option<i32> = row.get(17);
         let allocated_points = points.iter().sum::<i16>();
-        let free_attribute_points = level.map_or(0, |level|
-            (4 * (level - 1) - allocated_points).max(0));
-        let ring_count = soul_rings.iter().filter(|ring| ring.weapon_slot == active_soul_slot).count() as i16;
-        let next_gate = level.map(|level| progression_gate(
-            level, ring_count, row.get(13), active_soul.map_or(10, |s| s.unringed_level_cap),
-            soul_rings.iter().any(|r| r.weapon_slot == active_soul_slot && r.ring_slot == 1 && r.absorbed_level >= 20),
-        ));
+        let free_attribute_points =
+            level.map_or(0, |level| (4 * (level - 1) - allocated_points).max(0));
+        let ring_count = soul_rings
+            .iter()
+            .filter(|ring| ring.weapon_slot == active_soul_slot)
+            .count() as i16;
+        let next_gate = level.map(|level| {
+            progression_gate(
+                level,
+                ring_count,
+                row.get(13),
+                active_soul.map_or(10, |s| s.unringed_level_cap),
+                soul_rings.iter().any(|r| {
+                    r.weapon_slot == active_soul_slot && r.ring_slot == 1 && r.absorbed_level >= 20
+                }),
+            )
+        });
         Some(Character {
             id,
             name: row.get(1),
@@ -648,7 +663,13 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
             xp_to_next_level: xp_to_next_level.filter(|needed| *needed > 0),
             revision: row.get(4),
             rules_version: row.get(5),
-            stats: level.map(|level| profile::derive_with_affinity(level, points, active_soul.map_or(10_000, |s| s.affinity_bps))),
+            stats: level.map(|level| {
+                profile::derive_with_affinity(
+                    level,
+                    points,
+                    active_soul.map_or(10_000, |s| s.affinity_bps),
+                )
+            }),
             elements: profile::elements(&totals),
             free_attribute_points,
             active_soul_slot,
@@ -686,7 +707,11 @@ fn progression_gate(
     }
     if level < 99 && absorbed_rings < 9 && !(deferred && absorbed_rings == 8) {
         let ring_slot = absorbed_rings + 1;
-        let gate_level = if absorbed_rings == 0 { unringed_cap } else { (ring_slot + i16::from(deferred)) * 10 };
+        let gate_level = if absorbed_rings == 0 {
+            unringed_cap
+        } else {
+            (ring_slot + i16::from(deferred)) * 10
+        };
         return ProgressionGate {
             kind: "soul_ring",
             level: gate_level,
@@ -706,8 +731,16 @@ fn progression_gate(
             seals_required: Some(1),
         };
     }
-    let gate_level = if level == 99 { 99 } else { 99 + ((level - 100) / 10 + 1) * 10 };
-    let seals_required = if gate_level == 99 { 1 } else { (gate_level - 99) / 10 + 1 };
+    let gate_level = if level == 99 {
+        99
+    } else {
+        99 + ((level - 100) / 10 + 1) * 10
+    };
+    let seals_required = if gate_level == 99 {
+        1
+    } else {
+        (gate_level - 99) / 10 + 1
+    };
     ProgressionGate {
         kind: "spiritual_seal",
         level: gate_level,
@@ -903,7 +936,8 @@ async fn allocate_attribute(
     }
     let db = auth.connection().await?;
     let (account, digest) = session(&db, &headers).await?;
-    auth.charge(&db, &format!("!attribute:{account}"), 120).await?;
+    auth.charge(&db, &format!("!attribute:{account}"), 120)
+        .await?;
     let changed = db.query_opt(
         "UPDATE east_gate_player_growth g SET points=ARRAY[
              g.points[1] + CASE WHEN $3=0 THEN $4 ELSE 0 END,
@@ -944,12 +978,12 @@ async fn absorb_soul_ring(
     let db = auth.connection().await?;
     let (account, session_digest) = session(&db, &headers).await?;
     auth.charge(&db, &format!("!ring:{account}"), 120).await?;
-    if !auth.db.absorb_training_soul_ring(
-        account,
-        &session_digest,
-        &event_id,
-        input.expected_revision,
-    ).await.map_err(|_| UNAVAILABLE)? {
+    if !auth
+        .db
+        .absorb_training_soul_ring(account, &session_digest, &event_id, input.expected_revision)
+        .await
+        .map_err(|_| UNAVAILABLE)?
+    {
         return Err(CONFLICT);
     }
     Ok(Json(load_character(&db, account).await?.ok_or(CONFLICT)?))

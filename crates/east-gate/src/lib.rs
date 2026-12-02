@@ -513,7 +513,8 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                 }
                 if persist_combat_resources
                     && player.combat_persistent
-                    && player.combat_pending_revision.is_none() {
+                    && player.combat_pending_revision.is_none()
+                {
                     if let Some(fighter) = &player.fighter {
                         let vitals = fighter.vitals();
                         if player.combat_saved_vitals != Some(vitals) {
@@ -522,11 +523,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                             let revision = player.combat_resource_revision;
                             player.combat_pending_revision = Some(revision);
 
-                            resource_saves.push((
-                                *player_id,
-                                revision,
-                                vitals,
-                            ));
+                            resource_saves.push((*player_id, revision, vitals));
                         }
                     }
                 }
@@ -554,12 +551,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                 let world = Arc::clone(&growth_world);
                 tokio::spawn(async move {
                     let saved = db
-                        .save_combat_resources(
-                            player_id,
-                            revision,
-                            vitals,
-                            epoch,
-                        )
+                        .save_combat_resources(player_id, revision, vitals, epoch)
                         .await
                         .unwrap_or(false);
                     let mut room = world.lock().unwrap();
@@ -1155,8 +1147,16 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     };
     if let Some(fighter) = &player.fighter {
         let vitals = fighter.vitals();
-        if player.combat_persistent && (player.combat_pending_revision.is_some() || player.combat_saved_vitals != Some(vitals)) {
-            if realm.db.save_combat_resources(id, player.combat_resource_revision + 1, vitals, realm.epoch).await.is_err() {
+        if player.combat_persistent
+            && (player.combat_pending_revision.is_some()
+                || player.combat_saved_vitals != Some(vitals))
+        {
+            if realm
+                .db
+                .save_combat_resources(id, player.combat_resource_revision + 1, vitals, realm.epoch)
+                .await
+                .is_err()
+            {
                 eprintln!("east-gate: final combat resource save unavailable");
             }
         }

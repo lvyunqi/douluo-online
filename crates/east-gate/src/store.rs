@@ -42,7 +42,7 @@ pub(crate) struct Ticket {
 }
 
 pub(crate) struct CombatProfile {
-    pub(crate) elements: [profile::ElementStat;9],
+    pub(crate) elements: [profile::ElementStat; 9],
     pub(crate) stats: profile::Stats,
     pub(crate) current_hp_centi: i64,
     pub(crate) current_sp_centi: i64,
@@ -173,42 +173,57 @@ impl Store {
     }
 
     pub async fn loaded_combat_profile(&self, id: i32) -> Result<Option<CombatProfile>, String> {
-        let row = self.connection().await?.query_opt(
-            "SELECT g.level,g.points,s.affinity_bps,g.current_hp_centi,g.current_sp_centi,
+        let row = self
+            .connection()
+            .await?
+            .query_opt(
+                "SELECT g.level,g.points,s.affinity_bps,g.current_hp_centi,g.current_sp_centi,
                     g.resource_revision
              FROM east_gate_player_growth g
              JOIN east_gate_player_martial_soul s
                ON s.player_id=g.player_id AND s.slot_no=g.active_soul_slot
              WHERE g.player_id=$1 AND g.level IS NOT NULL",
-            &[&id],
-        ).await.map_err(|_| "combat profile")?;
-        if row.is_none() { return Ok(None); }
+                &[&id],
+            )
+            .await
+            .map_err(|_| "combat profile")?;
+        if row.is_none() {
+            return Ok(None);
+        }
         let elements = self.connection().await?.query(
             "SELECT element,sum(damage_bps),sum(resistance_bps) FROM east_gate_element_modifier WHERE player_id=$1 GROUP BY element",
             &[&id],
         ).await.map_err(|_| "combat elements")?;
-        let totals: Vec<_> = elements.iter().map(|r| (r.get(0),r.get(1),r.get(2))).collect();
+        let totals: Vec<_> = elements
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2)))
+            .collect();
         row.map(|row| {
             let points: Vec<i16> = row.get(1);
             let points = points.try_into().map_err(|_| "invalid combat attributes")?;
             let stats = profile::derive_with_affinity(row.get(0), points, row.get(2));
             Ok(CombatProfile {
                 elements: profile::elements(&totals),
-                current_hp_centi: row.get::<_, Option<i64>>(3)
-                    .unwrap_or(stats.max_hp_centi).min(stats.max_hp_centi),
-                current_sp_centi: row.get::<_, Option<i64>>(4)
-                    .unwrap_or(stats.max_sp_centi).min(stats.max_sp_centi),
+                current_hp_centi: row
+                    .get::<_, Option<i64>>(3)
+                    .unwrap_or(stats.max_hp_centi)
+                    .min(stats.max_hp_centi),
+                current_sp_centi: row
+                    .get::<_, Option<i64>>(4)
+                    .unwrap_or(stats.max_sp_centi)
+                    .min(stats.max_sp_centi),
                 resource_revision: row.get(5),
                 stats,
             })
-        }).transpose()
+        })
+        .transpose()
     }
 
     pub async fn save_combat_resources(
         &self,
         id: i32,
         revision: i64,
-        vitals: (u32,u32),
+        vitals: (u32, u32),
         epoch: Option<i64>,
     ) -> Result<bool, String> {
         self.connection().await?.execute(
@@ -231,17 +246,25 @@ impl Store {
         amount: i32,
         epoch: Option<i64>,
     ) -> Result<Option<profile::Stats>, String> {
-        let row = self.connection().await?.query_opt(
-            "SELECT level_after,points_after,affinity_after
+        let row = self
+            .connection()
+            .await?
+            .query_opt(
+                "SELECT level_after,points_after,affinity_after
              FROM east_gate_award_experience($1,$2,$3,$4,$5)",
-            &[&id, &&event_id[..], &source_id, &amount, &epoch],
-        ).await.map_err(|_| "experience award")?;
+                &[&id, &&event_id[..], &source_id, &amount, &epoch],
+            )
+            .await
+            .map_err(|_| "experience award")?;
         row.map(|row| {
             let points: Vec<i16> = row.get(1);
-            let points = points.try_into().map_err(|_| "invalid experience attributes")?;
+            let points = points
+                .try_into()
+                .map_err(|_| "invalid experience attributes")?;
             let level = row.get(0);
             Ok(profile::derive_with_affinity(level, points, row.get(2)))
-        }).transpose()
+        })
+        .transpose()
     }
 
     pub async fn absorb_training_soul_ring(
@@ -251,10 +274,15 @@ impl Store {
         event_id: &[u8; 16],
         expected_revision: i64,
     ) -> Result<bool, String> {
-        self.connection().await?.query_one(
-            "SELECT east_gate_absorb_training_soul_ring($1,$2,$3,$4)",
-            &[&account, &session, &&event_id[..], &expected_revision],
-        ).await.map(|row| row.get(0)).map_err(|_| "soul ring absorption".into())
+        self.connection()
+            .await?
+            .query_one(
+                "SELECT east_gate_absorb_training_soul_ring($1,$2,$3,$4)",
+                &[&account, &session, &&event_id[..], &expected_revision],
+            )
+            .await
+            .map(|row| row.get(0))
+            .map_err(|_| "soul ring absorption".into())
     }
 
     pub async fn complete_first_entry(&self, id: i32, epoch: Option<i64>) -> Result<u64, String> {
@@ -393,30 +421,40 @@ mod tests {
         let suffix = random::<u64>();
         let player_id = random_range(10_000_000_i32..100_000_000);
         let login = format!("growth_{suffix:016x}");
-        let account: i64 = db.query_one(
-            "INSERT INTO east_gate_account(login_key,password_phc)
+        let account: i64 = db
+            .query_one(
+                "INSERT INTO east_gate_account(login_key,password_phc)
              VALUES($1,'test') RETURNING id",
-            &[&login],
-        ).await.unwrap().get(0);
+                &[&login],
+            )
+            .await
+            .unwrap()
+            .get(0);
         let credential = credential_digest(&random::<[u8; 32]>());
         let session = credential_digest(&random::<[u8; 32]>());
         let awakening = random::<[u8; 16]>();
         db.execute(
             "INSERT INTO east_gate_guest(id,credential,account_id,display_name)
              VALUES($1,$2,$3,'成长测试')",
-            &[&player_id,&credential.as_slice(),&account],
-        ).await.unwrap();
+            &[&player_id, &credential.as_slice(), &account],
+        )
+        .await
+        .unwrap();
         db.execute(
             "INSERT INTO east_gate_session(digest,account_id,expires_at,auth_version)
              VALUES($1,$2,now()+interval '30 days',0)",
-            &[&session.as_slice(),&account],
-        ).await.unwrap();
+            &[&session.as_slice(), &account],
+        )
+        .await
+        .unwrap();
         db.execute(
             "INSERT INTO east_gate_player_growth(
                 player_id,level,awakening_event_id,awakening_rules_version
              ) VALUES($1,9,$2,1)",
-            &[&player_id,&&awakening[..]],
-        ).await.unwrap();
+            &[&player_id, &&awakening[..]],
+        )
+        .await
+        .unwrap();
         db.execute(
             "INSERT INTO east_gate_player_martial_soul(
                 player_id,slot_no,soul_id,name,form,quality,mutation,role,innate_level,
@@ -426,70 +464,167 @@ mod tests {
         ).await.unwrap();
 
         let experience_event = random::<[u8; 16]>();
-        let gate_stats = store.award_experience(
-            player_id,&experience_event,"training-meadow-wind-spirit-rabbit",1_000,None,
-        ).await.unwrap().unwrap();
+        let gate_stats = store
+            .award_experience(
+                player_id,
+                &experience_event,
+                "training-meadow-wind-spirit-rabbit",
+                1_000,
+                None,
+            )
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(gate_stats.max_hp_centi, 98_000);
         let gate = db.query_one(
             "SELECT level,xp_into_level,revision FROM east_gate_player_growth WHERE player_id=$1",
             &[&player_id],
         ).await.unwrap();
-        assert_eq!(gate.get::<_,i16>(0),10);
-        assert_eq!(gate.get::<_,i32>(1),0);
-        assert_eq!(gate.get::<_,i64>(2),1);
-        let replay = store.award_experience(player_id,&experience_event,"training-meadow-wind-spirit-rabbit",1_000,None).await.unwrap().unwrap();
-        assert_eq!(replay.max_hp_centi,gate_stats.max_hp_centi);
-        assert!(!store.absorb_training_soul_ring(account,&session,&experience_event,0)
-            .await.unwrap());
-        assert!(store.absorb_training_soul_ring(account,&session,&experience_event,1)
-            .await.unwrap());
-        assert!(!store.absorb_training_soul_ring(account,&session,&experience_event,2)
-            .await.unwrap());
+        assert_eq!(gate.get::<_, i16>(0), 10);
+        assert_eq!(gate.get::<_, i32>(1), 0);
+        assert_eq!(gate.get::<_, i64>(2), 1);
+        let replay = store
+            .award_experience(
+                player_id,
+                &experience_event,
+                "training-meadow-wind-spirit-rabbit",
+                1_000,
+                None,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(replay.max_hp_centi, gate_stats.max_hp_centi);
+        assert!(!store
+            .absorb_training_soul_ring(account, &session, &experience_event, 0)
+            .await
+            .unwrap());
+        assert!(store
+            .absorb_training_soul_ring(account, &session, &experience_event, 1)
+            .await
+            .unwrap());
+        assert!(!store
+            .absorb_training_soul_ring(account, &session, &experience_event, 2)
+            .await
+            .unwrap());
 
-        let ring_count: i64 = db.query_one(
-            "SELECT count(*) FROM east_gate_player_soul_ring WHERE player_id=$1",
-            &[&player_id],
-        ).await.unwrap().get(0);
-        assert_eq!(ring_count,1);
+        let ring_count: i64 = db
+            .query_one(
+                "SELECT count(*) FROM east_gate_player_soul_ring WHERE player_id=$1",
+                &[&player_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(ring_count, 1);
         let next_event = random::<[u8; 16]>();
-        let advanced = store.award_experience(
-            player_id,&next_event,"training-meadow-wind-spirit-rabbit",1_000,None,
-        ).await.unwrap().unwrap();
-        assert_eq!(advanced.max_hp_centi,105_000);
+        let advanced = store
+            .award_experience(
+                player_id,
+                &next_event,
+                "training-meadow-wind-spirit-rabbit",
+                1_000,
+                None,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(advanced.max_hp_centi, 105_000);
 
         // Exercise both complete progressions, including the delayed ninth ring at 99.
-        for delayed in [false,true] {
-            db.execute("DELETE FROM east_gate_player_soul_ring WHERE player_id=$1",&[&player_id]).await.unwrap();
-            db.execute("DELETE FROM east_gate_divine_trial WHERE player_id=$1",&[&player_id]).await.unwrap();
+        for delayed in [false, true] {
+            db.execute(
+                "DELETE FROM east_gate_player_soul_ring WHERE player_id=$1",
+                &[&player_id],
+            )
+            .await
+            .unwrap();
+            db.execute(
+                "DELETE FROM east_gate_divine_trial WHERE player_id=$1",
+                &[&player_id],
+            )
+            .await
+            .unwrap();
             db.execute("UPDATE east_gate_player_growth SET level=1,xp_into_level=0,spiritual_seals=0 WHERE player_id=$1",&[&player_id]).await.unwrap();
             let cap: i16 = if delayed { 20 } else { 10 };
-            db.execute("UPDATE east_gate_player_martial_soul SET unringed_level_cap=$2 WHERE player_id=$1",&[&player_id,&cap]).await.unwrap();
-            for ring in 1..=if delayed {8} else {9} {
-                let event = random::<[u8;16]>();
-                let stats = store.award_experience(player_id,&event,"training-meadow-wind-spirit-rabbit",1_000_000,None).await.unwrap().unwrap();
-                assert_eq!(stats.level,10*(ring+i16::from(delayed)));
-                let revision:i64 = db.query_one("SELECT revision FROM east_gate_player_growth WHERE player_id=$1",&[&player_id]).await.unwrap().get(0);
-                assert!(store.absorb_training_soul_ring(account,&session,&event,revision).await.unwrap());
+            db.execute(
+                "UPDATE east_gate_player_martial_soul SET unringed_level_cap=$2 WHERE player_id=$1",
+                &[&player_id, &cap],
+            )
+            .await
+            .unwrap();
+            for ring in 1..=if delayed { 8 } else { 9 } {
+                let event = random::<[u8; 16]>();
+                let stats = store
+                    .award_experience(
+                        player_id,
+                        &event,
+                        "training-meadow-wind-spirit-rabbit",
+                        1_000_000,
+                        None,
+                    )
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(stats.level, 10 * (ring + i16::from(delayed)));
+                let revision: i64 = db
+                    .query_one(
+                        "SELECT revision FROM east_gate_player_growth WHERE player_id=$1",
+                        &[&player_id],
+                    )
+                    .await
+                    .unwrap()
+                    .get(0);
+                assert!(store
+                    .absorb_training_soul_ring(account, &session, &event, revision)
+                    .await
+                    .unwrap());
             }
-            for gate in [99_i32,109,119,129,139,149] {
-                let event = random::<[u8;16]>();
-                let stats = store.award_experience(player_id,&event,"test.trial",1_000_000,None).await.unwrap().unwrap();
-                assert_eq!(i32::from(stats.level),gate);
+            for gate in [99_i32, 109, 119, 129, 139, 149] {
+                let event = random::<[u8; 16]>();
+                let stats = store
+                    .award_experience(player_id, &event, "test.trial", 1_000_000, None)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(i32::from(stats.level), gate);
                 for _ in 0..2 {
-                    let granted:bool = db.query_one("SELECT east_gate_complete_divine_trial($1,$2,$3,NULL)",&[&player_id,&&event[..],&gate]).await.unwrap().get(0);
+                    let granted: bool = db
+                        .query_one(
+                            "SELECT east_gate_complete_divine_trial($1,$2,$3,NULL)",
+                            &[&player_id, &&event[..], &gate],
+                        )
+                        .await
+                        .unwrap()
+                        .get(0);
                     assert!(granted);
                 }
             }
-            let capped = store.award_experience(player_id,&random(),"test.trial",1_000_000,None).await.unwrap().unwrap();
-            assert_eq!(capped.level,150);
+            let capped = store
+                .award_experience(player_id, &random(), "test.trial", 1_000_000, None)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(capped.level, 150);
         }
 
-        db.execute("DELETE FROM east_gate_player_growth WHERE player_id=$1",&[&player_id])
-            .await.unwrap();
-        db.execute("DELETE FROM east_gate_guest WHERE id=$1",&[&player_id])
-            .await.unwrap();
-        db.execute("DELETE FROM east_gate_session WHERE account_id=$1",&[&account]).await.unwrap();
-        db.execute("DELETE FROM east_gate_account WHERE id=$1",&[&account])
-            .await.unwrap();
+        db.execute(
+            "DELETE FROM east_gate_player_growth WHERE player_id=$1",
+            &[&player_id],
+        )
+        .await
+        .unwrap();
+        db.execute("DELETE FROM east_gate_guest WHERE id=$1", &[&player_id])
+            .await
+            .unwrap();
+        db.execute(
+            "DELETE FROM east_gate_session WHERE account_id=$1",
+            &[&account],
+        )
+        .await
+        .unwrap();
+        db.execute("DELETE FROM east_gate_account WHERE id=$1", &[&account])
+            .await
+            .unwrap();
     }
 }

@@ -78,7 +78,7 @@ struct Cast {
 
 pub(crate) struct Fighter {
     stats: profile::Stats,
-    elements: [profile::ElementStat;9],
+    elements: [profile::ElementStat; 9],
     last_combat_tick: Option<u64>,
     last_request: u16,
     active: bool,
@@ -97,14 +97,19 @@ impl Default for Fighter {
 
 impl Fighter {
     pub(crate) fn with_stats(stats: profile::Stats) -> Self {
-        Self::with_vitals(stats, stats.max_hp_centi, stats.max_sp_centi,profile::elements(&[]))
+        Self::with_vitals(
+            stats,
+            stats.max_hp_centi,
+            stats.max_sp_centi,
+            profile::elements(&[]),
+        )
     }
 
     pub(crate) fn with_vitals(
         stats: profile::Stats,
         hp_centi: i64,
         sp_centi: i64,
-        elements: [profile::ElementStat;9],
+        elements: [profile::ElementStat; 9],
     ) -> Self {
         Self {
             hp: hp_centi.clamp(0, stats.max_hp_centi) as u32,
@@ -133,8 +138,6 @@ impl Fighter {
     pub(crate) fn vitals(&self) -> (u32, u32) {
         (self.hp, self.sp)
     }
-
-
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -269,10 +272,17 @@ impl Trial {
             fighter.down_until = self.tick + TRAINING_RECOVERY;
         }
         if self.tick.is_multiple_of(30) && fighter.down_until == 0 {
-            let in_combat = fighter.last_combat_tick.is_some_and(|t| self.tick.saturating_sub(t) < 240);
-            let regen = if in_combat { fighter.stats.hp_regen_combat_centi_per_second } else { fighter.stats.hp_regen_rest_centi_per_second };
+            let in_combat = fighter
+                .last_combat_tick
+                .is_some_and(|t| self.tick.saturating_sub(t) < 240);
+            let regen = if in_combat {
+                fighter.stats.hp_regen_combat_centi_per_second
+            } else {
+                fighter.stats.hp_regen_rest_centi_per_second
+            };
             fighter.hp = (fighter.hp + regen as u32).min(fighter.stats.max_hp_centi as u32);
-            fighter.sp = (fighter.sp + fighter.stats.sp_regen_centi_per_second as u32).min(fighter.stats.max_sp_centi as u32);
+            fighter.sp = (fighter.sp + fighter.stats.sp_regen_centi_per_second as u32)
+                .min(fighter.stats.max_sp_centi as u32);
         }
         if !active && !fighter.active && fighter.down_until == 0 {
             return Update {
@@ -282,7 +292,9 @@ impl Trial {
         }
         let mut defeated = false;
         fighter.active = active;
-        if !fighter.active { fighter.cast = None; }
+        if !fighter.active {
+            fighter.cast = None;
+        }
         if fighter.down_until != 0 && self.tick >= fighter.down_until {
             fighter.hp = fighter.stats.max_hp_centi as u32;
             fighter.sp = fighter.stats.max_sp_centi as u32;
@@ -313,9 +325,11 @@ impl Trial {
                         None => (fighter.stats.physical_attack_centi, 2_500),
                         Some(_) => (fighter.stats.soul_attack_centi, 1_800),
                     };
-                    let bonus = skill.element.map_or(0, |e| fighter.elements[e as usize - 1].damage_bps);
+                    let bonus = skill
+                        .element
+                        .map_or(0, |e| fighter.elements[e as usize - 1].damage_bps);
                     let power = (power * (10_000 + bonus) + 5_000) / 10_000;
-                    let mut hit = i64::from(damage(power,skill.coefficient_bps,defense,1));
+                    let mut hit = i64::from(damage(power, skill.coefficient_bps, defense, 1));
                     if rand::random_range(0..10_000_i64) < fighter.stats.crit_bps {
                         hit = (hit * fighter.stats.crit_multiplier_bps + 5_000) / 10_000;
                     }
@@ -379,8 +393,11 @@ impl Trial {
                     fighter.sp -= cost;
                     fighter.last_combat_tick = Some(self.tick);
                     let cooldown = if index == 0 {
-                        (skill.cooldown * 10_000 + fighter.stats.attack_speed_bps as u64 / 2) / fighter.stats.attack_speed_bps as u64
-                    } else { skill.cooldown };
+                        (skill.cooldown * 10_000 + fighter.stats.attack_speed_bps as u64 / 2)
+                            / fighter.stats.attack_speed_bps as u64
+                    } else {
+                        skill.cooldown
+                    };
                     fighter.cooldowns[index] = self.tick + cooldown;
                     fighter.cast = Some(Cast {
                         slot,

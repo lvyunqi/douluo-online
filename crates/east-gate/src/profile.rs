@@ -120,11 +120,7 @@ pub(crate) fn derive(level: i16, points: [i16; 5]) -> Stats {
     derive_with_affinity(level, points, 10_000)
 }
 
-pub(crate) fn derive_with_affinity(
-    level: i16,
-    points: [i16; 5],
-    affinity_bps: i16,
-) -> Stats {
+pub(crate) fn derive_with_affinity(level: i16, points: [i16; 5], affinity_bps: i16) -> Stats {
     let l = i64::from(level);
     let affinity = i64::from(affinity_bps.clamp(9_500, 10_500));
     let raw = points.map(|n| 10 + i64::from(n));
@@ -172,7 +168,10 @@ mod tests {
         assert_eq!(stats.attack_speed_bps, 10070);
         assert_eq!(stats.move_speed_bps, 10030);
         assert_eq!(stats.control_resistance_bps, 60);
-        assert_eq!(derive_with_affinity(1, [0; 5], 10_500).physical_attack_centi, 7713);
+        assert_eq!(
+            derive_with_affinity(1, [0; 5], 10_500).physical_attack_centi,
+            7713
+        );
         let rows = elements(&[(4, 2000, 1000), (8, 9000, -5000)]);
         assert_eq!(rows[2].damage_bps, 0); // Water is not ice.
         assert_eq!(rows[3].damage_bps, 2000);
