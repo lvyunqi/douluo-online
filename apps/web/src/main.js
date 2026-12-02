@@ -18,6 +18,7 @@ const el = (id) => document.getElementById(id);
 
 export async function startGame({
   lab, touchDevice, fail, progress, connection, network, workerFinished, ready, initialTicket,
+  authenticationRequired,
 }) {
   const params = new URLSearchParams(location.search);
   const canvas = el("world"), labels = el("names"), status = el("status");
@@ -73,7 +74,7 @@ export async function startGame({
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
   const controls = new Controls(canvas, el("stick"), actionWheel,
-    () => gameStarted && !atlas.open && !settings.open, toggleSoulRings);
+    () => gameStarted && !el("game").inert && !atlas.open && !settings.open, toggleSoulRings);
   let lowQualityLink = params.get("quality") === "low";
   const settings = createGameSettings(el("game"), () => controls.reset(), (preferences) => {
     lowQualityLink = false;
@@ -680,7 +681,10 @@ export async function startGame({
         quality.configure(preferences);
       },
       status: settings.setSaveStatus,
-    }, initialTicket);
+    }, initialTicket, (resume) => {
+      controls.reset();
+      authenticationRequired(resume);
+    });
   }
   const loaded = await Promise.all([
     map.createMajoRegion({

@@ -32,6 +32,7 @@ let preloadReady = false;
 let journeyShown = false;
 let accountShown = false;
 let admitting = false;
+let resumeAdmission;
 
 function showNotice() {
   loading.classList.toggle("landscape-fallback", touchStartup);
@@ -164,6 +165,18 @@ async function prepareGame(initialTicket) {
     lab,
     touchDevice,
     initialTicket,
+    authenticationRequired(resume) {
+      resumeAdmission = resume;
+      admitting = false;
+      networkReady = false;
+      game.inert = true;
+      loading.hidden = false;
+      journey.hidden = true;
+      account.hidden = false;
+      account.dispatchEvent(new CustomEvent("account-admission-failed", {
+        detail: "账号状态已变更，请确认后重试。",
+      }));
+    },
     fail,
     progress(label) {
       phase = label;
@@ -222,7 +235,17 @@ if (lab) {
       }));
       return;
     }
-    void prepareGame(secret).catch(gameFailed);
+    if (resumeAdmission) {
+      const resume = resumeAdmission;
+      resumeAdmission = undefined;
+      resume(secret);
+      if (started) {
+        loading.hidden = true;
+        game.inert = false;
+      }
+    } else {
+      void prepareGame(secret).catch(gameFailed);
+    }
   });
   Promise.all([gameModule, firstPaint, presentation, files.preload()]).then(() => {
     preloadReady = true;

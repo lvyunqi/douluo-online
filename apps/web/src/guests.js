@@ -9,7 +9,7 @@ export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
-  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video, initialTicket) {
+  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video, initialTicket, onAuthenticationRequired) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
     this.arrival = arrival;
@@ -17,6 +17,7 @@ export class Guests {
     this.onJump = onJump;
     this.video = video;
     this.initialTicket = initialTicket;
+    this.onAuthenticationRequired = onAuthenticationRequired;
     this.backoff = 500;
     addEventListener("pagehide", () => {
       this.suspended = true;
@@ -34,7 +35,7 @@ export class Guests {
     this.open();
   }
   open() {
-    if (this.suspended || this.socket || this.ticketRequest) return;
+    if (this.suspended || this.authenticationRequired || this.socket || this.ticketRequest) return;
     clearTimeout(this.retry);
     this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
     const request = this.ticketRequest = new AbortController();
@@ -50,7 +51,12 @@ export class Guests {
     }).catch((error) => {
       if (request !== this.ticketRequest || this.suspended) return;
       if (error.status === 401 || error.status === 409) {
-        location.replace("/account.html");
+        this.authenticationRequired = true;
+        this.onAuthenticationRequired((secret) => {
+          this.initialTicket = secret;
+          this.authenticationRequired = false;
+          this.open();
+        });
         return;
       }
       this.onStatus("正在重新获取入场凭据");
@@ -61,7 +67,7 @@ export class Guests {
     });
   }
   #retry() {
-    if (!this.suspended)
+    if (!this.suspended && !this.authenticationRequired)
       this.retry = setTimeout(() => this.open(), this.backoff * (0.8 + Math.random() * 0.4));
     this.backoff = Math.min(5000, this.backoff * 1.7);
   }
