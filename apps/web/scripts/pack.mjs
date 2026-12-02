@@ -11,6 +11,8 @@ if (!scripts.length) throw new Error("The map must load from the origin root.");
 const startup = JSON.parse(html.match(/<script id="startup-files" type="application\/json">([^<]+)<\/script>/)?.[1]);
 if (startup.files.some((file) => /\/flight(?:-space)?-[^/]+\.(?:js|bin)$/.test(file)))
   throw new Error("The flight map and its loader must stay outside the startup manifest.");
+if (startup.files.some((file) => /\/assets\/shrek-[^/]+\.glb$/.test(file)))
+  throw new Error("Shrek statue meshes must stay outside the startup manifest.");
 let total = 0;
 for (const file of await readdir("dist", { recursive: true, withFileTypes: true })) {
   if (!file.isFile()) continue;
@@ -20,8 +22,10 @@ for (const file of await readdir("dist", { recursive: true, withFileTypes: true 
     total += data.length;
     continue;
   }
-  // Spend extra compression time on the two largest map tables, which are generated at build time.
-  const quality = /^(flight|majo-walls)-.+\.bin$/.test(file.name) ? 11 : 8;
+  // Spend extra compression time on large scripts and the generated map tables.
+  const largeScript = file.name.endsWith(".js") && data.length >= 192 * 1024;
+  const mapTable = /^(flight|majo-walls)-.+\.bin$/.test(file.name);
+  const quality = largeScript || mapTable ? 11 : 8;
   const encoded = await br(data, { params: { [constants.BROTLI_PARAM_QUALITY]: quality } });
   total += Math.min(data.length, encoded.length);
   if (encoded.length >= data.length) continue;

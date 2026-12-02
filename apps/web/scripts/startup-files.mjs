@@ -11,6 +11,9 @@ const mapFiles = [...new Set(Object.entries(mapManifest)
 
 // The game can enter with the original set while the Elaina animation downloads.
 const optionalMotion = /^assets\/(?:majo-elaina-actions-[^/]+\.glb|elaina-retarget-[^/]+\.js)$/;
+// Sculpted statues are requested when the camera approaches Shrek Plaza.
+const optionalStatues = /^assets\/shrek-[^/]+\.glb$/;
+const loadOnDemand = (name) => optionalMotion.test(name) || optionalStatues.test(name);
 
 export function startupFiles() {
   return {
@@ -24,7 +27,7 @@ export function startupFiles() {
         let worker;
         if (bundle) {
           const walk = (name) => {
-            if (files.has(base + name) || optionalMotion.test(name)) return;
+            if (files.has(base + name) || loadOnDemand(name)) return;
             const output = bundle[name];
             // Flight downloads on the first takeoff request.
             if (output.type === "chunk" && output.facadeModuleId?.replaceAll("\\", "/").endsWith("/src/world/flight-space.js")) return;
@@ -33,7 +36,7 @@ export function startupFiles() {
             for (const child of [...output.imports, ...output.dynamicImports]) walk(child);
             for (const file of output.viteMetadata.importedCss) files.add(base + file);
             for (const file of output.viteMetadata.importedAssets) {
-              if (!optionalMotion.test(file)) files.add(base + file);
+              if (!loadOnDemand(file)) files.add(base + file);
             }
           };
           walk(chunk.fileName);

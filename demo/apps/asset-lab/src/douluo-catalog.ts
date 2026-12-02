@@ -1,4 +1,5 @@
 import { shrekArchitectureExhibit } from "./shrek-architecture-exhibit";
+import { shrekDecorationExhibit } from "./shrek-decoration-exhibit";
 import { shrekLifeTreeExhibit } from "./shrek-life-tree-exhibit";
 import { shrekPavilionExhibit } from "./shrek-pavilion-exhibit";
 import { shrekStatuesExhibit } from "./shrek-statues-exhibit";
@@ -319,4 +320,5 @@ export const catalog: readonly Exhibit<DouluoShared>[] = [
   shrekStatuesExhibit,
   shrekTrainingGroundExhibit,
   shrekArchitectureExhibit,
+  shrekDecorationExhibit,
 ];

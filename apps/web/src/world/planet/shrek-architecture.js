@@ -2,10 +2,10 @@ import * as T from "three";
 import { flat, hookMaterial } from "../../reference/majo-world/core/mats.js";
 
 const districts = {
-  old: { walls: [0xe3cfaa, 0xc9b39a, 0xdbb487, 0xd2ac91], roofs: [0x935743, 0xa76449, 0x725766], trim: 0x614337 },
-  market: { walls: [0xebd8ab, 0xead1a4, 0xd6b38e, 0xdfb6a1], roofs: [0x9a5d42, 0x68614f, 0xa77543], trim: 0x76463b },
-  lakeside: { walls: [0xe5dcc1, 0xdccdb4, 0xcccebb], roofs: [0x38646b, 0x4a7473, 0x527572], trim: 0x4e5d4f },
-  academy: { walls: [0xeee0c1, 0xe2dcc7, 0xe2c9a9], roofs: [0x3c5762, 0x408080, 0x4a6778], trim: 0x884e3c },
+  old: { walls: [0xefddab, 0xbba898, 0xe3bb75, 0xc9b590], roofs: [0x884236, 0xaf5940, 0x463d4b], trim: 0x53382c },
+  market: { walls: [0xe6c283, 0xc27c5d, 0xdca686, 0xb6c698], roofs: [0x914b38, 0x606351, 0x7b4937], trim: 0x76463b },
+  lakeside: { walls: [0xf0e5cc, 0xc7d5ca, 0xe5dac0], roofs: [0x326269, 0x437965, 0x416077], trim: 0x4e5d4f },
+  academy: { walls: [0xece0c4, 0xc9d0c5, 0xdfd2b7], roofs: [0x374b65, 0x3f6773, 0x394750], trim: 0xb9ac91 },
   outer: { walls: [0xc6b8a3, 0xd9c9ae, 0xb1ada3, 0xb6aa9b, 0xcec6b6, 0xc6ad97],
     roofs: [0x4b5660, 0x435661, 0x54535d, 0x6f5350, 0x596568], trim: 0xdfcfb1 },
 };
@@ -17,18 +17,18 @@ const litGlass = 0x756248;
 const brass = 0xc09857;
 const awnings = [0xac5546, 0x587f70, 0xc49554, 0x5c7888];
 const cellSize = 148;
-const westernStone = [0xd8c39d, 0xcbaf91, 0xbe927c, 0xc6b8a0];
-const westernTile = [0x91553c, 0xa16d48, 0x6d5552, 0x7c4e45];
+const westernStone = [0xd8c39d, 0xdfb78a, 0xb97a67, 0xc6b8a0];
+const westernTile = [0x8a4434, 0xaf6946, 0x62494c, 0x79433b];
 const stoneFamilies = {
   gabled: { wallRatio: 0.64, wall: westernStone, roof: westernTile, trim: 0xd3ba91 },
-  stepped: { wallRatio: 0.71, wall: [0xb8876c, 0xccab8d, 0xc6ae94, 0xd3c4a6],
-    roof: [0x775044, 0x604d48, 0x644c53], trim: 0xe0c5a0 },
-  mansard: { wallRatio: 0.74, wall: [0xc4b8a3, 0xd8c8ae, 0xa9afa9, 0xc9beb1],
-    roof: [0x454c59, 0x3d505f, 0x56636e], trim: 0xe0d2b7 },
-  workshop: { wallRatio: 0.72, wall: [0xb59b7f, 0xad8b76, 0xb5afa0, 0xc8b49a],
-    roof: [0x655248, 0x4d5659, 0x856353], trim: 0xcdbaa1 },
-  parapet: { wallRatio: 0.91, wall: [0xd9cdb5, 0xd4c5aa, 0xbbc0b5, 0xc3b69d],
-    roof: [0x627674, 0x576e72, 0x72796a], trim: 0xe6dabb },
+  stepped: { wallRatio: 0.67, wall: [0xb67d60, 0xc99970, 0xab6f5e, 0xcbac90],
+    roof: [0x775044, 0x4e4546, 0x644c53], trim: 0xe0c5a0 },
+  mansard: { wallRatio: 0.71, wall: [0xaebfc0, 0xd6c8b1, 0x99aeb0, 0xbdb6a9],
+    roof: [0x3d455e, 0x344b63, 0x49556b], trim: 0xded6c9 },
+  workshop: { wallRatio: 0.70, wall: [0xb19670, 0x9f7961, 0xa39d8e, 0xbbab92],
+    roof: [0x60463b, 0x414d49, 0x755447], trim: 0xc6b29b },
+  parapet: { wallRatio: 0.91, wall: [0xe4d8c0, 0xd2c3a1, 0xcbd0c2, 0xe3caa7],
+    roof: [0x627674, 0x576e72, 0x72796a], trim: 0xece0c7 },
 };
 const westernFamilies = ["gabled", "stepped", "gabled", "mansard", "stepped"];
 const southernFamilies = ["mansard", "workshop", "gabled", "mansard", "parapet"];
@@ -238,7 +238,7 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
     add("accent", trim, 0, floor + h, 0, 0.26, 0.24, d * ridgeLength);
   }
 
-  function windows(add, w, d, wallH, trim, market, hall, index) {
+  function windows(add, w, d, wallH, trim, market, hall, seed, academy) {
     const bays = hall ? 5 : Math.max(2, Math.floor(w / 3.9)), stories = Math.max(1, Math.floor(wallH / 3.0));
     for (const side of [-1, 1]) for (let storey = 0; storey < stories; storey++) {
       const y = (storey + 0.52) * wallH / stories;
@@ -246,10 +246,17 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
         if (side === 1 && !storey && i === Math.floor(bays / 2)) continue;
         const x = ((i + 0.5) / bays - 0.5) * w * 0.86;
         const zw = side * (d * 0.5 + 0.08);
-        const ww = storey === 0 && market ? 1.56 : hall ? 1.35 : 0.93;
-        const hw = hall ? 1.48 : 1.12;
+        const ww = storey === 0 && market ? 1.56 : hall ? 1.35 : academy ? .78 : 0.93;
+        const hw = hall || academy ? 1.48 : 1.12;
+        const color = (i + storey + seed) % 7 ? darkGlass : litGlass;
+        if (academy) {
+          const turn = side > 0 ? 0 : Math.PI;
+          add("archPane", color, x, y - hw / 2, zw + side * .036, ww, hw, 1, true, turn);
+          add("archTrim", trim, x, y - hw / 2 - .09, zw, ww + .28, hw + .26, 1, true, turn);
+          continue;
+        }
         add("wood", trim, x, y, zw, ww + 0.30, hw + 0.27, 0.18, true);
-        add("glass", (i + storey + index) % 7 ? darkGlass : litGlass, x, y, zw + side * 0.11, ww, hw, 0.045, true);
+        add("glass", color, x, y, zw + side * 0.11, ww, hw, 0.045, true);
         if (!mobile || hall) {
           add("wood", trim, x, y, zw + side * 0.15, 0.075, hw, 0.085, true);
           add("masonry", wallTrim, x, y - hw / 2 - 0.1, zw, ww + 0.33, 0.18, 0.29, true);
@@ -262,17 +269,23 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
     }
   }
 
-  function home(model, index) {
+  function home(model) {
     const { w, d, height, style, district } = model;
-    const { part: add, grade } = partsFor(model), palette = districts[district];
-    const tone = palette.walls[index % palette.walls.length];
-    const tile = palette.roofs[(index * 7 + 1) % palette.roofs.length], trim = palette.trim;
+    const { part: add, grade } = partsFor(model), palette = districts[district], seed = lotSeed(model);
+    const tone = palette.walls[(seed >>> 20) % palette.walls.length];
+    const tile = palette.roofs[(seed >>> 7) % palette.roofs.length], trim = palette.trim;
     const hall = style === "hall", market = style === "shop", open = style === "pavilion";
     const lake = district === "lakeside", old = district === "old" && !hall;
-    const timberGable = old && lotSeed(model) % 4 < 2;
-    const hip = district === "academy" || lake || market || (!old && index % 3 === 1);
-    const rise = height * (hall || open ? 0.29 : timberGable ? .41 : market ? .22 : lake ? .31 : .25 + (index % 4) * .025);
+    const academy = district === "academy" && !hall && !open;
+    const timberGable = old && (seed >>> 5) % 3 === 2;
+    const academyGable = academy && (seed >>> 4) % 3 === 0;
+    const lakeTerrace = lake && (seed >>> 9) % 4 === 0;
+    const faceGable = timberGable || academyGable;
+    const hip = district === "academy" || market || seed % 3 === 1;
+    const rise = height * (hall || open ? .29 : faceGable ? .38 + (seed % 4) * .024
+      : lakeTerrace ? .12 : market ? .20 : lake ? .24 : .24 + (seed % 5) * .03);
     const wallH = height - rise;
+    const balconyFloor = wallH / Math.max(2, Math.floor(wallH / 3));
     const baseH = 0.57 + grade;
     add("masonry", plinth, 0, 0.30 - baseH / 2, 0, w + 0.20, baseH, d + 0.20);
     if (open) {
@@ -281,19 +294,48 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
         add("masonry", wallTrim, x, 0.34, z, 0.80, 0.68, 0.80);
       }
     } else {
-      add(lake ? "ashlar" : "body", tone, 0, wallH / 2, 0, w, wallH, d);
-      add("wood", trim, 0, wallH * 0.52, 0, w + 0.12, hall ? 0.32 : 0.17, d + 0.14);
-      add("wood", trim, 0, 1.4, d / 2 + 0.065, hall ? 3.5 : market ? 1.65 : 1.2, 2.8, 0.18, true);
-      add("masonry", wallTrim, 0, 0.12, d / 2 + 0.31, hall ? 6.4 : 2.2, 0.24, 0.73, true);
-      windows(add, w, d, wallH, trim, market, hall, index);
+      const groundH = timberGable ? wallH * .43 : 0;
+      if (groundH) add("masonry", wallTrim, 0, groundH / 2, 0, w, groundH, d);
+      add(lake || academy ? "ashlar" : "body", tone, 0, (wallH + groundH) / 2, 0, w, wallH - groundH, d);
+      add(academy || lake ? "masonry" : "wood", trim, 0, lake ? balconyFloor : groundH || wallH * .52, 0, w + .18,
+        timberGable || hall ? .32 : .17, d + .19);
+      add("wood", academy ? 0x4a5a66 : trim, 0, 1.4, d / 2 + .065, hall ? 3.5 : market ? 1.65 : 1.2, 2.8, .18, true);
+      add("masonry", wallTrim, 0, .12, d / 2 + .31, hall ? 6.4 : 2.2, .24, .73, true);
+      windows(add, w, d, wallH, trim, market, hall, seed, academy);
+      if (timberGable) {
+        const beamH = wallH - groundH, face = d / 2 + .04;
+        for (const x of [-.46, -.19, .19, .46]) {
+          add("wood", trim, x * w, groundH + beamH / 2, face, .20, beamH, .15);
+        }
+      }
+      if (academy || lake) {
+        const accent = academy ? 0xe4dbcb : trim;
+        add("masonry", accent, 0, wallH - .10, 0, w + .26, .27, d + .28);
+        for (const x of [-w * .44, w * .44]) {
+          add("masonry", accent, x, wallH * .51, d / 2, academy ? .95 : .48, wallH * .97, .38, true);
+        }
+      }
     }
     const overhang = hall || open ? 2.4 : lake ? 1.65 : 1.04;
-    const roofType = timberGable ? "slateGable" : hip || open ? "hip" : "gable";
-    roof(add, roofType, tile, trim, wallH, w + overhang, rise, d + overhang);
-    if (timberGable) {
+    const roofType = faceGable ? "slateGable" : lake || old ? "slateHip" : hip || open ? "hip" : "gable";
+    if (lakeTerrace) {
+      add("masonry", tile, 0, wallH + rise * .24, 0, w, rise * .48, d);
       for (const side of [-1, 1]) {
-        const z = side * (d + overhang) / 2;
-        add("gableStone", tone, 0, wallH, z + side * .025, w + overhang, rise, 1, false, side > 0 ? 0 : Math.PI);
+        add("masonry", tone, 0, wallH + rise / 2, side * (d / 2 - .18), w, rise, .36);
+        add("masonry", tone, side * (w / 2 - .18), wallH + rise / 2, 0, .36, rise, d - .72);
+      }
+    } else {
+      roof(add, roofType, tile, trim, wallH, w + overhang, rise, d + overhang);
+    }
+    if (faceGable) {
+      for (const side of [-1, 1]) {
+        const z = side * (d + overhang) / 2, turn = side > 0 ? 0 : Math.PI;
+        add("gableStone", tone, 0, wallH, z + side * .025, w + overhang, rise, 1, false, turn);
+        if (academyGable) {
+          add("archTrim", trim, 0, wallH + rise * .12, z + side * .04, 1.58, rise * .61, 1, false, turn);
+          add("archPane", darkGlass, 0, wallH + rise * .17, z + side * .07, 1.09, rise * .52, 1, true, turn);
+          continue;
+        }
         add("wood", trim, 0, wallH + .11, z, w * .91, .23, .14);
         add("wood", trim, 0, wallH + rise * .45, z + side * .08, .24, rise * .89, .15);
         for (const brace of [-1, 1]) {
@@ -302,9 +344,16 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
         }
       }
     }
-    if (lake && index % 3 !== 0) {
-      roof(add, "slateHip", tile, wallTrim, wallH * .64, w + 1.5, rise * .26, d + 1.8);
-      add("masonry", wallTrim, 0, .42, d / 2, w * .82, .32, .86);
+    if (lake) {
+      const span = w * ((seed >>> 6) % 3 === 0 ? .55 : .81), y = balconyFloor, z = d / 2;
+      add("masonry", wallTrim, 0, y, z, span, .25, 1.42);
+      for (const x of [-span / 2, span / 2]) {
+        add("wood", trim, x, y + .45, z + .63, .17, .88, .17);
+      }
+      add("wood", trim, 0, y + .88, z + .63, span, .10, .11);
+      if (!mobile) for (const x of [-span * .33, -span * .17, 0, span * .17, span * .33]) {
+        add("wood", trim, x, y + .49, z + .64, .08, .70, .08, true);
+      }
     }
     if (hall) {
       roof(add, "hip", tile, trim, wallH * 0.63, w + 2.9, rise * 0.37, d + 2.9);
@@ -312,12 +361,12 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
         add("wood", trim, x, wallH * 0.33, d * 0.5 + 0.70, 0.41, wallH * 0.66, 0.41);
       }
       add("accent", brass, 0, wallH * 0.59, d * 0.5 + 1.22, w * 0.24, 0.28, 0.12, true);
-    } else if (!open && index % 3 !== 0) {
+    } else if (!open && !academy && !lake && seed % 3 !== 0) {
       add("masonry", tone, w * 0.34, height - 0.51, d * 0.19, 0.88, 2.6, 0.89, true);
       add("masonry", plinth, w * 0.34, height + 0.70, d * 0.19, 1.03, 0.24, 1.05, true);
     }
     if (market) {
-      const shade = awnings[index % awnings.length], aw = w * 0.68;
+      const shade = awnings[(seed >>> 4) % awnings.length], aw = w * (seed % 3 === 0 ? .54 : .73);
       for (const side of [-1, 1]) {
         add("archPane", darkGlass, side * w * .249, .53, d / 2 + .19, w * .21, 2.18, 1, true);
         add("masonry", wallTrim, side * w * .249, .45, d / 2 + .12, w * .22, .18, .25, true);
@@ -378,7 +427,7 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
     }
   }
 
-  function stoneHome(model, family, index) {
+  function stoneHome(model, family) {
     const { w, d, height } = model, { part: add, grade } = partsFor(model);
     const tall = family === "parapet", workshop = family === "workshop", row = family === "mansard" || tall;
     const seed = lotSeed(model), useMarble = tall && usesMarble(model, seed);
@@ -433,7 +482,7 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
           if (side > 0 && story === 0 && bay === Math.floor(bays / 2)) continue;
           const x = (bay - (bays - 1) / 2) * bayWidth;
           const detail = side < 0 || story === 0;
-          const glass = (index + bay + story) % 8 === 0 ? litGlass : darkGlass;
+          const glass = (seed + bay + story) % 8 === 0 ? litGlass : darkGlass;
           if (rectangular) {
             add("glass", glass, x, y + openingH / 2, faceZ + side * .06, openingW, openingH, .095, detail);
             add("masonry", palette.trim, x, y + openingH + .09, faceZ, openingW + .26, .18, .29, true);
@@ -460,8 +509,13 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
 
     const doorX = (Math.floor(bays / 2) - (bays - 1) / 2) * bayWidth;
     const doorW = Math.min(bayWidth * 0.72, workshop ? 2.85 : row ? 2.10 : 1.82), doorH = Math.min(storeyHeight * 0.86, 3.5);
-    add("archTrim", palette.trim, doorX, 0.15, facade + 0.032, doorW + 0.43, doorH + 0.30, 1, true);
-    add("archPane", 0x4c4940, doorX, 0.23, facade + 0.054, doorW, doorH, 1);
+    if (workshop) {
+      add("masonry", palette.trim, doorX, doorH * .5 + .19, facade, doorW + .42, doorH + .34, .19, true);
+      add("wood", 0x4c4940, doorX, doorH * .5 + .13, facade + .13, doorW, doorH, .13);
+    } else {
+      add("archTrim", palette.trim, doorX, 0.15, facade + 0.032, doorW + 0.43, doorH + 0.30, 1, true);
+      add("archPane", 0x4c4940, doorX, 0.23, facade + 0.054, doorW, doorH, 1);
+    }
     add("wood", 0x79614b, doorX, doorH * 0.38 + 0.23, facade + 0.09, 0.105, doorH * 0.76, 0.074, true);
     if (!mobile && !tall && !workshop) {
       for (const x of [-0.47 * w, 0.47 * w]) for (let course = 0; course < 4; course++) {
@@ -518,12 +572,12 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
 
   const houses = new Map();
   layout.wallSegments.forEach(rampart);
-  layout.buildings.forEach((model, index) => {
+  layout.buildings.forEach(model => {
     const family = shrekHouseFamily(model);
     houses.set(family, (houses.get(family) ?? 0) + 1);
     if (model.style === "gate" || model.style === "tower") gateOrTower(model);
-    else if (Object.hasOwn(stoneFamilies, family)) stoneHome(model, family, index);
-    else home(model, index);
+    else if (Object.hasOwn(stoneFamilies, family)) stoneHome(model, family);
+    else home(model);
   });
 
   const pose = new T.Object3D(), color = new T.Color();

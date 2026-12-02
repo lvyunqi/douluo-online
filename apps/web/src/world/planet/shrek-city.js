@@ -2,6 +2,9 @@ import * as T from "three";
 import { flat } from "../../reference/majo-world/core/mats.js";
 import { mulberry32 } from "../../reference/majo-world/core/util.js";
 import { createShrekArchitecture } from "./shrek-architecture.js";
+import { createShrekDecoration } from "./shrek-decoration.js";
+import { shrekLandmarkDecorations } from "./shrek-landmarks-decoration.js";
+import { shrekStreetDecorations } from "./shrek-street-decoration.js";
 import { createSeaGodPavilion } from "./shrek-pavilion.js";
 import { createShrekStatues } from "./shrek-statues.js";
 import { createShrekTrainingGround } from "./shrek-training-ground.js";
@@ -78,7 +81,7 @@ export function createShrekCity(G) {
   const island = seaGodIsland;
   for (const floor of shrekPavilionFloors()) G.world.addPlatform(floor);
   for (const floor of shrekTrainingFloors()) G.world.addPlatform(floor);
-  let root, architecture, shore, tree, pavilion, monuments, training;
+  let root, architecture, decoration, shore, tree, pavilion, monuments, training;
 
   return {
     update(camera, seconds) {
@@ -90,17 +93,21 @@ export function createShrekCity(G) {
         root = new T.Group();
         root.name = "史莱克城";
         architecture = createShrekArchitecture(shrekLayout, G.world.heightAt, { mobile });
+        decoration = createShrekDecoration([...shrekStreetDecorations(), ...shrekLandmarkDecorations()],
+          G.world.heightAt, { mobile });
         shore = buildShore(G.world.heightAt, mobile);
         tree = createShrekLifeTree({ mobile, distant: true });
         tree.position.set(island.x, G.world.heightAt(island.x, island.z), island.z);
         pavilion = createSeaGodPavilion({ mobile });
         pavilion.position.set(island.x, 0, island.z);
         monuments = createShrekStatues(shrekMonuments, G.world.heightAt, { mobile });
-        root.add(architecture, shore, tree, pavilion, monuments);
+        root.add(architecture, decoration, shore, tree, pavilion, monuments);
         G.scene.add(root);
       }
       if (!root) return;
       root.visible = visible;
+      decoration.visible = visible;
+      decoration.userData.update(camera, G.journeyWeather.state.night);
       if (!visible) return;
       const range = Math.hypot(x - island.x, z - island.z);
       shore.visible = range < (mobile ? 540 : 790);
@@ -129,6 +136,7 @@ export function createShrekCity(G) {
         training: training && { ...training.userData.stats(), visible: !!root?.visible && training.visible },
         monuments: monuments?.userData.stats(),
         architecture: architecture?.userData.stats?.(),
+        decoration: decoration?.userData.stats(),
         treeQuality: root?.visible ? treeStats.quality : null,
         pavilion: pavilion?.userData.stats(),
         gaussian: root?.visible ? treeStats.canopy : { ...treeStats?.canopy, visible: false } };
