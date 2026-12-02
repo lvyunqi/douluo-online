@@ -17,7 +17,7 @@ import { SoulRingCeremony } from "./world/soul-ring-ceremony.js";
 const el = (id) => document.getElementById(id);
 
 export async function startGame({
-  lab, touchDevice, fail, progress, connection, network, workerFinished, ready,
+  lab, touchDevice, fail, progress, connection, network, workerFinished, ready, initialTicket,
 }) {
   const params = new URLSearchParams(location.search);
   const canvas = el("world"), labels = el("names"), status = el("status");
@@ -680,7 +680,7 @@ export async function startGame({
         quality.configure(preferences);
       },
       status: settings.setSaveStatus,
-    });
+    }, initialTicket);
   }
   const loaded = await Promise.all([
     map.createMajoRegion({

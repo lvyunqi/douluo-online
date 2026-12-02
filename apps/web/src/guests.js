@@ -9,13 +9,14 @@ export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
-  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video) {
+  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video, initialTicket) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
     this.arrival = arrival;
     this.onTerrain = onTerrain;
     this.onJump = onJump;
     this.video = video;
+    this.initialTicket = initialTicket;
     this.backoff = 500;
     addEventListener("pagehide", () => {
       this.suspended = true;
@@ -38,7 +39,11 @@ export class Guests {
     this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
     const request = this.ticketRequest = new AbortController();
     const deadline = setTimeout(() => request.abort(), 8000);
-    accountRequest("characters/play-ticket", {}, request.signal).then(({ secret }) => {
+    const ticket = this.initialTicket;
+    this.initialTicket = undefined;
+    const admission = ticket ? Promise.resolve({ secret: ticket })
+      : accountRequest("characters/play-ticket", {}, request.signal);
+    admission.then(({ secret }) => {
       if (request !== this.ticketRequest || this.suspended) return;
       if (!/^[0-9a-f]{64}$/.test(secret ?? "")) throw new Error("入场凭据无效");
       this.#openSocket(Uint8Array.from(secret.match(/../g), (byte) => parseInt(byte, 16)));
