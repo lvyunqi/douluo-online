@@ -74,7 +74,11 @@ export class Guests {
     this.probePending = false;
     this.rtt = 0;
     socket.binaryType = "arraybuffer";
-    const deadline = setTimeout(() => socket.close(), 9000);
+    const expire = this.expire = () => {
+      socket.close();
+      disconnected();
+    };
+    const deadline = setTimeout(expire, 9000);
     let reason = "连接中断，正在重连";
     socket.onopen = () => {
       const data = new Uint8Array(this.arrival === undefined ? 33 : 34);
@@ -181,9 +185,10 @@ export class Guests {
         ttl: view.getUint16(13, true) / 1000,
       });
     };
-    socket.onclose = () => {
+    const disconnected = () => {
       clearTimeout(deadline);
       if (socket !== this.socket) return;
+      this.socket = undefined;
       this.ready = false;
       clearTimeout(this.videoRequest?.deadline);
       clearTimeout(this.videoRetry);
@@ -197,6 +202,7 @@ export class Guests {
         this.retry = setTimeout(() => this.open(), this.backoff * (0.8 + Math.random() * 0.4));
       this.backoff = Math.min(5000, this.backoff * 1.7);
     };
+    socket.onclose = disconnected;
   }
   saveVideoSettings(preferences) {
     this.pendingVideo = encodeVideoSettings(preferences);
@@ -256,7 +262,7 @@ export class Guests {
       const deadline = setTimeout(() => {
         this.#takeTravelRequest().reject(new Error("传送确认超时，正在同步位置。"));
         // A lost confirmation leaves the movement queue's base unknown until admission.
-        socket.close();
+      this.expire();
       }, 12_000);
       this.travelRequest = { id, resolve, reject, deadline };
       socket.send(Uint8Array.of(9, id, id >> 8, route));
@@ -294,7 +300,7 @@ export class Guests {
     if (!this.ready || this.socket.readyState !== WebSocket.OPEN) return;
     const elapsed = now - this.probeAt;
     if (this.probePending) {
-      if (elapsed >= 8000 && document.visibilityState === "visible") this.socket.close();
+      if (elapsed >= 8000 && document.visibilityState === "visible") this.expire();
       return;
     }
     if (elapsed < 2000) return;
