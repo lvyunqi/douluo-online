@@ -10,6 +10,8 @@ import { WOLF_SKILLS } from "./wolf-training-skills.js";
 
 const TAU = Math.PI * 2;
 const BODY_SCALE = 1.42;
+// The arena's decorative floor inlay rises 6.4 cm above its collidable platform.
+const ARENA_DECAL_LIFT = 0.085;
 const CLIP_DURATION = { alert: 1, walk: 1.6 };
 const clamp = (value) => Math.max(0, Math.min(1, value));
 
@@ -46,7 +48,7 @@ function paintDanger(danger, action, from, to) {
         x + radius * Math.cos(b), z + radius * Math.sin(b));
     }
   }
-  mesh.position.set(from[0], from[1] + 0.045, from[2]);
+  mesh.position.set(from[0], from[1] + ARENA_DECAL_LIFT, from[2]);
   if (skill === 4 || skill === 10) {
     fan(dx, dz, width, 0, TAU, 40);
   } else if (skill === 7) {
@@ -185,7 +187,7 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
       const distance = Math.hypot(body.position.x - oldX, body.position.z - oldZ);
       if (frame.moving && dt > 0) phase += Math.min(distance, dt * 7) * 2.72 / BODY_SCALE;
       body.rotation.y = yaw;
-      shadow.position.set(body.position.x, body.position.y + 0.015, body.position.z);
+      shadow.position.set(body.position.x, body.position.y + ARENA_DECAL_LIFT - 0.01, body.position.z);
       shadow.scale.set(0.58, 1, 0.96);
       shadow.rotation.y = yaw;
       const hitAge = seconds - hitAt;
