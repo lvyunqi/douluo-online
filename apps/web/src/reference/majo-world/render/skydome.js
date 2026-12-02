@@ -350,9 +350,15 @@ export function createSkyDome(quality = 'high') {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2,2),probeMat);
   quad.frustumCulled=false;probeScene.add(quad);
   let lastTime=-Infinity,lastCover=-1,lastWind=-Infinity;
+  let lowTime = -Infinity, lowCaptures = 0;
+  const lowCamera = new THREE.Vector3();
+  const lowRotation = new THREE.Quaternion();
+  const lowProjection = new THREE.Matrix4();
+  lowRT.addEventListener('dispose', () => { lowTime = -Infinity; });
   const size = new THREE.Vector2();
   return {
     mesh, uniforms, lowRT, waterEnvironment:probe.texture,
+    get lowCaptures() { return lowCaptures; },
     /** Place both domes on the camera and render the half-resolution layer. */
     renderLow(renderer, camera, renderSize, lite = false) {
       if (renderSize) size.copy(renderSize); else renderer.getDrawingBufferSize(size);   // internal size under dynamic resolution
@@ -372,8 +378,19 @@ export function createSkyDome(quality = 'high') {
         renderer.setRenderTarget(probe);renderer.render(probeScene,camera);
         lastTime=now;lastCover=cover;lastWind=wind;
       }
-      renderer.setRenderTarget(lowRT);
-      renderer.render(lowScene, camera);
+      // This is screen-space cloud data. A changed view or lens must be
+      // sampled before this frame's scene and water read it.
+      if (quality !== 'mobile' || now < lowTime || now - lowTime >= 1 / 30 ||
+          !camera.quaternion.equals(lowRotation) || !camera.position.equals(lowCamera) ||
+          !camera.projectionMatrix.equals(lowProjection)) {
+        renderer.setRenderTarget(lowRT);
+        renderer.render(lowScene, camera);
+        lowCamera.copy(camera.position);
+        lowRotation.copy(camera.quaternion);
+        lowProjection.copy(camera.projectionMatrix);
+        lowTime = now;
+        lowCaptures++;
+      }
       renderer.setRenderTarget(null);
       renderer.toneMapping = prevTM;
     },

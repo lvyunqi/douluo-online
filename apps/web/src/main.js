@@ -88,9 +88,7 @@ export async function startGame({
   });
   const atlas = createGameAtlas(el("game"), () => {
     controls.reset();
-    quality.resetSamples();
-    frameCount = 0;
-    previous = meter = performance.now();
+    resetFrameTiming();
     stepper.reset();
   }, travelTo, () => {
     const feet = actors.get(localId)?.body.position;
@@ -123,7 +121,17 @@ export async function startGame({
   let previous = performance.now(), readyAt = 0, activeSurvey = "gate", playing = true;
   let cameraDistance = 0;
   let lastPlace, arrival, admissionActor;
-  let renderScale = 1;
+  let renderScale;
+  let lastWorkMs = null;
+  const intervals = new Float32Array(120), workTimes = new Float32Array(intervals.length);
+  let sampleIndex = 0, sampleCount = 0;
+
+  function resetFrameTiming() {
+    quality.resetSamples();
+    previous = meter = performance.now();
+    frameCount = sampleCount = sampleIndex = 0;
+    lastWorkMs = null;
+  }
 
   function syncSoulRingControls() {
     actionWheel.toggleAttribute("data-soul-ring-active", soulRings.active);
@@ -168,7 +176,8 @@ export async function startGame({
       resize();
     }
   });
-  document.addEventListener("visibilitychange", quality.resetSamples);
+  renderScale = quality.snapshot().scale;
+  document.addEventListener("visibilitychange", resetFrameTiming);
 
   function resize() {
     width = canvas.clientWidth;
@@ -183,7 +192,7 @@ export async function startGame({
     const preferences = { preset: "low" };
     settings.setVideo(preferences);
     quality.configure(preferences);
-  }
+  } else if (gpu.software && !lab) quality.startLow();
   resize();
   new ResizeObserver(resize).observe(canvas);
 
@@ -626,6 +635,11 @@ export async function startGame({
       combat: combat.snapshot(),
       soulRingLighting: region?.soulRingLighting(),
       quality: quality.snapshot(),
+      frameTiming: {
+        samples: sampleCount,
+        p95Ms: percentile95(intervals),
+        mainThreadP95Ms: percentile95(workTimes),
+      },
       gpu,
       geometryResidency: geometryResidency?.stats(),
       snapshotBufferMs: snapshotClock.delay,
@@ -637,6 +651,12 @@ export async function startGame({
         gait: actors.get(localId)?.locomotion() },
       ...(region?.stats() ?? {}),
     };
+  }
+
+  function percentile95(samples) {
+    if (!sampleCount) return null;
+    const sorted = samples.slice(0, sampleCount).sort();
+    return Math.round(sorted[Math.ceil(sampleCount * .95) - 1] * 10) / 10;
   }
 
   window.eastGate = { snapshot };
@@ -810,6 +830,7 @@ export async function startGame({
   ready(() => {
     enterWorld();
     resize();
+    resetFrameTiming();
   });
 
   function frame(now) {
@@ -823,10 +844,22 @@ export async function startGame({
       transport?.ping();
       return;
     }
-    if (!lab && !document.hidden) quality.update(realDt);
+    if (document.hidden) {
+      tick(dt, now, realDt);
+      return;
+    }
+    const began = performance.now();
+    if (lastWorkMs !== null && realDt > 0) {
+      if (!lab) quality.update(realDt, lastWorkMs / 1000);
+      intervals[sampleIndex] = realDt * 1000;
+      workTimes[sampleIndex] = lastWorkMs;
+      sampleIndex = (sampleIndex + 1) % intervals.length;
+      sampleCount = Math.min(intervals.length, sampleCount + 1);
+    }
     elapsed += dt;
     tick(dt, now, realDt);
     draw(dt, now);
+    lastWorkMs = performance.now() - began;
   }
   requestAnimationFrame(frame);
 }

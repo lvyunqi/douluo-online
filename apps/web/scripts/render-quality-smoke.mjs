@@ -65,7 +65,7 @@ for (const mobile of [false, true]) {
   assert.equal(quality.snapshot().level, 1);
   quality.update(.43);
   assert.deepEqual(applied.at(-1), [3, .43]);
-  for (let n = 0; n < 3200; n++) quality.update(1 / 60);
+  for (let n = 0; n < 5500; n++) quality.update(1 / 60);
   assert.equal(quality.snapshot().level, 0);
   for (let n = 0; n < 3; n++) quality.update(.1);
   assert.deepEqual(applied.at(-1), [3, .43]);
@@ -98,6 +98,18 @@ for (const mobile of [false, true]) {
   quality.configure(defaultVideoSettings);
   assert.equal(quality.snapshot().level, 4);
   assert.equal(quality.snapshot().scale, .43);
+}
+
+{
+  const quality = createRenderQuality(true, () => {});
+  // 120 Hz with every sixth frame taking 30 ms still averages below 16.7 ms.
+  for (let i = 0; i < 270; i++) quality.update(i % 6 === 0 ? .030 : 1 / 120);
+  assert.ok(quality.snapshot().level > 0);
+  const lowered = quality.snapshot().level;
+  for (let i = 0; i < 1800; i++) quality.update(1 / 60, .014);
+  assert.equal(quality.snapshot().level, lowered);
+  for (let i = 0; i < 1500; i++) quality.update(1 / 60, .004);
+  assert.equal(quality.snapshot().level, 0);
 }
 
 const choices = Object.values(videoGroups).flat();

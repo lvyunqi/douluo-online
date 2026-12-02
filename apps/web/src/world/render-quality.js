@@ -3,7 +3,7 @@
 import { defaultVideoSettings } from "../video-settings.js";
 
 const DESKTOP = [[0, 1], [1, 0.9], [2, 0.73], [3, 0.58], [3, 0.43]];
-const HANDHELD = [[0, 1], [1, 1], [2, 0.76], [3, 0.58], [3, 0.43]];
+const HANDHELD = [[0, 0.84], [1, 0.73], [2, 0.64], [3, 0.54], [3, 0.43]];
 const MANUAL = { low: [3, 0.5], balanced: [1, 0.75], high: [0, 1] };
 const PROFILES = [
   { antialiasing: "smaa", sharpening: "high", shadows: "high", terrain: "high", vegetation: "high", distance: "high",
@@ -30,13 +30,15 @@ export function renderDevice(gl) {
 export function createRenderQuality(mobile, apply) {
   const levels = mobile ? HANDHELD : DESKTOP;
   const budget = 1 / 60;
+  const recoveryWindows = mobile ? 20 : 8;
   let level = 0, forced = false, changes = 0;
   let selected = defaultVideoSettings;
   let seconds = 0, frames = 0, overloaded = 0, quiet = 0, severe = 0;
-  let sinceChange = Infinity, sinceRaise = Infinity, recovery = 8;
+  let sinceChange = Infinity, sinceRaise = Infinity, recovery = recoveryWindows;
+  let late = 0, busySeconds = 0;
 
   function resetSamples() {
-    seconds = frames = overloaded = quiet = severe = 0;
+    seconds = frames = overloaded = quiet = severe = late = busySeconds = 0;
   }
 
   function set(next) {
@@ -71,7 +73,7 @@ export function createRenderQuality(mobile, apply) {
   }
 
   return {
-    update(dt) {
+    update(dt, busy = 0) {
       if (forced || selected.preset !== "auto") return;
       if (!(dt > 0) || !Number.isFinite(dt)) {
         resetSamples();
@@ -94,11 +96,15 @@ export function createRenderQuality(mobile, apply) {
       sinceRaise += dt;
       frames++;
       seconds += dt;
+      if (dt > budget * 1.48) late++;
+      busySeconds += busy;
       if (seconds < 1) return;
       const mean = seconds / frames;
-      frames = seconds = 0;
-      overloaded = mean > budget * 1.14 ? overloaded + 1 : 0;
-      quiet = mean < budget * 1.044 ? quiet + 1 : 0;
+      const lateFraction = late / frames;
+      const busyFraction = busySeconds / seconds;
+      frames = seconds = late = busySeconds = 0;
+      overloaded = mean > budget * 1.14 || lateFraction > .12 ? overloaded + 1 : 0;
+      quiet = mean < budget * 1.044 && lateFraction <= .04 && (!mobile || busyFraction < .65) ? quiet + 1 : 0;
 
       if (overloaded >= 2 && sinceChange >= 3 && level < levels.length - 1) {
         if (sinceRaise < 6) recovery = Math.min(64, recovery * 2);
@@ -107,7 +113,7 @@ export function createRenderQuality(mobile, apply) {
         sinceRaise = 0;
         set(level - 1);
       } else if (level === 0 && quiet >= 60) {
-        recovery = Math.max(8, recovery / 2);
+        recovery = Math.max(recoveryWindows, recovery / 2);
         quiet = 0;
       }
     },
@@ -123,7 +129,7 @@ export function createRenderQuality(mobile, apply) {
         forced = false;
         level = selected.preset === "low" ? 3 : selected.preset === "balanced" ? 1 : 0;
         sinceChange = sinceRaise = Infinity;
-        recovery = 8;
+        recovery = recoveryWindows;
         resetSamples();
       }
       changes++;
@@ -135,7 +141,7 @@ export function createRenderQuality(mobile, apply) {
       forced = next !== null;
       selected = defaultVideoSettings;
       sinceChange = sinceRaise = Infinity;
-      recovery = 8;
+      recovery = recoveryWindows;
       resetSamples();
       if ((next ?? 0) === level) applyEffective();
       else set(next ?? 0);

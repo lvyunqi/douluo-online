@@ -321,6 +321,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         fantasyWildlife: wildlife.fantasyStats(),
         renderDistance: camera.far,
         renderSize: G.post.renderSize.toArray(),
+        skyCaptures: skySystem.state.dome.lowCaptures,
         renderFeatures: G.post.features(),
         videoEffects: G.post.videoEffects(),
         structures: Object.keys(G.structures.places),
