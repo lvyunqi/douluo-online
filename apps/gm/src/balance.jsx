@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {Button, Chip, Input} from "@heroui/react";
 import {ArrowUpRight, Check, CircleHelp, Plus, RotateCcw, SlidersHorizontal, Sparkles, Trash2} from "lucide-react";
 import {changeSummary, forms, groups, parsePercent, percent, validateDraft} from "./data";
@@ -26,6 +26,9 @@ export function Distribution({labels, weights, original, onChange}) {
 
 function PercentField({value, update, label}) {
   const [text, setText] = useState(value == null ? "" : String(value / 100));
+  useEffect(() => {
+    setText((current) => parsePercent(current) === value ? current : value == null ? "" : String(value / 100));
+  }, [value]);
   const parsed = parsePercent(text);
   const bad = parsed == null || parsed > 10000;
   return <Input {...field} size="sm" aria-label={label} inputMode="decimal" maxLength={6}

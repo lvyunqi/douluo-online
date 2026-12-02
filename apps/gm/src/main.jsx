@@ -219,7 +219,10 @@ function Workspace({token, initial, exit}) {
   const selectAudit = (id) => setDetails({type: "audit", id});
   const refresh = () => {setVersion((n) => n + 1); setNotice("");};
   return <div className="app-shell">
-    <a className="skip-link" href="#workspace-main">跳到主内容</a>
+    <a className="skip-link" href="#workspace-main" onClick={(event) => {
+      event.preventDefault();
+      document.getElementById("workspace-main")?.focus();
+    }}>跳到主内容</a>
     <SideNav {...{view, navigate}} draftCount={changeCount} />
     <div className="app-content">
       <header className="topbar">
