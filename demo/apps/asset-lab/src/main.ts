@@ -6,6 +6,7 @@ import { isWardrobeExhibit } from "./avatar";
 import { elainaReference } from "./reference-motion";
 import { createSoulRingSeed, createSoulRingSeeds, readSoulRingSeeds, soulRingId, soulRingSeedFields } from "./soul-ring-exhibit";
 import { soulSkillId } from "./soul-skills";
+import { wolfTrainingId } from "./wolf-training-exhibit";
 import { hairAtlas, outfitAtlas, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import type { RuntimeLab } from "./runtime";
 import type { FlightLab } from "./flight-lab";
@@ -406,7 +407,7 @@ function select(id: string, focus = false) {
     row.setAttribute("aria-current", String(row.dataset.id === id));
   if (view === "gallery") {
     renderInspector();
-    if (id === soulRingId || id === galeWolfId || id === soulSkillId) seek(0);
+    if (id === soulRingId || id === galeWolfId || id === soulSkillId || id === wolfTrainingId) seek(0);
   }
 }
 
@@ -415,7 +416,8 @@ function configure(id: string, patch: Values, materialOnly = false) {
     Object.hasOwn(patch, "soulSkill") && patch.soulSkill !== gallery.info(id).values.soulSkill;
   const restart = view === "gallery" && id === selected && (
     (id === galeWolfId && (Object.hasOwn(patch, "motion") || wolfSkillChanged)) ||
-    (id === soulSkillId && (Object.hasOwn(patch, "skill") || Object.hasOwn(patch, "seed")))
+    (id === soulSkillId && (Object.hasOwn(patch, "skill") || Object.hasOwn(patch, "seed"))) ||
+    (id === wolfTrainingId && Object.hasOwn(patch, "skill"))
   );
   gallery.configure(id, patch, restart ? 0 : seconds, playing, materialOnly);
   if (wolfSkillChanged) gallery.focus(id);

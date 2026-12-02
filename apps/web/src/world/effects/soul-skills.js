@@ -25,6 +25,7 @@ function positive(value, label, zero = false) {
 
 export function createSoulSkillEffect(scope, {
   kind = "wind-blade", density = 1, seed = 731, color = "#55dce1", timing: timingPatch = {},
+  returning = false, showWarning = true, pulseSpacing = 0.43,
 } = {}) {
   if (!Object.hasOwn(SOUL_SKILL_EFFECTS, kind)) throw new RangeError(`Unknown soul skill ${kind}`);
   positive(density, "density");
@@ -226,8 +227,11 @@ export function createSoulSkillEffect(scope, {
     const age = time - timing.release;
     if (age < 0) return;
     const travelTime = timing.impact - timing.release;
-    const flight = clamp(age / travelTime);
+    const travel = clamp(age / travelTime);
+    const flight = returning ? 1 - Math.abs(2 * travel - 1) : travel;
     pivot.lerpVectors(origin, target, flight);
+    if (returning) pivot.x = -target.z * 0.23 * Math.sin(travel * tau);
+    const wakeDirection = returning && travel > 0.5 ? -1 : 1;
     const hitAge = time - timing.impact;
     const halfHeight = 1.25;
     const open = smooth(age / Math.min(0.075, travelTime * 0.35));
@@ -261,12 +265,12 @@ export function createSoulSkillEffect(scope, {
       const n = i * 4, tail = noise[n], angle = (noise[n + 1] - 0.5) * 2.7;
       const fade = wakeGain * (1 - tail) ** 1.6;
       put(pivot.x + (noise[n + 2] - 0.5) * (0.08 + tail * 0.26), by + Math.sin(angle) * span * 0.92,
-        pivot.z + (1 - Math.cos(angle)) * bow + wakeReach * tail,
+        pivot.z + (1 - Math.cos(angle)) * bow + wakeDirection * wakeReach * tail,
         0.12 * Math.sin(tail * 17), 0.10 * Math.cos(tail * 9), 1,
         0.025 + (1 - tail) * 0.10, 0.004 + tail * 0.007, 0.006,
         fade * 0.28 * (0.3 + noise[n + 3] * 0.7), i % 5 ? 0 : 1);
     }
-    contact.copy(target).y += halfHeight + 0.025;
+    contact.copy(returning ? origin : target).y += halfHeight + 0.025;
     impactBurst(contact, hitAge, 1.45);
   }
 
@@ -297,7 +301,7 @@ export function createSoulSkillEffect(scope, {
   }
 
   function dash() {
-    warning(0.35, false);
+    if (showWarning) warning(0.35, false);
     const age = time - timing.release;
     const wakeLife = 0.64;
     const alive = riseFall(age, wakeLife, 0.025);
@@ -322,7 +326,7 @@ export function createSoulSkillEffect(scope, {
   }
 
   function pounce() {
-    warning(1.15, true);
+    if (showWarning) warning(1.15, true);
     const age = time - timing.release, air = clamp(age / (timing.impact - timing.release));
     const flight = smooth(age / 0.06) * (1 - smooth((time - timing.impact + 0.08) / 0.12));
     if (flight > 0) for (let lane = 0; lane < 5; lane++) for (let i = 0; i < segments; i++) {
@@ -361,7 +365,7 @@ export function createSoulSkillEffect(scope, {
   }
 
   function cyclone() {
-    warning(1.85, true);
+    if (showWarning) warning(1.85, true);
     const age = time - timing.release;
     const alive = smooth(age / 0.16) * (1 - smooth((time - timing.duration + 0.85) / 0.8));
     if (alive <= 0) return;
@@ -404,7 +408,7 @@ export function createSoulSkillEffect(scope, {
     }
     // Three traveling pressure fronts give the sustained field a readable beat.
     for (let pulse = 0; pulse < 3; pulse++) {
-      const pulseAge = time - timing.impact - pulse * 0.43;
+      const pulseAge = time - timing.impact - pulse * pulseSpacing;
       const gain = riseFall(pulseAge, 0.50, 0.04) * alive;
       if (gain <= 0) continue;
       const r = 0.18 + smooth(pulseAge / 0.50) * 1.67;

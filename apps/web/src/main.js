@@ -6,6 +6,7 @@ import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/gue
 import { loadGuestNavigation } from "./world/guest-navigation.js";
 import { clampCameraDistance, clampCameraPitch, Controls } from "./controls.js";
 import { createCombatHud } from "./combat-hud.js";
+import { wolfTrialSample } from "./world/soul-beasts/wolf-training-skills.js";
 import { createGameSettings } from "./settings.js";
 import { createPlayerPanel } from "./player-panel.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
@@ -32,6 +33,7 @@ export async function startGame({
   const flightLab = lab && params.get("flight") === "1";
   const soulRingLab = lab && params.get("soul-rings") === "1";
   const combatLab = lab && params.get("combat") === "1";
+  const wolfLab = combatLab && params.get("asset") === "shrek-wolf-trial";
   const ambienceLab = lab && params.get("ambience") === "1";
   const ambience = (!lab || ambienceLab) ? createWorldAmbience() : null;
   const actionWheel = el("action-wheel");
@@ -75,7 +77,8 @@ export async function startGame({
     el("terrain-tool").hidden = !surfaceTools;
     showHint(touchDevice ? "左侧摇杆移动 · 动作键下滑飞行 / 上滑魂环"
       : "WASD 移动 · 空格跳跃 · F 起飞 · G 开关魂环");
-    if (combatLab) window.assetLab.combat();
+    if (wolfLab) window.assetLab.wolf(5);
+    else if (combatLab) window.assetLab.combat();
   }
 
   function onConnectionStatus(text) {
@@ -92,7 +95,8 @@ export async function startGame({
   scene.add(camera);
   const combat = createCombatHud(scene, canPlay, (slot) =>
     !lab && !flying.mode &&
-    actors.get(localId)?.canJump && transport?.cast(slot));
+    actors.get(localId)?.canJump && transport?.cast(slot), touchDevice);
+  const combatTargetPosition = (id) => actors.get(id)?.body.position;
   const controls = new Controls(canvas, el("stick"), actionWheel, canPlay, toggleSoulRings);
   const playerPanel = createPlayerPanel(el("game"), () => controls.reset(), applyAppearance,
     (id) => id === localId ? travelerAppearance(id, appearance) : null);
@@ -374,7 +378,7 @@ export async function startGame({
 
   function draw(dt, now) {
     const own = actors.get(localId);
-    combat.draw(map, lab ? elapsed * 1000 : now, gameStarted, !!flying.mode, atlas.open || settings.open || playerPanel.open);
+    combat.draw(map, lab ? elapsed * 1000 : now, gameStarted, !!flying.mode, atlas.open || settings.open || playerPanel.open, combatTargetPosition);
     if (soulRings.active) {
       soulRings.root.visible = !!own;
       if (own) {
@@ -451,6 +455,7 @@ export async function startGame({
         actor.name.style.transform = `translate(${px}px,${py}px) translate(-50%,-100%)`;
       }
     }
+    combat.drawEffects(camera);
     geometryResidency?.beginFrame(now);
     region.draw(dt, elapsed, now, own?.body.position ?? focus, flying, mapOverview);
     updateAmbience(now, own);
@@ -805,7 +810,16 @@ export async function startGame({
           own.body.position.set(x, region.flightGround(x, z, Infinity) + height, z);
         },
       }),
-      ...(combatLab && { combat: (changes = {}) => {
+      ...(combatLab && { async wolf(skill = 5, age = 0) {
+        const arrival = map.destinations.get("shrek-wolf-trial");
+        const x = Math.round((arrival.z - map.ORIGIN_Z) * 100);
+        const z = Math.round((map.ORIGIN_X - arrival.x + 17) * 100);
+        await combat.loadWolf();
+        combat.clear();
+        combat.receive(wolfTrialSample(skill, age, x, z), elapsed * 1000);
+        draw(0, performance.now());
+        return combat.snapshot();
+      }, combat: (changes = {}) => {
         const meadow = map.destinations.get("meadow");
         combat.receive({
           type: "config", x: Math.round((meadow.z - map.ORIGIN_Z) * 100) + 400,

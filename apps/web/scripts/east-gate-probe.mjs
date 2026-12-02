@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { decodeNameplates, NAMEPLATES } from "../src/guests.js";
+import { combatPacket, decodeNameplates, NAMEPLATES } from "../src/guests.js";
 
 export const sockets = [];
 const timeout = 10_000;
@@ -58,6 +58,13 @@ export async function connect(url, route, credential = randomBytes(32), opcode =
         hp: v.getUint32(2, true), sp: v.getUint32(6, true), beastHP: v.getUint32(10, true),
         warning: v.getUint8(26), hit: v.getUint16(33, true),
       };
+      if (command === 7) {
+        state.combat = combatPacket(v);
+        assert.ok(state.combat?.wolf, "malformed gale wolf state");
+        state.wolfFrames = (state.wolfFrames ?? 0) + 1;
+        const action = state.combat.wolf.action;
+        if (action) (state.wolfSkills ??= new Set()).add(action.skill);
+      }
     }
     if (type === 13 && data.byteLength === 2) {
       socket.send(Uint8Array.of(13));

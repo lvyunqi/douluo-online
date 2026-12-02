@@ -236,7 +236,7 @@ mod tests {
         assert_eq!(arrival(12), Some((-4_197_450, 17_241_100)));
         assert_eq!(arrival(13), Some((-6_543_400, 4_327_000)));
         assert_eq!(arrival(14), Some((-13_657_500, 3_532_500)));
-        for route in 0..15 {
+        for route in 0..(super::ARRIVALS.len() / 8) as u8 {
             let point = arrival(route).unwrap();
             assert_eq!(nav.recover(point.0, point.1), point);
         }
