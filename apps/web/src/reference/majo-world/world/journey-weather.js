@@ -1,6 +1,6 @@
 // Broad moving fronts along the route. Saved play time fixes their position across reloads.
 // Episode lighting is art direction for the adaptation; it blends locally into the travelling front.
-import { advanceSky, SUN_DIR, moonSeparationAt, setSolarTransmission } from './veil.js';
+import { advanceSky, SUN_DIR, moonSeparationAt, setSolarTransmission, setWorldSun } from './veil.js';
 import { sunVisibleFraction } from '../render/atmo.js';
 import { t } from '../core/i18n.js';
 import { TRIAL_LAKE } from './trial-lake.js';
@@ -63,6 +63,16 @@ export function createJourneyWeather(G) {
       return mix(naturalRain(x,z,time),cue?.rain||0,localWeight(x,z))*(1-lakeClearing(x,z));
     },
     update(dt) {
+      if (G.worldTime) {
+        const { sun } = G.worldTime;
+        setWorldSun(sun);
+        state.sunElevation = Math.asin(sun.y) * 180 / Math.PI;
+        state.night = 1 - smoothstep(-.18, .08, sun.y);
+        state.sunlight = smoothstep(0, .18, sun.y);
+        state.warmth = light.warmth + .58 * (1 - smoothstep(.01, .48, Math.abs(sun.y))) * (1 - state.night);
+        setSolarTransmission(state.sunlight);
+        return;
+      }
       const p=G.player?.pos;
       if(!p||!G.started)return;
       time=G.state.playTime;prepare();

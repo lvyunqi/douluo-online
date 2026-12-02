@@ -265,7 +265,7 @@ export const skySystem = {
       dome, sun, hemi, shadow, pipe, preset,
       exposure: 1, ringBoost: 1, ringBoostTarget: 1,
       flashCol: new THREE.Color(), flashT: 0, flashDur: 1,
-      grade: null, localDusk: 0, rain: 0, rainTarget: 0, cloud: null, autoRain: 0,
+      grade: null, rain: 0, rainTarget: 0, cloud: null, autoRain: 0,
       time: 0, sunVis: 1, cover: 0, detail: 0, refraction: true, shadowQuality: shadowTier,
     });
 
@@ -294,7 +294,6 @@ export const skySystem = {
         if (w.rainAt !== undefined) st.rainTarget = w.rainAt ? 1 : 0;
         if (w.cloud !== undefined) st.cloud = w.cloud === null ? null : clamp(+w.cloud, 0, 1);
       },
-      setLocalDusk(amount) { st.localDusk = clamp(amount, 0, 1); },
       /** Camera-local atmosphere numbers of the last frame (read-only, for debugging/tests). */
       /** Lamp pools (tests): { known, used (in the last bake), bakes, origin, night }. */
       /** World positions of every registered lamp (read-only copy; the ambient-life layer hangs its lantern moths on them). */
@@ -425,16 +424,7 @@ export const skySystem = {
       }
     });
 
-    const normalSun = new THREE.Vector3();
-    const sunset = new THREE.Vector3(0.92, 0.035, 0.39).normalize();
-    G.renderFrame = () => {
-      if (!st.localDusk) return this.render();
-      normalSun.copy(SUN_DIR);
-      // The sky, water and shadow passes share the visible sun direction.
-      SUN_DIR.lerp(sunset, st.localDusk).normalize();
-      try { this.render(); }
-      finally { SUN_DIR.copy(normalSun); }
-    };
+    G.renderFrame = () => this.render();
   },
 
   update(dt, rdt) {
@@ -486,8 +476,9 @@ export const skySystem = {
 
     // Sun / Moon as seen from the camera
     const sep = moonSeparationAt(cx, cz);
-    st.sunVis = sunVisibleFraction(sep);
-    st.cover = 1 - st.sunVis;
+    const unocculted = sunVisibleFraction(sep);
+    st.sunVis = unocculted * smoothstep(-.04, .04, SUN_DIR.y);
+    st.cover = 1 - unocculted;
     const du = st.dome.uniforms;
     moonDirAt(cx, cz, du.uMoonDir.value);
     basisAround(SUN_DIR, du.uSunU.value, du.uSunV.value);
@@ -497,9 +488,7 @@ export const skySystem = {
     const ringK = smoothstep(0.86, 0.995, st.cover);
     const rain = st.rain;
     const weather = G.journeyWeather.state;
-    const night = Math.max(weather.night, st.localDusk * 0.46);
-    const warmth = Math.max(weather.warmth, st.localDusk * 0.96);
-    const sunlight = weather.sunlight * (1 - 0.5 * st.localDusk);
+    const { night, warmth, sunlight } = weather;
     const overcast = Math.max(rain, smoothstep(.40,.90,weather.cover));
     du.uWeather.value.set(overcast,warmth);
     du.uSkyNight.value=night;
@@ -507,7 +496,7 @@ export const skySystem = {
     du.uCloudH.value = G.params?.mapOverview ? cam.position.y + 90 : cloudBase(overcast);
     const cloudShape=updateCloudField(G.state?.playTime ?? G.time.t,weather.cover,rain,st.cloud);
     du.uCloudCover.value=cloudShape.x;
-    U.mvCloud.value.set(du.uCloudCover.value, du.uCloudH.value, .84 * (1 - st.cover), 0);
+    U.mvCloud.value.set(du.uCloudCover.value, du.uCloudH.value, .84 * st.sunVis, 0);
 
     // shared uniforms
     U.mvCamVeil.value = v;

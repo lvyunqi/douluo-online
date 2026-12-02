@@ -18,10 +18,11 @@ export function createMapHud(root, navigation) {
   const subtitle = navigation.querySelector(".ob");
   const weatherIcon = root.querySelector(".weather-icon");
   const weatherLabel = get("weather-label");
+  const timeLabel = get("world-time");
   const fpsValue = get("fps-value"), rttValue = get("rtt-value"), speedValue = get("speed-value");
   const metrics = get("metrics");
   const minimap = createLocalMinimap(get("local-minimap"));
-  let condition;
+  let condition, displayedMinute;
   return {
     terrain: minimap.setTerrain,
     position: minimap.update,
@@ -35,6 +36,13 @@ export function createMapHud(root, navigation) {
       const [label, symbol] = weather[next];
       weatherIcon.innerHTML = symbol;
       setText(weatherLabel, label);
+    },
+    time(minute) {
+      if (minute === displayedMinute) return;
+      displayedMinute = minute;
+      const hh = String(Math.floor(minute / 60)).padStart(2, "0");
+      const mm = String(minute % 60).padStart(2, "0");
+      timeLabel.dateTime = timeLabel.textContent = `${hh}:${mm}`;
     },
     speed(metresPerSecond) {
       setText(speedValue, metresPerSecond.toFixed(1));

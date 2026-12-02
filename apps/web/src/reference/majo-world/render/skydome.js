@@ -81,7 +81,7 @@ void main() {
   zen=mix(zen,vec3(.018,.036,.068),darkSky*.97);
   hor=mix(hor,mix(vec3(.095,.125,.179),vec3(.31,.21,.15),uCover),darkSky*.88);
   vec3 col = mix(zen, hor, pow(1.0 - elp, 3.2));
-  if (el < 0.0) col = mix(hor, mvPalette(MV_ROW_FOG, vS) * 0.85, (1.0 - smoothstep(-0.2, 0.0, el)));
+  if (el < 0.0) col = mix(hor, mix(mvPalette(MV_ROW_FOG, vS) * 0.85, hor, darkSky), (1.0 - smoothstep(-0.2, 0.0, el)));
 
   float cs = dot(d, mvSunDir);
   float dusk = clamp(4.0 * vS * (1.0 - vS), 0.0, 1.0);
@@ -250,7 +250,7 @@ void main() {
   // Sun disc
   float limb = sqrt(max(0.0, 1.0 - (aS / RS) * (aS / RS)));
   vec3 sunCol = vec3(1.0, 0.93, 0.8) * (5.0 + 4.0 * limb);
-  col = mix(col, sunCol, inSun * (1.0 - inMoon) * clear);
+  col = mix(col, sunCol, inSun * (1.0 - inMoon) * clear * smoothstep(-0.01, 0.01, el));
 
   // Moon disc: unlit face, faint seas and craters, a breath of sky light by day
   float mN = fbm4(m2 * 0.32 + 0.21);
@@ -265,6 +265,8 @@ void main() {
   moonC += vec3(0.16, 0.18, 0.28) * eng * (0.25 + 0.5 * dayK);
   moonC += vec3(0.5, 0.56, 0.8) * smoothstep(0.9, 1.0, mr) * 0.12 * (0.4 + dayK);
   col = mix(col, moonC*.48, inMoon * clear * max(inSun,smoothstep(.77,.97,uCover)));
+  float moonlight = uSkyNight * smoothstep(-0.02, 0.04, uMoonDir.y) * (1.0 - uCover);
+  col = mix(col, vec3(0.58, 0.70, 0.94) * mix(1.0, 0.62, seas), inMoon * clear * moonlight);
   // its halo: a thin pale ring hanging just outside the disc
   float mh = (aM - RM * 1.32) / (RM * 0.05);
   col += vec3(0.75, 0.82, 1.0) * exp(-mh * mh) * 0.18 * (1.0 - inMoon) * clear * (0.35 + 0.65 * dayK) * (1.0 - smoothstep(0.86, 0.995, uCover) * 0.7) * smoothstep(-0.05, 0.1, el);
@@ -358,6 +360,7 @@ export function createSkyDome(quality = 'high') {
   const size = new THREE.Vector2();
   return {
     mesh, uniforms, lowRT, waterEnvironment:probe.texture,
+    invalidateLighting() { lowTime = lastTime = -Infinity; },
     get lowCaptures() { return lowCaptures; },
     /** Place both domes on the camera and render the half-resolution layer. */
     renderLow(renderer, camera, renderSize, lite = false) {

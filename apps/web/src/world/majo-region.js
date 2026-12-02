@@ -7,7 +7,6 @@ import { floraSystem } from "../reference/majo-world/world/flora.js";
 import { landformsSystem } from "../reference/majo-world/world/landforms.js";
 import { structuresSystem } from "../reference/majo-world/world/structures.js";
 import { changeTrialLake } from "../reference/majo-world/world/trial-lake.js";
-import { SUN_DIR } from "../reference/majo-world/world/veil.js";
 import { prepareTerrainField } from "./terrain-bake.js";
 import { createCraterEvents } from "./crater-events.js";
 import { createEastGateAmbient } from "./east-gate-ambient.js";
@@ -23,6 +22,7 @@ import { createCascadeLayer } from "./planet/cascade.js";
 import { loadMapAssets } from "./majo-map-assets.js";
 import { createFlightEffects } from "./flight-effects.js";
 import { createSoulRingWorldLight } from "./soul-ring-world-light.js";
+import { createWorldTime } from "./world-time.js";
 import { createShrekCity } from "./planet/shrek-city.js";
 import { seaGodIsland, seaGodLake, shrekContains, shrekIslandDistance, shrekLakeDistance } from "./planet/shrek-layout.js";
 import { shrekBoulevardEdge, shrekPlaza, shrekSquareEdge } from "./planet/shrek-plaza-layout.js";
@@ -195,8 +195,11 @@ const renderDistance = { low: 1600, medium: 2400, high: 3600 };
 
 export async function createMajoRegion({ scene, camera, renderer, mobile, progress, workerFinished, lab, start }) {
   changeTrialLake(true);
+  const worldTime = createWorldTime(lab);
+  const unixOrigin = performance.timeOrigin / 1000;
   Object.assign(G, {
     scene, camera, renderer, world, mode: "play",
+    worldTime,
     quality: mobile ? handheld : desktop,
     floraPlacementDensity: desktop.density,
     terrainField: prepareTerrainField(workerFinished),
@@ -237,10 +240,15 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const cascades = createCascadeLayer(scene, mobile);
   const craters = createCraterEvents(world);
   const flightEffects = createFlightEffects(scene, world, mobile);
-  const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile, G.sky.setLocalDusk);
+  const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile);
   const soulRingLight = createSoulRingWorldLight(scene, world);
   const wildlife = createAmbientWildlife(scene, world, G.flora, woodland, mobile);
   return {
+    get worldMinute() { return worldTime.minute; },
+    setWorldTime(options) {
+      worldTime.setTime(options);
+      skySystem.state.dome.invalidateLighting();
+    },
     setEastGateLighting: eastGateAmbient.setLighting,
     setSoulRingLight: soulRingLight.update,
     soulRingLighting: soulRingLight.inspect,
@@ -268,8 +276,9 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       }
       G.events.emit("video:quality", profile);
     },
-    draw(dt, seconds, feet, flight, mapOverview = false) {
+    draw(dt, seconds, now, feet, flight, mapOverview = false) {
       assets.startDecorations();
+      worldTime.sample(seconds, unixOrigin + now / 1000);
       G.params.mapOverview = mapOverview;
       G.time.t = G.state.playTime = seconds;
       G.time.dt = G.time.rdt = dt;
@@ -285,7 +294,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       districts.update(camera);
       shrek.update(camera, seconds);
       cascades.update(camera);
-      eastGateAmbient.update(camera, seconds, SUN_DIR.y);
+      eastGateAmbient.update(camera, seconds, G.journeyWeather.state.night);
       wildlife.update(feet, seconds, camera);
       G.renderFrame();
     },
@@ -374,6 +383,8 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         renderDistance: camera.far,
         renderSize: G.post.renderSize.toArray(),
         skyCaptures: skySystem.state.dome.lowCaptures,
+        worldTime: { ...worldTime.snapshot(), night: G.journeyWeather.state.night,
+          sunlight: G.journeyWeather.state.sunlight, elevation: G.journeyWeather.state.sunElevation },
         renderFeatures: G.post.features(),
         videoEffects: G.post.videoEffects(),
         structures: Object.keys(G.structures.places),

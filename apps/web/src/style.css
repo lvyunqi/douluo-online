@@ -195,6 +195,13 @@ body {
 
 .weather-icon svg { width: 100%; height: 100%; }
 
+#world-time {
+  padding-inline-start: 6px;
+  margin-inline-start: 2px;
+  border-inline-start: 1px solid #fff5;
+  font-variant-numeric: tabular-nums;
+}
+
 .hud-tracker {
   align-self: center;
   min-width: 0;

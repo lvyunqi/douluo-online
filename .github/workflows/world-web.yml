@@ -39,6 +39,7 @@ jobs:
       - run: node scripts/guest-reconnect-smoke.mjs
       - run: node scripts/flight-motion-smoke.mjs
       - run: node scripts/render-quality-smoke.mjs
+      - run: node scripts/world-time-smoke.mjs
       - run: npm run build
       - name: Build and stage the online asset lab
         working-directory: demo

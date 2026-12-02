@@ -13,6 +13,12 @@ const desired=new THREE.Vector3(),tangent=new THREE.Vector3(),up=new THREE.Vecto
 let separation=Math.PI, solarTransmission=1;
 export function setSolarTransmission(value){solarTransmission=clamp(value,0,1);}
 
+export function setWorldSun(direction) {
+  SUN_DIR.copy(direction);
+  moon.copy(SUN_DIR).negate();
+  separation = Math.PI;
+}
+
 // The normal day crosses the southern sky from east to west. The farewell is a
 // narrative time skip. The following lake scene is staged in late afternoon.
 export function advanceSky(seconds, lakeScene, age, dt, clockOffset=0) {

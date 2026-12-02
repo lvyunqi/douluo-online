@@ -334,7 +334,7 @@ function patchLights(src) {
   #ifndef MV_DBG_NOCONTACT
   mvContactK = mvContactAt( vMvWorld, mvWN );
   #endif
-  if ( mvDay > 0.04 ) { // no sun under the Veil: skip the shadow / cloud lookups
+  if ( mvDay > 0.04 && mvSunVis > 0.001 ) { // skip solar shadow and cloud lookups without visible sun
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )
     #ifndef MV_DBG_NOSHADOW
     if ( receiveShadow && mvCloud.w < 0.5 ) mvSh = mvCascadeShadow(); // w = 1 in the water mirror

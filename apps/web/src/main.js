@@ -423,7 +423,8 @@ export async function startGame({
       }
     }
     geometryResidency?.beginFrame(now);
-    region.draw(dt, elapsed, own?.body.position ?? focus, flying, mapOverview);
+    region.draw(dt, elapsed, now, own?.body.position ?? focus, flying, mapOverview);
+    mapHud.time(region.worldMinute);
     geometryResidency?.sweep();
     frameCount++;
     if (now - meter >= 650) {
@@ -799,6 +800,12 @@ export async function startGame({
       setQuality: (level) => quality.force(level),
       setVideoSettings: (preferences) => quality.configure(preferences),
       setEastGateLighting: (value) => region.setEastGateLighting(value),
+      setTime(options) {
+        region.setWorldTime(options);
+        draw(0, performance.now());
+        mapHud.weather(region.weather());
+        return snapshot().worldTime;
+      },
       profileQuality: (intervals) => {
         for (const ms of intervals) quality.update(ms / 1000);
         return quality.snapshot();

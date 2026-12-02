@@ -85,7 +85,7 @@ function createSmoke(scope, spots, mobile) {
   return { mesh, time, shade };
 }
 
-export function createEastGateAmbient(scene, eastTown, mobile, setLocalDusk) {
+export function createEastGateAmbient(scene, eastTown, mobile) {
   const slot = new SceneSlot();
   const nearRadius = mobile ? 76 : 92;
   const releaseRadius = nearRadius + 18;
@@ -96,7 +96,7 @@ export function createEastGateAmbient(scene, eastTown, mobile, setLocalDusk) {
       if (!lightingModes.includes(value)) throw new RangeError("无效的东门环境光设置");
       lighting = value;
     },
-    update(camera, seconds, sunAltitude) {
+    update(camera, seconds, night) {
       const ambient = eastTown?.ambient;
       if (!ambient?.windows.length || !ambient.chimneys.length) return;
       const { site } = eastTown;
@@ -119,10 +119,9 @@ export function createEastGateAmbient(scene, eastTown, mobile, setLocalDusk) {
       }
       const visible = Boolean(layer && distance <= nearRadius);
       const nearDusk = 1 - MathUtils.smoothstep(distance, 25, nearRadius);
-      const nextDusk = nearDusk * (lighting === "auto" ? 0.8 : Number(lighting === "dusk"));
-      if (nextDusk !== dusk) setLocalDusk(dusk = nextDusk);
+      dusk = nearDusk * (lighting === "auto" ? night : Number(lighting === "dusk"));
       if (!layer) return;
-      const warmth = lighting === "auto" ? Math.max(dusk, 1 - MathUtils.smoothstep(sunAltitude, -0.1, 0.42)) : dusk;
+      const warmth = lighting === "auto" ? night : dusk;
       layer.group.visible = visible;
       layer.windows.material.opacity = 0.16 + 0.66 * warmth;
       layer.smoke.time.value = seconds;
