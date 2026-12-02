@@ -76,7 +76,10 @@ impl Solid {
             nx /= length;
             nz /= length;
         }
-        Some((nx * self.cos + nz * self.sin, -nx * self.sin + nz * self.cos))
+        Some((
+            nx * self.cos + nz * self.sin,
+            -nx * self.sin + nz * self.cos,
+        ))
     }
 }
 
@@ -342,9 +345,7 @@ impl Space {
             .filter(|solid| solid.inside(x, z, RADIUS))
             .filter_map(|solid| solid.normal(x, z, dx, dz))
             .filter(|(nx, nz)| *nx * dx + *nz * dz < 0.0)
-            .min_by(|(ax, az), (bx, bz)| {
-                (ax * dx + az * dz).total_cmp(&(bx * dx + bz * dz))
-            })
+            .min_by(|(ax, az), (bx, bz)| (ax * dx + az * dz).total_cmp(&(bx * dx + bz * dz)))
     }
 
     fn resolve_move(
@@ -363,7 +364,11 @@ impl Space {
 
         for _ in 0..3 {
             if self.clear_segment(px, pz, py, rx, rz, ry, 1.0) {
-                let result = if slid { MoveResult::Slid } else { MoveResult::Clear };
+                let result = if slid {
+                    MoveResult::Slid
+                } else {
+                    MoveResult::Clear
+                };
                 return (px + rx, pz + rz, result, last_normal);
             }
 
@@ -408,7 +413,11 @@ impl Space {
         (
             px,
             pz,
-            if slid { MoveResult::Slid } else { MoveResult::Blocked },
+            if slid {
+                MoveResult::Slid
+            } else {
+                MoveResult::Blocked
+            },
             last_normal,
         )
     }
@@ -601,14 +610,8 @@ fn fly(
         let minimum = space.surface(nx, nz, f.y) + clearance;
         let lifted = ny.max(minimum);
         if minimum <= ny + 30 {
-            let (resolved_x, resolved_z, result, normal) = space.resolve_move(
-                x,
-                z,
-                nx - x,
-                nz - z,
-                f64::from(f.y),
-                f64::from(lifted),
-            );
+            let (resolved_x, resolved_z, result, normal) =
+                space.resolve_move(x, z, nx - x, nz - z, f64::from(f.y), f64::from(lifted));
             nx = resolved_x.round();
             nz = resolved_z.round();
             let resolved_minimum = if result == MoveResult::Clear {
