@@ -1,6 +1,6 @@
 use super::test_guest::{decode, TestGuests};
 use super::{
-    profile,
+    profile, spawn,
     store::{credential_digest, Store},
 };
 use argon2::{
@@ -468,6 +468,13 @@ async fn reset_password(
 }
 
 #[derive(Serialize)]
+struct Birth {
+    city_id: String,
+    point_id: String,
+    catalog_version: i16,
+}
+
+#[derive(Serialize)]
 struct Character {
     id: i32,
     name: String,
@@ -477,6 +484,8 @@ struct Character {
     rules_version: i16,
     stats: Option<profile::Stats>,
     elements: [profile::ElementStat; 9],
+    birth: Option<Birth>,
+    respawn_point_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -489,7 +498,8 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Fa
     let (account, _) = session(&db, &headers).await?;
     let row = db.query_opt(
         "SELECT p.id,p.display_name,g.level,coalesce(g.xp_into_level,0), coalesce(g.revision,0),
-         coalesce(g.rules_version,1::smallint),coalesce(g.points,'{0,0,0,0,0}'::smallint[])
+         coalesce(g.rules_version,1::smallint),coalesce(g.points,'{0,0,0,0,0}'::smallint[]),
+         p.birth_city_id,p.birth_point_id,p.birth_catalog_version,p.respawn_point_id
          FROM east_gate_guest p LEFT JOIN east_gate_player_growth g ON g.player_id=p.id WHERE p.account_id=$1",
         &[&account],
     ).await?;
@@ -498,6 +508,14 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Fa
         let points: Vec<i16> = row.get(6);
         let points = points.try_into().map_err(|_| UNAVAILABLE)?;
         let level: Option<i16> = row.get(2);
+        let birth = match (row.get(7), row.get(8), row.get(9)) {
+            (Some(city_id), Some(point_id), Some(catalog_version)) => Some(Birth {
+                city_id,
+                point_id,
+                catalog_version,
+            }),
+            _ => None,
+        };
         let totals = db
             .query(
                 "SELECT element,SUM(damage_bps),SUM(resistance_bps)
@@ -517,6 +535,8 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Fa
             rules_version: row.get(5),
             stats: level.map(|level| profile::derive(level, points)),
             elements: profile::elements(&totals),
+            birth,
+            respawn_point_id: row.get(10),
         })
     } else {
         None
@@ -550,25 +570,37 @@ async fn create_character(
     let name = display_name(&input.name)?;
     let db = auth.connection().await?;
     let (_, session_digest) = session(&db, &headers).await?;
+    let spawn = spawn::INITIAL;
+    let (x, z) = spawn.position().ok_or(UNAVAILABLE)?;
     for _ in 0..10 {
         let id = rand::random_range(10_000_000_i32..100_000_000);
-        let spawn = (id % 7 - 3) * 130;
         let (_, digest) = secret();
         let row = db.query_opt(
             "WITH active AS MATERIALIZED (
-                SELECT account_id FROM east_gate_active_session WHERE digest=$5 FOR SHARE
+                SELECT account_id FROM east_gate_active_session WHERE digest=$1 FOR SHARE
+             ), existing AS (
+                SELECT p.id FROM east_gate_guest p JOIN active USING(account_id)
              ), created AS (
-                INSERT INTO east_gate_guest(id,credential,x,account_id,display_name)
-                  SELECT $1,$2,$3,account_id,$4 FROM active
-                  ON CONFLICT(id) DO NOTHING RETURNING id
+                INSERT INTO east_gate_guest(
+                    id,credential,account_id,display_name,birth_city_id,birth_point_id,
+                    birth_catalog_version,respawn_point_id,expanded_x,expanded_z,first_entry_pending
+                )
+                  SELECT $2::integer,$3::bytea,account_id,$4::text,$5::text,$6::text,
+                    $7::smallint,$6::text,$8::integer,$9::integer,true FROM active
+                  WHERE NOT EXISTS(SELECT 1 FROM existing)
+                  ON CONFLICT DO NOTHING RETURNING id
              ), growth AS (
                 INSERT INTO east_gate_player_growth(player_id) SELECT id FROM created RETURNING player_id
-             ) SELECT (SELECT player_id FROM growth) FROM active",
-            &[&id, &digest.as_slice(), &spawn, &name, &session_digest.as_slice()],
+             ) SELECT coalesce((SELECT player_id FROM growth),(SELECT id FROM existing)) FROM active",
+            &[
+                &session_digest.as_slice(), &id, &digest.as_slice(), &name, &spawn.city_id,
+                &spawn.point_id, &spawn::CATALOG_VERSION, &x, &z,
+            ],
         ).await?;
         if let Some(id) = row.ok_or(LOGIN)?.get(0) {
             return Ok(Json(CharacterId { id }));
         }
+        // A concurrent insert can win after this statement's snapshot. Read again.
     }
     Err(UNAVAILABLE)
 }

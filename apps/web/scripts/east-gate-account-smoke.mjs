@@ -75,13 +75,15 @@ try {
   assert.equal(profile.character.name, "水月");
   assert.equal(profile.character.level, null);
   assert.equal(profile.character.stats, null);
+  assert.equal(profile.character.birth, null);
+  assert.equal(profile.character.respawn_point_id, null);
   assert.deepEqual(profile.character.elements.map((row) => row.element),
     ["metal", "wood", "water", "fire", "earth", "light", "dark", "ice", "wind"]);
   assert.ok(profile.character.elements.every((row) => row.damage_bps === 0 && row.resistance_bps === 0));
   await until(() => guest.closed, "binding releases old guest connection");
   await denied(testGuestPacket(guest.credential), 3);
   await api("auth/register", 409, { ...credentials, login: login.toUpperCase() });
-  await api("characters", 409, { name: "重复建角" }, session);
+  assert.equal((await api("characters", 200, { name: "重复建角" }, session)).data.id, guest.id);
 
   const { cookie: second } = await api("auth/login", 204, { login: login.toUpperCase(), password });
   const secondSession = token(second);
@@ -113,11 +115,46 @@ try {
   await api("auth/me", 401, undefined, token(refreshed));
 
   const newcomer = await api("auth/register", 204, { login: login + "_new", password });
-  await api("characters/play-ticket", 409, {}, token(newcomer.cookie));
-  const { data: character } = await api("characters", 200, { name: "新角色" }, token(newcomer.cookie));
+  const newcomerSession = token(newcomer.cookie);
+  await api("characters/play-ticket", 409, {}, newcomerSession);
+  const [{ data: character }, { data: retry }] = await Promise.all(
+    [1, 2].map(() => api("characters", 200, { name: "新角色" }, newcomerSession)),
+  );
   assert.match(String(character.id), /^\d{8}$/);
   assert.notEqual(character.id, guest.id);
-  console.log("Account flow verified, including binding, session revocation and nine independent elements.");
+  assert.deepEqual(retry, character);
+
+  const secondNewcomer = await api("auth/register", 204, { login: login + "_other", password });
+  const otherSession = token(secondNewcomer.cookie);
+  const { data: other } = await api("characters", 200, { name: "另一个新角色" }, otherSession);
+  assert.notEqual(other.id, character.id);
+  const birth = { city_id: "shrek", point_id: "shrek-east-gate", catalog_version: 1 };
+  async function birthProfile(cookie) {
+    const { data } = await api("auth/me", 200, undefined, cookie);
+    assert.deepEqual(data.character.birth, birth);
+    assert.equal(data.character.respawn_point_id, birth.point_id);
+    return data.character;
+  }
+  assert.equal((await birthProfile(newcomerSession)).name, "新角色");
+  await birthProfile(otherSession);
+  const fresh = await connect(wsUrl, 2, await playTicket(newcomerSession), 14);
+  const freshPeer = await connect(wsUrl, undefined, await playTicket(otherSession), 14);
+  assert.deepEqual(find(fresh), { id: character.id, x: 0, z: 0 });
+  assert.deepEqual(find(freshPeer), { id: other.id, x: 0, z: 0 });
+  await until(() => find(freshPeer, fresh.id), "new characters meet at the fixed spawn");
+
+  const observer = await connect(wsUrl, 4);
+  fresh.socket.send(Uint8Array.of(9, 42, 0, 4));
+  await until(() => fresh.travel?.nextRows && find(observer, fresh.id), "new character can travel after entry");
+  const traveled = find(fresh);
+  assert.deepEqual([traveled.x, traveled.z], [fresh.travel.x, fresh.travel.z]);
+  assert.notDeepEqual([traveled.x, traveled.z], [0, 0]);
+  fresh.socket.close();
+  await until(() => !find(observer, fresh.id), "traveled character leaves the world");
+  const restored = await connect(wsUrl, undefined, await playTicket(newcomerSession), 14);
+  assert.deepEqual(find(restored), traveled);
+  await birthProfile(newcomerSession);
+  console.log("Account flow verified, including fixed first spawn, concurrent creation, travel and save compatibility.");
 } finally {
   for (const socket of sockets) socket.close();
 }

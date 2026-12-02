@@ -14,6 +14,7 @@ pub(crate) struct Guest {
     pub id: i32,
     pub position: (i32, i32),
     pub video_settings: video::Settings,
+    pub first_entry_pending: bool,
 }
 
 impl Guest {
@@ -27,6 +28,7 @@ impl Guest {
             id: row.get(0),
             position,
             video_settings: stored.and_then(video::parse).unwrap_or_default(),
+            first_entry_pending: row.get(6),
         }
     }
 }
@@ -82,7 +84,7 @@ impl Store {
                  )
                  ON CONFLICT (credential) DO UPDATE SET credential=EXCLUDED.credential
                  WHERE east_gate_guest.account_id IS NULL
-                 RETURNING id,x,z,expanded_x,expanded_z,video_settings",
+                 RETURNING id,x,z,expanded_x,expanded_z,video_settings,first_entry_pending",
                     &[&id, &digest.as_slice(), &spawn, &epoch],
                 )
                 .await;
@@ -140,7 +142,7 @@ impl Store {
         self.connection()
             .await?
             .query_opt(
-                "SELECT p.id,p.x,p.z,p.expanded_x,p.expanded_z,p.video_settings
+                "SELECT p.id,p.x,p.z,p.expanded_x,p.expanded_z,p.video_settings,p.first_entry_pending
              FROM east_gate_guest p JOIN east_gate_active_session s USING(account_id)
              WHERE p.id=$1 AND s.digest=$2",
                 &[&ticket.id, &ticket.session],
@@ -158,6 +160,21 @@ impl Store {
              ))",
             &[&id, &session],
         ).await.map(|row| row.is_some()).map_err(|_| "admission check".into())
+    }
+
+    pub async fn complete_first_entry(&self, id: i32, epoch: Option<i64>) -> Result<u64, String> {
+        self.connection()
+            .await?
+            .execute(
+                "UPDATE east_gate_guest SET first_entry_pending=false WHERE id=$1 AND first_entry_pending
+                 AND ($2::bigint IS NULL OR EXISTS (
+                     SELECT 1 FROM east_gate_world_lease WHERE world
+                       AND epoch=$2 AND expires_at > clock_timestamp() FOR SHARE
+                 ))",
+                &[&id, &epoch],
+            )
+            .await
+            .map_err(|_| "first entry save".into())
     }
 
     pub async fn save(

@@ -33,7 +33,12 @@ CREATE TABLE IF NOT EXISTS east_gate_account (
 
 ALTER TABLE east_gate_guest
     ADD COLUMN IF NOT EXISTS account_id bigint REFERENCES east_gate_account(id),
-    ADD COLUMN IF NOT EXISTS display_name text;
+    ADD COLUMN IF NOT EXISTS display_name text,
+    ADD COLUMN IF NOT EXISTS birth_city_id text,
+    ADD COLUMN IF NOT EXISTS birth_point_id text,
+    ADD COLUMN IF NOT EXISTS birth_catalog_version smallint CHECK (birth_catalog_version > 0),
+    ADD COLUMN IF NOT EXISTS respawn_point_id text,
+    ADD COLUMN IF NOT EXISTS first_entry_pending boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX IF NOT EXISTS east_gate_one_character_per_account
     ON east_gate_guest (account_id) WHERE account_id IS NOT NULL;
 

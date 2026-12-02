@@ -665,7 +665,8 @@ export async function startGame({
       bufferedFrame = [players, id, true, tick, ack, receivedAt];
       const self = players.find((player) => player.id === id);
       if (self) {
-        resolveStart?.(map.arrivalView(map.ORIGIN_X - self.z / 100, map.ORIGIN_Z + self.x / 100, arrival?.id));
+        const x = map.ORIGIN_X - self.z / 100, z = map.ORIGIN_Z + self.x / 100;
+        resolveStart?.(map.arrivalView(x, z));
         resolveStart = undefined;
       }
     }, onConnectionStatus, arrival?.route, (event) => {

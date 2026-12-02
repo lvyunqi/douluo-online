@@ -4,6 +4,7 @@ mod flight;
 mod metrics;
 mod navigation;
 mod profile;
+mod spawn;
 mod store;
 mod terrain;
 mod test_guest;
@@ -684,12 +685,16 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         }
     };
     let id = guest.id;
-    let (x, z) = guest.position;
+    let saved_position = guest.position;
+    let entry_position = if guest.first_entry_pending {
+        saved_position
+    } else {
+        destination.unwrap_or(saved_position)
+    };
     let first = {
         let mut room = realm.room.lock().unwrap();
         if let std::collections::btree_map::Entry::Vacant(slot) = room.players.entry(id) {
-            let (target_x, target_z) = destination.unwrap_or((x, z));
-            let (x, z) = realm.navigation.recover(target_x, target_z);
+            let (x, z) = realm.navigation.recover(entry_position.0, entry_position.1);
             slot.insert(Player {
                 x,
                 z,
@@ -710,17 +715,23 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     };
     let mut hello = vec![1];
     hello.extend(id.to_le_bytes());
-    let mut saved = (x, z);
+    let mut saved = saved_position;
     let mut saves = JoinSet::new();
     let mut video_saves = JoinSet::new();
     let mut nearby = Vec::with_capacity(LIMIT);
     let initial = first.packet(id, sequenced, false, &mut nearby);
+    let epoch = realm.epoch;
     if send(&mut socket, hello.into()).await
         && (!sequenced || send(&mut socket, Bytes::from_static(&[10, 1])).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[JUMP, 1])).await)
         && (!sequenced || send(&mut socket, video::loaded(guest.video_settings)).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[FLIGHT, 1])).await)
         && send(&mut socket, initial.clone()).await
+        && (!guest.first_entry_pending
+            || matches!(
+                timeout(Duration::from_secs(3), realm.db.complete_first_entry(id, epoch)).await,
+                Ok(Ok(1))
+            ))
     {
         let (sink, mut incoming) = socket.split();
         let (out, controls) = mpsc::channel(CONTROL_QUEUE);
@@ -733,7 +744,6 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             nearby,
             initial,
         );
-        let epoch = realm.epoch;
         let reader = async {
             let mut flush = interval(Duration::from_secs(if epoch.is_some() { 2 } else { 10 }));
             let mut window = Instant::now();
