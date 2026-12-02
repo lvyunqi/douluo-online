@@ -18,7 +18,7 @@ export class Controls {
   flightBoost = false;
   flightRequest = false;
   orbiting = false;
-  constructor(canvas, stick, actionWheel, canPlay) {
+  constructor(canvas, stick, actionWheel, canPlay, soulRings = () => {}) {
     const trail = createTouchTrail(stick.querySelector("#touch-trail"));
     const orbitPointers = new Map();
     let pressTimer;
@@ -40,7 +40,7 @@ export class Controls {
     const cancelActionGesture = bindTouchActions(actionWheel, canPlay, tapJump, {
       toggle: () => { this.flightRequest = true; },
       rise: (value) => { this.flightRise = value; },
-    });
+    }, soulRings);
     const reset = this.reset = () => {
       resetStick();
       orbitPointers.clear();
@@ -57,7 +57,10 @@ export class Controls {
     addEventListener("keydown", (e) => {
       if (!canPlay() || e.altKey || e.ctrlKey || e.metaKey ||
         e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable],button,a")) return;
-      if (e.code === "KeyF") {
+      if (e.code === "KeyG") {
+        e.preventDefault();
+        if (!e.repeat) soulRings();
+      } else if (e.code === "KeyF") {
         e.preventDefault();
         if (!e.repeat) this.flightRequest = true;
       } else if (e.code === "Space") {

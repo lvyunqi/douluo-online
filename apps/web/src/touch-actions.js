@@ -1,10 +1,16 @@
 const TAP_SLOP = 10;
 const SWITCH_DISTANCE = 24;
 const FLIGHT_HOLD_MS = 400;
-const FLIGHT_PRESS_MS = 150;
+const ACTION_PRESS_MS = 150;
 const LOCK_SNAP_DISTANCE = 8;
 
-export function bindTouchActions(wheel, canPlay, jump, flightControls) {
+const ACTION_LABELS = {
+  flight: "飞行",
+  jump: "跳跃",
+  "soul-rings": "魂环",
+};
+
+export function bindTouchActions(wheel, canPlay, jump, flightControls, soulRings = () => {}) {
   const button = wheel.querySelector("button");
   const lockGuide = wheel.querySelector(".action-lock-guide");
   const game = wheel.parentElement;
@@ -23,17 +29,40 @@ export function bindTouchActions(wheel, canPlay, jump, flightControls) {
     button.setAttribute("aria-keyshortcuts", value ? "Space Enter ArrowRight" : "Space Enter ArrowDown ArrowLeft");
   }
 
-  function select(flight) {
+  function select(action) {
     if (locked) return;
-    wheel.dataset.action = flight ? "flight" : "jump";
-    button.setAttribute("aria-label", flight ? "飞行" : "跳跃");
-    if (flight) {
+    wheel.dataset.action = action;
+    button.setAttribute("aria-label", ACTION_LABELS[action]);
+    if (action === "flight") {
       setLocked(false);
     } else {
       button.removeAttribute("aria-pressed");
-      button.setAttribute("aria-description", "向下滑切换飞行");
-      button.setAttribute("aria-keyshortcuts", "Space Enter ArrowUp");
+      wheel.removeAttribute("data-flight-locked");
+      button.setAttribute("aria-description", action === "jump"
+        ? "点按跳跃。上滑切换魂环，下滑切换飞行。"
+        : "点按召唤九枚魂环。下滑切回跳跃。");
+      button.setAttribute("aria-keyshortcuts", action === "jump"
+        ? "Space Enter ArrowUp ArrowDown"
+        : "Space Enter ArrowUp");
     }
+  }
+
+  function selectBySwipe(vertical) {
+    const action = wheel.dataset.action;
+    if (action === "jump") select(vertical > 0 ? "flight" : "soul-rings");
+    else if ((action === "soul-rings" && vertical > 0) || (action === "flight" && vertical < 0)) select("jump");
+  }
+
+  function clearPressFeedback() {
+    clearTimeout(pressTimer);
+    delete wheel.dataset.flightPressed;
+    delete wheel.dataset.soulRingPressed;
+  }
+
+  function pulsePress(attribute) {
+    clearPressFeedback();
+    wheel.dataset[attribute] = "";
+    pressTimer = setTimeout(() => delete wheel.dataset[attribute], ACTION_PRESS_MS);
   }
 
   function activate() {
@@ -46,10 +75,13 @@ export function bindTouchActions(wheel, canPlay, jump, flightControls) {
       jump();
       return;
     }
+    if (wheel.dataset.action === "soul-rings") {
+      soulRings();
+      pulsePress("soulRingPressed");
+      return;
+    }
     flightControls.toggle();
-    clearTimeout(pressTimer);
-    wheel.dataset.flightPressed = "";
-    pressTimer = setTimeout(() => delete wheel.dataset.flightPressed, FLIGHT_PRESS_MS);
+    pulsePress("flightPressed");
   }
 
   function cancelGesture() {
@@ -149,9 +181,12 @@ export function bindTouchActions(wheel, canPlay, jump, flightControls) {
       return;
     }
     wheel.dataset.dragging = "";
-    const displacement = wheel.dataset.action === "jump"
-      ? Math.min(gesture.height, Math.max(0, vertical))
-      : Math.max(-gesture.height, Math.min(0, vertical));
+    const action = wheel.dataset.action;
+    const displacement = action === "flight"
+      ? Math.max(-gesture.height, Math.min(0, vertical))
+      : action === "jump"
+        ? Math.max(-gesture.height, Math.min(gesture.height, vertical))
+        : Math.min(gesture.height, Math.max(0, vertical));
     wheel.style.setProperty("--action-drag", `${displacement}px`);
   });
 
@@ -174,7 +209,7 @@ export function bindTouchActions(wheel, canPlay, jump, flightControls) {
       if (reached) setLocked(flightSwipe === "lock");
       else if (flightSwipe === "unlock" && tap) activate();
     } else if (Math.abs(vertical) >= SWITCH_DISTANCE) {
-      select(vertical > 0);
+      selectBySwipe(vertical);
     } else if (tap) {
       activate();
     }
@@ -199,18 +234,17 @@ export function bindTouchActions(wheel, canPlay, jump, flightControls) {
     event.preventDefault();
     event.stopPropagation();
     if (gesture) return;
-    if (vertical) select(event.key === "ArrowUp");
+    if (vertical) selectBySwipe(event.key === "ArrowDown" ? -1 : 1);
     else setLocked(event.key === "ArrowLeft");
   });
   button.addEventListener("wheel", (event) => {
     if (!canPlay() || wheel.dataset.airborne || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     event.preventDefault();
-    if (!gesture) select(event.deltaY < 0);
+    if (!gesture) selectBySwipe(-event.deltaY);
   }, { passive: false });
 
   return () => {
     cancelGesture();
-    clearTimeout(pressTimer);
-    delete wheel.dataset.flightPressed;
+    clearPressFeedback();
   };
 }

@@ -81,9 +81,26 @@ h2 { font-size: 1.05rem; font-weight: 700; }
 #metrics dd { margin: 0; color: #e9ede4; text-align: right; }
 .property { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(108px, 1.15fr) auto; gap: 8px; align-items: center; color: #dbe5dc; font-size: .86rem; }
 .property input[type="range"] { min-width: 0; width: 100%; accent-color: var(--gold); }
+.property input[type="number"] { min-width: 0; width: 100%; color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: inherit; }
 .property input[type="color"] { border: 1px solid var(--line); background: var(--field); border-radius: 4px; min-height: 33px; width: 100%; cursor: pointer; }
 .property input[type="checkbox"] { justify-self: start; width: 18px; height: 18px; accent-color: var(--gold); }
 .action-row { display: flex; gap: 8px; margin-top: 5px; }
+.soul-ring-actions { margin-top: 0; }
+.soul-ring-seeds {
+  min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px; margin: 0; padding: 4px 0 0; border: 0;
+}
+.soul-ring-seeds legend { padding: 0; color: var(--muted); font-size: .86rem; }
+.soul-ring-seed { position: relative; min-width: 0; }
+.soul-ring-seed .property { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.soul-ring-seed .property span { display: flex; align-items: center; min-height: 32px; padding-inline-end: 34px; white-space: nowrap; }
+.soul-ring-seed input[type="number"] { padding-inline: 5px; appearance: textfield; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.soul-ring-seed input::-webkit-inner-spin-button, .soul-ring-seed input::-webkit-outer-spin-button { appearance: none; }
+.soul-ring-seed button {
+  position: absolute; inset: 0 0 auto auto; min-height: 32px;
+  padding: 2px 4px; background: transparent; border-color: transparent; color: var(--gold); font-size: .82rem;
+}
+.soul-ring-seed button:hover { border-color: var(--line); background: var(--field); }
 .wardrobe-tools { flex-wrap: wrap; }
 .wardrobe-tools select { min-width: 0; flex: 1 0 96px; }
 .trials { flex-wrap: wrap; }
@@ -126,6 +143,7 @@ h2 { font-size: 1.05rem; font-weight: 700; }
   .asset-list { max-height: 205px; }
   .asset-list button, .view-tools button { min-height: 44px; }
   .timeline input, .property select, .trials a { min-height: 44px; }
+  .soul-ring-actions button, .soul-ring-seed :is(input[type="number"], button, .property span) { min-height: 44px; }
   .labels span:not(.current) { display: none; }
   .flight-readout { top: 64px; font-size: .79rem; }
 }

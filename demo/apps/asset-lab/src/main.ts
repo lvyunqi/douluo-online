@@ -4,6 +4,7 @@ import { catalog, douluoShared, finishCatalog, prepareCatalog, type DouluoShared
 import { Gallery } from "./gallery";
 import { isWardrobeExhibit } from "./avatar";
 import { elainaReference } from "./reference-motion";
+import { createSoulRingSeed, createSoulRingSeeds, readSoulRingSeeds, soulRingId, soulRingSeedFields } from "./soul-ring-exhibit";
 import { hairAtlas, outfitAtlas, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import type { RuntimeLab } from "./runtime";
 import type { FlightLab } from "./flight-lab";
@@ -75,7 +76,7 @@ function renderList() {
   count.textContent = `${matches.length} / ${catalog.length}`;
 }
 
-function wireField(field: Control, initial: Values[string], apply: (value: Values[string]) => void) {
+function wireField(field: Control, initial: Values[string], apply: (value: Values[string]) => void, parent: HTMLElement = controls) {
   const row = document.createElement("label");
   row.className = "property";
   const label = document.createElement("span");
@@ -107,6 +108,16 @@ function wireField(field: Control, initial: Values[string], apply: (value: Value
         input.value = String(value);
         readout.textContent = Number(value).toFixed(decimals);
       };
+    } else if (field.type === "number") {
+      input.required = true;
+      input.min = String(field.min);
+      input.max = String(field.max);
+      input.step = "1";
+      input.addEventListener("change", () => {
+        if (input.reportValidity()) apply(input.valueAsNumber);
+        else update(gallery.info(selected).values[field.key]);
+      });
+      update = (value) => { input.value = String(value); };
     } else if (field.type === "toggle") {
       input.addEventListener("change", () => apply(input.checked));
       update = (value) => { input.checked = value === true; };
@@ -118,9 +129,10 @@ function wireField(field: Control, initial: Values[string], apply: (value: Value
   const input = row.querySelector("input, select")!;
   input.setAttribute("aria-label", field.label);
   input.setAttribute("data-key", field.key);
-  controls.append(row);
+  parent.append(row);
   bindings.set(field.key, update);
   update(initial);
+  return input;
 }
 
 function button(name: string, action: () => void) {
@@ -129,6 +141,35 @@ function button(name: string, action: () => void) {
   result.textContent = name;
   result.onclick = action;
   return result;
+}
+
+function soulRingSeedTools(values: Values) {
+  const actions = document.createElement("div");
+  actions.className = "action-row soul-ring-actions";
+  actions.append(button("全部随机", () => playSoulRings()),
+    button("重播", () => playSoulRings(readSoulRingSeeds(gallery.info(soulRingId).values))));
+
+  const fields = document.createElement("fieldset");
+  fields.className = "soul-ring-seeds";
+  const label = document.createElement("legend");
+  label.textContent = "独立种子";
+  fields.append(label);
+  for (const [index, field] of soulRingSeedFields.entries()) {
+    const cell = document.createElement("div");
+    cell.className = "soul-ring-seed";
+    const input = wireField(field, values[field.key], (value) => configure(soulRingId, { [field.key]: value }), cell);
+    input.setAttribute("aria-label", `${field.label}种子`);
+    const reroll = button("随机", () => {
+      const seeds = readSoulRingSeeds(gallery.info(soulRingId).values);
+      let next = createSoulRingSeed();
+      while (seeds.includes(next)) next = createSoulRingSeed();
+      configure(soulRingId, { [field.key]: next });
+    });
+    reroll.setAttribute("aria-label", `随机生成第${index + 1}环种子`);
+    cell.append(reroll);
+    fields.append(cell);
+  }
+  controls.append(actions, fields);
 }
 
 function wardrobeTools(id: string) {
@@ -215,14 +256,18 @@ function renderInspector() {
     kind.textContent = item.id;
     summary.textContent = item.description;
     const { values } = gallery.info(selected);
-    for (const field of item.controls ?? []) {
-      wireField(field, values[field.key], (value) => configure(item.id, { [field.key]: value }));
-      if (field.key === "motionSet") {
-        const status = document.createElement("p");
-        status.className = "motion-status";
-        status.setAttribute("role", "status");
-        status.hidden = true;
-        controls.append(status);
+    if (selected === soulRingId) {
+      soulRingSeedTools(values);
+    } else {
+      for (const field of item.controls ?? []) {
+        wireField(field, values[field.key], (value) => configure(item.id, { [field.key]: value }));
+        if (field.key === "motionSet") {
+          const status = document.createElement("p");
+          status.className = "motion-status";
+          status.setAttribute("role", "status");
+          status.hidden = true;
+          controls.append(status);
+        }
       }
     }
     if (isWardrobeExhibit(selected)) controls.append(wardrobeTools(selected));
@@ -350,7 +395,10 @@ function select(id: string, focus = false) {
   if (previous === id) return;
   for (const row of list.querySelectorAll<HTMLButtonElement>("button[data-id]"))
     row.setAttribute("aria-current", String(row.dataset.id === id));
-  if (view === "gallery") renderInspector();
+  if (view === "gallery") {
+    renderInspector();
+    if (id === soulRingId) seek(0);
+  }
 }
 
 function configure(id: string, patch: Values, materialOnly = false) {
@@ -383,6 +431,19 @@ function setPlaying(value: boolean) {
   playButton.setAttribute("aria-pressed", String(playing));
   if (!playing) diagnostics.textContent = "已暂停时间";
   return playing;
+}
+
+function playSoulRings(seeds: readonly number[] = createSoulRingSeeds()) {
+  if (view !== "gallery") throw new Error("请在资产展台试演魂环。");
+  if (!Array.isArray(seeds) || seeds.length !== soulRingSeedFields.length)
+    throw new RangeError("请提供九个魂环种子。");
+  const entries = soulRingSeedFields.map(({ key }, index) => [key, seeds[index]]);
+  const patch = checked(soulRingSeedFields, Object.fromEntries(entries));
+  if (selected === soulRingId) seek(0);
+  select(soulRingId, true);
+  const result = configure(soulRingId, patch);
+  setPlaying(true);
+  return result;
 }
 
 function seek(value: number) {
@@ -593,6 +654,7 @@ const api = {
   catalog: () => catalog.map(metadata),
   inspect: (id = selected) => gallery.info(id),
   snapshot, select, setView, setPlaying, seek, step, reset, capture,
+  playSoulRings,
   overview: () => gallery.overview(),
   focus: (id = selected, framing: "full" | "portrait" = "full") => gallery.focus(id, framing),
   project: (id = selected) => gallery.project(id),

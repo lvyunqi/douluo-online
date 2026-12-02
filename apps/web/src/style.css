@@ -483,6 +483,7 @@ h1 {
 }
 
 #action-wheel[data-action="jump"] { --action-offset: calc(0px - var(--action-size)); }
+#action-wheel[data-action="soul-rings"] { --action-offset: calc(0px - var(--action-size) * 2); }
 #action-wheel[data-dragging] .action-track { transition: none; }
 
 .action-indicator {
@@ -508,12 +509,14 @@ h1 {
   border-radius: inherit;
 }
 
-#action-wheel[data-action="jump"] .action-indicator::before {
+#action-wheel[data-action="jump"] .action-indicator::before,
+#action-wheel[data-action="soul-rings"] .action-indicator::before {
   content: "";
   bottom: calc(100% + 3px);
   background: linear-gradient(transparent, #fffdf4a6);
 }
 
+#action-wheel[data-action="jump"]:not([data-flight-locked]) .action-indicator::after,
 #action-wheel[data-action="flight"]:not([data-flight-locked], [data-flight-gesture]) .action-indicator::after {
   content: "";
   top: calc(100% + 3px);
@@ -646,6 +649,30 @@ h1 {
 }
 .action-flight svg { width: 72%; height: 72%; opacity: .9; }
 
+.action-soul-rings svg {
+  width: 68%;
+  height: 68%;
+  color: #f5f1ff;
+  opacity: .88;
+  animation: action-ring-turn 7s linear infinite;
+}
+
+#action-wheel[data-action="soul-rings"]:not([data-dragging]):is([data-soul-ring-pressed], :has(#player-action:active)) .action-soul-rings {
+  transform: scale(.91);
+  background: radial-gradient(ellipse, #f5efff3d, #f5efff00 72%);
+  transition-duration: 55ms;
+}
+
+#action-wheel[data-soul-ring-busy] .action-soul-rings svg {
+  opacity: 1;
+  filter: drop-shadow(0 0 4px #ffc5dc);
+  animation-duration: 2.2s;
+}
+
+@keyframes action-ring-turn {
+  to { transform: rotate(360deg); }
+}
+
 .action-flight {
   transform: scale(var(--flight-press-scale, 1));
 }
@@ -682,6 +709,7 @@ h1 {
   .action-jump { transform: none !important; }
   #action-wheel .action-flight { --flight-press-scale: 1; }
   #action-wheel :is(#player-action, .action-face, .action-track, .action-lock-target) { transition: none; }
+  .action-soul-rings svg { animation-duration: 30s; }
   #action-wheel:is([data-flight-gesture="lock"], [data-flight-locked]) .action-lock-flow { animation: none; }
 }
 

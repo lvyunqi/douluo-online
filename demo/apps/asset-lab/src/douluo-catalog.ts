@@ -24,6 +24,7 @@ import { atlasSprite, fireSprite, hero, heroSprite, mistDeer, prepareCharacters 
 import { modularAvatar, prepareAvatar, valleyAvatar, valleyGait } from "./avatar";
 import { eastGateAmbient } from "./east-gate-ambient";
 import { elainaReference, paintedValleyRig, raeaRobotRig } from "./reference-motion";
+import { soulRingExhibit } from "./soul-ring-exhibit";
 import { choice, range, type Exhibit } from "./contracts";
 
 export interface DouluoShared {
@@ -303,5 +304,5 @@ export const catalog: readonly Exhibit<DouluoShared>[] = [
   mountains, falls, gaussian, physics, tree("cedar", 115),
   tree("birch", 115), tree("maple", 115), tree("camphor", 115),
   ...(Object.keys(herbs) as HerbId[]).map(herb),
-  paintedValleyRig, raeaRobotRig, valleyAvatar, valleyGait, eastGateAmbient, elainaReference,
+  paintedValleyRig, raeaRobotRig, valleyAvatar, valleyGait, eastGateAmbient, elainaReference, soulRingExhibit,
 ];

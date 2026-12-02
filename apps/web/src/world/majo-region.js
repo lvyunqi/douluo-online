@@ -21,6 +21,7 @@ import { cascadeArrival, haotianCascade } from "./planet/cascade-layout.js";
 import { createCascadeLayer } from "./planet/cascade.js";
 import { loadMapAssets } from "./majo-map-assets.js";
 import { createFlightEffects } from "./flight-effects.js";
+import { createSoulRingWorldLight } from "./soul-ring-world-light.js";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
 // authored map uses a different origin and points west along its main route.
@@ -182,8 +183,11 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const craters = createCraterEvents(world);
   const flightEffects = createFlightEffects(scene, world, mobile);
   const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile, G.sky.setLocalDusk);
+  const soulRingLight = createSoulRingWorldLight(scene, world);
   return {
     setEastGateLighting: eastGateAmbient.setLighting,
+    setSoulRingLight: soulRingLight.update,
+    soulRingLighting: soulRingLight.inspect,
     weather() {
       const weather = G.journeyWeather.state;
       const sky = skySystem.state;

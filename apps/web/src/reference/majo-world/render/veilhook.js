@@ -19,6 +19,7 @@ import { cloudSunMap, CLOUD_SUN_LOOKUP_GLSL } from './cloud-shafts.js';
 import { U, GLSL_ATMO } from './atmo.js';
 import { surfaceTexture, SURFACES } from './surfaces.js';
 import { noiseTexture } from './noise.js';
+import { SOUL_LIGHT_GLSL, soulLightUniforms } from '../../../world/soul-ring-world-light.js';
 
 const VERT_PARS = /* glsl */`
 varying vec3 vMvWorld;
@@ -68,6 +69,7 @@ float mvCanyonSky( vec3 p ) {
 }
 uniform sampler2D mvLampMap; // lamp pools (light r3): camera-centred map, rgb pool colour, a = lum x lamp height
 uniform vec4 mvLampBox;      // origin x, origin z, 1 / size (m), night k (0 = no pools: one compare)
+${SOUL_LIGHT_GLSL}
 float mvContactK = 1.0; // 0..1 occlusion of the ground under characters (written in the light section, read by the ambient)
 float mvContactAt( vec3 p, vec3 Nw ) {
   float k = 1.0;
@@ -488,6 +490,19 @@ const CLAMP_DIRECT = /* glsl */`
 const CLAMP_FINAL = /* glsl */`
 {
   vec3 mvLit = outgoingLight - totalEmissiveRadiance;
+  if (mvSoulStrength.x + mvSoulStrength.y > 0.0) {
+    vec3 toSurface = vMvWorld - mvSoulOrigin.xyz;
+    float dist = length(toSurface);
+    if (dist < mvSoulOrigin.w) {
+      float attenuation = mvSoulAttenuation(toSurface, dist);
+      float facing = max(0.0, dot(mvWN, -toSurface / max(dist, 0.01)));
+      float bounce = 0.22 + 0.78 * facing;
+      vec3 surfaceInk = 0.18 + 0.82 * diffuseColor.rgb;
+      mvLit += surfaceInk * mvSoulSpectrum(toSurface) * (mvSoulStrength.x * attenuation * bounce * 0.51);
+      float shade = min(0.77, mvSoulStrength.y * attenuation * (0.50 + 0.63 * facing) * 2.9);
+      mvLit *= mix(vec3(1.0), vec3(0.17, 0.18, 0.24), shade);
+    }
+  }
   outgoingLight = mvLit * mvRollK( mvLit, 0.85, 1.5 ) + totalEmissiveRadiance;
 }
 `;
@@ -563,7 +578,7 @@ function patchShader(shader, m) {
     mvCanyonBox: U.mvCanyonBox, mvCanyonY: U.mvCanyonY, mvCanyonCore: U.mvCanyonCore, mvCanyonOpen: U.mvCanyonOpen,
     mvCloudSunMap: cloudSunMap.texture, mvCloudSunBox: cloudSunMap.box,
     mvLampMap: U.mvLampMap, mvLampBox: U.mvLampBox,
-  }, lookUniforms(m));
+  }, lookUniforms(m), soulLightUniforms);
   // GPU pass: per-fragment cascade coordinates (not with flat shading: no vNormal; not when a hook moved the shadow
   // lookup position, e.g. flora cards look their shadow up off the crown surface)
   const scFrag = !GPU.old && GPU.sc && !m.flatShading && !/worldPosition/.test(shader.vertexShader);
@@ -584,7 +599,7 @@ function patchShader(shader, m) {
     .replace('#include <fog_fragment>', FOG);
 }
 
-const KEY = '|mvlook1';
+const KEY = '|mvlook2';
 const done = new WeakSet(); // not userData: Material.copy() clones userData, and own() re-hooks clones
 /** The material hook (idempotent). */
 export const hasWorldLighting = (m) => done.has(m);

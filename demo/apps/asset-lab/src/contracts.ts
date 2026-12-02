@@ -7,6 +7,7 @@ export type Values = Record<string, Value>;
 type Field = { key: string; label: string };
 export type Control = Field & (
   | { type: "range"; value: number; min: number; max: number; step: number }
+  | { type: "number"; value: number; min: number; max: number }
   | { type: "select"; value: string; options: Record<string, string> }
   | { type: "toggle"; value: boolean }
   | { type: "color"; value: string }
@@ -32,6 +33,7 @@ export function checked(controls: readonly Control[], patch: Values): Values {
     if (!field) throw new RangeError(`Unknown setting: ${key}`);
     const valid =
       field.type === "range" ? typeof value === "number" && Number.isFinite(value) && value >= field.min && value <= field.max :
+      field.type === "number" ? typeof value === "number" && Number.isInteger(value) && value >= field.min && value <= field.max :
       field.type === "select" ? typeof value === "string" && Object.hasOwn(field.options, value) :
       field.type === "color" ? typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) :
       typeof value === "boolean";
