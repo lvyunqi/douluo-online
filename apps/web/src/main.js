@@ -270,6 +270,7 @@ export async function startGame({
       }
       actor.x = p.x / 100;
       actor.z = p.z / 100;
+      actor.setDisplayName(p.name);
       if (p.id !== id) {
         if (actor.trail.push(p.x, p.z, time, p.flight)) {
           actor.motionReset = true;

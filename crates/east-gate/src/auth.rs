@@ -25,6 +25,8 @@ use tokio_postgres::{error::SqlState, Client};
 use unicode_normalization::UnicodeNormalization;
 
 const COOKIE: &str = "__Host-douluo";
+const SESSION_TTL: i32 = 180 * 24 * 60 * 60;
+const SESSION_REFRESH_INTERVAL: i32 = 15 * 24 * 60 * 60;
 const DUMMY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$MDEyMzQ1Njc4OWFiY2RlZg$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const DB_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -191,17 +193,20 @@ fn secret() -> (String, [u8; 32]) {
     (hex, credential_digest(&raw))
 }
 
-fn cookie(headers: &HeaderMap) -> Option<[u8; 32]> {
-    let raw = headers
+fn session_token(headers: &HeaderMap) -> Option<&str> {
+    headers
         .get(header::COOKIE)?
         .to_str()
         .ok()?
         .split(';')
-        .find_map(|part| part.trim().strip_prefix("__Host-douluo="))?;
-    decode::<32>(raw).map(|token| credential_digest(&token))
+        .find_map(|part| part.trim().strip_prefix("__Host-douluo="))
 }
 
-fn session_cookie(raw: &str, ttl: u32) -> HeaderValue {
+fn cookie(headers: &HeaderMap) -> Option<[u8; 32]> {
+    decode::<32>(session_token(headers)?).map(|token| credential_digest(&token))
+}
+
+fn session_cookie(raw: &str, ttl: i32) -> HeaderValue {
     HeaderValue::from_str(&format!(
         "{COOKIE}={raw}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age={ttl}"
     ))
@@ -257,15 +262,15 @@ async fn new_session(
             SELECT id,auth_version FROM east_gate_account WHERE id=$1 AND password_phc=$2 FOR SHARE
          ), retired AS (DELETE FROM east_gate_session WHERE digest=$4 AND EXISTS(SELECT 1 FROM active))
          INSERT INTO east_gate_session(digest,account_id,expires_at,auth_version)
-         SELECT $3,id,now()+interval '30 days',auth_version FROM active",
-        &[&account, &phc, &digest.as_slice(), &old],
+         SELECT $3,id,now()+make_interval(secs => $5::integer),auth_version FROM active",
+        &[&account, &phc, &digest.as_slice(), &old, &SESSION_TTL],
     ).await?;
     if changed == 0 {
         return Err(INVALID);
     }
     Ok((
         StatusCode::NO_CONTENT,
-        [(header::SET_COOKIE, session_cookie(&raw, 2592000))],
+        [(header::SET_COOKIE, session_cookie(&raw, SESSION_TTL))],
     )
         .into_response())
 }
@@ -313,15 +318,15 @@ async fn register(
          ), retired AS (
             DELETE FROM east_gate_session WHERE digest=$6 AND EXISTS(SELECT 1 FROM created)
          ) INSERT INTO east_gate_session(digest,account_id,expires_at,auth_version)
-         SELECT $3,id,now()+interval '30 days',auth_version FROM created",
-        &[&key, &phc, &digest.as_slice(), &guest, &name, &old],
+         SELECT $3,id,now()+make_interval(secs => $7::integer),auth_version FROM created",
+        &[&key, &phc, &digest.as_slice(), &guest, &name, &old, &SESSION_TTL],
     ).await?;
     if written == 0 {
         return Err(CONFLICT);
     }
     Ok((
         StatusCode::NO_CONTENT,
-        [(header::SET_COOKIE, session_cookie(&raw, 2592000))],
+        [(header::SET_COOKIE, session_cookie(&raw, SESSION_TTL))],
     )
         .into_response())
 }
@@ -645,25 +650,40 @@ async fn claim_guest(
 async fn issue_ticket(
     State(auth): State<Auth>,
     headers: HeaderMap,
-) -> Result<Json<SecretBody>, Failure> {
+) -> Result<Response, Failure> {
     trusted(&headers)?;
     let db = auth.connection().await?;
     let (account, session_digest) = session(&db, &headers).await?;
+    let token = session_token(&headers).ok_or(LOGIN)?;
     auth.charge(&db, &format!("!ticket:{account}"), 120).await?;
     let (raw, digest) = secret();
-    let written = db
-        .execute(
-            "WITH active AS (
-            SELECT digest,account_id FROM east_gate_active_session WHERE digest=$1 FOR SHARE
+    let row = db.query_opt(
+        "WITH active AS (
+            SELECT s.digest,s.account_id,s.expires_at FROM east_gate_session s
+            JOIN east_gate_account a ON a.id=s.account_id
+            WHERE s.digest=$1 AND s.auth_version=a.auth_version AND s.expires_at>clock_timestamp()
+            FOR SHARE OF a FOR NO KEY UPDATE OF s
+         ), issued AS (
+            INSERT INTO east_gate_play_ticket
+            SELECT $2,active.digest,p.id,now()+interval '30 seconds' FROM active
+            JOIN east_gate_guest p ON p.account_id=active.account_id
+            RETURNING session_digest
+         ), renewed AS (
+            UPDATE east_gate_session s SET expires_at=now()+make_interval(secs => $3::integer)
+            FROM active JOIN issued ON active.digest=issued.session_digest
+            WHERE s.digest=active.digest
+              AND active.expires_at <= now()+make_interval(secs => $3::integer - $4::integer)
+            RETURNING s.expires_at
          )
-         INSERT INTO east_gate_play_ticket
-          SELECT $2,active.digest,p.id,now()+interval '30 seconds' FROM active
-          JOIN east_gate_guest p ON p.account_id=active.account_id",
-            &[&session_digest.as_slice(), &digest.as_slice()],
-        )
-        .await?;
-    if written == 0 {
-        return Err(CONFLICT);
-    }
-    Ok(Json(SecretBody { secret: raw }))
+         SELECT floor(extract(epoch FROM
+            coalesce((SELECT expires_at FROM renewed),active.expires_at)-now()
+         ))::integer FROM active JOIN issued ON active.digest=issued.session_digest",
+        &[&session_digest.as_slice(), &digest.as_slice(), &SESSION_TTL, &SESSION_REFRESH_INTERVAL],
+    ).await?.ok_or(CONFLICT)?;
+    // Reissue the browser expiry even if the last renewal response was lost.
+    Ok((
+        [(header::SET_COOKIE, session_cookie(token, row.get(0)))],
+        Json(SecretBody { secret: raw }),
+    )
+        .into_response())
 }

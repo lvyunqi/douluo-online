@@ -12,6 +12,7 @@ pub(crate) struct Store(Mutex<Option<Arc<Client>>>);
 
 pub(crate) struct Guest {
     pub id: i32,
+    pub display_name: Option<String>,
     pub position: (i32, i32),
     pub video_settings: video::Settings,
     pub first_entry_pending: bool,
@@ -26,6 +27,7 @@ impl Guest {
         let stored: Option<&[u8]> = row.get(5);
         Self {
             id: row.get(0),
+            display_name: row.get(7),
             position,
             video_settings: stored.and_then(video::parse).unwrap_or_default(),
             first_entry_pending: row.get(6),
@@ -84,7 +86,7 @@ impl Store {
                  )
                  ON CONFLICT (credential) DO UPDATE SET credential=EXCLUDED.credential
                  WHERE east_gate_guest.account_id IS NULL
-                 RETURNING id,x,z,expanded_x,expanded_z,video_settings,first_entry_pending",
+                 RETURNING id,x,z,expanded_x,expanded_z,video_settings,first_entry_pending,display_name",
                     &[&id, &digest.as_slice(), &spawn, &epoch],
                 )
                 .await;
@@ -142,7 +144,7 @@ impl Store {
         self.connection()
             .await?
             .query_opt(
-                "SELECT p.id,p.x,p.z,p.expanded_x,p.expanded_z,p.video_settings,p.first_entry_pending
+                "SELECT p.id,p.x,p.z,p.expanded_x,p.expanded_z,p.video_settings,p.first_entry_pending,p.display_name
              FROM east_gate_guest p JOIN east_gate_active_session s USING(account_id)
              WHERE p.id=$1 AND s.digest=$2",
                 &[&ticket.id, &ticket.session],

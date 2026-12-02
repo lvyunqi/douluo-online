@@ -5,6 +5,26 @@ const VIDEO_SETTINGS = 12;
 const FLIGHT = 13;
 const ACCOUNT_ADMISSION = 14;
 const COMBAT = 17;
+export const NAMEPLATES = 18;
+const nameDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+export function decodeNameplates(view) {
+  const names = new Map();
+  for (let at = 1; at < view.byteLength;) {
+    if (view.byteLength - at < 5 || names.size >= 32) return;
+    const id = view.getUint32(at, true);
+    const size = view.getUint8(at + 4);
+    at += 5;
+    if (!size || size > 64 || at + size > view.byteLength || names.has(id)) return;
+    try {
+      names.set(id, nameDecoder.decode(new Uint8Array(view.buffer, view.byteOffset + at, size)));
+    } catch {
+      return;
+    }
+    at += size;
+  }
+  return names;
+}
 
 function combatPacket(view) {
   const type = view.getUint8(1);
@@ -121,6 +141,7 @@ export class Guests {
       disconnected();
     };
     const deadline = setTimeout(expire, 9000);
+    let names;
     let reason = "连接中断，正在重连";
     socket.onopen = () => {
       const data = new Uint8Array(this.arrival === undefined ? 33 : 34);
@@ -134,6 +155,10 @@ export class Guests {
       if (!(data instanceof ArrayBuffer) || !data.byteLength) return;
       const view = new DataView(data);
       const type = view.getUint8(0);
+      if (type === NAMEPLATES) {
+        names = decodeNameplates(view) ?? names;
+        return;
+      }
       if (type === COMBAT && view.byteLength >= 2) {
         if (!this.onCombat) return;
         if (view.byteLength === 2 && view.getUint8(1) === 4) {
@@ -191,12 +216,15 @@ export class Guests {
         const end = type === FLIGHT ? start + 12 * view.getUint8(7) : view.byteLength;
         if (end > view.byteLength || (end - start) % 12 || (view.byteLength - end) % 21) return;
         const players = [];
-        for (let at = start; at < end; at += 12)
+        for (let at = start; at < end; at += 12) {
+          const id = view.getUint32(at, true);
           players.push({
-            id: view.getUint32(at, true),
+            id,
+            name: names?.get(id),
             x: view.getInt32(at + 4, true),
             z: view.getInt32(at + 8, true),
           });
+        }
         let index = 0;
         // Both tables use the room's ascending player ID order.
         for (let at = end; at < view.byteLength; at += 21) {

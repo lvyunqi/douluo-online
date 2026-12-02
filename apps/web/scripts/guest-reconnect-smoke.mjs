@@ -22,11 +22,17 @@ test("a slow pong succeeds and a blackholed socket triggers a new connection", a
   globalThis.WebSocket = TestSocket;
   t.mock.method(globalThis, "fetch", async () => Response.json({ secret: "a".repeat(64) }));
 
-  const client = new Guests(() => {}, () => {}, undefined, () => {});
+  let players;
+  const client = new Guests((rows) => { players = rows; }, () => {}, undefined, () => {});
   await tick();
   const stale = client.socket;
   stale.receive(Uint8Array.of(1, 42, 0, 0, 0));
-  stale.receive(Uint8Array.of(8, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+  const frame = Uint8Array.of(8, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  const name = new TextEncoder().encode("星河🪶");
+  stale.receive(Uint8Array.of(18, 42, 0, 0, 0, name.length, ...name));
+  stale.receive(Uint8Array.of(18, 42, 0, 0, 0, name.length + 1, ...name));
+  stale.receive(frame);
+  assert.equal(players[0].name, "星河🪶");
   assert.equal(client.ready, true);
 
   client.ping();
@@ -43,6 +49,9 @@ test("a slow pong succeeds and a blackholed socket triggers a new connection", a
   t.mock.timers.tick(1000);
   await tick();
   assert.notEqual(client.socket, stale);
+  client.socket.receive(Uint8Array.of(1, 42, 0, 0, 0));
+  client.socket.receive(frame);
+  assert.equal(players[0].name, undefined, "name tables belong to the connection");
   stale.onclose();
   assert.ok(client.socket);
 });

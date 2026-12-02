@@ -44,6 +44,9 @@ const FLIGHT: u8 = 13;
 const ACCOUNT_ADMISSION: u8 = 14;
 const TEST_GUEST_ADMISSION: u8 = 15;
 const TEST_GUEST_LEGACY_ADMISSION: u8 = 16;
+const NAMEPLATES: u8 = 18;
+const MAX_NAME_BYTES: usize = 16 * 4;
+const MAX_NAMEPLATE_PACKET: usize = 1 + LIMIT * (5 + MAX_NAME_BYTES);
 // The shortest flight is 520 ms. Leave room for arrival jitter between two
 // ground jumps while rejecting duplicate inputs sent in the same burst.
 const JUMP_INTERVAL: Duration = Duration::from_millis(400);
@@ -92,6 +95,7 @@ impl SequencedInput {
 struct Player {
     x: i32,
     z: i32,
+    nameplate: Bytes,
     axes: [i8; 2],
     last_input: Option<Instant>,
     sequenced: Option<SequencedInput>,
@@ -185,6 +189,7 @@ struct ActorState {
     z: i32,
     ack: u16,
     flight: Option<flight::State>,
+    nameplate: Bytes,
 }
 
 #[derive(Default)]
@@ -248,6 +253,35 @@ impl Frame {
         }
         bytes.into()
     }
+
+    fn nameplates(&self, nearby: &[i32], known: &mut Vec<Bytes>) -> Option<Bytes> {
+        let visible = self
+            .actors
+            .iter()
+            .filter(|actor| !actor.nameplate.is_empty() && nearby.binary_search(&actor.id).is_ok())
+            .map(|actor| &actor.nameplate);
+        if visible.clone().eq(known.iter()) {
+            return None;
+        }
+        let mut packet = vec![NAMEPLATES];
+        known.clear();
+        for row in visible {
+            packet.extend_from_slice(row);
+            known.push(row.clone());
+        }
+        Some(packet.into())
+    }
+}
+
+fn nameplate(id: i32, name: Option<&str>) -> Bytes {
+    let Some(name) = name.filter(|name| (1..=MAX_NAME_BYTES).contains(&name.len())) else {
+        return Bytes::new();
+    };
+    let mut row = Vec::with_capacity(5 + name.len());
+    row.extend_from_slice(&id.to_le_bytes());
+    row.push(name.len() as u8);
+    row.extend_from_slice(name.as_bytes());
+    row.into()
 }
 
 #[derive(Default)]
@@ -318,6 +352,7 @@ impl Room {
                     .as_ref()
                     .map_or(0, |input| input.acknowledged),
                 flight: player.flight,
+                nameplate: player.nameplate.clone(),
             });
         }
         Arc::new(Frame {
@@ -570,14 +605,19 @@ enum ControlMessage {
     },
 }
 
+struct ClientView {
+    nearby: Vec<i32>,
+    known_names: Vec<Bytes>,
+    last_snapshot: Bytes,
+}
+
 async fn write_client(
     mut socket: SplitSink<WebSocket, Message>,
     mut realm: Realm,
     mut controls: mpsc::Receiver<ControlMessage>,
     id: i32,
     sequenced: bool,
-    mut nearby: Vec<i32>,
-    mut last_snapshot: Bytes,
+    mut view: ClientView,
 ) {
     let mut jumps = realm.jumps.subscribe();
     let mut surface = realm.terrain.subscribe();
@@ -586,6 +626,7 @@ async fn write_client(
     let mut combat: Option<watch::Receiver<()>> = None;
     let mut last_combat = None;
     loop {
+        let mut names = None;
         let (packet, snapshot) = tokio::select! {
             biased;
             control = controls.recv() => match control {
@@ -597,7 +638,9 @@ async fn write_client(
                         realm.frames.borrow_and_update();
                         room.snapshot()
                     };
-                    (frame.packet(id, sequenced, flight, &mut nearby), true)
+                    let packet = frame.packet(id, sequenced, flight, &mut view.nearby);
+                    names = frame.nameplates(&view.nearby, &mut view.known_names);
+                    (packet, true)
                 }
                 Some(ControlMessage::Combat(config)) => {
                     let mut updates = realm.combat_changes.subscribe();
@@ -613,8 +656,8 @@ async fn write_client(
                             // Skip pre-travel frames. The writer sends the reply
                             // before reading a snapshot from the new position.
                             realm.frames.borrow_and_update();
-                            nearby.clear();
-                            last_snapshot = Bytes::new();
+                            view.nearby.clear();
+                            view.last_snapshot = Bytes::new();
                         }
                         result
                     };
@@ -626,7 +669,7 @@ async fn write_client(
             result = jumps.recv(), if sequenced => match result {
                 Ok(packet) => {
                     let player = i32::from_le_bytes(packet[1..5].try_into().unwrap());
-                    if nearby.binary_search(&player).is_err() {
+                    if view.nearby.binary_search(&player).is_err() {
                         continue;
                     }
                     (packet, false)
@@ -653,24 +696,29 @@ async fn write_client(
             result = realm.frames.changed() => {
                 if result.is_err() { break; }
                 let frame = realm.frames.borrow_and_update().clone();
-                let packet = frame.packet(id, sequenced, flight, &mut nearby);
+                let packet = frame.packet(id, sequenced, flight, &mut view.nearby);
+                names = frame.nameplates(&view.nearby, &mut view.known_names);
                 // Keep stationary views quiet when players elsewhere move.
                 let unchanged = if sequenced {
-                    packet.first() == last_snapshot.first()
-                        && packet.get(5..) == last_snapshot.get(5..)
+                    packet.first() == view.last_snapshot.first()
+                        && packet.get(5..) == view.last_snapshot.get(5..)
                 } else {
-                    packet == last_snapshot
+                    packet == view.last_snapshot
                 };
-                if unchanged { continue; }
+                if unchanged && names.is_none() { continue; }
                 (packet, true)
             }
         };
         let started = Instant::now();
         let len = packet.len();
         if snapshot {
-            last_snapshot = packet.clone();
+            view.last_snapshot = packet.clone();
         }
-        let written = send(&mut socket, packet).await;
+        let names_written = match names {
+            Some(names) => send(&mut socket, names).await,
+            None => true,
+        };
+        let written = names_written && send(&mut socket, packet).await;
         realm.metrics.write.record(started.elapsed());
         if snapshot && written {
             realm.metrics.snapshot(len);
@@ -755,6 +803,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         }
     };
     let id = guest.id;
+    let nameplate = nameplate(id, guest.display_name.as_deref());
     let saved_position = guest.position;
     let entry_position = if guest.first_entry_pending {
         saved_position
@@ -768,6 +817,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             slot.insert(Player {
                 x,
                 z,
+                nameplate,
                 sequenced: sequenced.then(SequencedInput::default),
                 ..Player::default()
             });
@@ -790,6 +840,8 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let mut video_saves = JoinSet::new();
     let mut nearby = Vec::with_capacity(LIMIT);
     let initial = first.packet(id, sequenced, false, &mut nearby);
+    let mut known_names = Vec::new();
+    let names = first.nameplates(&nearby, &mut known_names);
     let epoch = realm.epoch;
     if send(&mut socket, hello.into()).await
         && (!sequenced || send(&mut socket, Bytes::from_static(&[10, 1])).await)
@@ -797,6 +849,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         && (!sequenced || send(&mut socket, video::loaded(guest.video_settings)).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[FLIGHT, 1])).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[combat::OPCODE, 4])).await)
+        && (match names {
+            Some(names) => send(&mut socket, names).await,
+            None => true,
+        })
         && send(&mut socket, initial.clone()).await
         && (!guest.first_entry_pending
             || matches!(
@@ -816,8 +872,11 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             controls,
             id,
             sequenced,
-            nearby,
-            initial,
+            ClientView {
+                nearby,
+                known_names,
+                last_snapshot: initial,
+            },
         );
         let reader = async {
             let mut flush = interval(Duration::from_secs(if epoch.is_some() { 2 } else { 10 }));

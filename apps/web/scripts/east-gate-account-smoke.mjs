@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { connect, find, sockets, testGuestPacket, until } from "./east-gate-probe.mjs";
 
 const origin = process.env.DOULUO_TEST_ORIGIN ?? "http://127.0.0.1:7788";
@@ -8,6 +9,7 @@ const login = "test_" + randomBytes(6).toString("hex");
 const password = randomBytes(18).toString("hex");
 const newPassword = password + "new";
 const credentials = { login, password };
+const sessionTtl = 180 * 24 * 60 * 60;
 
 async function api(path, status, body, cookie, requestOrigin = origin, testAccess = false) {
   const res = await fetch(origin + "/api/v1/" + path, {
@@ -46,6 +48,19 @@ async function denied(packet, reason) {
 const playTicket = async (cookie) =>
   Buffer.from((await api("characters/play-ticket", 200, {}, cookie)).data.secret, "hex");
 const token = (setCookie) => setCookie.split(";")[0];
+const age = (setCookie) => Number(/(?:^|; )Max-Age=(\d+)/.exec(setCookie)?.[1]);
+
+function expireSoon(session, interval) {
+  const digest = createHash("sha256").update(Buffer.from(session.split("=")[1], "hex")).digest("hex");
+  const db = new URL(process.env.DOULUO_DATABASE_URL);
+  execFileSync("psql", [
+    "-X", "-q", "--set", "ON_ERROR_STOP=1", "--command",
+    `UPDATE east_gate_session SET expires_at=now()+interval '${interval}' WHERE digest=decode('${digest}','hex')`,
+  ], { env: {
+    ...process.env, PGHOST: db.hostname, PGPORT: db.port || "5432", PGDATABASE: db.pathname.slice(1),
+    PGUSER: decodeURIComponent(db.username), PGPASSWORD: decodeURIComponent(db.password),
+  } });
+}
 
 try {
   await api("auth/register", 403, credentials, undefined, "https://unrelated.example");
@@ -68,6 +83,7 @@ try {
     ...credentials, claim: { name: "水月", credential: guestSecret },
   }, undefined, origin, true);
   assert.match(account.cookie, /^__Host-douluo=[0-9a-f]{64}; Secure; HttpOnly; SameSite=Lax; Path=\//);
+  assert.equal(age(account.cookie), sessionTtl);
   const session = token(account.cookie);
   await api("characters/claim-guest", 403, { name: "水月", credential: guestSecret }, session);
   const { data: profile } = await api("auth/me", 200, undefined, session);
@@ -87,8 +103,21 @@ try {
 
   const { cookie: second } = await api("auth/login", 204, { login: login.toUpperCase(), password });
   const secondSession = token(second);
-  const ticket = await playTicket(secondSession);
+  assert.equal(age(second), sessionTtl);
+  if (process.env.DOULUO_VERIFY_SESSION_RENEWAL) expireSoon(secondSession, "2 seconds");
+  const [admission, repeated] = await Promise.all([1, 2].map(() =>
+    api("characters/play-ticket", 200, {}, secondSession)));
+  for (const result of [admission, repeated]) {
+    assert.equal(token(result.cookie), secondSession);
+    assert.ok(age(result.cookie) >= sessionTtl - 10 && age(result.cookie) <= sessionTtl);
+  }
+  if (process.env.DOULUO_VERIFY_SESSION_RENEWAL) {
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    await api("auth/me", 200, undefined, secondSession);
+  }
+  const ticket = Buffer.from(admission.data.secret, "hex");
   const player = await connect(wsUrl, undefined, ticket, 14);
+  assert.equal(player.names.get(player.id), "水月");
   assert.deepEqual(find(player), oldPosition);
   assert.deepEqual(player.videoSettings, preferences);
   await denied(Uint8Array.of(14, ...ticket), 4);
@@ -113,6 +142,11 @@ try {
   const { cookie: cleared } = await api("auth/logout", 204, {}, token(refreshed));
   assert.match(cleared, /Max-Age=0/);
   await api("auth/me", 401, undefined, token(refreshed));
+  if (process.env.DOULUO_VERIFY_SESSION_RENEWAL) {
+    const { cookie: expired } = await api("auth/login", 204, { login, password: newPassword });
+    expireSoon(token(expired), "-1 second");
+    assert.equal((await api("characters/play-ticket", 401, {}, token(expired))).cookie, null);
+  }
 
   const newcomer = await api("auth/register", 204, { login: login + "_new", password });
   const newcomerSession = token(newcomer.cookie);
@@ -142,17 +176,28 @@ try {
   assert.deepEqual(find(fresh), { id: character.id, x: 0, z: 0 });
   assert.deepEqual(find(freshPeer), { id: other.id, x: 0, z: 0 });
   await until(() => find(freshPeer, fresh.id), "new characters meet at the fixed spawn");
+  await until(() => fresh.names.get(freshPeer.id) === "另一个新角色", "an existing player receives the newcomer name");
+  assert.equal(fresh.names.get(fresh.id), "新角色");
+  assert.equal(freshPeer.names.get(fresh.id), "新角色");
+  assert.equal(freshPeer.names.get(freshPeer.id), "另一个新角色");
+  const nameUpdates = fresh.nameUpdates;
+  fresh.socket.send(Uint8Array.of(8, 1, 0, 12, 0));
+  await until(() => fresh.ack === 1, "movement acknowledged");
+  assert.equal(fresh.nameUpdates, nameUpdates, "movement does not retransmit the name table");
 
   const observer = await connect(wsUrl, 4);
   fresh.socket.send(Uint8Array.of(9, 42, 0, 4));
   await until(() => fresh.travel?.nextRows && find(observer, fresh.id), "new character can travel after entry");
   const traveled = find(fresh);
+  await until(() => !freshPeer.names.has(fresh.id), "departed names leave the nearby table");
+  assert.equal(observer.names.get(fresh.id), "新角色");
   assert.deepEqual([traveled.x, traveled.z], [fresh.travel.x, fresh.travel.z]);
   assert.notDeepEqual([traveled.x, traveled.z], [0, 0]);
   fresh.socket.close();
   await until(() => !find(observer, fresh.id), "traveled character leaves the world");
   const restored = await connect(wsUrl, undefined, await playTicket(newcomerSession), 14);
   assert.deepEqual(find(restored), traveled);
+  assert.equal(restored.names.get(restored.id), "新角色");
   await birthProfile(newcomerSession);
   await testCombat(freshPeer, restored);
   console.log("Account flow verified, including fixed first spawn, concurrent creation, travel and save compatibility.");

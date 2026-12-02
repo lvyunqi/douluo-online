@@ -123,14 +123,21 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
 
   const name = document.createElement("span");
   name.className = "name";
-  name.textContent = String(id);
-  name.dataset.player = String(id);
+  name.dir = "auto";
+  const idLabel = String(id);
+  name.textContent = name.dataset.player = idLabel;
+  let previousName;
   labelLayer?.append(name);
   if (!labelLayer) name.remove();
 
   return {
     body,
     name,
+    setDisplayName(value) {
+      if (value === previousName) return;
+      previousName = value;
+      name.textContent = value ?? idLabel;
+    },
     get ready() { return loadModel(); },
     get hasModel() { return !!specimen; },
     pose,

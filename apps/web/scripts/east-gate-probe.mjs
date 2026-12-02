@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { decodeNameplates, NAMEPLATES } from "../src/guests.js";
 
 export const sockets = [];
 const timeout = 10_000;
@@ -33,12 +34,18 @@ export async function connect(url, route, credential = randomBytes(32), opcode =
   sockets.push(socket);
   socket.binaryType = "arraybuffer";
   const state = { socket, credential, id: 0, seq: 0, ack: 0, rows: [], flights: [], bytes: 0,
-    frames: 0, pendingPing: new Map(), rtt: [], travel: null, error: null };
+    frames: 0, pendingPing: new Map(), rtt: [], travel: null, error: null, names: new Map() };
   socket.addEventListener("open", () => socket.send(packet));
   socket.addEventListener("close", () => { state.closed = true; });
   socket.addEventListener("message", ({ data }) => {
     const v = new DataView(data), type = v.getUint8(0);
     if (type === 1) state.id = v.getUint32(1, true);
+    if (type === NAMEPLATES) {
+      const names = decodeNameplates(v);
+      assert.ok(names, "malformed nameplate table");
+      state.names = names;
+      state.nameUpdates = (state.nameUpdates ?? 0) + 1;
+    }
     if (type === 4) state.error = v.getUint8(1);
     if (type === 12 && data.byteLength === 15) state.videoSettings = [...new Uint8Array(data, 1)];
     if (type === 12 && data.byteLength === 4) state.videoSaved = { id: v.getUint16(1, true), status: v.getUint8(3) };

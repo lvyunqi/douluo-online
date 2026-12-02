@@ -1,4 +1,4 @@
-use super::{accept, create_realm, store, Realm, WorldMap, LIMIT};
+use super::{accept, create_realm, store, Realm, WorldMap, LIMIT, MAX_NAMEPLATE_PACKET};
 use axum::{
     body::Bytes,
     extract::{
@@ -445,9 +445,10 @@ async fn connect(address: SocketAddr, auth: HeaderValue) -> Result<WebSocketStre
         .into_client_request()
         .map_err(|_| ())?;
     request.headers_mut().insert(AUTHORIZATION, auth);
+    let limit = 2048.max(MAX_NAMEPLATE_PACKET);
     let limits = WebSocketConfig::default()
-        .max_message_size(Some(2048))
-        .max_frame_size(Some(2048));
+        .max_message_size(Some(limit))
+        .max_frame_size(Some(limit));
     let (socket, _) = client_async_with_config(request, tcp, Some(limits))
         .await
         .map_err(|_| ())?;
