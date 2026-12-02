@@ -118,6 +118,7 @@ function update() {
 
 function syncDisplayMode() {
   game.classList.toggle("landscape-fallback", started && (touchStartup || touchLab && touchDevice) && !landscape.matches);
+  document.getElementById("startup-awakening").classList.toggle("landscape-fallback", touchStartup && !landscape.matches);
   creator.classList.toggle("landscape-fallback", touchStartup && !landscape.matches);
 }
 

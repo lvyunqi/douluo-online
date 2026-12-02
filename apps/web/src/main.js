@@ -135,6 +135,7 @@ export async function startGame({
   const navigation = loadGuestNavigation();
   void navigation.catch(() => {});
   const step = { steps: 0, alpha: 0, droppedSteps: 0 };
+  let moveSpeedBps = 10000;
   let localId = 0, transport, region, map, prediction;
   let width = 1, height = 1, elapsed = 0, fps = 0, frameCount = 0, meter = 0;
   let previous = performance.now(), readyAt = 0, activeSurvey = "gate", playing = true;
@@ -754,7 +755,13 @@ export async function startGame({
         applyAppearance(nextAppearance, localId);
         resume(secret);
       });
-    }, combat.receive);
+    }, (packet) => {
+      if (packet.type === "movement") {
+        moveSpeedBps = packet.bps;
+        if (prediction) prediction.moveSpeedBps = moveSpeedBps;
+      }
+      else combat.receive(packet);
+    });
   }
   const loaded = await Promise.all([
     map.createMajoRegion({
@@ -768,6 +775,7 @@ export async function startGame({
   mapHud.terrain(region.mapSample, map.destinations.values());
   applyQualityProfile();
   prediction = new GuestPrediction(loaded[2]);
+  prediction.moveSpeedBps = moveSpeedBps;
   resize();
   if (lab) {
     localId = 10000000;

@@ -1,12 +1,15 @@
 import { accountRequest } from "./account-api.js";
+import { showGrowth, attributeNames, qualityNames, formNames, mutationNames, talent } from "./growth.js";
 
 const $ = (id) => document.getElementById(id);
 const credentials = $("credentials");
 const reset = $("reset");
 const create = $("character-create");
 const createLink = $("character-create-link");
+const awakenLink = $("character-awaken-link");
 const creatorScreen = $("startup-creator");
 const creatorStatus = $("creator-status");
+const awakeningScreen = $("startup-awakening");
 const startupLoading = $("loading");
 const recovery = $("recovery");
 const panel = $("character-panel");
@@ -14,7 +17,7 @@ const content = $("account-content");
 const retry = $("account-retry");
 const status = $("account-status");
 const profile = $("character-profile");
-const enterGame = profile.querySelector(".account-enter");
+const enterGame = $("character-enter-game");
 const startupAccount = $("startup-account");
 
 if (startupAccount) {
@@ -37,6 +40,7 @@ let currentCharacter;
 let creator;
 
 function admit() {
+  if (!currentCharacter?.awakened) return;
   startupAccount.dispatchEvent(new CustomEvent("account-enter", {
     detail: { appearance: currentCharacter?.appearance ?? null },
   }));
@@ -60,6 +64,8 @@ function show(view) {
 function showLogin(signUp = false) {
   currentCharacter = undefined;
   leaveCreator();
+  if (awakeningScreen) awakeningScreen.hidden = true;
+  if (startupAccount) { startupAccount.hidden = false; startupLoading.hidden = false; }
   register = signUp;
   show(credentials);
   $("choose-login").setAttribute("aria-pressed", !register);
@@ -87,20 +93,34 @@ function node(tag, text) {
 }
 
 function renderProfile(character) {
-  $("character-summary").textContent = `${character.name} · ID ${character.id} · ${character.level === null
-    ? "待觉醒" : `${character.level} 级`}`;
+  $("character-summary").textContent = `${character.name} · ID ${character.id} · ${character.awakened
+    ? `${character.title} ${character.level} 级` : "等待武魂觉醒"}`;
+  if (awakenLink) awakenLink.hidden = character.awakened;
+  enterGame.hidden = !character.awakened;
+  showGrowth(profile.querySelector(".character-growth"), character, (updated) => {
+    currentCharacter = updated;
+    if (updated) renderProfile(updated);
+    else void refresh(false);
+  });
   const stats = $("character-stats");
   stats.replaceChildren();
-  stats.hidden = character.stats === null;
-  if (character.stats) {
+  stats.hidden = !character.awakened;
+  if (character.stats && character.awakened) {
     const s = character.stats;
-    const primary = ["力量", "敏捷", "体魄", "精神", "意志"].map((name, i) =>
+    const primary = attributeNames.map((name, i) =>
       [name, number.format(s.primary_eighths[i] / 8)]);
     const derived = [
+      ["当前生命", character.current_hp_centi], ["当前魂力", character.current_sp_centi],
       ["生命上限", s.max_hp_centi], ["魂力上限", s.max_sp_centi],
+      ["战斗生命恢复 / 秒", s.hp_regen_combat_centi_per_second],
+      ["静息生命恢复 / 秒", s.hp_regen_rest_centi_per_second],
+      ["魂力恢复 / 秒", s.sp_regen_centi_per_second],
       ["物理攻击", s.physical_attack_centi], ["魂力攻击", s.soul_attack_centi],
       ["物理防御", s.physical_defense_centi], ["魂力防御", s.soul_defense_centi],
     ].map(([name, value]) => [name, number.format(value / 100)]);
+    derived.push(["攻击速度", percent.format(s.attack_speed_bps / 10000)]);
+    derived.push(["地面移动速度倍率", percent.format(s.move_speed_bps / 10000)]);
+    derived.push(["控制抗性", percent.format(s.control_resistance_bps / 10000)]);
     for (const [name, value] of [...primary, ...derived, ["暴击率", percent.format(s.crit_bps / 10000)],
       ["暴击伤害", percent.format(s.crit_multiplier_bps / 10000)]])
       stats.append(node("dt", name), node("dd", value));
@@ -113,6 +133,64 @@ function renderProfile(character) {
       node("td", percent.format(element.resistance_bps / 10000)));
     return row;
   }));
+}
+
+function showAwakening(character) {
+  leaveCreator();
+  startupAccount.hidden = true;
+  startupLoading.hidden = true;
+  awakeningScreen.hidden = false;
+  currentCharacter = character;
+  const button = $("awakening-action");
+  const logout = $("awakening-logout");
+  const status = $("awakening-status");
+  const odds = awakeningScreen.querySelector(".awakening-odds");
+  $("awakening-result").hidden = true;
+  $("awakening-description").textContent = "触碰觉醒石，感应你的武魂。";
+  status.hidden = true;
+  odds.hidden = false;
+  button.disabled = false;
+  button.textContent = "开始觉醒";
+  button.onclick = async () => {
+    button.disabled = logout.disabled = true;
+    button.textContent = "感应中…";
+    status.hidden = true;
+    try {
+      const awakened = await accountRequest("characters/awaken", {});
+      currentCharacter = awakened;
+      displayAwakening(awakened);
+      renderProfile(awakened);
+      $("awakening-description").textContent = "武魂已记录在你的角色档案中。";
+      button.textContent = "进入斗罗大陆";
+      button.onclick = () => {
+        awakeningScreen.hidden = true;
+        startupLoading.hidden = false;
+        admit();
+      };
+    } catch (error) {
+      button.textContent = "重试觉醒";
+      status.textContent = error.message;
+      status.hidden = false;
+    } finally {
+      button.disabled = logout.disabled = false;
+    }
+  };
+  button.focus({ preventScroll: true });
+}
+
+function displayAwakening(character) {
+  const [soul, second] = character.martial_souls;
+  const result = $("awakening-result");
+  $("awakening-quality").textContent = qualityNames[soul.quality] ?? soul.quality;
+  $("awakening-name").textContent = soul.name;
+  $("awakening-detail").textContent = `${formNames[soul.form]} · ${soul.role} · ${mutationNames[soul.mutation]}`;
+  $("awakening-talent").textContent = `${talent(soul)}${soul.innate_level > 10 ? " · 神级武魂突破" : ""}`;
+  const secondSoul = $("awakening-second-soul");
+  secondSoul.hidden = !second;
+  if (second) {
+    secondSoul.textContent = `双生武魂 · ${second.name} · ${qualityNames[second.quality]} · ${second.role}`;
+  }
+  result.hidden = false;
 }
 
 async function refresh(autoEnter = true) {
@@ -136,10 +214,14 @@ async function refresh(autoEnter = true) {
     startupLoading.hidden = true;
     return;
   }
+  if (character && !character.awakened && awakeningScreen) {
+    await showAwakening(character);
+    return;
+  }
   leaveCreator();
   if (character) {
     renderProfile(character);
-    if (startupAccount && autoEnter) admit();
+    if (startupAccount && autoEnter && character.awakened) admit();
   }
 }
 
@@ -219,6 +301,8 @@ create?.addEventListener("submit", (event) => {
   }, event.submitter);
 });
 
+$("awakening-logout")?.addEventListener("click", logOut);
+
 function clearRecovery() {
   $("recovery-secret").value = "";
   $("recovery-result").hidden = true;
@@ -274,7 +358,7 @@ addEventListener("keydown", (event) => {
       event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
       ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"].includes(event.key) ||
       /^F\d{1,2}$/.test(event.key) ||
-      panel.querySelector("details[open]")) return;
+      panel.querySelector("details[open]") || !currentCharacter?.awakened) return;
 
   const focused = document.activeElement;
   if (focused instanceof Element && focused !== enterGame && focused.getClientRects().length &&

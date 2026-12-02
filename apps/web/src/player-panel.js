@@ -1,13 +1,16 @@
 import { accountRequest } from "./account-api.js";
+import { showGrowth, attributeNames as primaryNames } from "./growth.js";
 import { bindRotatedScroll } from "./rotated-scroll.js";
 import avatarUrl from "./assets/ui/player-avatar.webp";
 import "./player-panel.css";
 
-const primaryNames = ["力量", "敏捷", "体魄", "精神", "意志"];
 const derivedStats = [
   ["生命上限", "max_hp_centi"], ["魂力上限", "max_sp_centi"],
   ["物理攻击", "physical_attack_centi"], ["魂力攻击", "soul_attack_centi"],
   ["物理防御", "physical_defense_centi"], ["魂力防御", "soul_defense_centi"],
+  ["战斗回血 / 秒", "hp_regen_combat_centi_per_second"], ["静息回血 / 秒", "hp_regen_rest_centi_per_second"],
+  ["回魂 / 秒", "sp_regen_centi_per_second"], ["攻速", "attack_speed_bps"],
+  ["移速倍率", "move_speed_bps"], ["控制抗性", "control_resistance_bps"],
   ["暴击率", "crit_bps"], ["暴击伤害", "crit_multiplier_bps"],
 ];
 const elements = [
@@ -100,6 +103,7 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
                 </dl>
               </section>
             </div>
+            <section class="character-growth" aria-label="角色成长" hidden></section>
             <section class="player-elements" aria-labelledby="player-elements-title">
               <h2 id="player-elements-title">元素亲和</h2>
               <div class="player-element-table-wrap">
@@ -209,11 +213,12 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
 
   function renderProfile(profile, placeholderName = "角色档案") {
     character = profile;
+    showGrowth(find(".character-growth"), profile, renderProfile);
     find("#player-name").textContent = profile?.name ?? placeholderName;
     find("#player-id").textContent = profile ? String(profile.id) : "—";
     find("#player-copy-id").disabled = !profile;
     const awaitingAwakening = profile?.level === null;
-    find("#player-level").textContent = profile?.level != null ? `魂力 ${profile.level} 级` : awaitingAwakening ? "待觉醒" : "";
+    find("#player-level").textContent = profile?.level != null ? `${profile.title ?? "魂力"} ${profile.level} 级` : awaitingAwakening ? "待觉醒" : "";
     find("#player-xp").textContent = Number.isFinite(profile?.xp_into_level) ? number.format(profile.xp_into_level) : "—";
     const stats = profile?.stats;
     for (const [, key] of derivedStats) {

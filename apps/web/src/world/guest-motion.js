@@ -8,6 +8,7 @@ const STEP_CM = WALK_SPEED * 100 * TICK_MS / 1000;
 export class GuestPrediction {
   #commands = new Int16Array(COMMAND_LIMIT * 6);
   #speeds = new Int16Array(COMMAND_LIMIT);
+  moveSpeedBps = 10000;
   sent = 0;
   ack = 0;
   x = 0;
@@ -35,7 +36,7 @@ export class GuestPrediction {
   }
 
   get speed() {
-    return Math.min(WALK_SPEED, Math.hypot(this.dx, this.dz) * 10 / TICK_MS);
+    return Math.min(WALK_SPEED * this.moveSpeedBps / 10000, Math.hypot(this.dx, this.dz) * 10 / TICK_MS);
   }
 
   reset(x, z, seq = 0) {
@@ -57,7 +58,7 @@ export class GuestPrediction {
     this.walkSpeed = 0;
     if (this.flight?.mode) return;
     if (!dx && !dz) return;
-    const scale = STEP_CM / Math.max(127, Math.hypot(dx, dz));
+    const scale = STEP_CM * this.moveSpeedBps / 10000 / Math.max(127, Math.hypot(dx, dz));
     // Rust rounds half away from zero; convert inputs before doing collision.
     const stepX = Math.sign(dx) * Math.round(Math.abs(dx) * scale);
     const stepZ = Math.sign(dz) * Math.round(Math.abs(dz) * scale);
