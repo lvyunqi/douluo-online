@@ -35,7 +35,10 @@ impl Appearance {
         let shape = [self.jaw, self.eyes, self.cheeks, self.chin, self.nose]
             .into_iter()
             .all(|value| (-1.0..=1.0).contains(&value));
-        let skin = matches!(self.skin.as_str(), "natural" | "fair" | "warm" | "tan" | "deep");
+        let skin = matches!(
+            self.skin.as_str(),
+            "natural" | "fair" | "warm" | "tan" | "deep"
+        );
         outfit && hair && face && shape && skin
     }
 }

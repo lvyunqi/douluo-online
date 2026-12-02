@@ -286,7 +286,7 @@
   .creator-tabs [role="tab"] { min-height: 44px; }
   .creator-form { border-radius: 12px; }
   .creator-options { padding-block: 8px; }
-  .creator-footer { gap: 3px; padding-block: 5px; }
+  .creator-footer { gap: 3px; padding-block: 8px 5px; }
   .creator-name input { min-height: 32px; }
   .creator-actions { font-size: .9rem; }
 }
