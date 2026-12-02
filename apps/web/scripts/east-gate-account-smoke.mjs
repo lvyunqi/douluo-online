@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { connect, find, sockets, testGuestPacket, until } from "./east-gate-probe.mjs";
 
 const origin = process.env.DOULUO_TEST_ORIGIN ?? "http://127.0.0.1:7788";
@@ -9,7 +8,7 @@ const login = "test_" + randomBytes(6).toString("hex");
 const password = randomBytes(18).toString("hex");
 const newPassword = password + "new";
 const credentials = { login, password };
-const sessionTtl = 180 * 24 * 60 * 60;
+const sessionTtl = 30 * 24 * 60 * 60;
 
 async function api(path, status, body, cookie, requestOrigin = origin, testAccess = false) {
   const res = await fetch(origin + "/api/v1/" + path, {
@@ -49,18 +48,6 @@ const playTicket = async (cookie) =>
   Buffer.from((await api("characters/play-ticket", 200, {}, cookie)).data.secret, "hex");
 const token = (setCookie) => setCookie.split(";")[0];
 const age = (setCookie) => Number(/(?:^|; )Max-Age=(\d+)/.exec(setCookie)?.[1]);
-
-function expireSoon(session, interval) {
-  const digest = createHash("sha256").update(Buffer.from(session.split("=")[1], "hex")).digest("hex");
-  const db = new URL(process.env.DOULUO_DATABASE_URL);
-  execFileSync("psql", [
-    "-X", "-q", "--set", "ON_ERROR_STOP=1", "--command",
-    `UPDATE east_gate_session SET expires_at=now()+interval '${interval}' WHERE digest=decode('${digest}','hex')`,
-  ], { env: {
-    ...process.env, PGHOST: db.hostname, PGPORT: db.port || "5432", PGDATABASE: db.pathname.slice(1),
-    PGUSER: decodeURIComponent(db.username), PGPASSWORD: decodeURIComponent(db.password),
-  } });
-}
 
 try {
   await api("auth/register", 403, credentials, undefined, "https://unrelated.example");
@@ -104,17 +91,9 @@ try {
   const { cookie: second } = await api("auth/login", 204, { login: login.toUpperCase(), password });
   const secondSession = token(second);
   assert.equal(age(second), sessionTtl);
-  if (process.env.DOULUO_VERIFY_SESSION_RENEWAL) expireSoon(secondSession, "2 seconds");
-  const [admission, repeated] = await Promise.all([1, 2].map(() =>
-    api("characters/play-ticket", 200, {}, secondSession)));
-  for (const result of [admission, repeated]) {
-    assert.equal(token(result.cookie), secondSession);
-    assert.ok(age(result.cookie) >= sessionTtl - 10 && age(result.cookie) <= sessionTtl);
-  }
-  if (process.env.DOULUO_VERIFY_SESSION_RENEWAL) {
-    await new Promise((resolve) => setTimeout(resolve, 2100));
-    await api("auth/me", 200, undefined, secondSession);
-  }
+  assert.equal((await api("auth/me", 200, undefined, secondSession)).data.character.id, guest.id);
+  const admission = await api("characters/play-ticket", 200, {}, secondSession);
+  assert.equal(admission.cookie, null, "entering the game does not reset the 30-day expiry");
   const ticket = Buffer.from(admission.data.secret, "hex");
   const player = await connect(wsUrl, undefined, ticket, 14);
   assert.equal(player.names.get(player.id), "水月");
@@ -142,11 +121,6 @@ try {
   const { cookie: cleared } = await api("auth/logout", 204, {}, token(refreshed));
   assert.match(cleared, /Max-Age=0/);
   await api("auth/me", 401, undefined, token(refreshed));
-  if (process.env.DOULUO_VERIFY_SESSION_RENEWAL) {
-    const { cookie: expired } = await api("auth/login", 204, { login, password: newPassword });
-    expireSoon(token(expired), "-1 second");
-    assert.equal((await api("characters/play-ticket", 401, {}, token(expired))).cookie, null);
-  }
 
   const newcomer = await api("auth/register", 204, { login: login + "_new", password });
   const newcomerSession = token(newcomer.cookie);
