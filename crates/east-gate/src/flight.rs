@@ -152,7 +152,10 @@ impl Space {
             let (ex, ez) = if hz == 0.0 {
                 (hx, hx)
             } else {
-                (hx * cos.abs() + hz * sin.abs(), hx * sin.abs() + hz * cos.abs())
+                (
+                    hx * cos.abs() + hz * sin.abs(),
+                    hx * sin.abs() + hz * cos.abs(),
+                )
             };
             let ex = (ex + RADIUS).ceil();
             let ez = (ez + RADIUS).ceil();

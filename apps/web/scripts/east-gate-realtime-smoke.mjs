@@ -53,7 +53,7 @@ async function connect(route, credential = randomBytes(32)) {
       }
     }
   });
-  await until(() => state.error || state.rows.some(({ id }) => id === state.id), "guest admission");
+  await until(() => state.error || (state.frames >= 2 && state.rows.some(({ id }) => id === state.id)), "guest admission");
   assert.equal(state.error, null);
   return state;
 }

@@ -279,7 +279,10 @@ impl Room {
                 id: *id,
                 x: player.x,
                 z: player.z,
-                ack: player.sequenced.as_ref().map_or(0, |input| input.acknowledged),
+                ack: player
+                    .sequenced
+                    .as_ref()
+                    .map_or(0, |input| input.acknowledged),
                 flight: player.flight,
             });
         }
@@ -347,7 +350,9 @@ pub fn router() -> Router {
             for player in room.players.values_mut() {
                 if let Some(input) = &mut player.sequenced {
                     if let Some((_, _, queued)) = input.queue.front() {
-                        world_metrics.input.record(start.saturating_duration_since(*queued));
+                        world_metrics
+                            .input
+                            .record(start.saturating_duration_since(*queued));
                     }
                     world_metrics.dropped_inputs(std::mem::take(&mut input.dropped));
                 }
@@ -369,7 +374,9 @@ pub fn router() -> Router {
             }
             drop(room);
             if players != 0 {
-                world_metrics.lateness.record(start.saturating_duration_since(scheduled));
+                world_metrics
+                    .lateness
+                    .record(start.saturating_duration_since(scheduled));
                 world_metrics.tick.record(start.elapsed());
             }
             if start >= report_at {
@@ -603,7 +610,15 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     {
         let (sink, mut incoming) = socket.split();
         let (out, controls) = mpsc::channel(CONTROL_QUEUE);
-        let writer = write_client(sink, realm.clone(), controls, id, sequenced, nearby, initial);
+        let writer = write_client(
+            sink,
+            realm.clone(),
+            controls,
+            id,
+            sequenced,
+            nearby,
+            initial,
+        );
         let reader = async {
             let mut flush = interval(Duration::from_secs(10));
             let mut window = Instant::now();
@@ -839,29 +854,57 @@ mod movement_tests {
         assert_eq!(sequenced[0], 8);
         assert_eq!(&sequenced[1..5], &tick.to_le_bytes());
         assert_eq!(&sequenced[5..7], &456u16.to_le_bytes());
-        assert_eq!(&frame.packet(id + 1, true, false, &mut nearby)[5..7], &[0, 0]);
+        assert_eq!(
+            &frame.packet(id + 1, true, false, &mut nearby)[5..7],
+            &[0, 0]
+        );
         assert_eq!(&sequenced[7..], &legacy[1..]);
     }
 
     #[test]
     fn sends_sorted_nearby_rows_and_clears_peers_past_the_leave_radius() {
         let mut room = Room::default();
-        room.players.insert(1, Player { x: -13_999, ..Player::default() });
+        room.players.insert(
+            1,
+            Player {
+                x: -13_999,
+                ..Player::default()
+            },
+        );
         room.players.insert(2, Player::default());
-        room.players.insert(3, Player { z: 50_000, ..Player::default() });
+        room.players.insert(
+            3,
+            Player {
+                z: 50_000,
+                ..Player::default()
+            },
+        );
         let mut nearby = Vec::new();
         let rows = |packet: &[u8]| {
-            packet[7..].chunks_exact(12)
+            packet[7..]
+                .chunks_exact(12)
                 .map(|row| i32::from_le_bytes(row[..4].try_into().unwrap()))
                 .collect::<Vec<_>>()
         };
-        assert_eq!(rows(&room.snapshot().packet(2, true, false, &mut nearby)), [1, 2]);
+        assert_eq!(
+            rows(&room.snapshot().packet(2, true, false, &mut nearby)),
+            [1, 2]
+        );
         room.players.get_mut(&1).unwrap().x = -16_000;
-        assert_eq!(rows(&room.snapshot().packet(2, true, false, &mut nearby)), [1, 2]);
+        assert_eq!(
+            rows(&room.snapshot().packet(2, true, false, &mut nearby)),
+            [1, 2]
+        );
         room.players.get_mut(&1).unwrap().x = -18_001;
-        assert_eq!(rows(&room.snapshot().packet(2, true, false, &mut nearby)), [2]);
+        assert_eq!(
+            rows(&room.snapshot().packet(2, true, false, &mut nearby)),
+            [2]
+        );
         room.players.get_mut(&1).unwrap().x = -16_000;
-        assert_eq!(rows(&room.snapshot().packet(2, true, false, &mut nearby)), [2]);
+        assert_eq!(
+            rows(&room.snapshot().packet(2, true, false, &mut nearby)),
+            [2]
+        );
     }
 
     #[test]
