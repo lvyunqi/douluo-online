@@ -170,6 +170,35 @@ try {
   assert.equal((await birthProfile(otherSession)).appearance, null);
   await api("characters/appearance", 204, { character_id: other.id, appearance }, otherSession);
   assert.deepEqual((await birthProfile(otherSession)).appearance, appearance);
+  const newcomerCookie = token(reLogin.cookie);
+  const [awakened, repeatedAwakening] = await Promise.all([
+    api("characters/awaken", 200, {}, newcomerCookie),
+    api("characters/awaken", 200, {}, newcomerCookie),
+  ]);
+  assert.deepEqual(repeatedAwakening.data, awakened.data, "concurrent awakening returns one saved result");
+  const firstSoul = awakened.data.martial_souls[0];
+  assert.equal(awakened.data.awakened, true);
+  assert.equal(awakened.data.level, firstSoul.innate_level);
+  assert.equal(awakened.data.xp_into_level, 0);
+  assert.equal(awakened.data.title, awakened.data.level <= 10 ? "魂士" : "魂师");
+  assert.ok(awakened.data.martial_souls.length === 1 || awakened.data.martial_souls.length === 2);
+  assert.equal(awakened.data.stats.max_hp_centi, awakened.data.current_hp_centi);
+  assert.equal(awakened.data.stats.max_sp_centi, awakened.data.current_sp_centi);
+  assert.equal(awakened.data.free_attribute_points, 4 * (awakened.data.level - 1));
+  assert.ok(awakened.data.xp_to_next_level > 0);
+  assert.equal(awakened.data.pending_soul_rings.length, 0);
+
+  const allocated = await api("characters/allocate", 200, {
+    attribute: "strength", amount: 1, expected_revision: awakened.data.revision,
+  }, newcomerCookie);
+  assert.equal(allocated.data.revision, awakened.data.revision + 1);
+  assert.equal(allocated.data.free_attribute_points, awakened.data.free_attribute_points - 1);
+  assert.equal(allocated.data.stats.primary_eighths[0], awakened.data.stats.primary_eighths[0] + 8);
+  assert.equal(allocated.data.stats.physical_attack_centi, awakened.data.stats.physical_attack_centi + 100);
+  await api("characters/allocate", 409, {
+    attribute: "strength", amount: 1, expected_revision: awakened.data.revision,
+  }, newcomerCookie);
+
   const fresh = await connect(wsUrl, 2, await playTicket(newcomerSession), 14);
   const freshPeer = await connect(wsUrl, undefined, await playTicket(otherSession), 14);
   assert.deepEqual(find(fresh), { id: character.id, x: 0, z: 0 });

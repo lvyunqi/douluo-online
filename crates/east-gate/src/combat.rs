@@ -5,6 +5,7 @@ use crate::{
 use axum::body::Bytes;
 
 pub(crate) const OPCODE: u8 = 17;
+const TRAINING_BEAST_EXPERIENCE: i32 = 120;
 const TRIAL_RADIUS: i32 = 1_800;
 const BEAST_OFFSET: i32 = 400;
 const BEAST_REACH: i32 = 365;
@@ -88,10 +89,23 @@ pub(crate) struct Fighter {
 
 impl Default for Fighter {
     fn default() -> Self {
-        let stats = profile::derive(1, [0; 5]);
+        Self::with_stats(profile::derive(1, [0; 5]))
+    }
+}
+
+impl Fighter {
+    pub(crate) fn with_stats(stats: profile::Stats) -> Self {
+        Self::with_vitals(stats, stats.max_hp_centi, stats.max_sp_centi)
+    }
+
+    pub(crate) fn with_vitals(
+        stats: profile::Stats,
+        hp_centi: i64,
+        sp_centi: i64,
+    ) -> Self {
         Self {
-            hp: stats.max_hp_centi as u32,
-            sp: stats.max_sp_centi as u32,
+            hp: hp_centi.clamp(0, stats.max_hp_centi) as u32,
+            sp: sp_centi.clamp(0, stats.max_sp_centi) as u32,
             stats,
             last_request: 0,
             active: false,
@@ -99,6 +113,24 @@ impl Default for Fighter {
             cast: None,
             down_until: 0,
         }
+    }
+
+    pub(crate) fn apply_progression(&mut self, stats: profile::Stats) {
+        let old_hp = self.stats.max_hp_centi.max(1) as u64;
+        let old_sp = self.stats.max_sp_centi.max(1) as u64;
+        let new_hp = stats.max_hp_centi.max(1) as u64;
+        let new_sp = stats.max_sp_centi.max(1) as u64;
+        self.hp = ((u64::from(self.hp) * new_hp + old_hp / 2) / old_hp).min(new_hp) as u32;
+        self.sp = ((u64::from(self.sp) * new_sp + old_sp / 2) / old_sp).min(new_sp) as u32;
+        self.stats = stats;
+    }
+
+    pub(crate) fn vitals(&self) -> (u32, u32) {
+        (self.hp, self.sp)
+    }
+
+    pub(crate) fn vital_limits(&self) -> (i64, i64) {
+        (self.stats.max_hp_centi, self.stats.max_sp_centi)
     }
 }
 
@@ -157,6 +189,11 @@ pub(crate) struct Trial {
     next_attack: u64,
     respawn: u64,
     hit: u16,
+}
+
+pub(crate) struct Update {
+    pub(crate) changed: bool,
+    pub(crate) defeated: bool,
 }
 
 impl Default for Trial {
@@ -222,12 +259,16 @@ impl Trial {
         grounded: bool,
         beast_strikes: bool,
         nav: &Navigation,
-    ) -> bool {
+    ) -> Update {
         let active = within(point, self.center, TRIAL_RADIUS);
         if !active && !fighter.active {
-            return false;
+            return Update {
+                changed: false,
+                defeated: false,
+            };
         }
         let before = self.view(fighter);
+        let mut defeated = false;
         fighter.active = active;
         if !fighter.active || (fighter.down_until != 0 && self.tick >= fighter.down_until) {
             fighter.hp = fighter.stats.max_hp_centi as u32;
@@ -268,13 +309,21 @@ impl Trial {
                     if self.hp == 0 {
                         self.telegraph = 0;
                         self.respawn = self.tick + BEAST_RESPAWN;
+                        defeated = true;
                     } else if self.telegraph == 0 && self.tick >= self.next_attack {
                         self.telegraph = self.tick + BEAST_WINDUP;
                     }
                 }
             }
         }
-        self.view(fighter) != before
+        Update {
+            changed: self.view(fighter) != before,
+            defeated,
+        }
+    }
+
+    pub(crate) fn defeat_experience() -> i32 {
+        TRAINING_BEAST_EXPERIENCE
     }
 
     fn can_hit(&self, point: Point, reach: i32, nav: &Navigation) -> bool {
@@ -373,6 +422,26 @@ mod tests {
             trial.update(&mut fighter, point, true, strike, &nav);
         }
         assert!(fighter.hp < hp);
+    }
+
+    #[test]
+    fn training_beast_defeat_is_reported_only_for_the_finishing_hit() {
+        let nav = Navigation::load();
+        let mut trial = Trial::default();
+        let mut fighter = Fighter::default();
+        let point = (trial.center.0 + 170, trial.center.1);
+        trial.hp = 1;
+        fighter.cast = Some(Cast {
+            slot: 0,
+            impact: trial.tick,
+        });
+        let defeated = trial.update(&mut fighter, point, true, false, &nav);
+        assert!(defeated.changed);
+        assert!(defeated.defeated);
+        assert_eq!(Trial::defeat_experience(), 120);
+
+        let after = trial.update(&mut fighter, point, true, false, &nav);
+        assert!(!after.defeated);
     }
 
     #[test]

@@ -5,6 +5,7 @@ mod flight;
 mod metrics;
 mod navigation;
 mod profile;
+mod progression;
 mod spawn;
 mod store;
 mod terrain;
@@ -103,6 +104,10 @@ struct Player {
     speed: i16,
     takeoff_point: Option<(i32, i32)>,
     fighter: Option<combat::Fighter>,
+    combat_persistent: bool,
+    combat_resource_revision: i64,
+    combat_saved_vitals: Option<(u32, u32)>,
+    combat_pending_revision: Option<i64>,
 }
 
 impl Player {
@@ -445,6 +450,9 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
     let world = Arc::clone(&room);
     let metrics = Arc::new(Metrics::default());
     let world_metrics = Arc::clone(&metrics);
+    let growth_db = Arc::clone(&db);
+    let growth_world = Arc::clone(&room);
+    let growth_updates = combat_updates.clone();
     tokio::spawn(async move {
         let mut clock = interval(Duration::from_nanos(1_000_000_000 / 30));
         clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -468,6 +476,9 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
             let mut room = world.lock().unwrap();
             let players = room.players.len();
             let mut moved = false;
+            let mut defeated_players = Vec::new();
+            let mut resource_saves = Vec::new();
+            let persist_combat_resources = room.tick.is_multiple_of(150);
             let Room {
                 players: fighters,
                 combat,
@@ -476,7 +487,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
             let previous_combat = combat.snapshot();
             let beast_strikes = combat.begin_tick();
             let mut combat_changed = false;
-            for player in fighters.values_mut() {
+            for (player_id, player) in fighters.iter_mut() {
                 if let Some(input) = &mut player.sequenced {
                     if let Some((_, _, queued)) = input.queue.front() {
                         world_metrics
@@ -488,13 +499,37 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                 moved |= player.advance(&map.navigation, &map.flight);
                 let grounded = player.combat_grounded();
                 if let Some(fighter) = &mut player.fighter {
-                    combat_changed |= combat.update(
+                    let update = combat.update(
                         fighter,
                         (player.x, player.z),
                         grounded,
                         beast_strikes,
                         &map.navigation,
                     );
+                    combat_changed |= update.changed;
+                    if update.defeated {
+                        defeated_players.push(*player_id);
+                    }
+                }
+                if persist_combat_resources
+                    && player.combat_persistent
+                    && player.combat_pending_revision.is_none() {
+                    if let Some(fighter) = &player.fighter {
+                        let vitals = fighter.vitals();
+                        if player.combat_saved_vitals != Some(vitals) {
+                            player.combat_resource_revision =
+                                player.combat_resource_revision.saturating_add(1);
+                            let revision = player.combat_resource_revision;
+                            player.combat_pending_revision = Some(revision);
+                            let limits = fighter.vital_limits();
+                            resource_saves.push((
+                                *player_id,
+                                revision,
+                                vitals,
+                                limits,
+                            ));
+                        }
+                    }
                 }
             }
             if combat_changed || previous_combat != combat.snapshot() {
@@ -515,6 +550,69 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                 publish.send_replace(frame);
             }
             drop(room);
+            for (player_id, revision, vitals, limits) in resource_saves {
+                let db = Arc::clone(&growth_db);
+                let world = Arc::clone(&growth_world);
+                let epoch = epoch;
+                tokio::spawn(async move {
+                    let saved = db
+                        .save_combat_resources(
+                            player_id,
+                            revision,
+                            vitals.0,
+                            limits.0,
+                            vitals.1,
+                            limits.1,
+                            epoch,
+                        )
+                        .await
+                        .unwrap_or(false);
+                    let mut room = world.lock().unwrap();
+                    if let Some(player) = room.players.get_mut(&player_id) {
+                        if player.combat_pending_revision == Some(revision) {
+                            player.combat_pending_revision = None;
+                            if saved {
+                                player.combat_saved_vitals = Some(vitals);
+                            }
+                        }
+                    }
+                });
+            }
+            for player_id in defeated_players {
+                let db = Arc::clone(&growth_db);
+                let world = Arc::clone(&growth_world);
+                let updates = growth_updates.clone();
+                let epoch = epoch;
+                let event_id = rand::random::<[u8; 16]>();
+                tokio::spawn(async move {
+                    if let Ok(Some(stats)) = db
+                        .award_experience(
+                            player_id,
+                            &event_id,
+                            "training-meadow-wind-spirit-rabbit",
+                            combat::Trial::defeat_experience(),
+                            epoch,
+                        )
+                        .await
+                    {
+                        let ring_event_id = rand::random::<[u8; 16]>();
+                        let _ = db
+                            .drop_training_soul_ring(player_id, &ring_event_id, epoch)
+                            .await;
+                        let changed = {
+                            let mut room = world.lock().unwrap();
+                            room.players
+                                .get_mut(&player_id)
+                                .and_then(|player| player.fighter.as_mut())
+                                .map(|fighter| fighter.apply_progression(stats))
+                                .is_some()
+                        };
+                        if changed {
+                            updates.send_replace(());
+                        }
+                    }
+                });
+            }
             if players != 0 {
                 world_metrics
                     .lateness
@@ -927,11 +1025,30 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                                 }
                             }
                             [combat::OPCODE, 2] if sequenced => {
+                                let profile = match realm.db.loaded_combat_profile(id).await {
+                                    Ok(profile) => profile,
+                                    Err(_) => continue,
+                                };
                                 let config = {
                                     let mut room = realm.room.lock().unwrap();
                                     let player = room.players.get_mut(&id).unwrap();
                                     if player.fighter.is_some() { continue; }
-                                    player.fighter = Some(combat::Fighter::default());
+                                    player.fighter = Some(profile.as_ref().map_or_else(
+                                        combat::Fighter::default,
+                                        |profile| combat::Fighter::with_vitals(
+                                            profile.stats,
+                                            profile.current_hp_centi,
+                                            profile.current_sp_centi,
+                                        ),
+                                    ));
+                                    if let Some(profile) = profile {
+                                        player.combat_persistent = true;
+                                        player.combat_resource_revision = profile.resource_revision;
+                                        player.combat_saved_vitals = Some((
+                                            profile.current_hp_centi as u32,
+                                            profile.current_sp_centi as u32,
+                                        ));
+                                    }
                                     room.combat.config()
                                 };
                                 if out.try_send(ControlMessage::Combat(config)).is_err() { break; }

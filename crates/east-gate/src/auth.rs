@@ -1,6 +1,6 @@
 use super::test_guest::{decode, TestGuests};
 use super::{
-    profile, spawn,
+    profile, progression, spawn,
     store::{credential_digest, Store},
 };
 use argon2::{
@@ -100,6 +100,9 @@ pub(crate) fn router(db: Arc<Store>, test_guests: TestGuests) -> Router {
         .route("/api/v1/auth/reset-password", post(reset_password))
         .route("/api/v1/characters", post(create_character))
         .route("/api/v1/characters/appearance", post(update_appearance))
+        .route("/api/v1/characters/awaken", post(awaken_character))
+        .route("/api/v1/characters/allocate", post(allocate_attribute))
+        .route("/api/v1/characters/rings/absorb", post(absorb_soul_ring))
         .route("/api/v1/characters/claim-guest", post(claim_guest))
         .route("/api/v1/characters/play-ticket", post(issue_ticket))
         .layer(DefaultBodyLimit::max(4096))
@@ -476,16 +479,56 @@ struct Birth {
 }
 
 #[derive(Serialize)]
+struct SoulRing {
+    weapon_slot: i16,
+    ring_slot: i16,
+    years: i32,
+    beast_id: String,
+    element: Option<i16>,
+    first_skill_id: String,
+    second_skill_id: Option<String>,
+}
+
+#[derive(Serialize)]
+struct SoulRingReward {
+    event_id: String,
+    ring_slot: i16,
+    years: i32,
+    beast_id: String,
+}
+
+#[derive(Serialize)]
+struct ProgressionGate {
+    kind: &'static str,
+    level: i16,
+    available: bool,
+    ring_slot: Option<i16>,
+    minimum_years: Option<i32>,
+    seals_required: Option<i16>,
+}
+
+#[derive(Serialize)]
 struct Character {
     id: i32,
     name: String,
     appearance: Option<profile::Appearance>,
+    awakened: bool,
     level: Option<i16>,
+    title: Option<&'static str>,
     xp_into_level: i32,
+    xp_to_next_level: Option<i32>,
     revision: i64,
     rules_version: i16,
+    free_attribute_points: i16,
+    active_soul_slot: i16,
+    current_hp_centi: Option<i64>,
+    current_sp_centi: Option<i64>,
     stats: Option<profile::Stats>,
     elements: [profile::ElementStat; 9],
+    martial_souls: Vec<progression::MartialSoul>,
+    soul_rings: Vec<SoulRing>,
+    pending_soul_rings: Vec<SoulRingReward>,
+    next_gate: Option<ProgressionGate>,
     birth: Option<Birth>,
     respawn_point_id: Option<String>,
 }
@@ -498,10 +541,17 @@ struct Me {
 async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Failure> {
     let db = auth.connection().await?;
     let (account, _) = session(&db, &headers).await?;
+    Ok(Json(Me {
+        character: load_character(&db, account).await?,
+    }))
+}
+
+async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, Failure> {
     let row = db.query_opt(
-        "SELECT p.id,p.display_name,g.level,coalesce(g.xp_into_level,0), coalesce(g.revision,0),
+        "SELECT p.id,p.display_name,g.level,coalesce(g.xp_into_level,0),coalesce(g.revision,0),
          coalesce(g.rules_version,1::smallint),coalesce(g.points,'{0,0,0,0,0}'::smallint[]),
-         p.birth_city_id,p.birth_point_id,p.birth_catalog_version,p.respawn_point_id,p.appearance
+         p.birth_city_id,p.birth_point_id,p.birth_catalog_version,p.respawn_point_id,p.appearance,
+         coalesce(g.active_soul_slot,1),coalesce(g.spiritual_seals,0),g.current_hp_centi,g.current_sp_centi
          FROM east_gate_guest p LEFT JOIN east_gate_player_growth g ON g.player_id=p.id WHERE p.account_id=$1",
         &[&account],
     ).await?;
@@ -518,6 +568,55 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Fa
             }),
             _ => None,
         };
+        let souls = db.query(
+            "SELECT slot_no,soul_id,name,form,quality,mutation,role,innate_level,
+                    unringed_level_cap,experience_multiplier_bps,affinity_bps
+             FROM east_gate_player_martial_soul WHERE player_id=$1 ORDER BY slot_no",
+            &[&id],
+        ).await?.into_iter().map(|row| progression::MartialSoul {
+            slot_no: row.get(0),
+            soul_id: row.get(1),
+            name: row.get(2),
+            form: row.get(3),
+            quality: row.get(4),
+            mutation: row.get(5),
+            role: row.get(6),
+            innate_level: row.get(7),
+            unringed_level_cap: row.get(8),
+            experience_multiplier_bps: row.get(9),
+            affinity_bps: row.get(10),
+        }).collect::<Vec<_>>();
+        let soul_rings = db.query(
+            "SELECT weapon_slot,ring_slot,years,beast_id,element,first_skill_id,second_skill_id
+             FROM east_gate_player_soul_ring WHERE player_id=$1 ORDER BY weapon_slot,ring_slot",
+            &[&id],
+        ).await?.into_iter().map(|row| SoulRing {
+            weapon_slot: row.get(0),
+            ring_slot: row.get(1),
+            years: row.get(2),
+            beast_id: row.get(3),
+            element: row.get(4),
+            first_skill_id: row.get(5),
+            second_skill_id: row.get(6),
+        }).collect::<Vec<_>>();
+        let pending_soul_rings = db.query(
+            "SELECT event_id,ring_slot,years,beast_id FROM east_gate_player_soul_ring_reward
+             WHERE player_id=$1 ORDER BY created_at,event_id",
+            &[&id],
+        ).await?.into_iter().map(|row| {
+            let bytes: Vec<u8> = row.get(0);
+            let mut event_id = String::with_capacity(bytes.len() * 2);
+            for byte in bytes {
+                use std::fmt::Write;
+                let _ = write!(event_id, "{byte:02x}");
+            }
+            SoulRingReward {
+                event_id,
+                ring_slot: row.get(1),
+                years: row.get(2),
+                beast_id: row.get(3),
+            }
+        }).collect::<Vec<_>>();
         let totals = db
             .query(
                 "SELECT element,SUM(damage_bps),SUM(resistance_bps)
@@ -528,25 +627,96 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Fa
             .into_iter()
             .map(|row| (row.get(0), row.get(1), row.get(2)))
             .collect::<Vec<_>>();
+        let active_soul_slot = row.get(12);
+        let active_soul = souls.iter().find(|soul| soul.slot_no == active_soul_slot);
+        let xp_to_next_level = level.and_then(|level| active_soul.map(|soul|
+            progression::experience_required(level, soul.experience_multiplier_bps)));
+        let allocated_points = points.iter().sum::<i16>();
+        let free_attribute_points = level.map_or(0, |level|
+            (4 * (level - 1) - allocated_points).max(0));
+        let ring_count = soul_rings.iter().filter(|ring| ring.weapon_slot == active_soul_slot).count() as i16;
+        let next_gate = level.map(|level| progression_gate(
+            level, ring_count, row.get(13),
+        ));
         Some(Character {
             id,
             name: row.get(1),
             appearance: row
                 .try_get::<_, Option<PgJson<profile::Appearance>>>(11)?
                 .map(|PgJson(appearance)| appearance),
+            awakened: level.is_some(),
             level,
+            title: level.map(progression::title),
             xp_into_level: row.get(3),
+            xp_to_next_level: xp_to_next_level.filter(|needed| *needed > 0),
             revision: row.get(4),
             rules_version: row.get(5),
             stats: level.map(|level| profile::derive(level, points)),
             elements: profile::elements(&totals),
+            free_attribute_points,
+            active_soul_slot,
+            current_hp_centi: row.get(14),
+            current_sp_centi: row.get(15),
+            martial_souls: souls,
+            soul_rings,
+            pending_soul_rings,
+            next_gate,
             birth,
             respawn_point_id: row.get(10),
         })
     } else {
         None
     };
-    Ok(Json(Me { character }))
+    Ok(character)
+}
+
+fn progression_gate(
+    level: i16,
+    absorbed_rings: i16,
+    spiritual_seals: i16,
+) -> ProgressionGate {
+    if level >= 150 {
+        return ProgressionGate {
+            kind: "level_cap",
+            level: 150,
+            available: true,
+            ring_slot: None,
+            minimum_years: None,
+            seals_required: None,
+        };
+    }
+    if level < 99 && absorbed_rings < 9 {
+        let ring_slot = absorbed_rings + 1;
+        let gate_level = ring_slot * 10;
+        return ProgressionGate {
+            kind: "soul_ring",
+            level: gate_level,
+            available: level >= gate_level,
+            ring_slot: Some(ring_slot),
+            minimum_years: progression::ring_minimum_years(ring_slot),
+            seals_required: None,
+        };
+    }
+    if level < 99 {
+        return ProgressionGate {
+            kind: "divine_trial",
+            level: 99,
+            available: false,
+            ring_slot: None,
+            minimum_years: None,
+            seals_required: Some(1),
+        };
+    }
+    let gate_level = if level == 99 { 99 } else { 99 + ((level - 100) / 10 + 1) * 10 };
+    let seals_required = if gate_level == 99 { 1 } else { (gate_level - 99) / 10 + 1 };
+    ProgressionGate {
+        kind: "spiritual_seal",
+        level: gate_level,
+        available: level >= gate_level && spiritual_seals < seals_required,
+        ring_slot: None,
+        minimum_years: None,
+        seals_required: Some(seals_required),
+    }
 }
 
 #[derive(Deserialize)]
@@ -651,6 +821,145 @@ async fn update_appearance(
         return Err(Failure(StatusCode::NOT_FOUND, "当前账号下没有这个角色"));
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct EmptyBody {}
+
+async fn awaken_character(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(_input): Json<EmptyBody>,
+) -> Result<Json<Character>, Failure> {
+    trusted(&headers)?;
+    let db = auth.connection().await?;
+    let (account, session_digest) = session(&db, &headers).await?;
+    let awakening = progression::awaken();
+    let stats = profile::derive(awakening.level, [0; 5]);
+    let souls = PgJson(awakening.souls);
+    let created = db.query_one(
+        "WITH active AS MATERIALIZED (
+             SELECT account_id FROM east_gate_active_session WHERE digest=$1
+         ), owned AS MATERIALIZED (
+             SELECT g.player_id FROM east_gate_player_growth g
+             JOIN east_gate_guest p ON p.id=g.player_id
+             JOIN active ON active.account_id=p.account_id
+             WHERE g.level IS NULL
+         ), awakened AS (
+             UPDATE east_gate_player_growth g SET
+                 level=$2,xp_into_level=0,current_hp_centi=$3,current_sp_centi=$4,
+                 awakening_event_id=$5,awakening_rules_version=$6,rules_version=$6,
+                 revision=revision+1
+             FROM owned WHERE g.player_id=owned.player_id AND g.level IS NULL
+             RETURNING g.player_id
+         ), inserted AS (
+             INSERT INTO east_gate_player_martial_soul(
+                 player_id,slot_no,soul_id,name,form,quality,mutation,role,innate_level,
+                 unringed_level_cap,experience_multiplier_bps,affinity_bps
+             )
+             SELECT awakened.player_id,s.slot_no,s.soul_id,s.name,s.form,s.quality,s.mutation,s.role,
+                    s.innate_level,s.unringed_level_cap,s.experience_multiplier_bps,s.affinity_bps
+             FROM awakened CROSS JOIN LATERAL jsonb_to_recordset($7::jsonb) AS s(
+                 slot_no smallint,soul_id text,name text,form text,quality text,mutation text,role text,
+                 innate_level smallint,unringed_level_cap smallint,experience_multiplier_bps smallint,affinity_bps smallint
+             )
+             RETURNING slot_no
+         ) SELECT count(*)::integer FROM inserted",
+        &[
+            &session_digest.as_slice(),
+            &awakening.level,
+            &stats.max_hp_centi,
+            &stats.max_sp_centi,
+            &awakening.event_id.as_slice(),
+            &progression::RULES_VERSION,
+            &souls,
+        ],
+    ).await?.get::<_, i32>(0);
+    if created == 0 && load_character(&db, account).await?.is_none() {
+        return Err(CONFLICT);
+    }
+    Ok(Json(load_character(&db, account).await?.ok_or(CONFLICT)?))
+}
+
+#[derive(Deserialize)]
+struct AttributeAllocation {
+    attribute: String,
+    amount: i16,
+    expected_revision: i64,
+}
+
+async fn allocate_attribute(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(input): Json<AttributeAllocation>,
+) -> Result<Json<Character>, Failure> {
+    trusted(&headers)?;
+    let index = match input.attribute.as_str() {
+        "strength" => 0_i32,
+        "agility" => 1,
+        "vitality" => 2,
+        "spirit" => 3,
+        "will" => 4,
+        _ => return Err(BAD_INPUT),
+    };
+    if !(1..=100).contains(&input.amount) || input.expected_revision < 0 {
+        return Err(BAD_INPUT);
+    }
+    let db = auth.connection().await?;
+    let (account, _) = session(&db, &headers).await?;
+    auth.charge(&db, &format!("!attribute:{account}"), 120).await?;
+    let changed = db.query_opt(
+        "UPDATE east_gate_player_growth g SET points=ARRAY[
+             g.points[1] + CASE WHEN $3=0 THEN $4 ELSE 0 END,
+             g.points[2] + CASE WHEN $3=1 THEN $4 ELSE 0 END,
+             g.points[3] + CASE WHEN $3=2 THEN $4 ELSE 0 END,
+             g.points[4] + CASE WHEN $3=3 THEN $4 ELSE 0 END,
+             g.points[5] + CASE WHEN $3=4 THEN $4 ELSE 0 END
+         ]::smallint[],revision=g.revision+1
+         FROM east_gate_guest p
+         WHERE p.id=g.player_id AND p.account_id=$1 AND g.level IS NOT NULL
+           AND g.revision=$2
+           AND g.points[1]+g.points[2]+g.points[3]+g.points[4]+g.points[5]+$4 <= 4*(g.level-1)
+         RETURNING g.player_id",
+        &[&account, &input.expected_revision, &index, &input.amount],
+    ).await?;
+    if changed.is_none() {
+        if load_character(&db, account).await?.is_none() {
+            return Err(CONFLICT);
+        }
+        return Err(CONFLICT);
+    }
+    Ok(Json(load_character(&db, account).await?.ok_or(CONFLICT)?))
+}
+
+#[derive(Deserialize)]
+struct SoulRingAbsorption {
+    reward_event_id: String,
+    expected_revision: i64,
+}
+
+async fn absorb_soul_ring(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(input): Json<SoulRingAbsorption>,
+) -> Result<Json<Character>, Failure> {
+    trusted(&headers)?;
+    let event_id = decode::<16>(&input.reward_event_id).ok_or(BAD_INPUT)?;
+    if input.expected_revision < 0 {
+        return Err(BAD_INPUT);
+    }
+    let db = auth.connection().await?;
+    let (account, session_digest) = session(&db, &headers).await?;
+    auth.charge(&db, &format!("!ring:{account}"), 120).await?;
+    if !auth.db.absorb_training_soul_ring(
+        account,
+        &session_digest,
+        &event_id,
+        input.expected_revision,
+    ).await.map_err(|_| UNAVAILABLE)? {
+        return Err(CONFLICT);
+    }
+    Ok(Json(load_character(&db, account).await?.ok_or(CONFLICT)?))
 }
 
 #[derive(Deserialize)]
