@@ -14,7 +14,7 @@
   --accent-soft: #e2f1e9;
   --bar: #328f77;
   --error: #9a2936;
-  font-family: "Inter", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  font-family: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
   color: var(--ink);
   background: var(--page);
   font-synthesis: none;
