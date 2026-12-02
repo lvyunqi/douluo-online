@@ -1,5 +1,6 @@
 import { createTouchTrail } from "./world/touch-trail.js";
 import { bindTouchActions } from "./touch-actions.js";
+import { gameplayKey } from "./key-bindings.js";
 import { BOOST, LAND, TAKEOFF, wrap } from "./world/flight-motion.js";
 
 export const clampCameraPitch = (pitch, overview = false) => Math.max(overview ? 0.36 : -Math.PI / 2, Math.min(1.32, pitch));
@@ -21,7 +22,8 @@ export class Controls {
   freeLook = false;
   followWeight = 1;
   lastViewTap = null;
-  constructor(canvas, stick, actionWheel, canPlay, soulRings = () => {}) {
+  constructor(canvas, stick, actionWheel, canPlay, soulRings, keyBindings) {
+    this.keyBindings = keyBindings;
     const trail = createTouchTrail(stick.querySelector("#touch-trail"));
     const orbitPointers = new Map();
     let pressTimer;
@@ -56,28 +58,25 @@ export class Controls {
       actionWheel.classList.remove("is-pressed");
       cancelActionGesture();
     };
-    const movement = /^(Key[WASDZ]|Arrow(Up|Down|Left|Right))$/;
+    const held = ["forward", "left", "backward", "right", "walk", "jump", "descend", "boost"];
     addEventListener("keydown", (e) => {
-      if (!canPlay() || e.altKey || e.ctrlKey || e.metaKey ||
-        e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable],button,a")) return;
-      if (e.code === "KeyG") {
+      if (!canPlay() || !gameplayKey(e)) return;
+      const matches = (action) => keyBindings.matches(action, e.code);
+      if (matches("soulRings")) {
         e.preventDefault();
         if (!e.repeat) soulRings();
-      } else if (e.code === "KeyR" && this.flightMode) {
+      } else if (matches("recenter") && this.flightMode) {
         e.preventDefault();
         this.freeLook = false;
-      } else if (e.code === "KeyF") {
+      } else if (matches("flight")) {
         e.preventDefault();
         if (!e.repeat) this.flightRequest = true;
-      } else if (e.code === "Space") {
+      } else if (held.some(matches)) {
         e.preventDefault();
-        this.keys.add(e.code);
-        if (!this.flightMode && !e.repeat) tapJump();
-      } else if (e.code === "KeyC" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
-        this.keys.add(e.code);
-      } else if (movement.test(e.code)) {
-        e.preventDefault();
-        this.keys.add(e.code);
+        if (!e.repeat) {
+          this.keys.add(e.code);
+          if (matches("jump") && !this.flightMode) tapJump();
+        }
       }
     });
     addEventListener("keyup", (e) => this.keys.delete(e.code));
@@ -202,8 +201,8 @@ export class Controls {
     if (now > this.jumpDeadline || start()) this.jumpDeadline = undefined;
   }
   sampleFlight(out, now, mode, heading) {
-    const forward = this.axis("KeyW", "ArrowUp") - this.axis("KeyS", "ArrowDown");
-    const side = this.axis("KeyD", "ArrowRight") - this.axis("KeyA", "ArrowLeft");
+    const forward = this.axis("forward") - this.axis("backward");
+    const side = this.axis("right") - this.axis("left");
     const throttle = forward || flightAxis(-this.stickY);
     const stickTurn = flightAxis(this.stickX);
     const turn = side || stickTurn * (.68 + .32 * Math.abs(stickTurn));
@@ -217,21 +216,23 @@ export class Controls {
     }
     out.turn = Math.round(turn * 127);
     out.throttle = Math.round(throttle * 127);
-    out.rise = Math.round((mode ? this.flightRise || (Number(this.keys.has("Space")) - Number(this.keys.has("KeyC"))) : 0) * 127);
+    out.rise = Math.round((mode ? this.flightRise || (this.axis("jump") - this.axis("descend")) : 0) * 127);
     out.yaw = Math.round(wrap(heading) * 10000);
     out.flags = (this.flightRequest ? (mode ? LAND : TAKEOFF) : 0) |
-      (throttle > 0 && (this.flightBoost || this.axis("ShiftLeft", "ShiftRight")) ? BOOST : 0);
+      (throttle > 0 && (this.flightBoost || this.axis("boost")) ? BOOST : 0);
   }
-  axis(a, b) {
-    return Number(this.keys.has(a) || this.keys.has(b));
+  axis(action) {
+    if (this.keys.size === 0) return 0;
+    return Number(this.keyBindings.codes(action).some((code) => this.keys.has(code) ||
+      (code === "ShiftLeft" && this.keys.has("ShiftRight"))));
   }
   sample(out, movementPace) {
-    const keyX = this.axis("KeyD", "ArrowRight") - this.axis("KeyA", "ArrowLeft");
-    const keyZ = this.axis("KeyS", "ArrowDown") - this.axis("KeyW", "ArrowUp");
+    const keyX = this.axis("right") - this.axis("left");
+    const keyZ = this.axis("backward") - this.axis("forward");
     const keyboard = keyX !== 0 || keyZ !== 0;
     const x = keyboard ? keyX : this.stickX, z = keyboard ? keyZ : this.stickY;
     const mag = Math.hypot(x, z);
-    const keyStrength = this.keys.has("KeyZ") ? .26 : 1;
+    const keyStrength = this.axis("walk") ? .26 : 1;
     out.strength = keyboard ? keyStrength : Math.min(1, mag);
     const speed = mag > 0 ? movementPace(out.strength) / mag : 0;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);

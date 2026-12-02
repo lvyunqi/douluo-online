@@ -47,6 +47,8 @@
 
 发布过程先上传到隐藏暂存目录，再解包到 `releases/<release-id>`。网页资源放在版本目录的 `dist/`，域名根路径直接打开游戏，`/alpha/` 保留兼容入口，`/asset-lab/` 提供资产预览平台。资产实验室与游戏网页一同构建和发布。网页单独更新时沿用当前的服务端，联机代码更新时从同一提交取服务端产物。脚本原子切换 `current`，重启服务并检查网页、`/asset-lab/`、API `/health` 均返回 `200` 且 systemd active。检查失败自动回滚。
 
+启用 GM 的节点使用独立监听，并从发布目录的 `gm-dist/` 提供工作台。执行 `Publish-Douluo.ps1 -IncludeServer` 时，脚本同时下载同一提交的 GM 网页产物。只更新游戏网页时，发布脚本复制当前版本的 GM 网页。启用 GM 后，健康检查还要求 GM 首页返回 `200`，未认证的 GM API 返回 `401`。历史发布如果把 `DOULUO_GM_WEB` 指到了固定版本，先把该 GM 网页复制到当前版本的 `gm-dist/`，再移除该覆盖项。配置方法见 [GM 工作台](gm-workbench.md)。
+
 脚本发布到选定节点后，通过正式域名核对网页版本和 API 健康。CDN 正在回源另一节点时，用 `Invoke-DouluoServer.ps1 -Action status -Target <目标>` 查看单机状态。节点私网互联、CDN 回源和接管验证见[多节点部署教程](world-cluster.md)。
 
 ## 账号入口

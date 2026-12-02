@@ -13,12 +13,34 @@ try {
     $sha = git rev-parse --verify "$Commit^{commit}"
     if ($LASTEXITCODE -ne 0) { throw 'Unknown Git commit.' }
 
+    function Find-RunFromChecks([string]$Workflow, [string]$Sha) {
+        $workflowId = gh api "repos/{owner}/{repo}/actions/workflows/$Workflow" --jq '.id'
+        if ($LASTEXITCODE -ne 0) { throw "Cannot identify $Workflow." }
+        $urls = gh api "repos/{owner}/{repo}/commits/$Sha/check-runs" --paginate --jq '.check_runs[] | select(.app.slug == "github-actions") | .details_url'
+        if ($LASTEXITCODE -ne 0) { throw "Cannot read checks for $Sha." }
+        $runIds = $urls | ForEach-Object {
+            if ($_ -match '^https://github\.com/[^/]+/[^/]+/actions/runs/([0-9]+)(?:/|$)') {
+                [long]$Matches[1]
+            }
+        } | Sort-Object -Descending -Unique
+        foreach ($id in $runIds) {
+            $raw = gh api "repos/{owner}/{repo}/actions/runs/$id"
+            if ($LASTEXITCODE -ne 0) { throw "Cannot read Actions run $id." }
+            $candidate = $raw | ConvertFrom-Json
+            if ($candidate.workflow_id -eq $workflowId -and $candidate.head_sha -eq $Sha -and
+                $candidate.head_branch -eq 'main' -and $candidate.event -eq 'push') {
+                return [pscustomobject]@{ databaseId = $candidate.id; conclusion = $candidate.conclusion }
+            }
+        }
+    }
+
     function Get-VerifiedArtifact([string]$Workflow, [string]$Artifact, [string]$Destination) {
         $deadline = [DateTime]::UtcNow.AddMinutes(1)
         do {
             $runs = gh run list --workflow $Workflow --branch main --commit $sha --event push --limit 8 --json databaseId,conclusion,headSha
             if ($LASTEXITCODE -ne 0) { throw "Cannot query $Workflow." }
             $run = ($runs | ConvertFrom-Json) | Where-Object { $_.headSha -eq $sha } | Select-Object -First 1
+            if (!$run) { $run = Find-RunFromChecks $Workflow $sha }
             if (!$run) { Start-Sleep -Seconds 3 }
         } until ($run -or [DateTime]::UtcNow -ge $deadline)
         if (!$run) { throw "No main-branch run for $sha in $Workflow." }
@@ -46,6 +68,13 @@ try {
         $serverDir = Join-Path $output 'server'
         Get-VerifiedArtifact 'rust-ci.yml' 'demo-server-linux' $serverDir
         $parameters.ServerPath = Join-Path $serverDir 'demo-server'
+        $gmPackage = git ls-tree -r --name-only $sha -- apps/gm/package.json
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect GM support for this commit.' }
+        if ($gmPackage) {
+            $gmDist = Join-Path $output 'gm'
+            Get-VerifiedArtifact 'rust-ci.yml' 'douluo-gm-web' $gmDist
+            $parameters.GmDistPath = $gmDist
+        }
     }
     & .\scripts\Invoke-DouluoServer.ps1 @parameters
     $live = Invoke-RestMethod -Uri 'https://douluo.mryunqi.com/COMMIT' -TimeoutSec 10

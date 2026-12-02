@@ -1,5 +1,6 @@
 import { defaultVideoSettings, videoGroups } from "./video-settings.js";
 import { bindRotatedScroll } from "./rotated-scroll.js";
+import { keyboardGroups, keyLabel } from "./key-bindings.js";
 
 function videoSetting([id, title, options]) {
   const row = document.createElement("div");
@@ -28,14 +29,166 @@ function videoSetting([id, title, options]) {
   return row;
 }
 
-export function createGameSettings(game, resetInput, onVideoChange, onPlayerPanel, onAmbienceChange) {
+const keyboardHelp = "键位保存在当前浏览器。";
+const recorderNavigationKeys = ["Enter", "Backspace", "Home", "End", "PageUp", "PageDown"];
+
+function createKeyboardSettings(root, status, bindings) {
+  const groups = root.querySelector(".settings-keyboard-groups");
+  const reset = root.querySelector("#settings-reset-keys");
+  const rows = [];
+  let recording, pendingShift;
+
+  function feedback(text = keyboardHelp, state = "") {
+    status.textContent = text;
+    status.dataset.state = state;
+  }
+
+  function render(row) {
+    const [primary, ...alternates] = bindings.codes(row.id).map(keyLabel);
+    const active = row === recording;
+    row.primary.textContent = active ? "请按键" : primary;
+    row.button.setAttribute("aria-pressed", String(active));
+    row.button.setAttribute("aria-label", active ? `${row.label}，等待按键，按 Esc 取消`
+      : `${row.label}，当前 ${[primary, ...alternates].join("、")}，修改键位`);
+    row.alternates.replaceChildren(...alternates.map((label) => {
+      const key = document.createElement("kbd");
+      key.textContent = label;
+      return key;
+    }));
+  }
+
+  function cancel(message) {
+    if (!recording) return;
+    const row = recording;
+    recording = undefined;
+    pendingShift = undefined;
+    render(row);
+    feedback(message);
+  }
+
+  function applyKey(event) {
+    const { id, label } = recording;
+    const result = bindings.bind(id, event.code);
+    if (!result.ok && result.reason === "invalid") {
+      feedback("这个键无法绑定，请换一个键。", "warning");
+      return;
+    }
+    event.preventDefault();
+    const key = keyLabel(event.code);
+    if (!result.ok) {
+      feedback(`${key} 已绑定到${result.conflict}，请换一个键。`, "warning");
+      return;
+    }
+    cancel();
+    feedback(result.saved ? `已将${label}绑定到 ${key}。`
+      : "新键位已生效，浏览器无法保存。", result.saved ? "" : "warning");
+  }
+
+  for (const [index, [group, entries]] of Object.entries(keyboardGroups).entries()) {
+    const section = document.createElement("section");
+    section.className = "settings-group settings-keyboard-group";
+    const heading = document.createElement("h2");
+    heading.id = `keyboard-group-${index}`;
+    heading.textContent = group;
+    section.setAttribute("aria-labelledby", heading.id);
+    section.append(heading);
+    for (const [id, label] of entries) {
+      const line = document.createElement("div");
+      line.className = "settings-binding-row";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const keyset = document.createElement("span");
+      keyset.className = "settings-binding-keys";
+      const button = document.createElement("button");
+      button.type = "button";
+      const primary = document.createElement("kbd");
+      const alternates = document.createElement("span");
+      alternates.className = "settings-binding-alternates";
+      alternates.setAttribute("aria-hidden", "true");
+      const row = { id, label, button, primary, alternates };
+      button.append(primary);
+      keyset.append(button, alternates);
+      line.append(name, keyset);
+      section.append(line);
+      rows.push(row);
+      render(row);
+      button.addEventListener("click", () => {
+        if (recording === row) {
+          cancel("已取消改绑。");
+          return;
+        }
+        cancel();
+        button.focus({ preventScroll: true });
+        recording = row;
+        render(row);
+        feedback(`为${label}按下新键，按 Esc 取消。`);
+      });
+      button.addEventListener("blur", () => {
+        if (recording === row) cancel();
+      });
+    }
+    groups.append(section);
+  }
+
+  reset.addEventListener("click", () => {
+    cancel();
+    const saved = bindings.reset();
+    rows.forEach(render);
+    feedback(saved ? "已恢复默认键位。" : "已恢复默认，浏览器无法保存键位。", saved ? "" : "warning");
+  });
+  addEventListener("blur", () => cancel());
+  root.addEventListener("keyup", (event) => {
+    if (recording && event.code === pendingShift) {
+      pendingShift = undefined;
+      applyKey(event);
+    }
+  });
+
+  return {
+    cancel,
+    record(event) {
+      if (!recording) return false;
+      if (event.ctrlKey || event.altKey || event.metaKey) {
+        pendingShift = undefined;
+        return true;
+      }
+      if (recorderNavigationKeys.includes(event.key)) event.preventDefault();
+      if (event.repeat) {
+        if (event.key === "Escape") event.preventDefault();
+        return true;
+      }
+      pendingShift = undefined;
+      if (event.key === "Tab") {
+        cancel();
+        return false;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancel("已取消改绑。");
+        return true;
+      }
+      if (event.key === "Shift") {
+        // Wait for release so Shift+Tab and browser shortcuts keep working.
+        pendingShift = event.code;
+      } else if (!event.shiftKey) {
+        applyKey(event);
+      }
+      return true;
+    },
+  };
+}
+
+export function createGameSettings(game, resetInput, onVideoChange, onPlayerPanel, onAmbienceChange, keyBindings) {
   const menu = game.querySelector("#game-menu");
   const toggle = menu.querySelector("#game-menu-toggle");
   const actions = menu.querySelector("#game-menu-actions");
   const panel = game.querySelector("#game-settings");
   const video = panel.querySelector("#settings-video");
+  const keyboard = panel.querySelector("#settings-keyboard");
+  const tabs = [...panel.querySelectorAll('[role="tab"]')];
   const close = panel.querySelector("#close-settings");
   const status = panel.querySelector("#settings-save-status");
+  const keyboardStatus = panel.querySelector("#settings-keyboard-status");
   const volume = panel.querySelector("#ambience-volume");
   const value = panel.querySelector("#ambience-volume-value");
   const volumeKey = "douluo-ambience-volume";
@@ -43,6 +196,8 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
     panel.querySelector(`#video-${group}`).append(...settings.map(videoSetting));
   }
   bindRotatedScroll(game, video, "#ambience-volume");
+  bindRotatedScroll(game, keyboard);
+  const keyboardSettings = createKeyboardSettings(keyboard, keyboardStatus, keyBindings);
 
   try { volume.value = localStorage.getItem(volumeKey) ?? volume.defaultValue; } catch { /* Optional device preference. */ }
   function updateVolume() {
@@ -54,6 +209,30 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
   volume.addEventListener("input", updateVolume);
   volume.addEventListener("change", () => {
     try { localStorage.setItem(volumeKey, volume.value); } catch { /* The session still uses the new volume. */ }
+  });
+
+  function selectTab(tab) {
+    for (const button of tabs) {
+      const selected = button === tab;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+    const showKeyboard = tab.id === "settings-keyboard-tab";
+    if (!showKeyboard) keyboardSettings.cancel();
+    video.hidden = status.hidden = showKeyboard;
+    keyboard.hidden = keyboardStatus.hidden = !showKeyboard;
+  }
+  for (const tab of tabs) tab.addEventListener("click", () => selectTab(tab));
+  panel.querySelector(".settings-tabs").addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    const current = tabs.indexOf(event.target);
+    const delta = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+    const next = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs.at(-1)
+      : delta && tabs[(current + delta + tabs.length) % tabs.length];
+    if (!next) return;
+    event.preventDefault();
+    selectTab(next);
+    next.focus();
   });
 
   let selected = { ...defaultVideoSettings };
@@ -88,8 +267,9 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
   }
   menu.querySelector("#open-settings").addEventListener("click", () => {
     setExpanded(false);
+    selectTab(tabs[0]);
     panel.hidden = false;
-    video.scrollTop = 0;
+    video.scrollTop = keyboard.scrollTop = 0;
     suspended = [...game.children].filter((child) => child !== panel && !child.inert);
     for (const child of suspended) child.inert = true;
     resetInput();
@@ -97,6 +277,7 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
   });
 
   function closeSettings() {
+    keyboardSettings.cancel();
     panel.hidden = true;
     for (const child of suspended) child.inert = false;
     suspended = [];
@@ -105,7 +286,11 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
 
   close.addEventListener("click", closeSettings);
   document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    if (!panel.hidden && keyboardSettings.record(event)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "Escape") {
+      if (event.repeat) return;
       if (!panel.hidden) {
         event.preventDefault();
         closeSettings();
@@ -115,7 +300,8 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
         toggle.focus({ preventScroll: true });
       }
     } else if (event.key === "Tab" && !panel.hidden) {
-      const focusable = panel.querySelectorAll("button:not(:disabled), input:checked, input[type=range]");
+      const focusable = [...panel.querySelectorAll('button:not(:disabled):not([tabindex="-1"]), input:checked, input[type=range]')]
+        .filter((node) => !node.closest("[hidden]"));
       const first = focusable[0], last = focusable[focusable.length - 1];
       const next = event.shiftKey && document.activeElement === first ? last
         : !event.shiftKey && document.activeElement === last ? first : null;

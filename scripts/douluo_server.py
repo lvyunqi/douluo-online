@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import io
+import ipaddress
 import json
 import posixpath
 import re
@@ -13,6 +15,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 
 ROOT = "/www/wwwroot/game/douluo-online"
@@ -76,10 +79,29 @@ def root_path(root: str, *parts: str) -> str:
     return posixpath.join(root, *parts)
 
 
-def status_command(root: str, service: str) -> str:
+def gm_url(client, service: str) -> str | None:
+    bind = remote(
+        client,
+        """bind=$(sed -n 's/^DOULUO_GM_BIND=//p' /etc/douluo-online/gm.env 2>/dev/null); """
+        f"if test -z \"$bind\"; then pid=$(systemctl show {shlex.quote(service)} -p MainPID --value); "
+        'if test "${pid:-0}" -gt 0 && test -r "/proc/$pid/environ"; then '
+        """bind=$(tr '\\000' '\\n' <"/proc/$pid/environ" | sed -n 's/^DOULUO_GM_BIND=//p'); fi; fi; """
+        """printf '%s\\n' "$bind" """,
+    )
+    if not bind:
+        return None
+    host, _, port = bind.rpartition(":")
+    address = ipaddress.ip_address(host.strip("[]"))
+    if not address.is_loopback or not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+        fail("GM health checks require a loopback bind and a valid port")
+    host = f"[{address}]" if address.version == 6 else str(address)
+    return f"http://{host}:{int(port)}"
+
+
+def status_command(root: str, service: str, gm: str | None = None) -> str:
     qroot = shlex.quote(root)
     qservice = shlex.quote(service)
-    return (
+    command = (
         "set +e; "
         f"current=$(readlink -f {qroot}/current 2>/dev/null || true); "
         f"active=$(systemctl is-active {qservice} 2>/dev/null || true); "
@@ -91,14 +113,26 @@ def status_command(root: str, service: str) -> str:
         "printf 'current=%s\\nservice=%s\\nenabled=%s\\nweb=%s\\nweb_alpha=%s\\nweb_asset_lab=%s\\napi=%s\\n' "
         '"$current" "$active" "$enabled" "$web" "$web_alpha" "$web_asset_lab" "$api"'
     )
+    if gm:
+        index = shlex.quote(gm + "/")
+        overview = shlex.quote(gm + "/api/gm/overview")
+        command += (
+            f"; gm_web=$(curl --noproxy '*' -s -o /dev/null -w '%{{http_code}}' --max-time 3 {index}); "
+            f"gm_api=$(curl --noproxy '*' -s -o /dev/null -w '%{{http_code}}' --max-time 3 {overview}); "
+            """printf 'gm_web=%s\\ngm_api=%s\\n' "${gm_web:-000}" "${gm_api:-000}" """
+        )
+    return command
 
 
-def wait_for_health(client, root: str, service: str) -> str:
+def wait_for_health(client, root: str, service: str, gm: str | None) -> str:
     deadline = time.monotonic() + 18
+    expected = {"service=active", "web=200", "web_asset_lab=200", "api=200"}
+    if gm:
+        expected.update({"gm_web=200", "gm_api=401"})
     while True:
-        health = remote(client, status_command(root, service))
+        health = remote(client, status_command(root, service, gm))
         fields = set(health.splitlines())
-        if {"service=active", "web=200", "web_asset_lab=200", "api=200"} <= fields:
+        if expected <= fields:
             return health
         if time.monotonic() >= deadline:
             fail("Release health checks timed out: " + " ".join(health.splitlines()))
@@ -175,9 +209,14 @@ def dist_manifest(dist: Path) -> tuple[dict, list[tuple[Path, str]]]:
     )
 
 
-def make_archive(dist: Path, release_id: str, server: Path | None) -> tuple[Path, dict]:
+def make_archive(dist: Path, release_id: str, server: Path | None, gm_dist: Path | None = None) -> tuple[Path, dict]:
     manifest, files = dist_manifest(dist)
     manifest["release_id"] = release_id
+    directories = [("dist", files)]
+    if gm_dist is not None:
+        gm_manifest, gm_files = dist_manifest(gm_dist)
+        manifest["gm_dist_sha256"] = gm_manifest["dist_sha256"]
+        directories.append(("gm-dist", gm_files))
     if server is not None:
         if server.is_symlink() or not server.is_file() or server.stat().st_size > 64 * 1024 * 1024:
             fail("The server artifact must be a regular Linux executable")
@@ -196,86 +235,99 @@ def make_archive(dist: Path, release_id: str, server: Path | None) -> tuple[Path
             info.mode = 0o755
             with server.open("rb") as stream:
                 archive.addfile(info, stream)
-        for path, relative in files:
-            info = tarfile.TarInfo(f"dist/{relative}")
-            data = path.read_bytes()
-            info.size = len(data)
-            info.mode = 0o644
-            info.mtime = int(time.time())
-            archive.addfile(info, __import__("io").BytesIO(data))
-            if relative == "index.html":
-                compatibility = tarfile.TarInfo("dist/alpha/index.html")
-                compatibility.size = len(data)
-                compatibility.mode = 0o644
-                compatibility.mtime = int(time.time())
-                archive.addfile(compatibility, __import__("io").BytesIO(data))
+        for directory, assets in directories:
+            for path, relative in assets:
+                info = tarfile.TarInfo(f"{directory}/{relative}")
+                data = path.read_bytes()
+                info.size = len(data)
+                info.mode = 0o644
+                info.mtime = int(time.time())
+                archive.addfile(info, io.BytesIO(data))
+                if info.name == "dist/index.html":
+                    info.name = "dist/alpha/index.html"
+                    archive.addfile(info, io.BytesIO(data))
         data = json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode("utf-8")
         info = tarfile.TarInfo("META/deployment.json")
         info.size = len(data)
         info.mode = 0o644
         info.mtime = int(time.time())
-        archive.addfile(info, __import__("io").BytesIO(data))
+        archive.addfile(info, io.BytesIO(data))
     return archive_path, manifest
 
 
-def upload_and_switch(client, root: str, service: str, archive: Path, release_id: str) -> dict:
-    stage = root_path(root, ".deploy-staging", f"{release_id}.tgz")
-    release = root_path(root, "releases", release_id)
-    next_link = root_path(root, f"current.next.{release_id}")
-    previous = remote(client, f"readlink {shlex.quote(root_path(root, 'current'))}").strip()
+def active_release(client, root: str) -> str:
+    previous = remote(client, f"readlink {shlex.quote(root_path(root, 'current'))}")
     if not previous:
         fail("The current deployment link is missing")
+    return previous
+
+
+def switch_release(client, root: str, service: str, release_id: str, previous: str, gm: str | None) -> dict:
+    current = shlex.quote(root_path(root, "current"))
+    pending = shlex.quote(root_path(root, f"current.next.{uuid4().hex}"))
+    target = shlex.quote(f"releases/{release_id}")
+    prior = shlex.quote(previous)
+    qservice = shlex.quote(service)
     remote(
         client,
         "set -eu; "
-        f"install -d -m 0700 {shlex.quote(root_path(root, '.deploy-staging'))}; "
-        f"install -d -m 0755 {shlex.quote(root_path(root, 'releases'))}"
-    )
-    sftp = client.open_sftp()
-    try:
-        sftp.put(str(archive), stage)
-    finally:
-        sftp.close()
-    qstage = shlex.quote(stage)
-    qrelease = shlex.quote(release)
-    qroot_current = shlex.quote(root_path(root, "current"))
-    qnext = shlex.quote(next_link)
-    remote(
-        client,
-        "set -eu; "
-        f"test ! -e {qrelease}; install -d -m 0755 {qrelease}; "
-        f"tar -xzf {qstage} -C {qrelease}; "
-        f"test -f {qrelease}/dist/index.html; "
-        f"if test ! -e {qrelease}/demo-server; then install -m 0755 {qroot_current}/demo-server {qrelease}/demo-server; fi; "
-        f"test -x {qrelease}/demo-server; "
-        f"printf '%s\\n' {shlex.quote(release_id)} > {qrelease}/RELEASE; "
-        f"ln -s releases/{shlex.quote(release_id)} {qnext}; mv -Tf {qnext} {qroot_current}"
+        f"test \"$(readlink {current})\" = {prior}; "
+        f"test -d {shlex.quote(root_path(root, 'releases', release_id))}; "
+        f"ln -s {target} {pending}; mv -Tf {pending} {current}"
     )
     try:
-        remote(client, f"systemctl restart {shlex.quote(service)}", timeout=45)
-        health = wait_for_health(client, root, service)
+        remote(client, f"systemctl restart {qservice}", timeout=45)
+        health = wait_for_health(client, root, service, gm)
     except Exception:
-        rollback_link = root_path(root, f"current.rollback.{release_id}")
         remote(
             client,
-            "set +e; "
-            f"ln -s {shlex.quote(previous)} {shlex.quote(rollback_link)}; "
-            f"mv -Tf {shlex.quote(rollback_link)} {qroot_current}; "
-            f"systemctl restart {shlex.quote(service)} >/dev/null 2>&1"
+            "set -eu; "
+            f"if test \"$(readlink {current})\" = {target}; then "
+            f"ln -s {prior} {pending}; mv -Tf {pending} {current}; "
+            f"systemctl restart {qservice}; fi",
+            timeout=45,
         )
         raise
-    finally:
-        remote(client, f"rm -f {qstage}")
     return {"release": release_id, "health": health}
 
 
+def upload_and_switch(client, root: str, service: str, archive: Path, release_id: str) -> dict:
+    staging = root_path(root, ".deploy-staging")
+    stage = root_path(root, ".deploy-staging", f"{release_id}-{uuid4().hex}.tgz")
+    qstage = shlex.quote(stage)
+    qrelease = shlex.quote(root_path(root, "releases", release_id))
+    current = shlex.quote(root_path(root, "current"))
+    previous = active_release(client, root)
+    gm = gm_url(client, service)
+    remote(
+        client,
+        "set -eu; "
+        f"install -d -m 0700 {shlex.quote(staging)}; "
+        f"install -d -m 0755 {shlex.quote(root_path(root, 'releases'))}",
+    )
+    try:
+        with client.open_sftp() as sftp:
+            sftp.put(str(archive), stage)
+        remote(
+            client,
+            "set -eu; "
+            f"test \"$(readlink {current})\" = {shlex.quote(previous)}; "
+            f"mkdir -m 0755 {qrelease}; "
+            f"tar -xzf {qstage} -C {qrelease}; "
+            f"test -f {qrelease}/dist/index.html; "
+            f"if test ! -e {qrelease}/demo-server; then install -m 0755 {current}/demo-server {qrelease}/demo-server; fi; "
+            f"test -x {qrelease}/demo-server; "
+            f"if test ! -e {qrelease}/gm-dist && test -f {current}/gm-dist/index.html; "
+            f"then cp -a {current}/gm-dist {qrelease}/gm-dist; fi; "
+            f"printf '%s\\n' {shlex.quote(release_id)} > {qrelease}/RELEASE",
+        )
+        return switch_release(client, root, service, release_id, previous, gm)
+    finally:
+        remote(client, f"rm -f -- {qstage}")
+
+
 def rollback(client, root: str, service: str, target: str) -> dict:
-    release = root_path(root, "releases", target)
-    current = root_path(root, "current")
-    link = root_path(root, f"current.rollback.{target}")
-    remote(client, f"set -eu; test -d {shlex.quote(release)}; ln -s releases/{shlex.quote(target)} {shlex.quote(link)}; mv -Tf {shlex.quote(link)} {shlex.quote(current)}; systemctl restart {shlex.quote(service)}")
-    health = wait_for_health(client, root, service)
-    return {"release": target, "health": health}
+    return switch_release(client, root, service, target, active_release(client, root), gm_url(client, service))
 
 
 def main() -> int:
@@ -293,7 +345,7 @@ def main() -> int:
             result = remote(client, inventory_command(root, service))
             print(json.dumps({"ok": True, "action": action, "output": result}, ensure_ascii=False))
         elif action in {"status", "health"}:
-            result = remote(client, status_command(root, service))
+            result = remote(client, status_command(root, service, gm_url(client, service)))
             print(json.dumps({"ok": True, "action": action, "output": result}, ensure_ascii=False))
         elif action == "diagnose":
             result = remote(client, diagnose_command(root, service))
@@ -305,7 +357,10 @@ def main() -> int:
                 stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
                 release_id = f"local-web-{stamp}"
             server_path = payload.get("server_path")
-            archive, manifest = make_archive(dist, release_id, Path(server_path) if server_path else None)
+            gm_dist = payload.get("gm_dist_path")
+            archive, manifest = make_archive(
+                dist, release_id, Path(server_path) if server_path else None, Path(gm_dist) if gm_dist else None,
+            )
             result = upload_and_switch(client, root, service, archive, release_id)
             result["manifest"] = manifest
             print(json.dumps({"ok": True, "action": action, **result}, ensure_ascii=False))

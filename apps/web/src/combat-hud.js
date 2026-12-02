@@ -1,10 +1,11 @@
 import { bindRotatedScroll } from "./rotated-scroll.js";
+import { gameplayKey, setShortcut } from "./key-bindings.js";
 import { createTrialPresentation, trialName } from "./world/combat-view.js";
 import { WOLF_SKILLS } from "./world/soul-beasts/wolf-training-skills.js";
 
 const messages = ["", "这里是安全区", "落地后可施放", "暂时无法施放", "招式冷却中", "魂力不足", "再靠近一些"];
 
-export function createCombatHud(scene, canPlay, cast, mobile) {
+export function createCombatHud(scene, canPlay, cast, mobile, keyBindings) {
   const hud = document.getElementById("combat-hud");
   const toggle = hud.querySelector("#combat-toggle");
   const actions = hud.querySelector("#combat-actions");
@@ -18,6 +19,7 @@ export function createCombatHud(scene, canPlay, cast, mobile) {
   const vitals = document.getElementById("hud-vitals");
   const bars = [...vitals.querySelectorAll("progress")];
   const buttons = [attack, ...skills];
+  const shortcuts = ["attack", ...skills.map((button) => `skill${button.dataset.combatSlot}`)];
   const trialButtons = [attack, skills[0]];
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   bindRotatedScroll(hud.closest("#game"), viewport);
@@ -35,6 +37,13 @@ export function createCombatHud(scene, canPlay, cast, mobile) {
     });
     return wolfReady;
   }
+
+  function updateShortcuts() {
+    setShortcut(toggle, keyBindings, "combat");
+    buttons.forEach((button, index) => setShortcut(button, keyBindings, shortcuts[index]));
+  }
+  keyBindings.subscribe(updateShortcuts);
+  updateShortcuts();
   const show = (text, now) => {
     if (notice.textContent !== text) notice.textContent = text;
     notice.hidden = !text;
@@ -47,7 +56,7 @@ export function createCombatHud(scene, canPlay, cast, mobile) {
     toggle.setAttribute("aria-expanded", String(open));
     const label = open ? "退出战斗" : "进入战斗";
     toggle.setAttribute("aria-label", label);
-    toggle.title = label;
+    setShortcut(toggle, keyBindings, "combat");
   }
 
   function releasePointerFocus(button, event) {
@@ -64,18 +73,15 @@ export function createCombatHud(scene, canPlay, cast, mobile) {
     use(slot);
   }));
   addEventListener("keydown", (event) => {
-    if (hud.hidden || !canPlay() || event.defaultPrevented || event.isComposing ||
-        event.ctrlKey || event.altKey || event.metaKey ||
-        event.target.closest?.("input,select,textarea,[contenteditable]")) return;
-    if (event.code === "KeyB") {
+    if (hud.hidden || !canPlay() || !gameplayKey(event)) return;
+    if (keyBindings.matches("combat", event.code)) {
       event.preventDefault();
       if (!event.repeat) setOpen(actions.hidden);
       return;
     }
     if (actions.hidden) return;
-    const number = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
-    const slot = event.code === "KeyJ" || (event.code === "KeyR" && !airborne) ? 0
-      : event.code === "KeyK" ? 1 : Number(number);
+    if (airborne && keyBindings.matches("recenter", event.code)) return;
+    const slot = shortcuts.findIndex((action) => keyBindings.matches(action, event.code));
     const button = buttons[slot];
     if (!button) return;
     event.preventDefault();
@@ -103,7 +109,7 @@ export function createCombatHud(scene, canPlay, cast, mobile) {
   }
   function updateTrialSkill(label) {
     skills[0].setAttribute("aria-label", label);
-    skills[0].title = label;
+    setShortcut(skills[0], keyBindings, "skill1");
   }
   function clear() {
     state = undefined;

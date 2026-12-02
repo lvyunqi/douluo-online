@@ -8,6 +8,7 @@ import { clampCameraDistance, clampCameraPitch, Controls } from "./controls.js";
 import { createCombatHud } from "./combat-hud.js";
 import { wolfTrialSample } from "./world/soul-beasts/wolf-training-skills.js";
 import { createGameSettings } from "./settings.js";
+import { createKeyBindings, gameplayKey, keyLabel, setShortcut } from "./key-bindings.js";
 import { createPlayerPanel } from "./player-panel.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
@@ -37,6 +38,10 @@ export async function startGame({
   const ambienceLab = lab && params.get("ambience") === "1";
   const ambience = (!lab || ambienceLab) ? createWorldAmbience() : null;
   const actionWheel = el("action-wheel");
+  const keyBindings = createKeyBindings();
+  const desktopPointer = matchMedia("(pointer: fine)");
+  const key = (action) => keyLabel(keyBindings.codes(action)[0]);
+  const directionKeys = () => ["forward", "left", "backward", "right"].map(key).join(" ");
   const canPlay = () => gameStarted && !el("game").inert && !atlas.open && !settings.open && !playerPanel.open;
   const flightSoulRingToggle = el("flight-soul-ring-toggle");
   flightSoulRingToggle.addEventListener("click", toggleSoulRings);
@@ -75,8 +80,8 @@ export async function startGame({
     if (!lab || combatLab) combat.show();
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
-    showHint(touchDevice ? "左侧摇杆移动 · 动作键下滑飞行 / 上滑魂环"
-      : "WASD 移动 · 空格跳跃 · F 起飞 · G 开关魂环");
+    if (!desktopPointer.matches && touchDevice) showHint("左侧摇杆移动 · 动作键下滑飞行 / 上滑魂环");
+    else if (lab) showHint(`${directionKeys()} 移动 · ${key("jump")} 跳跃 · ${key("flight")} 起飞 · ${key("soulRings")} 开关魂环`);
     if (wolfLab) window.assetLab.wolf(5);
     else if (combatLab) window.assetLab.combat();
   }
@@ -95,9 +100,10 @@ export async function startGame({
   scene.add(camera);
   const combat = createCombatHud(scene, canPlay, (slot) =>
     !lab && !flying.mode &&
-    actors.get(localId)?.canJump && transport?.cast(slot), touchDevice);
+    actors.get(localId)?.canJump && transport?.cast(slot), touchDevice, keyBindings);
   const combatTargetPosition = (id) => actors.get(id)?.body.position;
-  const controls = new Controls(canvas, el("stick"), actionWheel, canPlay, toggleSoulRings);
+  const controls = new Controls(canvas, el("stick"), actionWheel, canPlay, toggleSoulRings, keyBindings);
+  keyBindings.subscribe(controls.reset);
   const playerPanel = createPlayerPanel(el("game"), () => controls.reset(), applyAppearance,
     (id) => id === localId ? travelerAppearance(id, appearance) : null);
   let lowQualityLink = params.get("quality") === "low";
@@ -108,7 +114,7 @@ export async function startGame({
   }, (tab) => playerPanel.show(tab), (volume) => {
     ambience?.setVolume(volume);
     if (gameStarted && navigator.userActivation?.isActive) ambience?.activate();
-  });
+  }, keyBindings);
   const atlas = createGameAtlas(el("game"), () => {
     controls.reset();
     resetFrameTiming();
@@ -117,6 +123,28 @@ export async function startGame({
     const feet = actors.get(localId)?.body.position;
     return feet ? { x: feet.x, z: feet.z, yaw: controls.yaw } : null;
   });
+  const interfaceShortcuts = [
+    ["map", atlasLink, () => atlasLink.click()],
+    ["player", el("open-player"), () => playerPanel.show("attributes")],
+    ["inventory", el("open-inventory"), () => playerPanel.show("inventory")],
+  ];
+  if (!lab) {
+    function updateInterfaceShortcuts() {
+      for (const [action, button] of interfaceShortcuts) setShortcut(button, keyBindings, action);
+    }
+    keyBindings.subscribe(updateInterfaceShortcuts);
+    updateInterfaceShortcuts();
+    addEventListener("keydown", (event) => {
+      if (!canPlay() || !gameplayKey(event)) return;
+      const shortcut = interfaceShortcuts.find(([action]) => keyBindings.matches(action, event.code));
+      if (!shortcut) return;
+      event.preventDefault();
+      if (!event.repeat) {
+        const [, , activate] = shortcut;
+        activate();
+      }
+    });
+  }
   const actors = new Map();
   const present = new Set();
   const peerQueue = [];
@@ -557,8 +585,9 @@ export async function startGame({
       if (flying.mode) {
         if (!shownFlightHint) {
           shownFlightHint = true;
-          showHint(touchDevice ? "左摇杆飞行 · 星键升降 · 右侧拖动环视，双击回正"
-            : "WASD 飞行 · Shift 加速 · 空格 / C 升降 · 拖动环视，R 回正 · F 降落");
+          if (!desktopPointer.matches && touchDevice) showHint("左摇杆飞行 · 星键升降 · 右侧拖动环视，双击回正");
+          else if (lab) showHint(`${directionKeys()} 飞行 · ${key("boost")} 加速 · ${key("jump")} / ${key("descend")} 升降 · ${key("recenter")} 回正 · ${key("flight")} 降落`);
+          else showHint("拖动鼠标环视");
         }
         own.body.rotation.y += wrap(flying.heading + 1.5 * Math.PI - own.body.rotation.y) * turnBlend;
         const space = prediction.flightSpace;

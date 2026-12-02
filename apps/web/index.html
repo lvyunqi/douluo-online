@@ -268,8 +268,15 @@
                 </svg>
                 视频与声音
               </button>
+              <button id="settings-keyboard-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-keyboard" tabindex="-1">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                  <rect x="2.5" y="5.5" width="19" height="13" rx="2" />
+                  <path d="M7 10h.1m4.9 0h.1m4.9 0h.1M7 14h.1m2.9 0h4m3 0h.1" />
+                </svg>
+                键位绑定
+              </button>
             </div>
-            <div id="settings-video" role="tabpanel" aria-labelledby="settings-video-tab">
+            <div id="settings-video" class="settings-scroll" role="tabpanel" aria-labelledby="settings-video-tab">
               <div id="video-preset" class="settings-preset"></div>
               <section class="settings-group settings-audio" aria-labelledby="settings-audio-title">
                 <h2 id="settings-audio-title">声音</h2>
@@ -294,8 +301,16 @@
                 <div id="video-light" class="settings-rows"></div>
               </section>
             </div>
+            <div id="settings-keyboard" class="settings-scroll" role="tabpanel" aria-labelledby="settings-keyboard-tab" hidden>
+              <div class="settings-keyboard-tools">
+                <p>点选键帽，再按下新键。</p>
+                <button id="settings-reset-keys" type="button">恢复默认</button>
+              </div>
+              <div class="settings-keyboard-groups"></div>
+            </div>
           </div>
           <footer id="settings-save-status" class="settings-footer" role="status">自动档按帧率调节，手动档保持固定。</footer>
+          <footer id="settings-keyboard-status" class="settings-footer" role="status" hidden>键位保存在当前浏览器。</footer>
         </div>
       </section>
     </main>
