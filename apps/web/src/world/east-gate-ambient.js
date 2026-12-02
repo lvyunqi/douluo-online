@@ -85,7 +85,8 @@ function createSmoke(scope, spots, mobile) {
   return { mesh, time, shade };
 }
 
-export function createEastGateAmbient(scene, eastTown, mobile) {
+/** @param {(amount: number) => void} [onDuskChange] For preview surfaces. */
+export function createEastGateAmbient(scene, eastTown, mobile, onDuskChange) {
   const slot = new SceneSlot();
   const nearRadius = mobile ? 76 : 92;
   const releaseRadius = nearRadius + 18;
@@ -119,7 +120,11 @@ export function createEastGateAmbient(scene, eastTown, mobile) {
       }
       const visible = Boolean(layer && distance <= nearRadius);
       const nearDusk = 1 - MathUtils.smoothstep(distance, 25, nearRadius);
-      dusk = nearDusk * (lighting === "auto" ? night : Number(lighting === "dusk"));
+      const nextDusk = nearDusk * (lighting === "auto" ? night : Number(lighting === "dusk"));
+      if (dusk !== nextDusk) {
+        dusk = nextDusk;
+        onDuskChange?.(dusk);
+      }
       if (!layer) return;
       const warmth = lighting === "auto" ? night : dusk;
       layer.group.visible = visible;
