@@ -9,8 +9,8 @@ const loading = document.getElementById("loading");
 const message = document.getElementById("loading-message");
 const progress = document.getElementById("load-progress");
 const count = document.getElementById("load-count");
+const entryHint = document.getElementById("journey-enter");
 const button = document.getElementById("loading-enter");
-const buttonText = button.firstElementChild;
 const music = document.getElementById("loading-music");
 const musicToggle = document.getElementById("loading-music-toggle");
 const musicUrl = `${import.meta.env.BASE_URL}audio/loading-kaze-to-iku-michi.m4a`;
@@ -23,6 +23,7 @@ const coarsePointer = matchMedia("(pointer: coarse)").matches;
 const touchStartup = !lab && coarsePointer;
 const touchDevice = coarsePointer || navigator.maxTouchPoints > 0;
 const landscape = matchMedia("(orientation: landscape)");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let loadedFiles = 0;
 let totalFiles = 0;
 let networkReady = false;
@@ -35,6 +36,8 @@ let preloadReady = false;
 let journeyShown = false;
 let accountShown = false;
 let admitting = false;
+let entryRequested = false;
+let entryTimer;
 let resumeAdmission;
 let musicEnabled = true;
 
@@ -76,13 +79,8 @@ function showJourney() {
 function update() {
   if (started) return;
   const filesReady = totalFiles > 0 && loadedFiles === totalFiles;
-  const percent = totalFiles ? Math.floor(100 * loadedFiles / totalFiles) : 0;
   const ready = !lab && preloadReady && filesReady && networkReady && !!enter && !failure;
-  if (ready) {
-    openGame();
-    enter();
-    return;
-  }
+  const percent = totalFiles ? 100 * (loadedFiles + Number(ready)) / (totalFiles + Number(!lab)) : 0;
   if (!lab && journeyShown && preloadReady && filesReady && !accountShown && !failure) {
     hideJourney();
     account.hidden = false;
@@ -97,15 +95,22 @@ function update() {
     accountShown = true;
   }
   journey.dataset.state = failure ? "failed" : ready ? "ready" : "loading";
-  progress.style.setProperty("--progress", `${totalFiles ? 100 * loadedFiles / totalFiles : 0}%`);
-  progress.setAttribute("aria-valuenow", String(percent));
-  progress.setAttribute("aria-valuetext", `${loadedFiles} / ${totalFiles} 个文件`);
+  entryHint.hidden = lab || touchStartup || !admitting || ready || !!failure;
+  progress.style.setProperty("--progress", `${percent}%`);
+  progress.setAttribute("aria-valuenow", String(Math.floor(percent)));
+  progress.setAttribute("aria-valuetext", `${loadedFiles} / ${totalFiles} 个文件${!lab && filesReady && !ready ? "，正在准备入场" : ""}`);
   document.getElementById("load-files").textContent = totalFiles ? `${loadedFiles} / ${totalFiles}` : "";
-  count.textContent = `${percent}%`;
-  button.hidden = !ready && !failure;
-  buttonText.textContent = failure ? "重新加载" : "进入游戏";
+  count.textContent = `${Math.floor(percent)}%`;
+  button.hidden = !failure;
   const status = failure || (ready ? "加载完成" : connectionMessage || (enter && !networkReady ? "正在连接多人游戏" : phase));
   if (message.textContent !== status) message.textContent = status;
+  if (ready) {
+    if (entryRequested || touchStartup || reducedMotion.matches) finishEntry();
+    else entryTimer ??= setTimeout(finishEntry, 390);
+  } else {
+    clearTimeout(entryTimer);
+    entryTimer = undefined;
+  }
 }
 
 function syncDisplayMode() {
@@ -136,6 +141,27 @@ function openGame() {
   theme.content = "#0a0f1e";
   document.documentElement.classList.add("ui-font-ready");
 }
+
+function finishEntry() {
+  clearTimeout(entryTimer);
+  openGame();
+  enter();
+}
+
+function requestEntry() {
+  entryRequested = true;
+}
+
+entryHint.addEventListener("click", requestEntry);
+addEventListener("keydown", (event) => {
+  if (journey.hidden || entryHint.hidden || event.defaultPrevented || event.repeat || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey ||
+      ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"].includes(event.key) ||
+      /^F\d{1,2}$/.test(event.key) ||
+      event.target instanceof Element && event.target.closest("button:not(#journey-enter), a, input, textarea, select")) return;
+  event.preventDefault();
+  requestEntry();
+});
 
 button.addEventListener("click", () => {
   if (failure) {
@@ -208,6 +234,7 @@ async function prepareGame(initialTicket) {
       loading.hidden = false;
       hideJourney();
       account.hidden = false;
+      update();
       account.dispatchEvent(new CustomEvent("account-admission-failed", {
         detail: "账号状态已变更，请确认后重试。",
       }));
@@ -252,6 +279,7 @@ if (lab) {
   account.addEventListener("account-enter", async () => {
     if (admitting) return;
     admitting = true;
+    entryRequested = false;
     account.hidden = true;
     journey.hidden = false;
     phase = "正在连接并准备游戏";
@@ -265,6 +293,7 @@ if (lab) {
       admitting = false;
       hideJourney();
       account.hidden = false;
+      update();
       account.dispatchEvent(new CustomEvent("account-admission-failed", {
         detail: error.status === 401 || error.status === 409
           ? "账号状态已变更，请确认后重试。" : "连接失败，请重试进入游戏。",
