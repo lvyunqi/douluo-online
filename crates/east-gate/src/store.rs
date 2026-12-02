@@ -163,7 +163,11 @@ impl Store {
             .map_err(|_| "character lookup".into())
     }
 
-    pub async fn admission_revision(&self, id: i32, session: Option<&[u8]>) -> Result<Option<i64>, String> {
+    pub async fn admission_revision(
+        &self,
+        id: i32,
+        session: Option<&[u8]>,
+    ) -> Result<Option<i64>, String> {
         self.connection().await?.query_opt(
             "SELECT coalesce(g.revision,0::bigint) FROM east_gate_guest p LEFT JOIN east_gate_player_growth g ON g.player_id=p.id WHERE p.id=$1 AND
              (($2::bytea IS NULL AND p.account_id IS NULL) OR EXISTS(

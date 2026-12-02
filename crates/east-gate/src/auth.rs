@@ -578,10 +578,22 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
             }),
             _ => None,
         };
-        let souls = row.try_get::<_,Option<PgJson<Vec<progression::MartialSoul>>>>(18)?.map(|v| v.0).unwrap_or_default();
-        let soul_rings = row.try_get::<_,Option<PgJson<Vec<SoulRing>>>>(19)?.map(|v| v.0).unwrap_or_default();
-        let pending_soul_rings = row.try_get::<_,Option<PgJson<Vec<SoulRingReward>>>>(20)?.map(|v| v.0).unwrap_or_default();
-        let totals = row.try_get::<_,Option<PgJson<Vec<(i16,i64,i64)>>>>(21)?.map(|v| v.0).unwrap_or_default();
+        let souls = row
+            .try_get::<_, Option<PgJson<Vec<progression::MartialSoul>>>>(18)?
+            .map(|v| v.0)
+            .unwrap_or_default();
+        let soul_rings = row
+            .try_get::<_, Option<PgJson<Vec<SoulRing>>>>(19)?
+            .map(|v| v.0)
+            .unwrap_or_default();
+        let pending_soul_rings = row
+            .try_get::<_, Option<PgJson<Vec<SoulRingReward>>>>(20)?
+            .map(|v| v.0)
+            .unwrap_or_default();
+        let totals = row
+            .try_get::<_, Option<PgJson<Vec<(i16, i64, i64)>>>>(21)?
+            .map(|v| v.0)
+            .unwrap_or_default();
         let active_soul_slot = row.get(12);
         let active_soul = souls.iter().find(|soul| soul.slot_no == active_soul_slot);
         let xp_to_next_level: Option<i32> = row.get(17);

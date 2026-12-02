@@ -168,7 +168,9 @@ impl Player {
             self.speed = 0;
             return acknowledged;
         }
-        let scale = (500.0 / 30.0) * f64::from(self.move_speed_bps.unwrap_or(10_000)) / 10_000.0 / x.hypot(z).max(127.0);
+        let scale = (500.0 / 30.0) * f64::from(self.move_speed_bps.unwrap_or(10_000))
+            / 10_000.0
+            / x.hypot(z).max(127.0);
         let (next_x, next_z) = nav.advance(
             self.x,
             self.z,
@@ -571,7 +573,19 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                 let event_id = rand::random::<[u8; 16]>();
                 tokio::spawn(async move {
                     for attempt in 0..3 {
-                        if db.award_experience(player_id,&event_id,"training-meadow-wind-spirit-rabbit", combat::Trial::defeat_experience(),epoch).await.is_ok() { return; }
+                        if db
+                            .award_experience(
+                                player_id,
+                                &event_id,
+                                "training-meadow-wind-spirit-rabbit",
+                                combat::Trial::defeat_experience(),
+                                epoch,
+                            )
+                            .await
+                            .is_ok()
+                        {
+                            return;
+                        }
                         tokio::time::sleep(Duration::from_millis(100 << attempt)).await;
                     }
                     eprintln!("east-gate: experience award unavailable for {player_id}");
@@ -1100,15 +1114,26 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             loop {
                 clock.tick().await;
                 let session = ticket.as_ref().map(|ticket| ticket.session.as_slice());
-                let revision = match timeout(Duration::from_secs(3),realm.db.admission_revision(id,session)).await {
+                let revision = match timeout(
+                    Duration::from_secs(3),
+                    realm.db.admission_revision(id, session),
+                )
+                .await
+                {
                     Ok(Ok(Some(revision))) => revision,
                     Ok(Ok(None)) => break,
                     _ if session.is_some() => break,
                     _ => continue,
                 };
-                let stale = realm.room.lock().unwrap().players.get(&id).is_some_and(|player| {
-                    player.combat_persistent && player.growth_revision < revision
-                });
+                let stale = realm
+                    .room
+                    .lock()
+                    .unwrap()
+                    .players
+                    .get(&id)
+                    .is_some_and(|player| {
+                        player.combat_persistent && player.growth_revision < revision
+                    });
                 if stale {
                     if let Ok(Some(profile)) = realm.db.loaded_combat_profile(id).await {
                         let mut room = realm.room.lock().unwrap();
@@ -1119,7 +1144,12 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                                 let speed = profile.stats.move_speed_bps as u16;
                                 if player.move_speed_bps != Some(speed) {
                                     player.move_speed_bps = Some(speed);
-                                    if out.try_send(ControlMessage::Reply(combat::movement(speed))).is_err() { break; }
+                                    if out
+                                        .try_send(ControlMessage::Reply(combat::movement(speed)))
+                                        .is_err()
+                                    {
+                                        break;
+                                    }
                                 }
                                 realm.combat_changes.send_replace(());
                             }
