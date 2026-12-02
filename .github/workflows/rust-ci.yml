@@ -8,6 +8,9 @@ on:
       - "apps/web/scripts/east-gate-*.mjs"
       - "apps/web/src/player-panel.js"
       - "apps/gm/**"
+      - "Publish-Douluo.ps1"
+      - "scripts/Invoke-DouluoServer.ps1"
+      - "scripts/douluo_server.py"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
@@ -16,6 +19,9 @@ on:
       - "apps/web/scripts/east-gate-*.mjs"
       - "apps/web/src/player-panel.js"
       - "apps/gm/**"
+      - "Publish-Douluo.ps1"
+      - "scripts/Invoke-DouluoServer.ps1"
+      - "scripts/douluo_server.py"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
 

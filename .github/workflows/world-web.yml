@@ -12,6 +12,9 @@ on:
       - "demo/package.json"
       - "demo/package-lock.json"
       - "demo/scripts/prepare-engine.mjs"
+      - "Publish-Douluo.ps1"
+      - "scripts/Invoke-DouluoServer.ps1"
+      - "scripts/douluo_server.py"
       - ".github/workflows/rust-ci.yml"
       - ".github/workflows/world-web.yml"
   workflow_dispatch:
