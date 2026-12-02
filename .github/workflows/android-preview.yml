@@ -65,12 +65,15 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" | sed -n '1p; /^sdkVersion/p; /^targetSdkVersion/p'
           python3 - <<'PY'
+          import json
           import os
           from pathlib import Path
           from zipfile import ZipFile
 
           dist = Path("apps/web/dist")
           with ZipFile(os.environ["APK"]) as apk:
+              config = json.loads(apk.read("assets/capacitor.config.json"))
+              assert config["loggingBehavior"] == "none", "Account requests must stay out of native logs"
               for entry in ("index.html", "planet.html", "account.html", "COMMIT"):
                   assert (dist / entry).is_file(), f"Missing web entry: {entry}"
               for path in dist.rglob("*"):

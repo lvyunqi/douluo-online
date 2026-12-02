@@ -2,6 +2,10 @@
   "appId": "com.mryunqi.douluo",
   "appName": "斗罗大陆",
   "webDir": "../web/dist",
+  "loggingBehavior": "none",
+  "android": {
+    "webContentsDebuggingEnabled": false
+  },
   "server": {
     "hostname": "localhost",
     "androidScheme": "https"
