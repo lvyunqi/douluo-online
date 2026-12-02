@@ -160,6 +160,7 @@ function mountEditor(screen, prefix, rotationRoot) {
       preview?.dispose();
       preview = undefined;
       form.reset();
+      settings = { ...defaults };
     },
     getAppearance() { return { ...settings }; },
   };
@@ -180,7 +181,7 @@ export function closeCreator() {
 }
 
 export function getAppearance() {
-  return startupEditor.getAppearance();
+  return startupEditor?.getAppearance() ?? { ...defaults };
 }
 
 export function createAppearanceEditor(host, { onSave, onCancel }) {
