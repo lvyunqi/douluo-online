@@ -11,6 +11,7 @@ import { SUN_DIR } from "../reference/majo-world/world/veil.js";
 import { prepareTerrainField } from "./terrain-bake.js";
 import { createCraterEvents } from "./crater-events.js";
 import { createEastGateAmbient } from "./east-gate-ambient.js";
+import { createAmbientWildlife } from "./ambient-wildlife.js";
 import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground-chart.js";
 import { createWoodland } from "./planet/woodland.js";
 import { createDistricts } from "./planet/districts.js";
@@ -184,6 +185,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const flightEffects = createFlightEffects(scene, world, mobile);
   const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile, G.sky.setLocalDusk);
   const soulRingLight = createSoulRingWorldLight(scene, world);
+  const wildlife = createAmbientWildlife(scene, world, G.flora, woodland, mobile);
   return {
     setEastGateLighting: eastGateAmbient.setLighting,
     setSoulRingLight: soulRingLight.update,
@@ -228,6 +230,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       districts.update(camera);
       cascades.update(camera);
       eastGateAmbient.update(camera, seconds, SUN_DIR.y);
+      wildlife.update(feet, seconds, camera);
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
@@ -306,6 +309,9 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         district: districts.stats(),
         cascade: cascades.stats(),
         eastGateAmbience: eastGateAmbient.stats(),
+        wildlife: wildlife.stats(),
+        ...(lab && { butterflies: wildlife.butterflyStats() }),
+        fantasyWildlife: wildlife.fantasyStats(),
         renderDistance: camera.far,
         renderSize: G.post.renderSize.toArray(),
         renderFeatures: G.post.features(),

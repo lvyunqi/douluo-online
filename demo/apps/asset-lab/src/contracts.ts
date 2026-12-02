@@ -57,6 +57,7 @@ export interface Sample {
 export interface Specimen {
   contactAnchor?: Object3D;
   select?(): void | Promise<void>;
+  deselect?(): void;
   apply?(values: Values, patch: Values): void;
   sample?(sample: Sample): void;
   inspect?(): Record<string, unknown>;

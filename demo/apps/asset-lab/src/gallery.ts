@@ -244,6 +244,7 @@ export class Gallery<Shared> {
     const item = this.item(id);
     if (this.selected === item) return;
     if (this.selected) {
+      this.selected.instance?.deselect?.();
       this.selected.label.classList.remove("current");
       this.platforms.setColorAt(this.selected.index, neutral);
     }

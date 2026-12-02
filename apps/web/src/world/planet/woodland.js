@@ -135,6 +135,19 @@ export function createWoodland(G) {
       for (const batch of batches) batch?.end();
       active = nearby;
     },
+    fernsNear(x, z, radius) {
+      const ferns = [];
+      if (Math.max(Math.abs(x), Math.abs(z)) + radius <= WOODLAND_EDGE) return ferns;
+      for (let i = Math.floor((x - radius) / PITCH); i <= Math.floor((x + radius) / PITCH); i++) {
+        for (let j = Math.floor((z - radius) / PITCH); j <= Math.floor((z + radius) / PITCH); j++) {
+          const point = sample(i, j);
+          if (point?.species === 5 && (point.x - x) ** 2 + (point.z - z) ** 2 <= radius ** 2 && modelAt(5)) {
+            ferns.push({ x: point.x, z: point.z, key: grove[5][0], flowering: false });
+          }
+        }
+      }
+      return ferns;
+    },
     resolveCollisions(position, radius, height) {
       const reach = radius + MAX_TRUNK_OR_ROCK_RADIUS;
       if (Math.max(Math.abs(position.x), Math.abs(position.z)) + reach <= WOODLAND_EDGE) return false;

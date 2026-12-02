@@ -331,6 +331,7 @@ export const floraSystem = {
     const api = {
       /** ★ Trees within r of pos (standing or charred, not felled): [{ id, key, pos, height, radius, burning, charred }] */
       treesNear: (pos, r) => life.treesNear(pos, r),
+      butterflyPlantsNear: life.butterflyPlantsNear,
       /** ★ Fell a tree (handle from treesNear, or an instance id) toward dir (Vector3-like, optional). */
       fell: (tree, dir) => life.fell(tree, dir),
       /** ★ Remove every plant / tree / rock inside the circle (craters). opts.regrow seconds (plants only). */

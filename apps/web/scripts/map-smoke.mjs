@@ -54,6 +54,7 @@ try {
     await writeFile(resolve(import.meta.dirname, "../../../crates/east-gate/map/majo-walls.bin"), file);
     console.log(`${walls.length} walls, ${file.length} bytes.`);
   }
+  const fantasyAtSurvey = { forest: "earwing", lake: "moon-jelly" };
   for (const id of ["gate", "city", "forest", "lake"]) {
     const report = await page.evaluate((survey) => {
       const lab = window.assetLab;
@@ -66,6 +67,15 @@ try {
     assert.ok(report.terrain.drawn > 0);
     assert.ok(report.flora.grassTriangles > 0);
     assert.ok(report.position.every(Number.isFinite) && report.camera.every(Number.isFinite));
+    assert.equal(report.fantasyWildlife?.kind, fantasyAtSurvey[id]);
+    if (report.fantasyWildlife) assert.ok(report.fantasyWildlife.splats > 0);
+    assert.equal(report.butterflies.length, report.wildlife.butterfly);
+    if (id === "city") assert.equal(report.butterflies.length, 0);
+    if (id === "forest" || id === "lake") assert.ok(report.butterflies.length > 0);
+    for (const { plant, anchor: [x, z], position: [px, , pz] } of report.butterflies) {
+      assert.match(plant, /^(flower[124]|fern[12]|sunflower|lavender|heather|gorse)$/);
+      assert.ok(Math.hypot(x - px, z - pz) < 0.65);
+    }
     console.log(id, JSON.stringify({
       bootMs: Math.round(report.readyAt), position: report.position,
       grassTriangles: report.flora.grassTriangles, terrainTriangles: report.terrain.triangles,

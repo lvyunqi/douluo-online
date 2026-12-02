@@ -1049,8 +1049,19 @@ export function createLife(ctx) {
     return out;
   }
 
+  const floweringPlants = new Set(['flower1', 'flower2', 'flower4', 'sunflower', 'lavender', 'heather', 'gorse']);
+  function butterflyPlantsNear(x, z, r) {
+    const plants = [];
+    each(x, z, r, (i, { key }) => {
+      const flowering = floweringPlants.has(key);
+      if (S.state[i] !== 0 || (!flowering && key !== 'fern1' && key !== 'fern2')) return;
+      plants.push({ x: S.x[i], z: S.z[i], key, flowering, standing: () => S.state[i] === 0 });
+    });
+    return plants;
+  }
+
   return {
-    update, fell, shatter, removeInRadius, treesNear, bouncePads, squashPad, wreck: wreckApi,
+    update, fell, shatter, removeInRadius, treesNear, butterflyPlantsNear, bouncePads, squashPad, wreck: wreckApi,
     regrowIn(x, z, r, secs = 1.2) { for (const g of regrow) if (Math.hypot(S.x[g.i] - x, S.z[g.i] - z) < r) g.t = Math.min(g.t, secs * (0.3 + 0.7 * Math.random())); },
     stats() {
       let trees = 0, rocks = 0, plants = 0;

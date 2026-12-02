@@ -629,6 +629,89 @@ try {
   await shot(ambientPage, "asset-lab-east-gate-dusk");
   await ambientPage.close();
 
+  const butterflyId = "wildlife-butterfly";
+  const wildlifeUrl = new URL(url);
+  wildlifeUrl.searchParams.set("asset", butterflyId);
+  const wildlife = await ready({ viewport: { width: 1024, height: 720 } }, wildlifeUrl);
+  for (const id of [butterflyId, "wildlife-bird", "wildlife-rabbit"]) {
+    const replay = await wildlife.evaluate((id) => {
+      assetLab.select(id, true);
+      assetLab.seek(0.10);
+      const start = assetLab.capture();
+      assetLab.seek(0.28);
+      const moved = start !== assetLab.capture();
+      assetLab.seek(0.10);
+      return moved && start === assetLab.capture();
+    }, id);
+    assert.ok(replay, id);
+  }
+  await wildlife.evaluate((id) => assetLab.select(id, true), butterflyId);
+  const rendering = wildlife.getByLabel("渲染", { exact: true });
+  const meshFrame = await wildlife.evaluate(() => assetLab.capture());
+  await rendering.selectOption("splats");
+  const splats = await wildlife.evaluate((id) => {
+    const count = assetLab.inspect(id).metrics.splats;
+    const start = assetLab.capture();
+    assetLab.seek(0.28);
+    const moved = start !== assetLab.capture();
+    assetLab.seek(0.10);
+    return { count, start, moved, repeated: start === assetLab.capture() };
+  }, butterflyId);
+  assert.ok(splats.count > 0 && splats.moved && splats.repeated);
+  assert.notEqual(splats.start, meshFrame);
+  await shot(wildlife, "asset-lab-wildlife-butterfly-splats");
+  await rendering.selectOption("mesh");
+  assert.equal(await wildlife.evaluate(() => assetLab.capture()), meshFrame);
+  const palettes = await wildlife.evaluate((id) => {
+    const { options, value } = assetLab.catalog().find((entry) => entry.id === id).controls.find((control) => control.key === "palette");
+    return ["mesh", "splats"].map((surface) => {
+      assetLab.configure(id, { surface, palette: value });
+      assetLab.seek(0.12);
+      const original = assetLab.capture();
+      const frames = Object.keys(options).map((palette) => {
+        assetLab.configure(id, { palette });
+        if (assetLab.inspect(id).metrics.palette !== palette) throw new Error(`Incorrect butterfly palette: ${palette}`);
+        return assetLab.capture();
+      });
+      assetLab.configure(id, { palette: value });
+      return { distinct: new Set(frames).size, restored: assetLab.capture() === original };
+    });
+  }, butterflyId);
+  assert.deepEqual(palettes, [{ distinct: 8, restored: true }, { distinct: 8, restored: true }]);
+  await wildlife.close();
+
+  const fantasyIds = ["fantasy-earwing", "fantasy-moon-jelly", "fantasy-cloud-ray"];
+  const fantasyUrl = new URL(url);
+  fantasyUrl.searchParams.set("asset", fantasyIds[0]);
+  const fantasy = await ready({ viewport: { width: 1024, height: 720 } }, fantasyUrl);
+  assert.equal(await fantasy.evaluate(() => assetLab.snapshot().selected), fantasyIds[0]);
+  for (const id of fantasyIds) {
+    const creature = await fantasy.evaluate((id) => {
+      assetLab.select(id, true);
+      assetLab.seek(0.23);
+      const { splats, jointPose } = assetLab.inspect(id).metrics;
+      const start = assetLab.capture();
+      assetLab.seek(0.61);
+      const moved = start !== assetLab.capture();
+      const changedPose = JSON.stringify(jointPose) !== JSON.stringify(assetLab.inspect(id).metrics.jointPose);
+      assetLab.seek(0.23);
+      const repeated = start === assetLab.capture();
+      assetLab.configure(id, { motion: "rest" });
+      const resting = !assetLab.inspect(id).metrics.moving && start !== assetLab.capture();
+      assetLab.configure(id, { motion: "active" });
+      assetLab.select("material-celadon", true);
+      const released = !assetLab.inspect(id).metrics.allocated && assetLab.inspect(id).metrics.splats === 0;
+      assetLab.select(id, true);
+      const remounted = start === assetLab.capture() && splats === assetLab.inspect(id).metrics.splats;
+      return { splats, moved, changedPose, repeated, resting, released, remounted };
+    }, id);
+    assert.ok(creature.splats > 100, id);
+    for (const key of ["moved", "changedPose", "repeated", "resting", "released", "remounted"])
+      assert.equal(creature[key], true, `${id} ${key}`);
+    await shot(fantasy, `asset-lab-${id}`);
+  }
+  await fantasy.close();
+
   const elainaId = "elaina-motion-reference";
   const elainaUrl = new URL(url);
   elainaUrl.searchParams.set("asset", elainaId);
@@ -682,7 +765,7 @@ try {
   assert.equal(mobileAmbient.windows, 2);
   assert.equal(mobileAmbient.smoke, 3);
   assert.deepEqual(errors, []);
-  console.log(`Asset lab: ${initial.catalog.length} exhibits, WebGL2, rigs/wardrobe/sprites, material transactions, East Gate ambience, HD scene, capture and mobile touch passed.`);
+  console.log(`Asset lab: ${initial.catalog.length} exhibits, WebGL2, rigs/wardrobe/sprites, material transactions, East Gate ambience, wildlife, fantasy creatures, HD scene, capture and mobile touch passed.`);
 } finally {
   await browser.close();
 }
