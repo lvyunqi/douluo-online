@@ -335,7 +335,10 @@ struct WorldMap {
 
 impl WorldMap {
     fn load() -> Self {
-        Self { navigation: Arc::new(Navigation::load()), flight: flight::Space::load() }
+        Self {
+            navigation: Arc::new(Navigation::load()),
+            flight: flight::Space::load(),
+        }
     }
 }
 
@@ -610,7 +613,11 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let digest = store::credential_digest(&key[1..33]);
     let gate = realm.admission.for_guest(digest);
     let admission = gate.lock().await;
-    let identity = timeout(Duration::from_secs(5), realm.db.identify(&digest, realm.epoch)).await;
+    let identity = timeout(
+        Duration::from_secs(5),
+        realm.db.identify(&digest, realm.epoch),
+    )
+    .await;
     let Ok(Ok(guest)) = identity else {
         drop(admission);
         let _ = send(&mut socket, Bytes::from_static(&[4, 1])).await;

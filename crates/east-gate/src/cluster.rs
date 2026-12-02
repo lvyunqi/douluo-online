@@ -5,7 +5,10 @@ use axum::{
         ws::{Message, WebSocket},
         State, WebSocketUpgrade,
     },
-    http::{header::{AUTHORIZATION, CACHE_CONTROL, HOST}, HeaderMap, HeaderValue, Request, StatusCode},
+    http::{
+        header::{AUTHORIZATION, CACHE_CONTROL, HOST},
+        HeaderMap, HeaderValue, Request, StatusCode,
+    },
     response::{IntoResponse, Response},
     routing::get,
     Router,
@@ -52,7 +55,9 @@ pub(crate) struct Config {
 fn name(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 32
-        && value.bytes().all(|ch| ch.is_ascii_alphanumeric() || ch == b'-')
+        && value
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == b'-')
 }
 
 fn internal_address(ip: IpAddr) -> bool {
@@ -74,16 +79,22 @@ impl Config {
         };
         if !name(&node)
             || !(32..=256).contains(&token.len())
-            || !token.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
             || env::var_os("DOULUO_DATABASE_URL").is_none()
         {
             return Err("invalid node, token or PostgreSQL configuration");
         }
-        let auth = HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| "invalid token")?;
+        let auth =
+            HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| "invalid token")?;
         let digest = store::credential_digest(auth.as_bytes());
         let mut directory = HashMap::new();
         for peer in peers.split(',') {
-            let (key, value) = peer.trim().split_once('=').ok_or("invalid peer directory")?;
+            let (key, value) = peer
+                .trim()
+                .split_once('=')
+                .ok_or("invalid peer directory")?;
             let address: SocketAddr = value.parse().map_err(|_| "invalid peer address")?;
             if !name(key)
                 || address.port() == 0
@@ -97,13 +108,24 @@ impl Config {
         if !directory.contains_key(&node) {
             return Err("peer directory must include the local node");
         }
-        Ok(Some(Self { node, peers: directory, auth, digest }))
+        Ok(Some(Self {
+            node,
+            peers: directory,
+            auth,
+            digest,
+        }))
     }
 
     fn authorizes(&self, headers: &HeaderMap) -> bool {
-        let Some(header) = headers.get(AUTHORIZATION) else { return false; };
+        let Some(header) = headers.get(AUTHORIZATION) else {
+            return false;
+        };
         let incoming = store::credential_digest(header.as_bytes());
-        incoming.iter().zip(self.digest).fold(0, |diff, (a, b)| diff | (a ^ b)) == 0
+        incoming
+            .iter()
+            .zip(self.digest)
+            .fold(0, |diff, (a, b)| diff | (a ^ b))
+            == 0
     }
 }
 
@@ -130,10 +152,14 @@ impl Lease {
         loop {
             let deadline = {
                 let current = self.leader.borrow_and_update();
-                current.as_ref().filter(|leader| leader.node == self.node && leader.epoch == self.epoch)
+                current
+                    .as_ref()
+                    .filter(|leader| leader.node == self.node && leader.epoch == self.epoch)
                     .map(|leader| leader.deadline)
             };
-            let Some(deadline) = deadline else { return; };
+            let Some(deadline) = deadline else {
+                return;
+            };
             tokio::select! {
                 biased;
                 _ = sleep_until(deadline) => return,
@@ -152,7 +178,9 @@ struct Node {
 
 impl Node {
     fn leader(&self) -> Option<Leader> {
-        self.leader.borrow().as_ref()
+        self.leader
+            .borrow()
+            .as_ref()
             .filter(|leader| leader.deadline > Instant::now())
             .cloned()
     }
@@ -161,13 +189,20 @@ impl Node {
         if leader.node != self.config.node {
             return None;
         }
-        self.realm.lock().unwrap().as_ref()
+        self.realm
+            .lock()
+            .unwrap()
+            .as_ref()
             .filter(|(epoch, _)| *epoch == leader.epoch)
             .map(|(_, realm)| (realm.clone(), self.lease(leader)))
     }
 
     fn lease(&self, leader: &Leader) -> Lease {
-        Lease { node: leader.node.clone(), epoch: leader.epoch, leader: self.leader.subscribe() }
+        Lease {
+            node: leader.node.clone(),
+            epoch: leader.epoch,
+            leader: self.leader.subscribe(),
+        }
     }
 }
 
@@ -190,15 +225,20 @@ pub(crate) fn router(config: Config, map: Arc<WorldMap>, db: Arc<store::Store>) 
 
 async fn observe(store: &store::Store, node: &str, holder: &[u8]) -> Result<Row, ()> {
     let db = store.connection().await.map_err(|_| ())?;
-    let own = db.query_opt(
-        "UPDATE east_gate_world_lease SET
+    let own = db
+        .query_opt(
+            "UPDATE east_gate_world_lease SET
           epoch=CASE WHEN holder=$1 AND expires_at > clock_timestamp() THEN epoch ELSE epoch+1 END,
           holder=$1, node=$2, expires_at=clock_timestamp() + interval '5 seconds'
          WHERE world AND (holder=$1 OR expires_at <= clock_timestamp())
          RETURNING holder,node,epoch,5000::bigint",
-        &[&holder, &node],
-    ).await.map_err(|_| ())?;
-    if let Some(row) = own { return Ok(row); }
+            &[&holder, &node],
+        )
+        .await
+        .map_err(|_| ())?;
+    if let Some(row) = own {
+        return Ok(row);
+    }
     db.query_one(
         "SELECT holder,node,epoch,GREATEST(0, EXTRACT(EPOCH FROM expires_at-clock_timestamp()) * 1000)::bigint
          FROM east_gate_world_lease WHERE world AND expires_at > clock_timestamp()",
@@ -219,16 +259,24 @@ async fn coordinate(node: Arc<Node>, map: Arc<WorldMap>, db: Arc<store::Store>) 
             holder = rand::random::<[u8; 16]>();
             last_local_deadline = None;
         }
-        let Ok(Ok(row)) = timeout(QUERY_TIMEOUT, observe(&coordinator, &node.config.node, &holder)).await else {
+        let Ok(Ok(row)) = timeout(
+            QUERY_TIMEOUT,
+            observe(&coordinator, &node.config.node, &holder),
+        )
+        .await
+        else {
             continue;
         };
         let selected: String = row.get(1);
         let epoch: i64 = row.get(2);
         let remaining_ms: i64 = row.get(3);
-        let deadline = started + Duration::from_millis(remaining_ms.clamp(0, 5000) as u64)
-            .saturating_sub(LEASE_MARGIN);
+        let deadline = started
+            + Duration::from_millis(remaining_ms.clamp(0, 5000) as u64)
+                .saturating_sub(LEASE_MARGIN);
         let now = Instant::now();
-        if deadline <= now { continue; }
+        if deadline <= now {
+            continue;
+        }
         let local = row.get::<_, &[u8]>(0) == holder;
         if local && last_local_deadline.is_some_and(|previous| previous <= now) {
             holder = rand::random::<[u8; 16]>();
@@ -236,8 +284,14 @@ async fn coordinate(node: Arc<Node>, map: Arc<WorldMap>, db: Arc<store::Store>) 
             continue;
         }
         // An equal name on another process is never local authority.
-        if !local && selected == node.config.node { continue; }
-        let leader = Leader { node: selected, epoch, deadline };
+        if !local && selected == node.config.node {
+            continue;
+        }
+        let leader = Leader {
+            node: selected,
+            epoch,
+            deadline,
+        };
         if local {
             last_local_deadline = Some(deadline);
             let mut realm = node.realm.lock().unwrap();
@@ -246,8 +300,14 @@ async fn coordinate(node: Arc<Node>, map: Arc<WorldMap>, db: Arc<store::Store>) 
             let lease = new_term.then(|| node.lease(&leader));
             node.leader.send_replace(Some(leader));
             if let Some(lease) = lease {
-                *realm = Some((epoch, create_realm(Arc::clone(&map), Arc::clone(&db), Some(lease))));
-                eprintln!("east-gate authority node={} epoch={epoch}", node.config.node);
+                *realm = Some((
+                    epoch,
+                    create_realm(Arc::clone(&map), Arc::clone(&db), Some(lease)),
+                ));
+                eprintln!(
+                    "east-gate authority node={} epoch={epoch}",
+                    node.config.node
+                );
             }
         } else {
             node.leader.send_replace(Some(leader));
@@ -257,17 +317,27 @@ async fn coordinate(node: Arc<Node>, map: Arc<WorldMap>, db: Arc<store::Store>) 
 }
 
 pub(crate) fn readiness(usable: bool) -> Response {
-    let code = if usable { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
+    let code = if usable {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
     ([(CACHE_CONTROL, "no-store")], code).into_response()
 }
 
 async fn ready(State(node): State<Arc<Node>>) -> Response {
-    let Some(leader) = node.leader() else { return readiness(false); };
+    let Some(leader) = node.leader() else {
+        return readiness(false);
+    };
     let usable = if leader.node == node.config.node {
         node.local(&leader).is_some()
     } else if let Some(address) = node.config.peers.get(&leader.node) {
         matches!(
-            timeout(Duration::from_millis(500), check_peer(*address, node.config.auth.clone())).await,
+            timeout(
+                Duration::from_millis(500),
+                check_peer(*address, node.config.auth.clone())
+            )
+            .await,
             Ok(Ok(true))
         )
     } else {
@@ -277,13 +347,20 @@ async fn ready(State(node): State<Arc<Node>>) -> Response {
 }
 
 async fn internal_ready(State(node): State<Arc<Node>>, headers: HeaderMap) -> Response {
-    if !node.config.authorizes(&headers) { return StatusCode::UNAUTHORIZED.into_response(); }
-    readiness(node.leader().and_then(|leader| node.local(&leader)).is_some())
+    if !node.config.authorizes(&headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    readiness(
+        node.leader()
+            .and_then(|leader| node.local(&leader))
+            .is_some(),
+    )
 }
 
 async fn check_peer(address: SocketAddr, auth: HeaderValue) -> Result<bool, ()> {
     let tcp = TcpStream::connect(address).await.map_err(|_| ())?;
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(tcp)).await
+    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(tcp))
+        .await
         .map_err(|_| ())?;
     let request = Request::get(INTERNAL_READY)
         .header(HOST, address.to_string())
@@ -302,8 +379,12 @@ async fn internal(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
-    if !node.config.authorizes(&headers) { return StatusCode::UNAUTHORIZED.into_response(); }
-    let Some(leader) = node.leader() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
+    if !node.config.authorizes(&headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let Some(leader) = node.leader() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
     match node.local(&leader) {
         Some((realm, lease)) => accept(realm, ws, Some(lease)),
         None => StatusCode::SERVICE_UNAVAILABLE.into_response(),
@@ -311,9 +392,15 @@ async fn internal(
 }
 
 async fn public(State(node): State<Arc<Node>>, ws: WebSocketUpgrade) -> Response {
-    let Some(leader) = node.leader() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    if let Some((realm, lease)) = node.local(&leader) { return accept(realm, ws, Some(lease)); }
-    if leader.node == node.config.node { return StatusCode::SERVICE_UNAVAILABLE.into_response(); }
+    let Some(leader) = node.leader() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    if let Some((realm, lease)) = node.local(&leader) {
+        return accept(realm, ws, Some(lease));
+    }
+    if leader.node == node.config.node {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     let Ok(slot) = node.proxy_slots.clone().try_acquire_owned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
@@ -321,25 +408,35 @@ async fn public(State(node): State<Arc<Node>>, ws: WebSocketUpgrade) -> Response
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let peer = timeout(PEER_TIMEOUT, connect(address, node.config.auth.clone())).await;
-    let Ok(Ok(peer)) = peer else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
+    let Ok(Ok(peer)) = peer else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
     let lease = node.lease(&leader);
-    ws.max_message_size(64).max_frame_size(64).on_upgrade(move |socket| async move {
-        tokio::select! {
-            biased;
-            _ = lease.lost() => {}
-            _ = proxy(socket, peer) => {}
-        }
-        drop(slot);
-    })
+    ws.max_message_size(64)
+        .max_frame_size(64)
+        .on_upgrade(move |socket| async move {
+            tokio::select! {
+                biased;
+                _ = lease.lost() => {}
+                _ = proxy(socket, peer) => {}
+            }
+            drop(slot);
+        })
 }
 
 async fn connect(address: SocketAddr, auth: HeaderValue) -> Result<WebSocketStream<TcpStream>, ()> {
     let tcp = TcpStream::connect(address).await.map_err(|_| ())?;
     tcp.set_nodelay(true).map_err(|_| ())?;
-    let mut request = format!("ws://{address}{INTERNAL_PATH}").into_client_request().map_err(|_| ())?;
+    let mut request = format!("ws://{address}{INTERNAL_PATH}")
+        .into_client_request()
+        .map_err(|_| ())?;
     request.headers_mut().insert(AUTHORIZATION, auth);
-    let limits = WebSocketConfig::default().max_message_size(Some(2048)).max_frame_size(Some(2048));
-    let (socket, _) = client_async_with_config(request, tcp, Some(limits)).await.map_err(|_| ())?;
+    let limits = WebSocketConfig::default()
+        .max_message_size(Some(2048))
+        .max_frame_size(Some(2048));
+    let (socket, _) = client_async_with_config(request, tcp, Some(limits))
+        .await
+        .map_err(|_| ())?;
     Ok(socket)
 }
 
@@ -350,7 +447,12 @@ async fn proxy(front: WebSocket, back: WebSocketStream<TcpStream>) {
         while let Some(Ok(message)) = from_client.next().await {
             match message {
                 Message::Binary(data) => {
-                    if !matches!(timeout(PEER_TIMEOUT, to_world.send(PeerMessage::Binary(data))).await, Ok(Ok(()))) { break; }
+                    if !matches!(
+                        timeout(PEER_TIMEOUT, to_world.send(PeerMessage::Binary(data))).await,
+                        Ok(Ok(()))
+                    ) {
+                        break;
+                    }
                 }
                 Message::Ping(_) | Message::Pong(_) => {}
                 _ => break,
@@ -361,7 +463,9 @@ async fn proxy(front: WebSocket, back: WebSocketStream<TcpStream>) {
         while let Some(Ok(message)) = from_world.next().await {
             match message {
                 PeerMessage::Binary(data) => {
-                    if !super::send(&mut to_client, data).await { break; }
+                    if !super::send(&mut to_client, data).await {
+                        break;
+                    }
                 }
                 PeerMessage::Ping(_) | PeerMessage::Pong(_) => {}
                 _ => break,

@@ -83,7 +83,12 @@ impl Store {
         Err("guest allocation".into())
     }
 
-    pub async fn save(&self, id: i32, position: (i32, i32), epoch: Option<i64>) -> Result<u64, String> {
+    pub async fn save(
+        &self,
+        id: i32,
+        position: (i32, i32),
+        epoch: Option<i64>,
+    ) -> Result<u64, String> {
         self.connection()
             .await?
             .execute(
@@ -153,19 +158,39 @@ mod tests {
         let store = Store::default();
         let db = store.connection().await.unwrap();
         let credential = credential_digest(&rand::random::<[u8; 32]>());
-        let epoch: i64 = db.query_one(
-            "UPDATE east_gate_world_lease SET epoch=epoch+1,
+        let epoch: i64 = db
+            .query_one(
+                "UPDATE east_gate_world_lease SET epoch=epoch+1,
              expires_at=clock_timestamp()+interval '20 seconds' WHERE world RETURNING epoch",
-            &[],
-        ).await.unwrap().get(0);
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
         let player = store.identify(&credential, Some(epoch)).await.unwrap();
         assert_eq!(store.save(player.id, (123, 456), Some(epoch)).await, Ok(1));
         assert_eq!(store.save(player.id, (0, 0), Some(epoch - 1)).await, Ok(0));
-        assert_eq!(store.save_video_settings(player.id, video::Settings::default(), Some(epoch - 1)).await, Ok(0));
+        assert_eq!(
+            store
+                .save_video_settings(player.id, video::Settings::default(), Some(epoch - 1))
+                .await,
+            Ok(0)
+        );
         assert!(store.identify(&credential, Some(epoch - 1)).await.is_err());
-        assert_eq!(store.identify(&credential, Some(epoch)).await.unwrap().position, (123, 456));
-        db.execute("UPDATE east_gate_world_lease SET expires_at='-infinity' WHERE world", &[])
-            .await.unwrap();
+        assert_eq!(
+            store
+                .identify(&credential, Some(epoch))
+                .await
+                .unwrap()
+                .position,
+            (123, 456)
+        );
+        db.execute(
+            "UPDATE east_gate_world_lease SET expires_at='-infinity' WHERE world",
+            &[],
+        )
+        .await
+        .unwrap();
         assert_eq!(store.save(player.id, (0, 0), Some(epoch)).await, Ok(0));
     }
 }
