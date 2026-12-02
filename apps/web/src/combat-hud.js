@@ -1,44 +1,106 @@
+import { bindRotatedScroll } from "./rotated-scroll.js";
 import { createTrialPresentation, trialName } from "./world/combat-view.js";
 
 const messages = ["", "这里是安全区", "落地后可施放", "暂时无法施放", "招式冷却中", "魂力不足", "再靠近一些"];
 
-export function createCombatHud(scene, cast) {
+export function createCombatHud(scene, canPlay, cast) {
   const hud = document.getElementById("combat-hud");
+  const toggle = hud.querySelector("#combat-toggle");
+  const actions = hud.querySelector("#combat-actions");
+  const viewport = hud.querySelector("#combat-overflow");
+  const attack = hud.querySelector("#combat-attack");
+  const skills = [...viewport.querySelectorAll("[data-combat-slot]")];
+  const trial = document.getElementById("combat-trial-hud");
   const name = document.getElementById("combat-beast");
   const hp = document.getElementById("combat-beast-hp");
   const notice = document.getElementById("combat-notice");
   const vitals = document.getElementById("hud-vitals");
   const bars = [...vitals.querySelectorAll("progress")];
-  const buttons = [...hud.querySelectorAll("button")];
+  const buttons = [attack, ...skills];
+  const trialButtons = [attack, skills[0]];
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  bindRotatedScroll(hud.closest("#game"), viewport);
   let config, state, presentation, receivedAt, noticeEnd = 0, lastPhase, nextInput = 0;
+  let trialActive = false, airborne = false;
   const show = (text, now) => {
     if (notice.textContent !== text) notice.textContent = text;
     notice.hidden = !text;
     noticeEnd = now + 1300;
   };
-  buttons.forEach((button, slot) => {
-    button.addEventListener("click", () => use(slot));
+  function setOpen(open) {
+    if (!open && actions.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+    actions.hidden = !open;
+    if (open) viewport.scrollTop = 0;
+    toggle.setAttribute("aria-expanded", String(open));
+    const label = open ? "退出战斗" : "进入战斗";
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+  }
+
+  function releasePointerFocus(button, event) {
+    if (event.detail > 0 && document.activeElement === button) button.blur();
+  }
+
+  toggle.addEventListener("click", (event) => {
+    if (!canPlay()) return;
+    setOpen(actions.hidden);
+    releasePointerFocus(toggle, event);
   });
+  buttons.forEach((button, slot) => button.addEventListener("click", (event) => {
+    releasePointerFocus(button, event);
+    use(slot);
+  }));
   addEventListener("keydown", (event) => {
-    if (hud.hidden || event.repeat || event.defaultPrevented || event.isComposing ||
+    if (hud.hidden || !canPlay() || event.defaultPrevented || event.isComposing ||
         event.ctrlKey || event.altKey || event.metaKey ||
-        event.target.closest?.("button,input,select,textarea,[contenteditable]")) return;
-    const slot = event.code === "KeyJ" ? 0 : event.code === "KeyK" ? 1 : -1;
-    if (slot < 0) return;
+        event.target.closest?.("input,select,textarea,[contenteditable]")) return;
+    if (event.code === "KeyB") {
+      event.preventDefault();
+      if (!event.repeat) setOpen(actions.hidden);
+      return;
+    }
+    if (actions.hidden) return;
+    const number = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
+    const slot = event.code === "KeyJ" || (event.code === "KeyR" && !airborne) ? 0
+      : event.code === "KeyK" ? 1 : Number(number);
+    const button = buttons[slot];
+    if (!button) return;
     event.preventDefault();
+    if (event.repeat) return;
+    if (slot && (button.offsetTop < viewport.scrollTop ||
+        button.offsetTop + button.offsetHeight > viewport.scrollTop + viewport.clientHeight)) {
+      viewport.scrollTop = button.offsetTop;
+    }
     use(slot);
   });
   function use(slot) {
+    const button = buttons[slot];
+    if (!canPlay() || actions.hidden || button.disabled) return;
     const now = performance.now();
-    if (hud.hidden || buttons[slot].disabled || now < nextInput || !cast(slot)) return;
-    nextInput = now + 140;
-    buttons[slot].animate([{ opacity: .64 }, { opacity: 1 }], { duration: 155 });
-    show(slot === 0 ? "普攻" : "风刃", now);
+    if (trialActive && slot < trialButtons.length) {
+      if (now < nextInput || !cast(slot)) return;
+      nextInput = now + 140;
+      show(slot === 0 ? "普攻" : "风刃", now);
+    }
+    button.getAnimations().forEach((animation) => animation.cancel());
+    button.animate([
+      { scale: reducedMotion.matches ? 1 : .88, opacity: .64 },
+      { scale: 1, opacity: 1 },
+    ], { duration: 155, easing: "ease-out" });
+  }
+  function updateTrialSkill(label) {
+    skills[0].setAttribute("aria-label", label);
+    skills[0].title = label;
   }
   function clear() {
     state = undefined;
     lastPhase = undefined;
-    hud.hidden = vitals.hidden = true;
+    trial.hidden = vitals.hidden = true;
+    trialActive = false;
+    nextInput = 0;
+    notice.hidden = true;
+    for (const button of trialButtons) button.disabled = false;
+    updateTrialSkill("第一魂技");
     presentation?.dispose();
     presentation = undefined;
   }
@@ -71,9 +133,10 @@ export function createCombatHud(scene, cast) {
     }
   }
   function draw(map, now, enabled, flying, inputBlocked) {
+    airborne = flying;
     const visible = !!(config && state);
     const interactive = visible && enabled && !inputBlocked;
-    if (hud.hidden === interactive) hud.hidden = !interactive;
+    if (trial.hidden === interactive) trial.hidden = !interactive;
     if (vitals.hidden === interactive) vitals.hidden = !interactive;
     if (!visible) return;
     presentation ??= createTrialPresentation(scene);
@@ -81,13 +144,18 @@ export function createCombatHud(scene, cast) {
     const ground = map.combatGround;
     presentation.update({ state, x, z, radius: config.radius, ground, now });
     if (!interactive) return;
+    if (!trialActive) {
+      trialActive = true;
+      updateTrialSkill("第一魂技 · 风刃");
+      if (actions.hidden) setOpen(true);
+    }
     const elapsed = Math.max(0, now - receivedAt);
     const phase = state.down ? "倒地" : !state.beastHP ? "即将返回" : state.warning ? "准备反击" : "";
     if (phase !== lastPhase) {
       name.textContent = phase ? `${trialName} · ${phase}` : trialName;
       lastPhase = phase;
     }
-    buttons.forEach((button, slot) => {
+    trialButtons.forEach((button, slot) => {
       const unavailable = flying || !!state.down || !state.beastHP || elapsed < state.cooldowns[slot]
         || elapsed < state.cast || (slot === 1 && state.sp * 100 < state.maxSP * 16);
       if (button.disabled !== unavailable) button.disabled = unavailable;
@@ -96,6 +164,7 @@ export function createCombatHud(scene, cast) {
   }
   return {
     receive, draw, clear,
+    show() { hud.hidden = false; },
     get down() { return Boolean(state?.down); },
     snapshot: () => state && { ...state, presentation: presentation?.inspect() },
   };

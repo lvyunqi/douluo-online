@@ -5,6 +5,7 @@ import { Guests } from "./guests.js";
 import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/guest-motion.js";
 import { loadGuestNavigation } from "./world/guest-navigation.js";
 import { clampCameraDistance, clampCameraPitch, Controls } from "./controls.js";
+import { createCombatHud } from "./combat-hud.js";
 import { createGameSettings } from "./settings.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
@@ -13,7 +14,6 @@ import { createFlightHud } from "./flight-hud.js";
 import { syncSoulRingAction } from "./touch-actions.js";
 import { canLand, wrap } from "./world/flight-motion.js";
 import { SoulRingCeremony } from "./world/soul-ring-ceremony.js";
-import { createCombatHud } from "./combat-hud.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -31,6 +31,7 @@ export async function startGame({
   const soulRingLab = lab && params.get("soul-rings") === "1";
   const combatLab = lab && params.get("combat") === "1";
   const actionWheel = el("action-wheel");
+  const canPlay = () => gameStarted && !el("game").inert && !atlas.open && !settings.open;
   const flightSoulRingToggle = el("flight-soul-ring-toggle");
   flightSoulRingToggle.addEventListener("click", toggleSoulRings);
   const flightHud = createFlightHud(el("flight-gauge"), actionWheel, el("stick"), el("flight-notice"));
@@ -56,6 +57,7 @@ export async function startGame({
     actionWheel.hidden = (lab && !flightLab && !soulRingLab) || !touchDevice;
     navigationHud.hidden = false;
     if (!lab) settings.show();
+    if (!lab || combatLab) combat.show();
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
     showHint(touchDevice ? "左侧摇杆移动 · 动作键下滑飞行 / 上滑魂环"
@@ -75,11 +77,10 @@ export async function startGame({
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(57, 1, 0.25, 3600);
   scene.add(camera);
-  const combat = createCombatHud(scene, (slot) =>
-    gameStarted && !lab && !atlas.open && !settings.open && !flying.mode &&
+  const combat = createCombatHud(scene, canPlay, (slot) =>
+    !lab && !flying.mode &&
     actors.get(localId)?.canJump && transport?.cast(slot));
-  const controls = new Controls(canvas, el("stick"), actionWheel,
-    () => gameStarted && !el("game").inert && !atlas.open && !settings.open, toggleSoulRings);
+  const controls = new Controls(canvas, el("stick"), actionWheel, canPlay, toggleSoulRings);
   let lowQualityLink = params.get("quality") === "low";
   const settings = createGameSettings(el("game"), () => controls.reset(), (preferences) => {
     lowQualityLink = false;

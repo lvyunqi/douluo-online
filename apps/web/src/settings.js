@@ -1,4 +1,5 @@
 import { defaultVideoSettings, videoGroups } from "./video-settings.js";
+import { bindRotatedScroll } from "./rotated-scroll.js";
 
 function videoSetting([id, title, options]) {
   const row = document.createElement("div");
@@ -27,28 +28,6 @@ function videoSetting([id, title, options]) {
   return row;
 }
 
-function scrollInRotatedGame(game, video) {
-  let gesture;
-  video.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.pointerType !== "touch" || !game.classList.contains("landscape-fallback")) return;
-    gesture = { id: event.pointerId, x: event.clientX, top: video.scrollTop, dragging: false };
-  });
-  video.addEventListener("pointermove", (event) => {
-    if (gesture?.id !== event.pointerId) return;
-    // The 90° rotation maps a swipe toward the top of the panel to screen-right.
-    const delta = event.clientX - gesture.x;
-    if (!gesture.dragging) {
-      if (Math.abs(delta) < 6) return;
-      gesture.dragging = true;
-      video.setPointerCapture(event.pointerId);
-    }
-    video.scrollTop = gesture.top + delta;
-  });
-  const end = (event) => { if (gesture?.id === event.pointerId) gesture = undefined; };
-  video.addEventListener("pointerup", end);
-  video.addEventListener("pointercancel", end);
-}
-
 export function createGameSettings(game, resetInput, onVideoChange) {
   const menu = game.querySelector("#game-menu");
   const toggle = menu.querySelector("#game-menu-toggle");
@@ -60,7 +39,7 @@ export function createGameSettings(game, resetInput, onVideoChange) {
   for (const [group, settings] of Object.entries(videoGroups)) {
     panel.querySelector(`#video-${group}`).append(...settings.map(videoSetting));
   }
-  scrollInRotatedGame(game, video);
+  bindRotatedScroll(game, video);
 
   let selected = { ...defaultVideoSettings };
   video.addEventListener("change", ({ target }) => {

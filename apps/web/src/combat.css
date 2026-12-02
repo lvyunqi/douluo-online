@@ -1,0 +1,186 @@
+#game {
+  --combat-rail-width: clamp(58px, 13vmin, 64px);
+}
+
+#combat-hud {
+  position: relative;
+  min-height: 0;
+  margin-top: clamp(3px, 1.4vmin, 12px);
+  container-type: size;
+  pointer-events: none;
+}
+
+#game:has(#combat-toggle[aria-expanded="true"]) #action-wheel {
+  right: max(var(--action-right), calc(var(--hud-right) + var(--hud-inset) + var(--minimap-size) / 2 + var(--combat-rail-width) / 2 + 23px));
+}
+
+@media (max-height: 460px), (orientation: portrait) and (pointer: coarse) {
+  #right-hud:has(#combat-toggle[aria-expanded="true"]) #flight-gauge {
+    grid-area: 2 / 1;
+    justify-self: end;
+    align-self: center;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+}
+
+#game:has(:is(#game-atlas, #game-settings):not([hidden])) #combat-hud {
+  visibility: hidden;
+}
+
+#combat-toggle,
+#combat-actions {
+  position: absolute;
+}
+
+#combat-toggle {
+  right: calc((var(--minimap-size) + var(--combat-rail-width)) / 2 + 6px);
+  bottom: 0;
+  width: 44px;
+  opacity: .85;
+}
+
+#combat-actions:not([hidden]) {
+  --attack-size: clamp(48px, 14vmin, 68px);
+  --slot-height: clamp(32px, calc((100cqh - var(--attack-size) - 2px) / 3), 44px);
+  inset-block: 0;
+  right: calc((var(--minimap-size) - var(--combat-rail-width)) / 2);
+  width: var(--combat-rail-width);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: combat-reveal 220ms cubic-bezier(.2, .65, .25, 1) both;
+}
+
+#combat-overflow {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+  max-height: calc(3 * var(--slot-height));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #fffdf497 transparent;
+  scrollbar-gutter: stable both-edges;
+  scroll-snap-type: y proximity;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+
+#combat-overflow::-webkit-scrollbar { width: 3px; }
+#combat-overflow::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background-color: #fffdf497;
+}
+#game.landscape-fallback #combat-overflow {
+  touch-action: none;
+  scroll-snap-type: none;
+}
+
+.combat-skills {
+  display: grid;
+  justify-items: center;
+}
+
+.combat-skills .combat-skill {
+  width: min(100%, 52px);
+  height: var(--slot-height);
+  aspect-ratio: auto;
+  scroll-snap-align: start;
+}
+
+.combat-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--hud-text);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.combat-button svg {
+  width: 19px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1.5px #152532ad);
+  opacity: .88;
+  pointer-events: none;
+}
+
+.combat-button:focus-visible {
+  outline: 2px solid var(--hud-text);
+  outline-offset: -2px;
+}
+
+.combat-button:disabled {
+  opacity: .48;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .combat-button:hover svg {
+    opacity: 1;
+  }
+}
+
+.combat-button:active svg {
+  opacity: 1;
+}
+
+.combat-skill svg {
+  width: clamp(18px, 4.8vmin, 22px);
+}
+
+.combat-skill span {
+  position: absolute;
+  left: calc(50% + 9px);
+  top: calc(50% + 3px);
+  font: 500 11px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px #17242c;
+  pointer-events: none;
+}
+
+#combat-attack {
+  flex: 0 0 var(--attack-size);
+  width: var(--attack-size);
+  margin-top: auto;
+}
+
+#combat-attack svg {
+  width: clamp(24px, 6.2vmin, 30px);
+  opacity: .96;
+  stroke-width: 1.7;
+}
+
+.combat-mode-light {
+  position: absolute;
+  bottom: 15%;
+  width: 3px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #e0faff;
+  box-shadow: 0 1px 3px #121212a0;
+  opacity: 0;
+}
+
+#combat-toggle[aria-expanded="true"] .combat-mode-light { opacity: 1; }
+
+@keyframes combat-reveal {
+  from { opacity: .5; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #combat-actions:not([hidden]) { animation: none; }
+}
