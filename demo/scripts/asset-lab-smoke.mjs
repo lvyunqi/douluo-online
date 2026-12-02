@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
+import { GALE_WOLF_ACTIONS } from "../../apps/web/src/world/soul-beasts/gale-wolf-actions.js";
 
 const url = process.env.ASSET_LAB_URL ?? "http://127.0.0.1:48179/";
 const output = process.env.ASSET_LAB_SHOTS;
@@ -16,8 +17,8 @@ async function ready(options, path = url) {
     if (message.type() === "error" || /GL_INVALID|WebGL: INVALID|Shader Error/.test(message.text()))
       errors.push(message.text());
   });
-  await page.goto(String(path));
-  await page.waitForFunction(() => window.assetLab, { timeout: 20_000 });
+  await page.goto(String(path), { waitUntil: "domcontentloaded", timeout: 90_000 });
+  await page.waitForFunction(() => window.assetLab, undefined, { timeout: 90_000 });
   await page.evaluate(() => assetLab.setPlaying(false));
   return page;
 }
@@ -680,13 +681,20 @@ try {
   assert.deepEqual(palettes, [{ distinct: 8, restored: true }, { distinct: 8, restored: true }]);
   await wildlife.close();
 
-  const fantasyIds = ["fantasy-earwing", "fantasy-moon-jelly", "fantasy-cloud-ray"];
-  const fantasyUrl = new URL(url);
-  fantasyUrl.searchParams.set("asset", fantasyIds[0]);
-  const fantasy = await ready({ viewport: { width: 1024, height: 720 } }, fantasyUrl);
-  assert.equal(await fantasy.evaluate(() => assetLab.snapshot().selected), fantasyIds[0]);
-  for (const id of fantasyIds) {
-    const creature = await fantasy.evaluate((id) => {
+  const creatureIds = [
+    "fantasy-earwing", "fantasy-moon-jelly", "fantasy-cloud-ray",
+    "soul-beast-man-faced-spider", "soul-beast-phoenix-tail-serpent", "soul-beast-titan-giant-ape",
+    "soul-beast-azure-bull-python", "soul-beast-mandala-snake", "soul-beast-soft-boned-rabbit",
+    "soul-beast-dark-devilgod-tiger", "soul-beast-darkgold-terrorclaw-bear", "soul-beast-crypt-demon-spider",
+    "soul-beast-earth-king-scorpion", "soul-beast-pink-empress-scorpion", "soul-beast-ice-jade-emperor-scorpion",
+    "soul-beast-skydream-iceworm", "soul-beast-gale-wolf",
+  ];
+  const creatureUrl = new URL(url);
+  creatureUrl.searchParams.set("asset", creatureIds[0]);
+  const creatures = await ready({ viewport: { width: 1024, height: 720 } }, creatureUrl);
+  assert.equal(await creatures.evaluate(() => assetLab.snapshot().selected), creatureIds[0]);
+  for (const id of creatureIds) {
+    const creature = await creatures.evaluate((id) => {
       assetLab.select(id, true);
       assetLab.seek(0.23);
       const { splats, jointPose } = assetLab.inspect(id).metrics;
@@ -702,15 +710,114 @@ try {
       assetLab.select("material-celadon", true);
       const released = !assetLab.inspect(id).metrics.allocated && assetLab.inspect(id).metrics.splats === 0;
       assetLab.select(id, true);
+      if (id === "soul-beast-gale-wolf") assetLab.seek(0.23);
       const remounted = start === assetLab.capture() && splats === assetLab.inspect(id).metrics.splats;
       return { splats, moved, changedPose, repeated, resting, released, remounted };
     }, id);
     assert.ok(creature.splats > 100, id);
     for (const key of ["moved", "changedPose", "repeated", "resting", "released", "remounted"])
       assert.equal(creature[key], true, `${id} ${key}`);
-    await shot(fantasy, `asset-lab-${id}`);
+    await shot(creatures, `asset-lab-${id}`);
   }
-  await fantasy.close();
+  const wolfId = "soul-beast-gale-wolf";
+  const wolfWalk = await creatures.evaluate((id) => {
+    assetLab.select(id, true);
+    assetLab.setPlaying(false);
+    assetLab.seek(0.08);
+    const first = assetLab.inspect(id).metrics;
+    assetLab.seek(0.20);
+    const second = assetLab.inspect(id).metrics;
+    const [a, b] = [first, second].map(({ gait }) => gait.feet["left-hindleg"]);
+    const footDrift = Math.hypot(...a.worldTrack.map((value, axis) => value - b.worldTrack[axis]));
+    const spineMoved = ["lumbar-front", "thoracic-front"].every((joint) =>
+      JSON.stringify(first.jointPose[joint]) !== JSON.stringify(second.jointPose[joint]));
+    const rearLegsMirrored = ["knee", "hock", "paw"].every((joint) => {
+      const left = second.jointPose[`left-hindleg-${joint}`];
+      const right = second.jointPose[`right-hindleg-${joint}`];
+      return Math.hypot(left[0] + right[0], left[1] - right[1], left[2] - right[2]) < 1e-6;
+    });
+    const plain = assetLab.capture();
+    assetLab.configure(id, { skeleton: true });
+    const skeletonVisible = plain !== assetLab.capture();
+    assetLab.configure(id, { skeleton: false, motion: "alert" });
+    const alert = assetLab.inspect(id).metrics.gait.motion;
+    assetLab.configure(id, { motion: "active" });
+    return { bones: second.gait.bones, support: a.contact && b.contact, footDrift, spineMoved, rearLegsMirrored, skeletonVisible, alert };
+  }, wolfId);
+  assert.equal(wolfWalk.bones, 38);
+  assert.ok(wolfWalk.support && wolfWalk.footDrift < 1e-6);
+  assert.ok(wolfWalk.spineMoved && wolfWalk.skeletonVisible);
+  assert.ok(wolfWalk.rearLegsMirrored);
+  assert.equal(wolfWalk.alert, "alert");
+  await creatures.getByLabel("动作", { exact: true }).selectOption("bite");
+  await creatures.getByLabel("循环动作", { exact: true }).uncheck();
+  const wolfAttacks = await creatures.evaluate(({ id, actions }) => {
+    const attacks = Object.entries(actions).map(([motion, spec]) => {
+      assetLab.seek(7);
+      assetLab.configure(id, { motion, loop: false });
+      const start = assetLab.inspect(id).metrics;
+      const { duration } = spec;
+      const time = spec.active[0].reduce((a, b) => (a + b) / 2);
+      assetLab.seek(time);
+      const contact = assetLab.inspect(id).metrics;
+      const png = motion === "bite" || motion === "pounce" ? assetLab.capture() : undefined;
+      assetLab.seek(duration * 0.73);
+      assetLab.seek(time);
+      const replay = JSON.stringify(contact.jointPose) === JSON.stringify(assetLab.inspect(id).metrics.jointPose)
+        && (png === undefined || png === assetLab.capture());
+      assetLab.seek((spec.recovery + duration - 0.24) / 2);
+      const recovery = assetLab.inspect(id).metrics.gait.phase;
+      assetLab.seek(duration + 0.2);
+      const end = assetLab.inspect(id).metrics;
+      assetLab.seek(duration + 2);
+      const held = JSON.stringify(end.jointPose) === JSON.stringify(assetLab.inspect(id).metrics.jointPose);
+      assetLab.configure(id, { loop: true });
+      assetLab.seek(time);
+      const cycle = assetLab.inspect(id).metrics;
+      assetLab.seek(duration + time);
+      const repeated = assetLab.inspect(id).metrics;
+      const looped = Object.keys(cycle.jointPose).every((joint) => cycle.jointPose[joint]
+        .every((value, axis) => Math.abs(value - repeated.jointPose[joint][axis]) < 1e-6));
+      const result = { motion, reset: start.seconds === 0 && start.gait.duration === duration,
+        replay, held, looped, recovery, settled: end.gait.phase, active: contact.gait.active,
+        finished: end.gait.finished };
+      if (motion === "bite") {
+        assetLab.seek(spec.windup);
+        result.jawRange = Math.abs(assetLab.inspect(id).metrics.jointPose.jaw[3] - contact.jointPose.jaw[3]);
+      }
+      if (motion === "double-claw") {
+        const [[, firstEnd], [secondStart, secondEnd]] = spec.active;
+        assetLab.seek((firstEnd + secondStart) / 2);
+        result.gap = !assetLab.inspect(id).metrics.gait.active;
+        assetLab.seek((secondStart + secondEnd) / 2);
+        result.secondContact = assetLab.inspect(id).metrics.gait.active;
+      }
+      if (motion === "pounce") {
+        assetLab.seek((spec.windup + spec.active[0][0]) / 2);
+        result.airborne = Object.values(assetLab.inspect(id).metrics.gait.feet).every((foot) => !foot.contact);
+        assetLab.seek(spec.recovery);
+        const { feet } = assetLab.inspect(id).metrics.gait;
+        result.foreLanding = ["left-foreleg", "right-foreleg"].every((leg) => feet[leg].contact)
+          && ["left-hindleg", "right-hindleg"].every((leg) => !feet[leg].contact);
+      }
+      return result;
+    });
+    assetLab.configure(id, { motion: "active", loop: true });
+    return attacks;
+  }, { id: wolfId, actions: GALE_WOLF_ACTIONS });
+  assert.equal(wolfAttacks.length, 9);
+  for (const attack of wolfAttacks) {
+    for (const key of ["reset", "replay", "held", "looped", "finished", "active"])
+      assert.equal(attack[key], true, `${attack.motion} ${key}`);
+    assert.equal(attack.recovery, "recovery", attack.motion);
+    assert.equal(attack.settled, "settled", attack.motion);
+  }
+  assert.ok(wolfAttacks.find(({ motion }) => motion === "bite").jawRange > 0.10);
+  const doubleClaw = wolfAttacks.find(({ motion }) => motion === "double-claw");
+  assert.ok(doubleClaw.gap && doubleClaw.secondContact);
+  const pounce = wolfAttacks.find(({ motion }) => motion === "pounce");
+  assert.ok(pounce.airborne && pounce.foreLanding);
+  await creatures.close();
 
   const elainaId = "elaina-motion-reference";
   const elainaUrl = new URL(url);

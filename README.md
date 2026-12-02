@@ -8,6 +8,7 @@
 - [单人试玩源码与启动方法](demo/README.md) · 资产实验室（`/asset-lab/`）
 - [WorldForge 引擎](https://github.com/lvyunqi/WorldForge) · [图像生成](docs/image-generation.md)
 - [伊蕾娜飞控研究 · 操纵、尾迹与碰撞](docs/engine/elaina-flight.md) · [高斯轮廓光与残影特效备忘](docs/engine/gaussian-avatar-effects.md)
+- [原著魂兽 · 高斯模型与资产实验室](docs/engine/soul-beasts.md) · [疾风狼设计稿](docs/魂兽文案/疾风狼.md)
 - [正式地图飞行 · 键鼠、触屏和展台](docs/engine/world-flight.md)
 - [联机服务 · 多节点部署教程](docs/world-cluster.md)
 

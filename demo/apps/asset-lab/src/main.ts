@@ -5,6 +5,7 @@ import { Gallery } from "./gallery";
 import { isWardrobeExhibit } from "./avatar";
 import { elainaReference } from "./reference-motion";
 import { createSoulRingSeed, createSoulRingSeeds, readSoulRingSeeds, soulRingId, soulRingSeedFields } from "./soul-ring-exhibit";
+import { soulSkillId } from "./soul-skills";
 import { hairAtlas, outfitAtlas, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import type { RuntimeLab } from "./runtime";
 import type { FlightLab } from "./flight-lab";
@@ -23,6 +24,7 @@ const notice = byId("notice"), diagnostics = byId("performance");
 const timeline = byId<HTMLInputElement>("timeline");
 const details = byId<HTMLDetailsElement>("details"), metrics = byId("metrics");
 const assets = new Map(catalog.map((asset) => [asset.id, asset]));
+const galeWolfId = "soul-beast-gale-wolf";
 const frames = new FrameSamples();
 const parameters = new URLSearchParams(location.search);
 const initial = parameters.get("asset") ?? "";
@@ -404,12 +406,20 @@ function select(id: string, focus = false) {
     row.setAttribute("aria-current", String(row.dataset.id === id));
   if (view === "gallery") {
     renderInspector();
-    if (id === soulRingId) seek(0);
+    if (id === soulRingId || id === galeWolfId || id === soulSkillId) seek(0);
   }
 }
 
 function configure(id: string, patch: Values, materialOnly = false) {
-  gallery.configure(id, patch, seconds, playing, materialOnly);
+  const wolfSkillChanged = view === "gallery" && id === selected && id === galeWolfId &&
+    Object.hasOwn(patch, "soulSkill") && patch.soulSkill !== gallery.info(id).values.soulSkill;
+  const restart = view === "gallery" && id === selected && (
+    (id === galeWolfId && (Object.hasOwn(patch, "motion") || wolfSkillChanged)) ||
+    (id === soulSkillId && (Object.hasOwn(patch, "skill") || Object.hasOwn(patch, "seed")))
+  );
+  gallery.configure(id, patch, restart ? 0 : seconds, playing, materialOnly);
+  if (wolfSkillChanged) gallery.focus(id);
+  if (restart) seek(0);
   const result = gallery.info(id);
   if (view === "gallery" && id === selected)
     for (const [key, value] of Object.entries(result.values)) bindings.get(key)?.(value);
