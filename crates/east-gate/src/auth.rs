@@ -1,15 +1,25 @@
-use super::{profile, store::{credential_digest, Store}};
-use argon2::{password_hash::{PasswordHash, SaltString}, Argon2, PasswordHasher, PasswordVerifier};
+use super::{
+    profile,
+    store::{credential_digest, Store},
+};
+use argon2::{
+    password_hash::{PasswordHash, SaltString},
+    Argon2, PasswordHasher, PasswordVerifier,
+};
 use axum::{
     extract::{DefaultBodyLimit, State},
     http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
     response::{IntoResponse, Response},
-    routing::{get, post}, Json, Router,
+    routing::{get, post},
+    Json, Router,
 };
 use rand::random;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
-use tokio::{sync::Semaphore, time::{interval, timeout, MissedTickBehavior}};
+use tokio::{
+    sync::Semaphore,
+    time::{interval, timeout, MissedTickBehavior},
+};
 use tokio_postgres::{error::SqlState, Client};
 use unicode_normalization::UnicodeNormalization;
 
@@ -36,7 +46,11 @@ const BAD_INPUT: Failure = Failure(StatusCode::BAD_REQUEST, "请检查输入格�
 
 impl From<tokio_postgres::Error> for Failure {
     fn from(error: tokio_postgres::Error) -> Self {
-        if error.code() == Some(&SqlState::UNIQUE_VIOLATION) { CONFLICT } else { UNAVAILABLE }
+        if error.code() == Some(&SqlState::UNIQUE_VIOLATION) {
+            CONFLICT
+        } else {
+            UNAVAILABLE
+        }
     }
 }
 
@@ -47,10 +61,15 @@ impl IntoResponse for Failure {
 }
 
 #[derive(Serialize)]
-struct ErrorBody { error: &'static str }
+struct ErrorBody {
+    error: &'static str,
+}
 
 pub(crate) fn router(db: Arc<Store>) -> Router {
-    let state = Auth { db, hashes: Arc::new(Semaphore::new(4)) };
+    let state = Auth {
+        db,
+        hashes: Arc::new(Semaphore::new(4)),
+    };
     let cleanup = state.clone();
     tokio::spawn(async move {
         // Stagger initial schema access against the world coordinator.
@@ -80,16 +99,22 @@ pub(crate) fn router(db: Arc<Store>) -> Router {
         .route("/api/v1/characters/claim-guest", post(claim_guest))
         .route("/api/v1/characters/play-ticket", post(issue_ticket))
         .layer(DefaultBodyLimit::max(4096))
-        .layer(axum::middleware::map_response(|mut response: Response| async move {
-            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            response
-        }))
+        .layer(axum::middleware::map_response(
+            |mut response: Response| async move {
+                response
+                    .headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                response
+            },
+        ))
         .with_state(state)
 }
 
 impl Auth {
     async fn connection(&self) -> Result<Arc<Client>, Failure> {
-        timeout(DB_TIMEOUT, self.db.connection()).await.map_err(|_| UNAVAILABLE)?
+        timeout(DB_TIMEOUT, self.db.connection())
+            .await
+            .map_err(|_| UNAVAILABLE)?
             .map_err(|_| UNAVAILABLE)
     }
 
@@ -105,30 +130,48 @@ impl Auth {
     }
 
     async fn hash(&self, password: String, verify: Option<String>) -> Result<String, Failure> {
-        let permit = self.hashes.clone().try_acquire_owned().map_err(|_| LOCKED)?;
+        let permit = self
+            .hashes
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| LOCKED)?;
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
             if let Some(phc) = verify {
                 let parsed = PasswordHash::new(&phc).map_err(|_| UNAVAILABLE)?;
-                Argon2::default().verify_password(password.as_bytes(), &parsed).map_err(|_| INVALID)?;
+                Argon2::default()
+                    .verify_password(password.as_bytes(), &parsed)
+                    .map_err(|_| INVALID)?;
                 return Ok(phc);
             }
             let salt = SaltString::encode_b64(&random::<[u8; 16]>()).map_err(|_| UNAVAILABLE)?;
-            Argon2::default().hash_password(password.as_bytes(), &salt)
-                .map(|hash| hash.to_string()).map_err(|_| UNAVAILABLE)
-        }).await.map_err(|_| UNAVAILABLE)?
+            Argon2::default()
+                .hash_password(password.as_bytes(), &salt)
+                .map(|hash| hash.to_string())
+                .map_err(|_| UNAVAILABLE)
+        })
+        .await
+        .map_err(|_| UNAVAILABLE)?
     }
 }
 
 fn trusted(headers: &HeaderMap) -> Result<(), Failure> {
-    if headers.get("x-douluo-request").is_none_or(|v| v != "1") { return Err(FORBIDDEN); }
-    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok())
+    if headers.get("x-douluo-request").is_none_or(|v| v != "1") {
+        return Err(FORBIDDEN);
+    }
+    let origin = headers
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<Uri>().ok());
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
     if origin.as_ref().is_some_and(|origin| {
-        matches!(origin.scheme_str(), Some("https" | "http")) && host.is_some()
+        matches!(origin.scheme_str(), Some("https" | "http"))
+            && host.is_some()
             && origin.authority().map(|a| a.as_str()) == host
-    }) && headers.get("sec-fetch-site").is_none_or(|v| v == "same-origin") {
+    }) && headers
+        .get("sec-fetch-site")
+        .is_none_or(|v| v == "same-origin")
+    {
         Ok(())
     } else {
         Err(FORBIDDEN)
@@ -136,10 +179,12 @@ fn trusted(headers: &HeaderMap) -> Result<(), Failure> {
 }
 
 fn decode(hex: &str) -> Option<[u8; 32]> {
-    if hex.len() != 64 || !hex.is_ascii() { return None; }
+    if hex.len() != 64 || !hex.is_ascii() {
+        return None;
+    }
     let mut output = [0; 32];
     for (i, value) in output.iter_mut().enumerate() {
-        *value = u8::from_str_radix(&hex[i*2..i*2+2], 16).ok()?;
+        *value = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()?;
     }
     Some(output)
 }
@@ -148,46 +193,70 @@ fn secret() -> (String, [u8; 32]) {
     use std::fmt::Write;
     let raw = random::<[u8; 32]>();
     let mut hex = String::with_capacity(64);
-    for byte in &raw { let _ = write!(hex, "{byte:02x}"); }
+    for byte in &raw {
+        let _ = write!(hex, "{byte:02x}");
+    }
     (hex, credential_digest(&raw))
 }
 
 fn cookie(headers: &HeaderMap) -> Option<[u8; 32]> {
-    let raw = headers.get(header::COOKIE)?.to_str().ok()?.split(';')
+    let raw = headers
+        .get(header::COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
         .find_map(|part| part.trim().strip_prefix("__Host-douluo="))?;
     decode(raw).map(|token| credential_digest(&token))
 }
 
 fn session_cookie(raw: &str, ttl: u32) -> HeaderValue {
-    HeaderValue::from_str(&format!("{COOKIE}={raw}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age={ttl}"))
-        .expect("cookie is generated from hexadecimal bytes")
+    HeaderValue::from_str(&format!(
+        "{COOKIE}={raw}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age={ttl}"
+    ))
+    .expect("cookie is generated from hexadecimal bytes")
 }
 
 #[derive(Deserialize)]
-struct Credentials { login: String, password: String }
+struct Credentials {
+    login: String,
+    password: String,
+}
 
 fn login_key(input: &str) -> Result<String, Failure> {
-    if !(4..=32).contains(&input.len()) || !input.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+    if !(4..=32).contains(&input.len())
+        || !input
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    {
         return Err(BAD_INPUT);
     }
     Ok(input.to_ascii_lowercase())
 }
 
 fn password_valid(password: &str) -> Result<(), Failure> {
-    (15..=128).contains(&password.chars().count()).then_some(()).ok_or(BAD_INPUT)
+    (15..=128)
+        .contains(&password.chars().count())
+        .then_some(())
+        .ok_or(BAD_INPUT)
 }
 
 async fn session(db: &Client, headers: &HeaderMap) -> Result<(i64, [u8; 32]), Failure> {
     let digest = cookie(headers).ok_or(LOGIN)?;
-    let row = db.query_opt(
-        "SELECT account_id FROM east_gate_active_session WHERE digest=$1",
-        &[&digest.as_slice()],
-    ).await?.ok_or(LOGIN)?;
+    let row = db
+        .query_opt(
+            "SELECT account_id FROM east_gate_active_session WHERE digest=$1",
+            &[&digest.as_slice()],
+        )
+        .await?
+        .ok_or(LOGIN)?;
     Ok((row.get(0), digest))
 }
 
 async fn new_session(
-    db: &Client, account: i64, phc: &str, headers: &HeaderMap,
+    db: &Client,
+    account: i64,
+    phc: &str,
+    headers: &HeaderMap,
 ) -> Result<Response, Failure> {
     let (raw, digest) = secret();
     let old = cookie(headers).map(|v| v.to_vec());
@@ -199,8 +268,14 @@ async fn new_session(
          SELECT $3,id,now()+interval '30 days',auth_version FROM active",
         &[&account, &phc, &digest.as_slice(), &old],
     ).await?;
-    if changed == 0 { return Err(INVALID); }
-    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, session_cookie(&raw, 2592000))]).into_response())
+    if changed == 0 {
+        return Err(INVALID);
+    }
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, session_cookie(&raw, 2592000))],
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]
@@ -210,7 +285,11 @@ struct Registration {
     claim: Option<Claim>,
 }
 
-async fn register(State(auth): State<Auth>, headers: HeaderMap, Json(input): Json<Registration>) -> Result<Response, Failure> {
+async fn register(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(input): Json<Registration>,
+) -> Result<Response, Failure> {
     trusted(&headers)?;
     let key = login_key(&input.credentials.login)?;
     password_valid(&input.credentials.password)?;
@@ -244,18 +323,35 @@ async fn register(State(auth): State<Auth>, headers: HeaderMap, Json(input): Jso
          SELECT $3,id,now()+interval '30 days',auth_version FROM created",
         &[&key, &phc, &digest.as_slice(), &guest, &name, &old],
     ).await?;
-    if written == 0 { return Err(CONFLICT); }
-    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, session_cookie(&raw, 2592000))]).into_response())
+    if written == 0 {
+        return Err(CONFLICT);
+    }
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, session_cookie(&raw, 2592000))],
+    )
+        .into_response())
 }
 
-async fn login(State(auth): State<Auth>, headers: HeaderMap, Json(input): Json<Credentials>) -> Result<Response, Failure> {
+async fn login(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(input): Json<Credentials>,
+) -> Result<Response, Failure> {
     trusted(&headers)?;
     let key = login_key(&input.login).map_err(|_| INVALID)?;
     password_valid(&input.password).map_err(|_| INVALID)?;
     let db = auth.connection().await?;
     auth.charge(&db, &key, 20).await?;
-    let row = db.query_opt("SELECT id,password_phc FROM east_gate_account WHERE login_key=$1", &[&key]).await?;
-    let phc = row.as_ref().map_or_else(|| DUMMY_HASH.to_owned(), |row| row.get::<_, String>(1));
+    let row = db
+        .query_opt(
+            "SELECT id,password_phc FROM east_gate_account WHERE login_key=$1",
+            &[&key],
+        )
+        .await?;
+    let phc = row
+        .as_ref()
+        .map_or_else(|| DUMMY_HASH.to_owned(), |row| row.get::<_, String>(1));
     let phc = auth.hash(input.password, Some(phc)).await?;
     let id: i64 = row.ok_or(INVALID)?.get(0);
     new_session(&db, id, &phc, &headers).await
@@ -264,55 +360,103 @@ async fn login(State(auth): State<Auth>, headers: HeaderMap, Json(input): Json<C
 async fn logout(State(auth): State<Auth>, headers: HeaderMap) -> Result<Response, Failure> {
     trusted(&headers)?;
     if let Some(digest) = cookie(&headers) {
-        auth.connection().await?.execute("DELETE FROM east_gate_session WHERE digest=$1", &[&digest.as_slice()]).await?;
+        auth.connection()
+            .await?
+            .execute(
+                "DELETE FROM east_gate_session WHERE digest=$1",
+                &[&digest.as_slice()],
+            )
+            .await?;
     }
-    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, session_cookie("", 0))]).into_response())
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, session_cookie("", 0))],
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]
-struct Password { password: String }
+struct Password {
+    password: String,
+}
 
 #[derive(Serialize)]
-struct SecretBody { secret: String }
+struct SecretBody {
+    secret: String,
+}
 
-async fn recovery_code(State(auth): State<Auth>, headers: HeaderMap, Json(input): Json<Password>) -> Result<Json<SecretBody>, Failure> {
+async fn recovery_code(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(input): Json<Password>,
+) -> Result<Json<SecretBody>, Failure> {
     trusted(&headers)?;
     password_valid(&input.password)?;
     let db = auth.connection().await?;
     let (account, session_digest) = session(&db, &headers).await?;
-    auth.charge(&db, &format!("!recovery:{account}"), 10).await?;
-    let row = db.query_one("SELECT password_phc FROM east_gate_account WHERE id=$1", &[&account]).await?;
+    auth.charge(&db, &format!("!recovery:{account}"), 10)
+        .await?;
+    let row = db
+        .query_one(
+            "SELECT password_phc FROM east_gate_account WHERE id=$1",
+            &[&account],
+        )
+        .await?;
     let phc = auth.hash(input.password, Some(row.get(0))).await?;
     let (raw, digest) = secret();
-    let written = db.execute(
-        "WITH owner AS (
+    let written = db
+        .execute(
+            "WITH owner AS (
             SELECT id FROM east_gate_account WHERE id=$1 AND password_phc=$2 FOR SHARE
          ), active AS (
             SELECT account_id FROM east_gate_active_session
             WHERE account_id IN (SELECT id FROM owner) AND digest=$3 FOR SHARE
          ) INSERT INTO east_gate_recovery_code SELECT $4,account_id FROM active
          ON CONFLICT(account_id) DO UPDATE SET digest=EXCLUDED.digest",
-        &[&account, &phc, &session_digest.as_slice(), &digest.as_slice()],
-    ).await?;
-    if written == 0 { return Err(INVALID); }
+            &[
+                &account,
+                &phc,
+                &session_digest.as_slice(),
+                &digest.as_slice(),
+            ],
+        )
+        .await?;
+    if written == 0 {
+        return Err(INVALID);
+    }
     Ok(Json(SecretBody { secret: raw }))
 }
 
 #[derive(Deserialize)]
-struct Reset { login: String, code: String, password: String }
+struct Reset {
+    login: String,
+    code: String,
+    password: String,
+}
 
-async fn reset_password(State(auth): State<Auth>, headers: HeaderMap, Json(input): Json<Reset>) -> Result<StatusCode, Failure> {
+async fn reset_password(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(input): Json<Reset>,
+) -> Result<StatusCode, Failure> {
     trusted(&headers)?;
     let key = login_key(&input.login)?;
     password_valid(&input.password)?;
-    let digest = decode(&input.code).map(|raw| credential_digest(&raw)).ok_or(INVALID)?;
+    let digest = decode(&input.code)
+        .map(|raw| credential_digest(&raw))
+        .ok_or(INVALID)?;
     let db = auth.connection().await?;
     auth.charge(&db, &format!("!reset:{key}"), 10).await?;
-    let eligible = db.query_opt(
-        "SELECT 1 FROM east_gate_recovery_code r JOIN east_gate_account a ON a.id=r.account_id
-         WHERE r.digest=$1 AND a.login_key=$2", &[&digest.as_slice(), &key],
-    ).await?;
-    if eligible.is_none() { return Err(INVALID); }
+    let eligible = db
+        .query_opt(
+            "SELECT 1 FROM east_gate_recovery_code r JOIN east_gate_account a ON a.id=r.account_id
+         WHERE r.digest=$1 AND a.login_key=$2",
+            &[&digest.as_slice(), &key],
+        )
+        .await?;
+    if eligible.is_none() {
+        return Err(INVALID);
+    }
     let phc = auth.hash(input.password, None).await?;
     let changed = db.execute(
         "WITH owner AS (
@@ -324,7 +468,9 @@ async fn reset_password(State(auth): State<Auth>, headers: HeaderMap, Json(input
            WHERE id IN (SELECT account_id FROM consumed)",
         &[&key, &digest.as_slice(), &phc],
     ).await?;
-    if changed == 0 { return Err(INVALID); }
+    if changed == 0 {
+        return Err(INVALID);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -341,7 +487,9 @@ struct Character {
 }
 
 #[derive(Serialize)]
-struct Me { character: Option<Character> }
+struct Me {
+    character: Option<Character>,
+}
 
 async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Failure> {
     let db = auth.connection().await?;
@@ -357,20 +505,36 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<Me>, Fa
         let points: Vec<i16> = row.get(6);
         let points = points.try_into().map_err(|_| UNAVAILABLE)?;
         let level: Option<i16> = row.get(2);
-        let totals = db.query(
-            "SELECT element,SUM(damage_bps),SUM(resistance_bps)
+        let totals = db
+            .query(
+                "SELECT element,SUM(damage_bps),SUM(resistance_bps)
              FROM east_gate_element_modifier WHERE player_id=$1 GROUP BY element",
-            &[&id],
-        ).await?.into_iter().map(|row| (row.get(0), row.get(1), row.get(2))).collect::<Vec<_>>();
-        Some(Character { id, name: row.get(1), level, xp_into_level: row.get(3), revision: row.get(4),
-            rules_version: row.get(5), stats: level.map(|level| profile::derive(level, points)),
-            elements: profile::elements(&totals) })
-    } else { None };
+                &[&id],
+            )
+            .await?
+            .into_iter()
+            .map(|row| (row.get(0), row.get(1), row.get(2)))
+            .collect::<Vec<_>>();
+        Some(Character {
+            id,
+            name: row.get(1),
+            level,
+            xp_into_level: row.get(3),
+            revision: row.get(4),
+            rules_version: row.get(5),
+            stats: level.map(|level| profile::derive(level, points)),
+            elements: profile::elements(&totals),
+        })
+    } else {
+        None
+    };
     Ok(Json(Me { character }))
 }
 
 #[derive(Deserialize)]
-struct Name { name: String }
+struct Name {
+    name: String,
+}
 
 fn display_name(input: &str) -> Result<String, Failure> {
     let name: String = input.trim().nfc().collect();
@@ -380,16 +544,22 @@ fn display_name(input: &str) -> Result<String, Failure> {
 }
 
 #[derive(Serialize)]
-struct CharacterId { id: i32 }
+struct CharacterId {
+    id: i32,
+}
 
-async fn create_character(State(auth): State<Auth>, headers: HeaderMap, Json(input): Json<Name>) -> Result<Json<CharacterId>, Failure> {
+async fn create_character(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(input): Json<Name>,
+) -> Result<Json<CharacterId>, Failure> {
     trusted(&headers)?;
     let name = display_name(&input.name)?;
     let db = auth.connection().await?;
     let (_, session_digest) = session(&db, &headers).await?;
     for _ in 0..10 {
         let id = rand::random_range(10_000_000_i32..100_000_000);
-        let spawn = (id%7-3)*130;
+        let spawn = (id % 7 - 3) * 130;
         let (_, digest) = secret();
         let row = db.query_opt(
             "WITH active AS MATERIALIZED (
@@ -403,18 +573,29 @@ async fn create_character(State(auth): State<Auth>, headers: HeaderMap, Json(inp
              ) SELECT (SELECT player_id FROM growth) FROM active",
             &[&id, &digest.as_slice(), &spawn, &name, &session_digest.as_slice()],
         ).await?;
-        if let Some(id) = row.ok_or(LOGIN)?.get(0) { return Ok(Json(CharacterId { id })); }
+        if let Some(id) = row.ok_or(LOGIN)?.get(0) {
+            return Ok(Json(CharacterId { id }));
+        }
     }
     Err(UNAVAILABLE)
 }
 
 #[derive(Deserialize)]
-struct Claim { credential: String, name: String }
+struct Claim {
+    credential: String,
+    name: String,
+}
 
-async fn claim_guest(State(auth): State<Auth>, headers: HeaderMap, Json(input): Json<Claim>) -> Result<Json<CharacterId>, Failure> {
+async fn claim_guest(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(input): Json<Claim>,
+) -> Result<Json<CharacterId>, Failure> {
     trusted(&headers)?;
     let name = display_name(&input.name)?;
-    let digest = decode(&input.credential).map(|raw| credential_digest(&raw)).ok_or(BAD_INPUT)?;
+    let digest = decode(&input.credential)
+        .map(|raw| credential_digest(&raw))
+        .ok_or(BAD_INPUT)?;
     let db = auth.connection().await?;
     let (_, session_digest) = session(&db, &headers).await?;
     let row = db.query_opt(
@@ -433,21 +614,28 @@ async fn claim_guest(State(auth): State<Auth>, headers: HeaderMap, Json(input): 
     Ok(Json(CharacterId { id: row.get(0) }))
 }
 
-async fn issue_ticket(State(auth): State<Auth>, headers: HeaderMap) -> Result<Json<SecretBody>, Failure> {
+async fn issue_ticket(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+) -> Result<Json<SecretBody>, Failure> {
     trusted(&headers)?;
     let db = auth.connection().await?;
     let (account, session_digest) = session(&db, &headers).await?;
     auth.charge(&db, &format!("!ticket:{account}"), 120).await?;
     let (raw, digest) = secret();
-    let written = db.execute(
-        "WITH active AS (
+    let written = db
+        .execute(
+            "WITH active AS (
             SELECT digest,account_id FROM east_gate_active_session WHERE digest=$1 FOR SHARE
          )
          INSERT INTO east_gate_play_ticket
           SELECT $2,active.digest,p.id,now()+interval '30 seconds' FROM active
           JOIN east_gate_guest p ON p.account_id=active.account_id",
-        &[&session_digest.as_slice(), &digest.as_slice()],
-    ).await?;
-    if written == 0 { return Err(CONFLICT); }
+            &[&session_digest.as_slice(), &digest.as_slice()],
+        )
+        .await?;
+    if written == 0 {
+        return Err(CONFLICT);
+    }
     Ok(Json(SecretBody { secret: raw }))
 }

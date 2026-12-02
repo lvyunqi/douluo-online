@@ -207,7 +207,11 @@ impl Node {
     }
 }
 
-pub(crate) fn routers(config: Config, map: Arc<WorldMap>, db: Arc<store::Store>) -> (Router, Router) {
+pub(crate) fn routers(
+    config: Config,
+    map: Arc<WorldMap>,
+    db: Arc<store::Store>,
+) -> (Router, Router) {
     let (leader, _) = watch::channel(None);
     let node = Arc::new(Node {
         config,

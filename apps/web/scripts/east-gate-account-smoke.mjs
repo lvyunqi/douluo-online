@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { connect, find, sockets, until } from "./east-gate-probe.mjs";
+
+const origin = process.env.DOULUO_TEST_ORIGIN ?? "http://127.0.0.1:7788";
+const wsUrl = origin.replace(/^http/, "ws") + "/alpha/play";
+const login = "test_" + randomBytes(6).toString("hex");
+const password = randomBytes(18).toString("hex");
+const newPassword = password + "new";
+const credentials = { login, password };
+
+async function api(path, status, body, cookie, requestOrigin = origin) {
+  const res = await fetch(origin + "/api/v1/" + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {
+      Origin: requestOrigin,
+      "X-Douluo-Request": "1",
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  });
+  assert.equal(res.status, status, path);
+  assert.equal(res.headers.get("cache-control"), "no-store", path);
+  return {
+    cookie: res.headers.get("set-cookie"),
+    data: res.status === 204 ? null : await res.json(),
+  };
+}
+
+async function denied(opcode, credential, reason) {
+  const ws = new WebSocket(wsUrl);
+  sockets.push(ws);
+  ws.binaryType = "arraybuffer";
+  ws.addEventListener("open", () => ws.send(Uint8Array.of(opcode, ...credential)));
+  let reply;
+  let closed = false;
+  ws.addEventListener("message", ({ data }) => { reply = [...new Uint8Array(data)]; });
+  ws.addEventListener("close", () => { closed = true; });
+  await until(() => closed, "rejected admission closes");
+  assert.deepEqual(reply, [4, reason]);
+}
+
+const playTicket = async (cookie) =>
+  Buffer.from((await api("characters/play-ticket", 200, {}, cookie)).data.secret, "hex");
+const token = (setCookie) => setCookie.split(";")[0];
+
+try {
+  await api("auth/register", 403, credentials, undefined, "https://unrelated.example");
+  await api("auth/me", 401);
+  const guest = await connect(wsUrl, 2);
+  const oldPosition = find(guest);
+  const guestSecret = guest.credential.toString("hex");
+  await api("auth/register", 409, {
+    ...credentials, claim: { name: "无效游客", credential: randomBytes(32).toString("hex") },
+  });
+  const account = await api("auth/register", 204, {
+    ...credentials, claim: { name: "水月", credential: guestSecret },
+  });
+  assert.match(account.cookie, /^__Host-douluo=[0-9a-f]{64}; Secure; HttpOnly; SameSite=Lax; Path=\//);
+  const session = token(account.cookie);
+  const { data: profile } = await api("auth/me", 200, undefined, session);
+  assert.equal(profile.character.id, guest.id);
+  assert.equal(profile.character.name, "水月");
+  assert.equal(profile.character.level, null);
+  assert.equal(profile.character.stats, null);
+  assert.deepEqual(profile.character.elements.map((row) => row.element),
+    ["metal", "wood", "water", "fire", "earth", "light", "dark", "ice", "wind"]);
+  assert.ok(profile.character.elements.every((row) => row.damage_bps === 0 && row.resistance_bps === 0));
+  await until(() => guest.closed, "binding releases old guest connection");
+  await denied(7, guest.credential, 3);
+  await api("auth/register", 409, { ...credentials, login: login.toUpperCase() });
+  await api("characters", 409, { name: "重复建角" }, session);
+
+  const { cookie: second } = await api("auth/login", 204, { login: login.toUpperCase(), password });
+  const secondSession = token(second);
+  const ticket = await playTicket(secondSession);
+  const player = await connect(wsUrl, undefined, ticket, 14);
+  assert.deepEqual(find(player), oldPosition);
+  await denied(14, ticket, 4);
+  await denied(14, await playTicket(session), 2);
+
+  const staleTicket = await playTicket(session);
+  const { data: { secret: code } } = await api("auth/recovery-code", 200, { password }, session);
+  const reset = [1, 2].map(() => fetch(origin + "/api/v1/auth/reset-password", {
+    method: "POST",
+    headers: { Origin: origin, "X-Douluo-Request": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ login, code, password: newPassword }),
+    signal: AbortSignal.timeout(8000),
+  }).then(async (res) => { await res.text(); return res.status; }));
+  assert.deepEqual((await Promise.all(reset)).sort((a, b) => a - b), [204, 401]);
+  await api("auth/me", 401, undefined, session);
+  await api("auth/me", 401, undefined, secondSession);
+  await denied(14, staleTicket, 4);
+  await until(() => player.closed, "password reset releases registered connection");
+  await api("auth/login", 401, credentials);
+  const { cookie: refreshed } = await api("auth/login", 204, { login, password: newPassword });
+  assert.equal((await api("auth/me", 200, undefined, token(refreshed))).data.character.id, guest.id);
+  const { cookie: cleared } = await api("auth/logout", 204, {}, token(refreshed));
+  assert.match(cleared, /Max-Age=0/);
+  await api("auth/me", 401, undefined, token(refreshed));
+
+  const newcomer = await api("auth/register", 204, { login: login + "_new", password });
+  await api("characters/play-ticket", 409, {}, token(newcomer.cookie));
+  const { data: character } = await api("characters", 200, { name: "新角色" }, token(newcomer.cookie));
+  assert.match(String(character.id), /^\d{8}$/);
+  assert.notEqual(character.id, guest.id);
+  console.log("Account flow verified, including binding, session revocation and nine independent elements.");
+} finally {
+  for (const socket of sockets) socket.close();
+}

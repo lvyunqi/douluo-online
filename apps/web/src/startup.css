@@ -390,6 +390,23 @@ body:has(#startup-orientation:not([hidden]), #startup-notice:not([hidden])) { ba
 #loading-enter:focus-visible span { outline: 2px solid #fff2ce; outline-offset: 4px; }
 #loading-enter:disabled { cursor: wait; }
 
+#journey-account {
+  position: absolute;
+  z-index: 3;
+  top: max(12px, calc(var(--startup-safe-top) + 6px));
+  right: max(14px, calc(var(--startup-safe-right) + 6px));
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 6px;
+  background: #192e2ae8;
+  color: #fff8da;
+  font-size: .95rem;
+  text-underline-offset: .22em;
+}
+#journey-account:focus-visible { outline: 2px solid #fff2ce; outline-offset: 3px; }
+
 #game.landscape-fallback {
   inset: 0 auto auto 0;
   width: 100dvh;

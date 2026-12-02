@@ -17,8 +17,15 @@ pub(crate) enum Element {
 
 impl Element {
     const ALL: [Self; 9] = [
-        Self::Metal, Self::Wood, Self::Water, Self::Fire, Self::Earth,
-        Self::Light, Self::Dark, Self::Ice, Self::Wind,
+        Self::Metal,
+        Self::Wood,
+        Self::Water,
+        Self::Fire,
+        Self::Earth,
+        Self::Light,
+        Self::Dark,
+        Self::Ice,
+        Self::Wind,
     ];
 }
 
@@ -31,10 +38,16 @@ pub(crate) struct ElementStat {
 
 pub(crate) fn elements(totals: &[(i16, i64, i64)]) -> [ElementStat; 9] {
     Element::ALL.map(|element| {
-        let (_, damage, resistance) = totals.iter().find(|row| row.0 == element as i16)
-            .copied().unwrap_or_default();
-        ElementStat { element, damage_bps: damage.clamp(0, 5000),
-            resistance_bps: resistance.clamp(-2500, 5000) }
+        let (_, damage, resistance) = totals
+            .iter()
+            .find(|row| row.0 == element as i16)
+            .copied()
+            .unwrap_or_default();
+        ElementStat {
+            element,
+            damage_bps: damage.clamp(0, 5000),
+            resistance_bps: resistance.clamp(-2500, 5000),
+        }
     })
 }
 
@@ -56,18 +69,17 @@ pub(crate) struct Stats {
 pub(crate) fn derive(level: i16, points: [i16; 5]) -> Stats {
     let l = i64::from(level);
     let raw = points.map(|n| 10 + i64::from(n));
-    let [str_, agi, vit, spi, wil] = raw.map(|n| {
-        n.min(100) * 40 + (n - 100).clamp(0, 200) * 24 + (n - 300).max(0) * 12
-    });
+    let [str_, agi, vit, spi, wil] =
+        raw.map(|n| n.min(100) * 40 + (n - 100).clamp(0, 200) * 24 + (n - 300).max(0) * 12);
     Stats {
         primary_eighths: raw.map(|n| n * 8),
-        max_hp_centi: (500 + 35*l)*100 + (1000*vit + 300*wil + 20)/40,
-        max_sp_centi: (100 + 3*l)*100 + (300*spi + 200*wil + 20)/40,
-        physical_attack_centi: (60 + 4*l)*100 + (100*str_ + 25*agi + 20)/40,
-        soul_attack_centi: (60 + 4*l)*100 + (100*spi + 25*wil + 20)/40,
-        physical_defense_centi: 200*l + (180*vit + 50*wil + 20)/40,
-        soul_defense_centi: 200*l + (180*wil + 50*vit + 20)/40,
-        crit_bps: (500 + (agi.min(8000)*5 + 20)/40).min(2500),
+        max_hp_centi: (500 + 35 * l) * 100 + (1000 * vit + 300 * wil + 20) / 40,
+        max_sp_centi: (100 + 3 * l) * 100 + (300 * spi + 200 * wil + 20) / 40,
+        physical_attack_centi: (60 + 4 * l) * 100 + (100 * str_ + 25 * agi + 20) / 40,
+        soul_attack_centi: (60 + 4 * l) * 100 + (100 * spi + 25 * wil + 20) / 40,
+        physical_defense_centi: 200 * l + (180 * vit + 50 * wil + 20) / 40,
+        soul_defense_centi: 200 * l + (180 * wil + 50 * vit + 20) / 40,
+        crit_bps: (500 + (agi.min(8000) * 5 + 20) / 40).min(2500),
         crit_multiplier_bps: 15000,
     }
 }

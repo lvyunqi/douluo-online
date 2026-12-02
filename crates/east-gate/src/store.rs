@@ -93,7 +93,12 @@ impl Store {
                         "SELECT 1 FROM east_gate_guest WHERE credential=$1 AND account_id IS NOT NULL",
                         &[&digest.as_slice()],
                     ).await.map_err(|_| "guest lookup")?;
-                    return Err(if claimed.is_some() { CLAIMED_GUEST } else { "world authority expired" }.into());
+                    return Err(if claimed.is_some() {
+                        CLAIMED_GUEST
+                    } else {
+                        "world authority expired"
+                    }
+                    .into());
                 }
                 Err(e) if e.code() == Some(&SqlState::UNIQUE_VIOLATION) => continue,
                 Err(_) => return Err("guest lookup".into()),
@@ -102,7 +107,11 @@ impl Store {
         Err("guest allocation".into())
     }
 
-    pub async fn redeem_ticket(&self, digest: &[u8; 32], epoch: Option<i64>) -> Result<Option<Ticket>, String> {
+    pub async fn redeem_ticket(
+        &self,
+        digest: &[u8; 32],
+        epoch: Option<i64>,
+    ) -> Result<Option<Ticket>, String> {
         let row = self.connection().await?.query_opt(
             "DELETE FROM east_gate_play_ticket t USING east_gate_active_session s,east_gate_guest p
              WHERE t.digest=$1 AND t.expires_at>clock_timestamp() AND t.session_digest=s.digest
@@ -116,18 +125,29 @@ impl Store {
         ).await.map_err(|_| "ticket redemption")?;
         row.map(|row| {
             let credential: &[u8] = row.get(2);
-            Ok(Ticket { id: row.get(0), session: row.get(1),
-                credential: credential.try_into().map_err(|_| "invalid character credential")? })
-        }).transpose()
+            Ok(Ticket {
+                id: row.get(0),
+                session: row.get(1),
+                credential: credential
+                    .try_into()
+                    .map_err(|_| "invalid character credential")?,
+            })
+        })
+        .transpose()
     }
 
     pub async fn identify_account(&self, ticket: &Ticket) -> Result<Option<Guest>, String> {
-        self.connection().await?.query_opt(
-            "SELECT p.id,p.x,p.z,p.expanded_x,p.expanded_z,p.video_settings
+        self.connection()
+            .await?
+            .query_opt(
+                "SELECT p.id,p.x,p.z,p.expanded_x,p.expanded_z,p.video_settings
              FROM east_gate_guest p JOIN east_gate_active_session s USING(account_id)
              WHERE p.id=$1 AND s.digest=$2",
-            &[&ticket.id, &ticket.session],
-        ).await.map(|row| row.map(Guest::from_row)).map_err(|_| "character lookup".into())
+                &[&ticket.id, &ticket.session],
+            )
+            .await
+            .map(|row| row.map(Guest::from_row))
+            .map_err(|_| "character lookup".into())
     }
 
     pub async fn admission_valid(&self, id: i32, session: Option<&[u8]>) -> Result<bool, String> {

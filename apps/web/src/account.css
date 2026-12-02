@@ -1,0 +1,75 @@
+@import "./ui-fonts.css";
+
+:root {
+  color-scheme: light;
+  font: 1rem/1.55 "Douluo WenKai", "Microsoft YaHei", sans-serif;
+  color: #263e37;
+  background: #dfe9e1;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+::selection { color: #162a23; background: #c5dfc9; }
+
+body {
+  min-height: 100dvh;
+  margin: 0;
+  display: grid;
+  place-items: safe center;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: linear-gradient(115deg, #e4ede4 12%, #eff2e8bf 66%), url("./assets/startup-poster.webp") center/cover;
+}
+
+.account {
+  width: min(100%, 30rem);
+  padding: clamp(20px, 5vw, 36px);
+  border-radius: 16px;
+  background: #fbfcf5;
+  box-shadow: 0 14px 50px #253d3438;
+  scrollbar-color: #829b8c #e6eee4;
+}
+
+a { color: #285d47; text-underline-offset: 0.22em; }
+h1, h2 { margin: 0; line-height: 1.2; font-weight: 600; }
+h1 { margin-top: 12px; font-size: clamp(1.85rem, 6vw, 2.45rem); }
+h2 { font-size: 1.35rem; }
+p { margin: 0; }
+#account-status { min-height: 1.6em; margin: 6px 0 14px; }
+#account-status[data-error="true"] { color: #8c3b2e; }
+.account-note { color: #465b4e; }
+
+form, .account-security form { display: grid; gap: 12px; }
+label { display: grid; gap: 5px; }
+input, button, .account-primary {
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+  border: 1px solid #829b8c;
+  border-radius: 8px;
+}
+input { width: 100%; padding: 8px 11px; background: #fff; caret-color: #285d47; }
+button, .account-primary { padding: 7px 13px; background: #eaf0e7; text-align: center; cursor: pointer; }
+button:hover, button[aria-pressed="true"] { background: #d8e9da; }
+button:disabled { opacity: 0.6; cursor: wait; }
+:focus-visible { outline: 2px solid #306b51; outline-offset: 3px; }
+.account-switch { display: flex; gap: 8px; }
+.account-switch button { flex: 1; }
+.account-primary { background: #305e4b; color: #fff; border-color: #305e4b; }
+.account-primary:hover { background: #234936; }
+.account-text { border-color: transparent; background: transparent; }
+.account-check { display: flex; align-items: center; min-height: 44px; }
+.account-check input { width: 20px; height: 20px; min-height: 0; margin: 0 5px 0 0; accent-color: #305e4b; }
+.account-enter { display: block; margin: 14px 0; text-decoration: none; }
+#character-title { margin-bottom: 10px; }
+details { margin-top: 14px; border-top: 1px solid #b8c8ba; }
+summary { padding: 10px 0; cursor: pointer; }
+#logout { margin-top: 12px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 3px 8px; }
+th:first-child { text-align: left; }
+thead { background: #e7efe5; }
+tbody tr + tr { border-top: 1px solid #e0e8de; }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+output { display: block; margin-bottom: 8px; overflow-wrap: anywhere; font-family: ui-monospace, monospace; user-select: all; }

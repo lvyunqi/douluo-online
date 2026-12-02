@@ -349,16 +349,17 @@ pub fn routers() -> (Router, Router) {
     let map = Arc::new(WorldMap::load());
     let db = Arc::new(store::Store::default());
     let accounts = auth::router(Arc::clone(&db));
-    let (public, internal) = match cluster::Config::from_env().expect("invalid Douluo cluster configuration") {
-        Some(config) => cluster::routers(config, map, db),
-        None => (
-            Router::new()
-                .route("/alpha/play", get(upgrade))
-                .route("/alpha/ready", get(|| async { cluster::readiness(true) }))
-                .with_state(create_realm(map, db, None)),
-            Router::new(),
-        ),
-    };
+    let (public, internal) =
+        match cluster::Config::from_env().expect("invalid Douluo cluster configuration") {
+            Some(config) => cluster::routers(config, map, db),
+            None => (
+                Router::new()
+                    .route("/alpha/play", get(upgrade))
+                    .route("/alpha/ready", get(|| async { cluster::readiness(true) }))
+                    .with_state(create_realm(map, db, None)),
+                Router::new(),
+            ),
+        };
     let public = public.merge(accounts);
     (public.clone().merge(internal), public)
 }
@@ -621,7 +622,12 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     };
     let digest = store::credential_digest(&key[1..33]);
     let ticket = if key[0] == ACCOUNT_ADMISSION {
-        match timeout(Duration::from_secs(5), realm.db.redeem_ticket(&digest, realm.epoch)).await {
+        match timeout(
+            Duration::from_secs(5),
+            realm.db.redeem_ticket(&digest, realm.epoch),
+        )
+        .await
+        {
             Ok(Ok(Some(ticket))) => Some(ticket),
             Ok(Ok(None)) => {
                 let _ = send(&mut socket, Bytes::from_static(&[4, 4])).await;
@@ -644,7 +650,8 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         } else {
             realm.db.identify(&digest, realm.epoch).await.map(Some)
         }
-    }).await;
+    })
+    .await;
     let guest = match identity {
         Ok(Ok(Some(guest))) => guest,
         rejected => {
@@ -818,8 +825,14 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             loop {
                 clock.tick().await;
                 let session = ticket.as_ref().map(|ticket| ticket.session.as_slice());
-                let valid = timeout(Duration::from_secs(3), realm.db.admission_valid(id, session)).await;
-                if matches!(valid, Ok(Ok(false))) || (session.is_some() && !matches!(valid, Ok(Ok(true)))) {
+                let valid = timeout(
+                    Duration::from_secs(3),
+                    realm.db.admission_valid(id, session),
+                )
+                .await;
+                if matches!(valid, Ok(Ok(false)))
+                    || (session.is_some() && !matches!(valid, Ok(Ok(true))))
+                {
                     break;
                 }
             }

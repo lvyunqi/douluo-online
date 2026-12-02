@@ -118,6 +118,7 @@ jobs:
             sleep 1
           done
           node ../apps/web/scripts/east-gate-realtime-smoke.mjs
+          node ../apps/web/scripts/east-gate-account-smoke.mjs
 
       - name: Verify shared world and failover across two nodes
         env:

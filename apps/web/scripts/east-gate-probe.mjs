@@ -15,15 +15,15 @@ export async function until(check, description) {
   assert.fail(description);
 }
 
-export async function connect(url, route, credential = randomBytes(32)) {
+export async function connect(url, route, credential = randomBytes(32), opcode = 7) {
   const socket = new WebSocket(url);
   sockets.push(socket);
   socket.binaryType = "arraybuffer";
   const state = { socket, credential, id: 0, seq: 0, ack: 0, rows: [], flights: [], bytes: 0,
     frames: 0, pendingPing: new Map(), rtt: [], travel: null, error: null };
   socket.addEventListener("open", () => socket.send(route === undefined
-    ? Uint8Array.of(7, ...credential)
-    : Uint8Array.of(7, ...credential, route)));
+    ? Uint8Array.of(opcode, ...credential)
+    : Uint8Array.of(opcode, ...credential, route)));
   socket.addEventListener("close", () => { state.closed = true; });
   socket.addEventListener("message", ({ data }) => {
     const v = new DataView(data), type = v.getUint8(0);

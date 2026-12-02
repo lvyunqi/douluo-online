@@ -32,13 +32,17 @@ export default defineConfig(({ command }) => ({
       input: {
         game: fileURLToPath(new URL("./index.html", import.meta.url)),
         planet: fileURLToPath(new URL("./planet.html", import.meta.url)),
+        account: fileURLToPath(new URL("./account.html", import.meta.url)),
       },
     },
   },
   server: {
     fs: { allow: [fileURLToPath(new URL("../..", import.meta.url))] },
     proxy: {
-      "/alpha/play": { target: "wss://dapi.mryunqi.com", ws: true, changeOrigin: true },
+      "/alpha/play": process.env.DOULUO_DEV_API
+        ? { target: process.env.DOULUO_DEV_API, ws: true }
+        : { target: "wss://dapi.mryunqi.com", ws: true, changeOrigin: true },
+      "/api/v1/": { target: process.env.DOULUO_DEV_API ?? "http://127.0.0.1:7788" },
     },
   },
   resolve: {
