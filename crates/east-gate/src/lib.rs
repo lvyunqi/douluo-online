@@ -6,6 +6,7 @@ mod navigation;
 mod profile;
 mod store;
 mod terrain;
+mod test_guest;
 mod video;
 
 use axum::{
@@ -39,6 +40,8 @@ const TRAVEL: u8 = 9;
 const JUMP: u8 = 11;
 const FLIGHT: u8 = 13;
 const ACCOUNT_ADMISSION: u8 = 14;
+const TEST_GUEST_ADMISSION: u8 = 15;
+const TEST_GUEST_LEGACY_ADMISSION: u8 = 16;
 // The shortest flight is 520 ms. Leave room for arrival jitter between two
 // ground jumps while rejecting duplicate inputs sent in the same burst.
 const JUMP_INTERVAL: Duration = Duration::from_millis(400);
@@ -329,11 +332,13 @@ struct Realm {
     admission: Arc<Admission>,
     metrics: Arc<Metrics>,
     epoch: Option<i64>,
+    test_guests: test_guest::TestGuests,
 }
 
 struct WorldMap {
     navigation: Arc<Navigation>,
     flight: flight::Space,
+    test_guests: test_guest::TestGuests,
 }
 
 impl WorldMap {
@@ -341,6 +346,7 @@ impl WorldMap {
         Self {
             navigation: Arc::new(Navigation::load()),
             flight: flight::Space::load(),
+            test_guests: test_guest::TestGuests::from_env(),
         }
     }
 }
@@ -348,7 +354,7 @@ impl WorldMap {
 pub fn routers() -> (Router, Router) {
     let map = Arc::new(WorldMap::load());
     let db = Arc::new(store::Store::default());
-    let accounts = auth::router(Arc::clone(&db));
+    let accounts = auth::router(Arc::clone(&db), map.test_guests);
     let (public, internal) =
         match cluster::Config::from_env().expect("invalid Douluo cluster configuration") {
             Some(config) => cluster::routers(config, map, db),
@@ -366,6 +372,7 @@ pub fn routers() -> (Router, Router) {
 
 fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster::Lease>) -> Realm {
     let navigation = Arc::clone(&map.navigation);
+    let test_guests = map.test_guests;
     let epoch = lease.as_ref().map(cluster::Lease::epoch);
     let room = Arc::new(Mutex::new(Room::default()));
     let (publish, frames) = watch::channel(Arc::new(Frame::default()));
@@ -445,6 +452,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
         admission: Arc::default(),
         metrics,
         epoch,
+        test_guests,
     }
 }
 
@@ -608,11 +616,18 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     else {
         return;
     };
-    if !matches!(key.len(), 33 | 34) || !matches!(key[0], 1 | 7 | ACCOUNT_ADMISSION) {
-        return;
-    }
-    let sequenced = key[0] != 1;
-    let destination = if let Some(&route) = key.get(33) {
+    let credential = match key.as_ref() {
+        [ACCOUNT_ADMISSION, data @ ..] if matches!(data.len(), 32 | 33) => data,
+        [TEST_GUEST_ADMISSION | TEST_GUEST_LEGACY_ADMISSION, data @ ..]
+            if matches!(data.len(), 48 | 49) && realm.test_guests.accepts(&data[..16]) => &data[16..],
+        [1 | 7 | TEST_GUEST_ADMISSION | TEST_GUEST_LEGACY_ADMISSION, ..] => {
+            let _ = send(&mut socket, Bytes::from_static(&[4, 5])).await;
+            return;
+        }
+        _ => return,
+    };
+    let sequenced = key[0] != TEST_GUEST_LEGACY_ADMISSION;
+    let destination = if let Some(&route) = credential.get(32) {
         let Some(point) = navigation::arrival(route) else {
             return;
         };
@@ -620,7 +635,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     } else {
         None
     };
-    let digest = store::credential_digest(&key[1..33]);
+    let digest = store::credential_digest(&credential[..32]);
     let ticket = if key[0] == ACCOUNT_ADMISSION {
         match timeout(
             Duration::from_secs(5),

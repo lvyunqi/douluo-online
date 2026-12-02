@@ -105,6 +105,12 @@ jobs:
           cache: npm
           cache-dependency-path: demo/package-lock.json
 
+      - name: Enable guest admission for CI clients
+        run: |
+          guest_token="$(openssl rand -hex 16)"
+          echo "::add-mask::$guest_token"
+          printf 'DOULUO_TEST_GUEST_TOKEN=%s\n' "$guest_token" >> "$GITHUB_ENV"
+
       - name: Verify realtime snapshots and account admission
         env:
           DOULUO_DATABASE_URL: postgresql://douluo:douluo-test@127.0.0.1:5432/douluo

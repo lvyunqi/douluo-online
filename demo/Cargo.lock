@@ -358,6 +358,7 @@ dependencies = [
  "rand 0.9.5",
  "serde",
  "sha2 0.10.9",
+ "subtle",
  "tokio",
  "tokio-postgres",
  "tokio-tungstenite",

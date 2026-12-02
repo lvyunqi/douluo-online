@@ -22,6 +22,7 @@ use tokio::{
 };
 use tokio_postgres::{error::SqlState, Client};
 use unicode_normalization::UnicodeNormalization;
+use super::test_guest::{decode, TestGuests};
 
 const COOKIE: &str = "__Host-douluo";
 const DUMMY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$MDEyMzQ1Njc4OWFiY2RlZg$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -31,6 +32,7 @@ const DB_TIMEOUT: Duration = Duration::from_secs(4);
 struct Auth {
     db: Arc<Store>,
     hashes: Arc<Semaphore>,
+    test_guests: TestGuests,
 }
 
 #[derive(Clone, Copy)]
@@ -65,10 +67,11 @@ struct ErrorBody {
     error: &'static str,
 }
 
-pub(crate) fn router(db: Arc<Store>) -> Router {
+pub(crate) fn router(db: Arc<Store>, test_guests: TestGuests) -> Router {
     let state = Auth {
         db,
         hashes: Arc::new(Semaphore::new(4)),
+        test_guests,
     };
     let cleanup = state.clone();
     tokio::spawn(async move {
@@ -178,17 +181,6 @@ fn trusted(headers: &HeaderMap) -> Result<(), Failure> {
     }
 }
 
-fn decode(hex: &str) -> Option<[u8; 32]> {
-    if hex.len() != 64 || !hex.is_ascii() {
-        return None;
-    }
-    let mut output = [0; 32];
-    for (i, value) in output.iter_mut().enumerate() {
-        *value = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()?;
-    }
-    Some(output)
-}
-
 fn secret() -> (String, [u8; 32]) {
     use std::fmt::Write;
     let raw = random::<[u8; 32]>();
@@ -206,7 +198,7 @@ fn cookie(headers: &HeaderMap) -> Option<[u8; 32]> {
         .ok()?
         .split(';')
         .find_map(|part| part.trim().strip_prefix("__Host-douluo="))?;
-    decode(raw).map(|token| credential_digest(&token))
+    decode::<32>(raw).map(|token| credential_digest(&token))
 }
 
 fn session_cookie(raw: &str, ttl: u32) -> HeaderValue {
@@ -294,8 +286,9 @@ async fn register(
     let key = login_key(&input.credentials.login)?;
     password_valid(&input.credentials.password)?;
     let (guest, name) = match input.claim {
+        Some(_) if !auth.test_guests.authorizes(&headers) => return Err(FORBIDDEN),
         Some(claim) => (
-            Some(credential_digest(&decode(&claim.credential).ok_or(BAD_INPUT)?).to_vec()),
+            Some(credential_digest(&decode::<32>(&claim.credential).ok_or(BAD_INPUT)?).to_vec()),
             Some(display_name(&claim.name)?),
         ),
         None => (None, None),
@@ -442,7 +435,7 @@ async fn reset_password(
     trusted(&headers)?;
     let key = login_key(&input.login)?;
     password_valid(&input.password)?;
-    let digest = decode(&input.code)
+    let digest = decode::<32>(&input.code)
         .map(|raw| credential_digest(&raw))
         .ok_or(INVALID)?;
     let db = auth.connection().await?;
@@ -592,8 +585,11 @@ async fn claim_guest(
     Json(input): Json<Claim>,
 ) -> Result<Json<CharacterId>, Failure> {
     trusted(&headers)?;
+    if !auth.test_guests.authorizes(&headers) {
+        return Err(FORBIDDEN);
+    }
     let name = display_name(&input.name)?;
-    let digest = decode(&input.credential)
+    let digest = decode::<32>(&input.credential)
         .map(|raw| credential_digest(&raw))
         .ok_or(BAD_INPUT)?;
     let db = auth.connection().await?;

@@ -8,7 +8,6 @@
   </head>
   <body>
     <main class="account">
-      <a class="account-return" href="/">返回游戏入口</a>
       <h1>账号与角色</h1>
       <p id="account-status" role="status">正在读取角色档案…</p>
       <button id="account-retry" type="button" hidden>重新读取</button>
@@ -21,10 +20,6 @@
           <label>账号 <input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="4" maxlength="32" pattern="[A-Za-z0-9_]+" required /></label>
           <label>密码 <input name="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
           <p id="register-hint" class="account-note" hidden>账号由 4–32 位字母、数字或下划线组成。密码至少 15 个字符。登录后可生成恢复码。</p>
-          <label id="register-claim" class="account-check" hidden>
-            <input name="bind" type="checkbox" /> 保留本机游客角色
-          </label>
-          <label id="register-name" hidden>角色名 <input name="name" autocomplete="off" maxlength="32" /></label>
           <button class="account-primary" id="credentials-submit" type="submit">登录</button>
           <button class="account-text" id="show-reset" type="button">用恢复码重设密码</button>
         </form>
@@ -40,9 +35,7 @@
           <h2 id="character-title">角色档案</h2>
           <form id="character-create" hidden>
             <label>角色名 <input name="name" autocomplete="off" maxlength="32" required /></label>
-            <p id="claim-hint" class="account-note" hidden>绑定会保留本机游客的八位 ID、位置和画质。</p>
-            <button class="account-primary" id="claim-guest" name="action" value="claim" type="submit" hidden>绑定本机游客</button>
-            <button name="action" value="create" type="submit">新建角色</button>
+            <button class="account-primary" type="submit">新建角色</button>
           </form>
           <div id="character-profile" hidden>
             <p id="character-summary" class="account-note"></p>

@@ -48,6 +48,7 @@ async function account(id, path, body, expected, cookie) {
   const response = await fetch(origin + "/api/v1/" + path, {
     method: "POST",
     headers: { Origin: origin, "X-Douluo-Request": "1", "Content-Type": "application/json",
+      ...(path === "characters/claim-guest" ? { Authorization: `Bearer ${process.env.DOULUO_TEST_GUEST_TOKEN}` } : {}),
       ...(cookie ? { Cookie: cookie } : {}) },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(8000),

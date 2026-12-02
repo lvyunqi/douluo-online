@@ -5,6 +5,16 @@ import { setTimeout as sleep } from "node:timers/promises";
 export const sockets = [];
 const timeout = 10_000;
 
+export function testGuestPacket(credential, route, opcode = 15) {
+  const token = process.env.DOULUO_TEST_GUEST_TOKEN;
+  if (!/^[0-9a-f]{32}$/i.test(token ?? ""))
+    throw new Error("Set DOULUO_TEST_GUEST_TOKEN to the configured test server token.");
+  const prefix = Buffer.from(token, "hex");
+  return route === undefined
+    ? Uint8Array.of(opcode, ...prefix, ...credential)
+    : Uint8Array.of(opcode, ...prefix, ...credential, route);
+}
+
 export async function until(check, description) {
   const deadline = performance.now() + timeout;
   while (performance.now() < deadline) {
@@ -15,15 +25,16 @@ export async function until(check, description) {
   assert.fail(description);
 }
 
-export async function connect(url, route, credential = randomBytes(32), opcode = 7) {
+export async function connect(url, route, credential = randomBytes(32), opcode = 15) {
+  const packet = opcode === 14
+    ? route === undefined ? Uint8Array.of(14, ...credential) : Uint8Array.of(14, ...credential, route)
+    : testGuestPacket(credential, route, opcode);
   const socket = new WebSocket(url);
   sockets.push(socket);
   socket.binaryType = "arraybuffer";
   const state = { socket, credential, id: 0, seq: 0, ack: 0, rows: [], flights: [], bytes: 0,
     frames: 0, pendingPing: new Map(), rtt: [], travel: null, error: null };
-  socket.addEventListener("open", () => socket.send(route === undefined
-    ? Uint8Array.of(opcode, ...credential)
-    : Uint8Array.of(opcode, ...credential, route)));
+  socket.addEventListener("open", () => socket.send(packet));
   socket.addEventListener("close", () => { state.closed = true; });
   socket.addEventListener("message", ({ data }) => {
     const v = new DataView(data), type = v.getUint8(0);

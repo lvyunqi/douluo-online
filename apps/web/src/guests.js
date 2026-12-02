@@ -1,24 +1,9 @@
 import { decodeVideoSettings, encodeVideoSettings, videoSettingsCount } from "./video-settings.js";
 import { accountRequest } from "./account-api.js";
-import { credentialBytes, readGuestCredential, writeGuestCredential } from "./guest-identity.js";
 
 const VIDEO_SETTINGS = 12;
 const FLIGHT = 13;
 const ACCOUNT_ADMISSION = 14;
-
-// Keep the private reconnect key off URLs, labels and diagnostics.
-let transient;
-function guestKey() {
-  let key = readGuestCredential();
-  if (!key) {
-    key = transient ??= Array.from(
-      crypto.getRandomValues(new Uint8Array(32)),
-      (n) => n.toString(16).padStart(2, "0"),
-    ).join("");
-    writeGuestCredential(key);
-  }
-  return credentialBytes(key);
-}
 
 export class Guests {
   id = 0;
@@ -32,7 +17,6 @@ export class Guests {
     this.onJump = onJump;
     this.video = video;
     this.backoff = 500;
-    this.account = new URLSearchParams(location.search).get("account") === "1";
     addEventListener("pagehide", () => {
       this.suspended = true;
       clearTimeout(this.retry);
@@ -52,28 +36,24 @@ export class Guests {
     if (this.suspended || this.socket || this.ticketRequest) return;
     clearTimeout(this.retry);
     this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
-    if (this.account) {
-      const request = this.ticketRequest = new AbortController();
-      const deadline = setTimeout(() => request.abort(), 8000);
-      accountRequest("characters/play-ticket", {}, request.signal).then(({ secret }) => {
-        if (request !== this.ticketRequest || this.suspended) return;
-        if (!/^[0-9a-f]{64}$/.test(secret ?? "")) throw new Error("入场凭据无效");
-        this.#openSocket(credentialBytes(secret));
-      }).catch((error) => {
-        if (request !== this.ticketRequest || this.suspended) return;
-        if (error.status === 401 || error.status === 409) {
-          location.replace("/account.html");
-          return;
-        }
-        this.onStatus("正在重新获取入场凭据");
-        this.#retry();
-      }).finally(() => {
-        clearTimeout(deadline);
-        if (request === this.ticketRequest) this.ticketRequest = undefined;
-      });
-      return;
-    }
-    this.#openSocket();
+    const request = this.ticketRequest = new AbortController();
+    const deadline = setTimeout(() => request.abort(), 8000);
+    accountRequest("characters/play-ticket", {}, request.signal).then(({ secret }) => {
+      if (request !== this.ticketRequest || this.suspended) return;
+      if (!/^[0-9a-f]{64}$/.test(secret ?? "")) throw new Error("入场凭据无效");
+      this.#openSocket(Uint8Array.from(secret.match(/../g), (byte) => parseInt(byte, 16)));
+    }).catch((error) => {
+      if (request !== this.ticketRequest || this.suspended) return;
+      if (error.status === 401 || error.status === 409) {
+        location.replace("/account.html");
+        return;
+      }
+      this.onStatus("正在重新获取入场凭据");
+      this.#retry();
+    }).finally(() => {
+      clearTimeout(deadline);
+      if (request === this.ticketRequest) this.ticketRequest = undefined;
+    });
   }
   #retry() {
     if (!this.suspended)
@@ -107,11 +87,10 @@ export class Guests {
     };
     const deadline = setTimeout(expire, 9000);
     let reason = "连接中断，正在重连";
-    let claimed = false;
     socket.onopen = () => {
       const data = new Uint8Array(this.arrival === undefined ? 33 : 34);
-      data[0] = ticket ? ACCOUNT_ADMISSION : 7;
-      data.set(ticket ?? guestKey(), 1);
+      data[0] = ACCOUNT_ADMISSION;
+      data.set(ticket, 1);
       if (this.arrival !== undefined) data[33] = this.arrival;
       socket.send(data);
     };
@@ -203,7 +182,6 @@ export class Guests {
       }
       if (type === 4 && view.byteLength === 2) {
         const error = view.getUint8(1);
-        claimed = error === 3;
         reason = error === 2 ? "此角色已在另一个页面，关闭后将自动进入"
           : error === 4 ? "正在重新获取入场凭据"
           : "角色存档暂不可用，正在重连";
@@ -228,10 +206,7 @@ export class Guests {
       this.onTerrain(null);
       this.onFrame([], this.id, true);
       this.onStatus(reason);
-      if (!this.suspended && claimed) {
-        writeGuestCredential(null);
-        location.replace("/account.html");
-      } else this.#retry();
+      this.#retry();
     };
     socket.onclose = disconnected;
   }

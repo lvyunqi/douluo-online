@@ -1,5 +1,4 @@
 import { accountRequest } from "./account-api.js";
-import { readGuestCredential, writeGuestCredential } from "./guest-identity.js";
 
 const $ = (id) => document.getElementById(id);
 const credentials = $("credentials");
@@ -44,15 +43,6 @@ function showLogin(signUp = false) {
   const password = field(credentials, "password");
   password.autocomplete = register ? "new-password" : "current-password";
   password.minLength = register ? 15 : 0;
-  $("register-claim").hidden = !register || !readGuestCredential();
-  field(credentials, "bind").checked = false;
-  showRegistrationName();
-}
-
-function showRegistrationName() {
-  const bind = !$("register-claim").hidden && field(credentials, "bind").checked;
-  $("register-name").hidden = !bind;
-  field(credentials, "name").required = bind;
 }
 
 function node(tag, text) {
@@ -101,9 +91,6 @@ async function refresh() {
   }
   show(panel);
   const character = me.character;
-  const hasGuest = !!readGuestCredential();
-  $("claim-guest").hidden = !hasGuest;
-  $("claim-hint").hidden = !hasGuest;
   $("character-profile").hidden = !character;
   create.hidden = !!character;
   if (character) renderProfile(character);
@@ -129,7 +116,6 @@ const refreshView = () => action(refresh, retry, true);
 retry.addEventListener("click", refreshView);
 $("choose-login").addEventListener("click", () => { if (!busy) showLogin(); });
 $("choose-register").addEventListener("click", () => { if (!busy) showLogin(true); });
-field(credentials, "bind").addEventListener("change", showRegistrationName);
 $("show-reset").addEventListener("click", () => {
   if (busy) return;
   field(reset, "login").value = field(credentials, "login").value;
@@ -150,13 +136,10 @@ credentials.addEventListener("submit", (event) => {
   action(async () => {
     const signingUp = register;
     const payload = { login: field(credentials, "login").value, password: field(credentials, "password").value };
-    const guest = signingUp && field(credentials, "bind").checked ? readGuestCredential() : null;
-    if (guest) payload.claim = { credential: guest, name: field(credentials, "name").value };
     await accountRequest(signingUp ? "auth/register" : "auth/login", payload);
-    if (guest && readGuestCredential() === guest) writeGuestCredential(null);
     credentials.reset();
     await refresh();
-    return guest ? "游客角色已绑定。" : signingUp ? "账号已创建。" : "已登录。";
+    return signingUp ? "账号已创建。" : "已登录。";
   }, event.submitter);
 });
 
@@ -164,15 +147,10 @@ create.addEventListener("submit", (event) => {
   event.preventDefault();
   action(async () => {
     const name = field(create, "name").value;
-    if (event.submitter?.value === "claim") {
-      const credential = readGuestCredential();
-      if (!credential) throw new Error("此浏览器没有可绑定的游客角色。");
-      await accountRequest("characters/claim-guest", { name, credential });
-      if (readGuestCredential() === credential) writeGuestCredential(null);
-    } else await accountRequest("characters", { name });
+    await accountRequest("characters", { name });
     create.reset();
     await refresh();
-    return event.submitter?.value === "claim" ? "游客角色已绑定。" : "角色已创建。";
+    return "角色已创建。";
   }, event.submitter);
 });
 

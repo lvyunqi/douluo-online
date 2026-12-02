@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { connect, find, sockets, until } from "./east-gate-probe.mjs";
+import { connect, find, sockets, testGuestPacket, until } from "./east-gate-probe.mjs";
 
 const origin = process.env.DOULUO_TEST_ORIGIN ?? "http://127.0.0.1:7788";
 const wsUrl = origin.replace(/^http/, "ws") + "/alpha/play";
@@ -9,13 +9,14 @@ const password = randomBytes(18).toString("hex");
 const newPassword = password + "new";
 const credentials = { login, password };
 
-async function api(path, status, body, cookie, requestOrigin = origin) {
+async function api(path, status, body, cookie, requestOrigin = origin, testAccess = false) {
   const res = await fetch(origin + "/api/v1/" + path, {
     method: body === undefined ? "GET" : "POST",
     headers: {
       Origin: requestOrigin,
       "X-Douluo-Request": "1",
       ...(cookie ? { Cookie: cookie } : {}),
+      ...(testAccess ? { Authorization: `Bearer ${process.env.DOULUO_TEST_GUEST_TOKEN}` } : {}),
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -29,11 +30,11 @@ async function api(path, status, body, cookie, requestOrigin = origin) {
   };
 }
 
-async function denied(opcode, credential, reason) {
+async function denied(packet, reason) {
   const ws = new WebSocket(wsUrl);
   sockets.push(ws);
   ws.binaryType = "arraybuffer";
-  ws.addEventListener("open", () => ws.send(Uint8Array.of(opcode, ...credential)));
+  ws.addEventListener("open", () => ws.send(packet));
   let reply;
   let closed = false;
   ws.addEventListener("message", ({ data }) => { reply = [...new Uint8Array(data)]; });
@@ -49,6 +50,8 @@ const token = (setCookie) => setCookie.split(";")[0];
 try {
   await api("auth/register", 403, credentials, undefined, "https://unrelated.example");
   await api("auth/me", 401);
+  await denied(Uint8Array.of(7, ...randomBytes(32)), 5);
+  await denied(Uint8Array.of(15, ...randomBytes(48)), 5);
   const guest = await connect(wsUrl, 2);
   const oldPosition = find(guest);
   const guestSecret = guest.credential.toString("hex");
@@ -56,14 +59,17 @@ try {
   guest.socket.send(Uint8Array.of(12, 1, 0, ...preferences));
   await until(() => guest.videoSaved, "guest video settings acknowledgement");
   assert.deepEqual(guest.videoSaved, { id: 1, status: 0 });
-  await api("auth/register", 409, {
+  const invalidClaim = {
     ...credentials, claim: { name: "无效游客", credential: randomBytes(32).toString("hex") },
-  });
+  };
+  await api("auth/register", 403, invalidClaim);
+  await api("auth/register", 409, invalidClaim, undefined, origin, true);
   const account = await api("auth/register", 204, {
     ...credentials, claim: { name: "水月", credential: guestSecret },
-  });
+  }, undefined, origin, true);
   assert.match(account.cookie, /^__Host-douluo=[0-9a-f]{64}; Secure; HttpOnly; SameSite=Lax; Path=\//);
   const session = token(account.cookie);
+  await api("characters/claim-guest", 403, { name: "水月", credential: guestSecret }, session);
   const { data: profile } = await api("auth/me", 200, undefined, session);
   assert.equal(profile.character.id, guest.id);
   assert.equal(profile.character.name, "水月");
@@ -73,7 +79,7 @@ try {
     ["metal", "wood", "water", "fire", "earth", "light", "dark", "ice", "wind"]);
   assert.ok(profile.character.elements.every((row) => row.damage_bps === 0 && row.resistance_bps === 0));
   await until(() => guest.closed, "binding releases old guest connection");
-  await denied(7, guest.credential, 3);
+  await denied(testGuestPacket(guest.credential), 3);
   await api("auth/register", 409, { ...credentials, login: login.toUpperCase() });
   await api("characters", 409, { name: "重复建角" }, session);
 
@@ -83,8 +89,8 @@ try {
   const player = await connect(wsUrl, undefined, ticket, 14);
   assert.deepEqual(find(player), oldPosition);
   assert.deepEqual(player.videoSettings, preferences);
-  await denied(14, ticket, 4);
-  await denied(14, await playTicket(session), 2);
+  await denied(Uint8Array.of(14, ...ticket), 4);
+  await denied(Uint8Array.of(14, ...await playTicket(session)), 2);
 
   const staleTicket = await playTicket(session);
   const { data: { secret: code } } = await api("auth/recovery-code", 200, { password }, session);
@@ -97,7 +103,7 @@ try {
   assert.deepEqual((await Promise.all(reset)).sort((a, b) => a - b), [204, 401]);
   await api("auth/me", 401, undefined, session);
   await api("auth/me", 401, undefined, secondSession);
-  await denied(14, staleTicket, 4);
+  await denied(Uint8Array.of(14, ...staleTicket), 4);
   await until(() => player.closed, "password reset releases registered connection");
   await api("auth/login", 401, credentials);
   const { cookie: refreshed } = await api("auth/login", 204, { login, password: newPassword });

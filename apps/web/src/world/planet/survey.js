@@ -209,7 +209,7 @@ function select(id, animate = true, initialCenter) {
     entry.dataset.destination = destination?.id ?? "";
     if (!traveling) travelStatus.textContent = "";
   } else {
-    entry.href = destination ? `./?region=${id}` : "./";
+    entry.href = destination ? `/?account=1&region=${id}` : "/?account=1";
   }
   entry.textContent = destination ? `前往${destination.name}` : "继续旅程";
   entry.hidden = embedded && !destination;

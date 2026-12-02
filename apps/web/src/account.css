@@ -32,7 +32,7 @@ body {
 
 a { color: #285d47; text-underline-offset: 0.22em; }
 h1, h2 { margin: 0; line-height: 1.2; font-weight: 600; }
-h1 { margin-top: 12px; font-size: clamp(1.85rem, 6vw, 2.45rem); }
+h1 { font-size: clamp(1.85rem, 6vw, 2.45rem); }
 h2 { font-size: 1.35rem; }
 p { margin: 0; }
 #account-status { min-height: 1.6em; margin: 6px 0 14px; }
@@ -58,8 +58,6 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .account-primary { background: #305e4b; color: #fff; border-color: #305e4b; }
 .account-primary:hover { background: #234936; }
 .account-text { border-color: transparent; background: transparent; }
-.account-check { display: flex; align-items: center; min-height: 44px; }
-.account-check input { width: 20px; height: 20px; min-height: 0; margin: 0 5px 0 0; accent-color: #305e4b; }
 .account-enter { display: block; margin: 14px 0; text-decoration: none; }
 #character-title { margin-bottom: 10px; }
 details { margin-top: 14px; border-top: 1px solid #b8c8ba; }

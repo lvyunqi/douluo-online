@@ -11,15 +11,19 @@ class TestSocket {
   receive(data) { this.onmessage({ data: data.buffer }); }
 }
 
-test("a slow pong succeeds and a blackholed socket triggers a new connection", (t) => {
+const tick = () => new Promise(setImmediate);
+
+test("a slow pong succeeds and a blackholed socket triggers a new connection", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   Object.defineProperty(globalThis, "performance", { value: { now: () => Date.now() } });
   globalThis.document = { visibilityState: "visible" };
   globalThis.location = { host: "localhost", protocol: "http:" };
   globalThis.addEventListener = () => {};
   globalThis.WebSocket = TestSocket;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ secret: "a".repeat(64) }));
 
   const client = new Guests(() => {}, () => {}, undefined, () => {});
+  await tick();
   const stale = client.socket;
   stale.receive(Uint8Array.of(1, 42, 0, 0, 0));
   stale.receive(Uint8Array.of(8, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
@@ -37,6 +41,7 @@ test("a slow pong succeeds and a blackholed socket triggers a new connection", (
   client.ping();
   assert.equal(client.ready, false);
   t.mock.timers.tick(1000);
+  await tick();
   assert.notEqual(client.socket, stale);
   stale.onclose();
   assert.ok(client.socket);
@@ -52,7 +57,6 @@ test("a restored account tab refreshes its ticket without reopening a stale sock
   t.mock.method(globalThis, "fetch", () => new Promise((resolve) => {
     tickets.push(() => resolve(Response.json({ secret: "a".repeat(64) })));
   }));
-  const tick = () => new Promise(setImmediate);
   const client = new Guests(() => {}, () => {}, undefined, () => {});
   tickets[0]();
   await tick();
