@@ -118,6 +118,7 @@ def diagnose_command(root: str, service: str) -> str:
         f"printf 'binary_executable=%s\\n' \"$(test -x {qroot}/current/demo-server && printf yes || printf no)\"; "
         f"printf 'web_root=%s\\n' \"$(test -d {qroot}/current/dist && printf present || printf missing)\"; "
         f"printf 'path_chain\\n'; namei -l {qroot}/current 2>/dev/null | tail -n 12; "
+        f"journalctl -u {qservice} --since '10 minutes ago' --no-pager -o cat 2>/dev/null | grep -E '^east-gate realtime players=[0-9]+ [A-Za-z0-9_ =(),]+$' | tail -n 3; "
         f"journalctl -u {qservice} --since '10 minutes ago' --no-pager -o cat 2>/dev/null | grep -Ei 'failed at step (CHDIR|EXEC)|permission denied' | tail -n 6; "
         f"journalctl -u {qservice} --since '10 minutes ago' --no-pager -o cat 2>/dev/null | awk 'BEGIN {{ p=0; m=0; a=0; c=0; d=0; f=0; e=0 }} tolower($0) ~ /permission denied/ {{p++}} tolower($0) ~ /no such file/ {{m++}} tolower($0) ~ /address already in use/ {{a++}} tolower($0) ~ /connection refused/ {{c++}} tolower($0) ~ /database|postgres/ {{d++}} tolower($0) ~ /panic|fatal/ {{f++}} tolower($0) ~ /error|failed/ {{e++}} END {{ printf \"log_permission_denied=%d\\nlog_missing_file=%d\\nlog_port_conflict=%d\\nlog_connection_refused=%d\\nlog_database=%d\\nlog_fatal=%d\\nlog_error=%d\\n\", p,m,a,c,d,f,e }}'"
     )

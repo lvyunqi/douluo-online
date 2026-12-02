@@ -69,7 +69,7 @@ impl Metrics {
         let dropped = self.dropped_inputs.swap(0, Relaxed);
         if ticks != 0 || writes != 0 {
             eprintln!(
-                "east-gate realtime players={players} ticks={ticks} tick_p95_upper_ms={tick:?} tick_late_p95_upper_ms={lateness:?} inputs={inputs} input_age_p95_upper_ms={input:?} input_dropped={dropped} writes={writes} write_p95_upper_ms={write:?} write_failed={failed} snapshots={snapshots} snapshot_bytes={bytes}"
+                "east-gate realtime players={players} ticks={ticks} tick_p95_upper_ms={tick:?} tick_late_p95_upper_ms={lateness:?} inputs={inputs} input_age_p95_upper_ms={input:?} input_dropped={dropped} writes={writes} write_p95_upper_ms={write:?} write_aborted={failed} snapshots={snapshots} snapshot_bytes={bytes}"
             );
         }
     }
