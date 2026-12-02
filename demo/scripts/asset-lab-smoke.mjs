@@ -221,6 +221,53 @@ try {
   assert.equal(elainaPreview.metrics.elainaClips, 8);
   assert.equal(elainaPreview.capturesDifferentPose, true);
   for (const [name, works] of Object.entries(elainaPreview.clips)) assert.equal(works, true, name);
+  const walkClip = page.getByLabel("步行组合动作", { exact: true });
+  const valleyClip = page.getByLabel("原版动作", { exact: true });
+  const legacyWalkCapture = await page.evaluate(() => {
+    assetLab.configure("avatar-valley", { elainaClip: "Walk_Loop" });
+    assetLab.seek(.32);
+    return assetLab.capture();
+  });
+  assert.equal(await walkClip.isVisible(), false);
+  await motionSet.selectOption("elaina-walk");
+  await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.motionSet === "elaina-walk");
+  assert.equal(await walkClip.isVisible(), true);
+  assert.equal(await elainaClip.isVisible(), false);
+  assert.equal(await valleyClip.isVisible(), false);
+  const walkNames = ["Female_Walk", "Female_Start_Walking", "Female_Stop_Walking", "Female_Stop_And_Start_Walking"];
+  assert.deepEqual((await walkClip.locator("option").evaluateAll(options => options.map(option => option.value))).sort(), [...walkNames].sort());
+  for (const name of walkNames) {
+    await walkClip.selectOption(name);
+    const playback = await page.evaluate(() => {
+      const id = "avatar-valley";
+      assetLab.seek(0);
+      const { duration } = assetLab.inspect(id).metrics;
+      assetLab.seek(duration * .24);
+      const early = assetLab.capture();
+      assetLab.seek(duration * .68);
+      const later = assetLab.inspect(id).metrics;
+      const moving = assetLab.capture() !== early;
+      assetLab.seek(duration * .24);
+      return { later, moving, repeatable: assetLab.capture() === early };
+    });
+    assert.equal(playback.later.clip, name);
+    assert.equal(playback.later.motionSet, "elaina-walk");
+    assert.equal(playback.later.walkClips, 4);
+    assert.equal(playback.later.bones, 65);
+    assert.ok(playback.later.duration > 0 && Number.isFinite(playback.later.groundOffset), name);
+    assert.ok(Math.abs(playback.later.clipTime / playback.later.duration - .68) < .001, name);
+    assert.ok(playback.moving && playback.repeatable, name);
+  }
+  await shot(page, "asset-lab-avatar-elaina-walk");
+  await motionSet.selectOption("elaina");
+  assert.equal(await elainaClip.isVisible(), true);
+  assert.equal(await walkClip.isVisible(), false);
+  const legacyRestored = await page.evaluate(previous => {
+    assetLab.seek(.32);
+    const { clip, motionSet } = assetLab.inspect("avatar-valley").metrics;
+    return { clip, motionSet, sameFrame: assetLab.capture() === previous };
+  }, legacyWalkCapture);
+  assert.deepEqual(legacyRestored, { clip: "Walk_Loop", motionSet: "elaina", sameFrame: true });
   await motionSet.selectOption("valley");
   const restored = await page.evaluate((originalCapture) => {
     const id = "avatar-valley";
@@ -536,6 +583,66 @@ try {
   assert.ok(authoredGait.jump.some(({ gaitLift, clip }) => clip === "Jump_Loop" && gaitLift > .35));
   assert.ok(authoredGait.jump.some(({ gaitLift, clip, footPlacement }) => clip === "Jump_Land" && gaitLift === 0 &&
     footPlacement.feet.every(({ y, planted }) => planted && Math.abs(y) < .001)));
+  await page.evaluate(id => assetLab.configure(id, { motionSet: "elaina-walk", movement: "walkStops", surface: "flat" }), gaitId);
+  await page.waitForFunction(id => assetLab.inspect(id).metrics.motionSet === "elaina-walk", gaitId);
+  const walkStops = await page.evaluate(id => {
+    const sample = () => {
+      const { clip, clipTime, duration, gaitMode, gaitSpeed, footPlacement, motionSet } = assetLab.inspect(id).metrics;
+      return { clip, gaitMode, gaitSpeed, phase: clipTime / duration, feet: footPlacement.feet, motionSet };
+    };
+    assetLab.seek(0);
+    const samples = [sample()];
+    for (let frame = 6; frame <= 438; frame += 6) {
+      assetLab.step(6);
+      samples.push(sample());
+    }
+    return samples;
+  }, gaitId);
+  const walkStages = [];
+  for (const sample of walkStops) {
+    assert.equal(sample.motionSet, "elaina-walk");
+    assert.ok(sample.phase >= 0 && sample.phase < 1, `${sample.clip} phase ${sample.phase}`);
+    const stage = walkStages.at(-1);
+    if (stage?.[0].clip === sample.clip) stage.push(sample);
+    else walkStages.push([sample]);
+  }
+  assert.deepEqual(walkStages.map(([sample]) => sample.clip), [
+    "Idle_Loop", "Female_Start_Walking", "Female_Walk", "Female_Stop_Walking",
+    "Female_Stop_And_Start_Walking", "Female_Walk", "Female_Stop_Walking", "Idle_Loop",
+  ]);
+  const [, starting, walking, briefStop, restarting, resumedWalk, finalStop, settled] = walkStages;
+  for (const stage of [starting, briefStop, restarting, finalStop]) {
+    assert.ok(stage.length > 1, `${stage[0].clip} never advanced`);
+    assert.ok(stage.every(({ phase }, index) => !index || phase > stage[index - 1].phase), `${stage[0].clip} reversed phase`);
+  }
+  assert.ok(starting[0].phase < .12 && starting.at(-1).phase > .90);
+  assert.ok(briefStop[0].phase < .12 && briefStop.at(-1).phase < .35);
+  assert.ok(restarting[0].phase > .5 && restarting[0].phase < .75 && restarting.at(-1).phase > .90);
+  assert.ok(finalStop[0].phase < .12 && finalStop.at(-1).phase > .90);
+  assert.ok([...starting, ...walking, ...restarting, ...resumedWalk].every(({ gaitMode }) => gaitMode === "walk"));
+  assert.ok([...briefStop, ...finalStop, ...settled].every(({ gaitMode }) => gaitMode === "idle"));
+  for (const [index, { feet }] of walkStops.entries()) {
+    assert.ok(feet.some(({ planted }) => planted), `Both feet airborne at walk sample ${index}`);
+    for (const [side, foot] of feet.entries()) {
+      if (!foot.planted) continue;
+      assert.ok(Math.abs(foot.y) < .005, `Foot ${side} off the floor at walk sample ${index}`);
+    }
+  }
+  for (const stage of [walking, resumedWalk]) {
+    for (let index = 1; index < stage.length; index++) {
+      for (const [side, foot] of stage[index].feet.entries()) {
+        const previous = stage[index - 1].feet[side];
+        if (foot.planted && previous.planted)
+          assert.ok(Math.hypot(foot.x - previous.x, foot.z - previous.z) < .006,
+            `Foot ${side} slides during the Female_Walk loop`);
+      }
+    }
+  }
+  for (const side of [0, 1]) {
+    assert.ok([...walking, ...resumedWalk].some(({ feet }) => !feet[side].planted && feet[side].y > .02), `Foot ${side} never swings`);
+  }
+  assert.ok(settled.length >= 2 && settled.every(({ feet, gaitSpeed }) => gaitSpeed < .01 && feet.every(({ planted }) => planted)));
+  await shot(page, "asset-lab-avatar-elaina-stopped");
   const frames = await page.evaluate(() => {
     assetLab.configure("sprite-hero", { profile: "male", direction: "4", action: "walk", flip: true });
     assetLab.configure("sprite-atlas", { sprite: "beast" });

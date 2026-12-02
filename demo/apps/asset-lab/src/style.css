@@ -72,8 +72,9 @@ h2 { font-size: 1.05rem; font-weight: 700; }
 .scene-properties { border-top: 0; max-height: none; }
 #summary { color: var(--muted); font-size: .88rem; margin: 8px 0 12px; }
 #controls { display: grid; gap: 9px; }
-#controls[data-motion-set="valley"] .property:has([data-key="elainaClip"]),
-#controls[data-motion-set="elaina"] .property:has([data-key="clip"]) { display: none; }
+#controls[data-motion-set]:not([data-motion-set="elaina"]) .property:has([data-key="elainaClip"]),
+#controls[data-motion-set]:not([data-motion-set="elaina-walk"]) .property:has([data-key="walkClip"]),
+#controls[data-motion-set]:not([data-motion-set="valley"]) .property:has([data-key="clip"]) { display: none; }
 .motion-status { margin: 0; color: var(--muted); font-size: .86rem; }
 #details { border-top: 1px solid var(--line); margin-top: 13px; padding-top: 8px; color: var(--muted); }
 #details summary { cursor: pointer; }

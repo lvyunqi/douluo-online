@@ -1,4 +1,4 @@
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { brotliCompress, constants, gzip } from "node:zlib";
 import { promisify } from "node:util";
@@ -13,6 +13,19 @@ if (startup.files.some((file) => /\/flight(?:-space)?-[^/]+\.(?:js|bin)$/.test(f
   throw new Error("The flight map and its loader must stay outside the startup manifest.");
 if (startup.files.some((file) => /\/assets\/shrek-[^/]+\.glb$/.test(file)))
   throw new Error("Shrek statue meshes must stay outside the startup manifest.");
+
+// The world-release lab build links to these same hashed files at /assets/.
+const labAssets = "dist/asset-lab/assets";
+for (const prefix of ["majo-elaina-actions", "elaina-motion-room-walk"]) {
+  const matches = (await readdir(labAssets)).filter((name) => name.startsWith(`${prefix}-`) && name.endsWith(".glb"));
+  if (matches.length !== 1) throw new Error(`Expected one staged lab motion file for ${prefix}.`);
+  const [name] = matches;
+  const labAsset = join(labAssets, name);
+  if (!(await readFile(labAsset)).equals(await readFile(join("dist/assets", name))))
+    throw new Error(`Game and lab motion files differ: ${name}`);
+  await unlink(labAsset);
+}
+
 let total = 0;
 for (const file of await readdir("dist", { recursive: true, withFileTypes: true })) {
   if (!file.isFile()) continue;

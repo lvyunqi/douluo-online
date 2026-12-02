@@ -5,7 +5,7 @@ import { choice, type MountContext, type Sample, type Values } from "./contracts
 
 const smooth = (u: number) => u * u * (3 - 2 * u);
 const movement = {
-  stand: "站立", pivot: "原地转身", walk: "慢走", walkRun: "慢走渐变跑步 · 过渡检查", run: "摇杆推满 · 奔跑",
+  stand: "站立", pivot: "原地转身", walk: "慢走", walkStops: "起步、停步与再起步", walkRun: "慢走渐变跑步 · 过渡检查", run: "摇杆推满 · 奔跑",
   jump: "原地跳跃", walkJump: "慢走跳跃", runJump: "奔跑中跳跃", chainJump: "落地再跳", slowDown: "奔跑减速至慢走",
 };
 const surfaces = { flat: "平地", stairs: "两级台阶", edge: "单脚踩台阶" };
@@ -15,7 +15,7 @@ export const gaitControls = [
   choice("surface", "脚下地形", "flat", surfaces),
 ];
 
-const input = { stand: 0, pivot: 0, walk: .49, walkRun: .49, run: 1, jump: 0, walkJump: .26, runJump: 1, chainJump: .64, slowDown: .62 };
+const input = { stand: 0, pivot: 0, walk: .49, walkStops: .28, walkRun: .49, run: 1, jump: 0, walkJump: .26, runJump: 1, chainJump: .64, slowDown: .62 };
 const jumpAt: Partial<Record<keyof typeof input, readonly number[]>> = {
   jump: [.24], walkJump: [.36], runJump: [.18, 1.28],
   chainJump: [.24], slowDown: [.18],
@@ -103,15 +103,18 @@ export class AvatarGaitPreview {
     const runTime = !edge && this.movement === "slowDown" ? 1.18 : 0;
     const length = lengths[this.movement] ?? 2.7;
     const pivot = this.movement === "pivot";
+    const walkStops = !edge && this.movement === "walkStops";
     this.reset ||= frame.reset;
-    if (this.stopped >= .42 || (pivot && this.progress >= 2.8) || (!effort && jumpTimes && this.progress >= 1.45)) this.reset = true;
+    if (this.stopped >= .42 || (walkStops && this.progress >= 7.4) || (pivot && this.progress >= 2.8) || (!effort && jumpTimes && this.progress >= 1.45)) this.reset = true;
     if (this.reset) this.progress = this.travelled = this.stopped = 0;
     const prev = this.progress;
     const dt = this.reset ? 0 : frame.dt;
     this.progress += dt;
     if (this.travelled >= length) this.stopped += dt;
     const transition = this.movement === "walkRun" ? .49 + .51 * smooth(Math.min(1, this.progress / 1.35)) : effort;
-    const force = this.progress < runTime ? 1 : this.travelled < length ? transition : 0;
+    // Briefly release movement during the first stop, then hold the final stop through idle.
+    const released = walkStops && ((this.progress >= 2.5 && this.progress < 2.85) || this.progress >= 5.35);
+    const force = released ? 0 : this.progress < runTime ? 1 : this.travelled < length ? transition : 0;
     const distance = Math.min(length - this.travelled, this.controller.movementPace(force) * 5 * dt);
     this.travelled += distance;
     const forward = effort ? this.travelled - length / 2 : 0;

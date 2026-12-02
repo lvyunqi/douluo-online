@@ -10,7 +10,7 @@ const mapFiles = [...new Set(Object.entries(mapManifest)
   .map(([, { file }]) => `majo-world/${file}`))];
 
 // The game can enter with the original set while the Elaina animation downloads.
-const optionalMotion = /^assets\/(?:majo-elaina-actions-[^/]+\.glb|elaina-retarget-[^/]+\.js)$/;
+const optionalMotion = /^assets\/(?:(?:majo-elaina-actions|elaina-motion-room-walk)-[^/]+\.glb|elaina-retarget-[^/]+\.js)$/;
 // Sculpted statues are requested when the camera approaches Shrek Plaza.
 const optionalStatues = /^assets\/shrek-[^/]+\.glb$/;
 const loadOnDemand = (name) => optionalMotion.test(name) || optionalStatues.test(name);
