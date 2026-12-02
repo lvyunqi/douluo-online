@@ -7,7 +7,8 @@ import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./co
 import type { DouluoShared } from "./douluo-catalog";
 import valleyBody from "./assets/motion/painted-valley-body.glb?url";
 import robot from "./assets/motion/robot-expressive.glb?url";
-import { defaultElainaClip, elainaPreviewClipLabels, loadElainaActions } from "./elaina-assets";
+import { elainaPreviewClipLabels, loadElainaActions } from "./elaina-assets";
+import { elainaWalkClipLabels, loadElainaWalkActions } from "./elaina-walk-assets";
 import { loadValleyClips, valleyClipLabels } from "./valley-assets";
 const robotClipLabels = {
   Dance: "跳舞",
@@ -33,7 +34,7 @@ type Reference = {
   name: string;
   description: string;
   body?: string;
-  sourceClips?: () => Promise<GLTF>;
+  sourceClips?: () => Promise<Pick<GLTF, "animations">>;
   clipLabels: Record<string, string>;
   defaultClip?: string;
   valleyStyle?: boolean;
@@ -265,10 +266,14 @@ export const raeaRobotRig = referenceExhibit({
 
 export const elainaReference = referenceExhibit({
   id: "elaina-motion-reference", name: "伊蕾娜 · 魔女旅行装",
-  description: "导入上游旅行装 GLB，查看 202 个蒙皮关节和 11 段参考动作。模型由浏览器直接读取。",
-  defaultClip: defaultElainaClip,
-  sourceClips: loadElainaActions,
+  description: "导入旅行装 GLB，在伊蕾娜身上预览四段 Motion Room 步行动作和 11 段原版动作。",
+  defaultClip: "Female_Walk",
+  async sourceClips() {
+    const [walks, original] = await Promise.all([loadElainaWalkActions(), loadElainaActions()]);
+    return { animations: [...walks.animations, ...original.animations] };
+  },
   clipLabels: {
+    ...elainaWalkClipLabels,
     ...elainaPreviewClipLabels, Jog_Fwd_Loop: "慢跑",
     Wave: "挥手", Broom_Ride_Loop: "骑扫帚姿势", Glide_Loop: "滑翔姿势",
   },

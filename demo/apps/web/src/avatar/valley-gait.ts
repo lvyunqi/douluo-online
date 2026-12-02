@@ -1,4 +1,5 @@
 import type { ValleyLocomotionPose } from "./valley-locomotion";
+import { ElainaWalkController } from "./elaina-walk.ts";
 
 const STICK_DEAD_ZONE = .08;
 const RUN_START = .72;
@@ -49,6 +50,7 @@ export class ValleyLocomotion {
   jumps = 0;
   #still = 0;
   #stopDistance = 0;
+  readonly #walk = new ElainaWalkController();
   #jumpStart = false;
   #jumpAge = -1;
   #jumpLanding = 0;
@@ -82,6 +84,8 @@ export class ValleyLocomotion {
       p.stride = .30;
       p.jump = undefined;
       p.flight = undefined;
+      this.#walk.reset();
+      p.walkAction = undefined;
       this.#jumpAge = -1;
       this.#jumpStart = false;
       this.#nextJumpLead = undefined;
@@ -148,14 +152,16 @@ export class ValleyLocomotion {
       const stride = walkStride + (runStride - walkStride) * p.runBlend;
       p.stride += (stride - p.stride) * -Math.expm1(-9 * dt);
     }
-    if (p.jump && p.jump.phase < 1) return p;
-    if (moving) {
-      if (!jumpLanded) p.phase = (p.phase + distance / p.stride) % 1;
-    } else if (this.#stopDistance > 0) {
-      const step = Math.min(this.#stopDistance, dt * 1.6);
-      p.phase = (p.phase + step) % 1;
-      this.#stopDistance -= step;
+    if (!p.jump || p.jump.phase >= 1) {
+      if (moving) {
+        if (!jumpLanded) p.phase = (p.phase + distance / p.stride) % 1;
+      } else if (this.#stopDistance > 0) {
+        const step = Math.min(this.#stopDistance, dt * 1.6);
+        p.phase = (p.phase + step) % 1;
+        this.#stopDistance -= step;
+      }
     }
+    p.walkAction = this.#walk.update(p, dt);
     return p;
   }
 }

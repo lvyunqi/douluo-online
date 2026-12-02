@@ -1,8 +1,10 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
 import type { ValleyFlightStance } from "./valley-flight";
+import type { ElainaWalkAction } from "./elaina-walk";
 
 export interface ValleyLocomotionPose {
   mode: "idle" | "walk" | "run";
+  walkAction?: ElainaWalkAction;
   /** Phase and stride both describe a full left-to-left cycle. */
   phase: number;
   stride?: number;
