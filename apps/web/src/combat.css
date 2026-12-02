@@ -151,6 +151,15 @@
   pointer-events: none;
 }
 
+@media (pointer: fine) {
+  .combat-skill span { display: none; }
+  .combat-button .hud-keycap {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-end: 3px;
+  }
+}
+
 #combat-attack {
   flex: 0 0 var(--attack-size);
   width: var(--attack-size);
