@@ -5,6 +5,6 @@ const labRoot = fileURLToPath(new URL(".", import.meta.url));
 const gameWorld = fileURLToPath(new URL("../../../apps/web/src/world/", import.meta.url));
 
 export default defineConfig({
-  resolve: { dedupe: ["three", "@worldforge/web"] },
+  resolve: { dedupe: ["three", "@worldforge/web", "@worldforge/render-gaussian"] },
   server: { fs: { allow: [searchForWorkspaceRoot(labRoot), gameWorld] } },
 });
