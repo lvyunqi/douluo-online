@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use crate::navigation::{X, Z};
 
 const BUCKET: i32 = 1600;
-const RADIUS: f64 = 34.0;
-const HEIGHT: f64 = 172.0;
+const BODY_RADIUS: f64 = 20.0;
+const BODY_HEIGHT: f64 = 194.0;
 const CLEARANCE: i32 = 42;
 const CEILING: i32 = 30_000;
 const STEP: f64 = 1.0 / 60.0;
@@ -209,8 +209,8 @@ impl Space {
                     hx * sin.abs() + hz * cos.abs(),
                 )
             };
-            let ex = (ex + RADIUS).ceil();
-            let ez = (ez + RADIUS).ceil();
+            let ex = (ex + BODY_RADIUS).ceil();
+            let ez = (ez + BODY_RADIUS).ceil();
             let slab = row[24] != 0;
             for i in cell(x - ex)..=cell(x + ex) {
                 for j in cell(z - ez)..=cell(z + ez) {
@@ -285,7 +285,9 @@ impl Space {
     fn clear(&self, x: f64, z: f64, y: f64) -> bool {
         self.cells.get(&(cell(x), cell(z))).is_none_or(|solids| {
             !solids.iter().any(|s| {
-                y < f64::from(s.high) && y + HEIGHT > f64::from(s.low) && s.inside(x, z, RADIUS)
+                y < f64::from(s.high)
+                    && y + BODY_HEIGHT > f64::from(s.low)
+                    && s.inside(x, z, BODY_RADIUS)
             })
         })
     }
@@ -341,8 +343,8 @@ impl Space {
         let solids = self.cells.get(&(cell(x), cell(z)))?;
         solids
             .iter()
-            .filter(|solid| y < f64::from(solid.high) && y + HEIGHT > f64::from(solid.low))
-            .filter(|solid| solid.inside(x, z, RADIUS))
+            .filter(|solid| y < f64::from(solid.high) && y + BODY_HEIGHT > f64::from(solid.low))
+            .filter(|solid| solid.inside(x, z, BODY_RADIUS))
             .filter_map(|solid| solid.normal(x, z, dx, dz))
             .filter(|(nx, nz)| *nx * dx + *nz * dz < 0.0)
             .min_by(|(ax, az), (bx, bz)| (ax * dx + az * dz).total_cmp(&(bx * dx + bz * dz)))
@@ -678,7 +680,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::{
-        advance, cell, Input, MoveResult, Solid, Space, State, BOOST, LAND, RADIUS, TAKEOFF,
+        advance, cell, Input, MoveResult, Solid, Space, State, BODY_RADIUS, BOOST, LAND, TAKEOFF,
     };
 
     fn wall_space() -> Space {
@@ -692,7 +694,7 @@ mod tests {
             low: -1000,
             high: 40_000,
         };
-        let (extent_x, extent_z) = (wall.hx + RADIUS, wall.hz + RADIUS);
+        let (extent_x, extent_z) = (wall.hx + BODY_RADIUS, wall.hz + BODY_RADIUS);
         let mut cells = HashMap::new();
         for i in cell(wall.x - extent_x)..=cell(wall.x + extent_x) {
             for j in cell(wall.z - extent_z)..=cell(wall.z + extent_z) {
@@ -759,6 +761,21 @@ mod tests {
         }
         assert!(pos.0 > 500);
         assert!(space.clear(f64::from(pos.0), f64::from(pos.1), 2000.0));
+    }
+
+    #[test]
+    fn keeps_flight_clearance_close_to_the_visible_tree_trunk() {
+        let space = Space::load();
+        assert!(space.clear(789.0, 6812.0, 1772.0));
+        assert!(!space.clear(787.0, 6812.0, 1772.0));
+        let tiandou = space
+            .cells
+            .get(&(cell(-5_289_400.0), cell(5_447_750.0)))
+            .unwrap()
+            .iter()
+            .find(|solid| solid.x == -5_289_400.0 && solid.z == 5_447_750.0)
+            .unwrap();
+        assert_eq!((tiandou.hx, tiandou.hz), (315.0, 340.0));
     }
 
     #[test]

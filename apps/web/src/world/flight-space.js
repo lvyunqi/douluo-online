@@ -1,8 +1,8 @@
 import { WORLD_X, WORLD_Z } from "./guest-navigation.js";
 
 const BUCKET = 1600;
-const RADIUS = 34;
-const HEIGHT = 172;
+export const FLIGHT_BODY_RADIUS = 20;
+export const FLIGHT_BODY_HEIGHT = 194;
 const NO_SOLIDS = [];
 const COLLISION_SEARCH_STEPS = 8;
 const COLLISION_SKIN = 1;
@@ -54,7 +54,7 @@ export class FlightSpace {
       const yaw = v.getFloat32(at + 12, true), cos = Math.cos(yaw), sin = Math.sin(yaw);
       const shape = { x, z, hx, hz, cos, sin, low: v.getInt32(at + 16, true),
         high: v.getInt32(at + 20, true), slab: !!v.getUint8(at + 24) };
-      const extent = Math.ceil(Math.hypot(hx, hz)) + RADIUS + 50;
+      const extent = Math.ceil(Math.hypot(hx, hz)) + FLIGHT_BODY_RADIUS + 50;
       for (let i = cell(x - extent); i <= cell(x + extent); i++) {
         for (let j = cell(z - extent); j <= cell(z + extent); j++) {
           const key = i * 65536 + j;
@@ -103,7 +103,7 @@ export class FlightSpace {
 
   clear(x, z, y) {
     for (const s of this.cells.get(cell(x) * 65536 + cell(z)) ?? NO_SOLIDS) {
-      if (y < s.high && y + HEIGHT > s.low && inside(s, x, z, RADIUS)) return false;
+      if (y < s.high && y + FLIGHT_BODY_HEIGHT > s.low && inside(s, x, z, FLIGHT_BODY_RADIUS)) return false;
     }
     return true;
   }
@@ -186,7 +186,7 @@ function normalAt(space, x, z, y, dx, dz, out) {
   let found = false, best = Infinity;
   const solids = space.cells.get(cell(x) * 65536 + cell(z)) ?? NO_SOLIDS;
   for (const s of solids) {
-    if (!(y < s.high && y + HEIGHT > s.low) || !inside(s, x, z, RADIUS)) continue;
+    if (!(y < s.high && y + FLIGHT_BODY_HEIGHT > s.low) || !inside(s, x, z, FLIGHT_BODY_RADIUS)) continue;
     const ox = x - s.x, oz = z - s.z;
     let nx, nz;
     if (!s.hz) {
