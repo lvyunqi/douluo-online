@@ -10,6 +10,7 @@ on:
       - "demo/package.json"
       - "demo/package-lock.json"
       - "demo/scripts/prepare-engine.mjs"
+      - ".github/workflows/rust-ci.yml"
       - ".github/workflows/world-web.yml"
   workflow_dispatch:
 
