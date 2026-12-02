@@ -134,6 +134,7 @@ struct Leader {
     node: String,
     epoch: i64,
     deadline: Instant,
+    reachable: bool,
 }
 
 #[derive(Clone)]
@@ -287,10 +288,25 @@ async fn coordinate(node: Arc<Node>, map: Arc<WorldMap>, db: Arc<store::Store>) 
         if !local && selected == node.config.node {
             continue;
         }
+        let reachable = if local {
+            true
+        } else if let Some(address) = node.config.peers.get(&selected) {
+            matches!(
+                timeout(
+                    Duration::from_millis(500),
+                    check_peer(*address, node.config.auth.clone())
+                )
+                .await,
+                Ok(Ok(true))
+            )
+        } else {
+            false
+        };
         let leader = Leader {
             node: selected,
             epoch,
             deadline,
+            reachable,
         };
         if local {
             last_local_deadline = Some(deadline);
@@ -331,17 +347,8 @@ async fn ready(State(node): State<Arc<Node>>) -> Response {
     };
     let usable = if leader.node == node.config.node {
         node.local(&leader).is_some()
-    } else if let Some(address) = node.config.peers.get(&leader.node) {
-        matches!(
-            timeout(
-                Duration::from_millis(500),
-                check_peer(*address, node.config.auth.clone())
-            )
-            .await,
-            Ok(Ok(true))
-        )
     } else {
-        false
+        leader.reachable
     };
     readiness(usable)
 }
