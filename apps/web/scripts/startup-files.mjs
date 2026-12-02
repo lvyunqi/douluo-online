@@ -13,7 +13,8 @@ const mapFiles = [...new Set(Object.entries(mapManifest)
 const optionalMotion = /^assets\/(?:(?:majo-elaina-actions|elaina-motion-room-walk)-[^/]+\.glb|elaina-retarget-[^/]+\.js)$/;
 // Sculpted statues are requested when the camera approaches Shrek Plaza.
 const optionalStatues = /^assets\/shrek-[^/]+\.glb$/;
-const loadOnDemand = (name) => optionalMotion.test(name) || optionalStatues.test(name);
+const optionalWolf = /^assets\/wolf-training-view-[^/]+\.js$/;
+const loadOnDemand = (name) => optionalMotion.test(name) || optionalStatues.test(name) || optionalWolf.test(name);
 
 export function startupFiles() {
   return {

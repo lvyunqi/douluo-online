@@ -13,6 +13,8 @@ if (startup.files.some((file) => /\/flight(?:-space)?-[^/]+\.(?:js|bin)$/.test(f
   throw new Error("The flight map and its loader must stay outside the startup manifest.");
 if (startup.files.some((file) => /\/assets\/shrek-[^/]+\.glb$/.test(file)))
   throw new Error("Shrek statue meshes must stay outside the startup manifest.");
+if (startup.files.some((file) => /\/assets\/wolf-training-view-[^/]+\.js$/.test(file)))
+  throw new Error("The arena wolf must stay outside the startup manifest.");
 
 // The world-release lab build links to these same hashed files at /assets/.
 const labAssets = "dist/asset-lab/assets";
