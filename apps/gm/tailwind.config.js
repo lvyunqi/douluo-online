@@ -1,7 +1,7 @@
-import {heroui} from "@heroui/react";
+import {heroui} from "@heroui/theme";
 
 export default {
-  content: ["./index.html", "./src/**/*.{js,jsx}", "./node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}"],
+  content: ["./index.html", "./src/**/*.{js,jsx}", "./node_modules/@heroui/theme/dist/**/*.{js,mjs}"],
   darkMode: "class",
   plugins: [heroui({
     themes: {

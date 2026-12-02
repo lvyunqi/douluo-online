@@ -39,7 +39,12 @@ impl IntoResponse for Error {
 }
 
 impl From<tokio_postgres::Error> for Error {
-    fn from(_: tokio_postgres::Error) -> Self {
+    fn from(error: tokio_postgres::Error) -> Self {
+        if let Some(code) = error.code() {
+            eprintln!("GM database request failed: {}", code.code());
+        } else {
+            eprintln!("GM database request failed: {error}");
+        }
         UNAVAILABLE
     }
 }
@@ -367,7 +372,7 @@ async fn save_awakening(
     ))
 }
 
-#[derive(Deserialize, serde::Serialize)]
+#[derive(Debug, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
     name: String,

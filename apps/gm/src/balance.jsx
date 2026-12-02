@@ -5,8 +5,7 @@ import {changeSummary, forms, groups, parsePercent, percent, validateDraft} from
 import {button, DataTable, EditPanel, Empty, field, Filter, PageHeading, Reason, SearchBox, State} from "./ui";
 
 export function Distribution({labels, weights, original, onChange}) {
-  const scale = Math.max(100, ...weights.filter((value) => Number.isFinite(value) && value <= 10000),
-    ...(original || []));
+  const scale = 10000;
   return <div className="distribution">
     {labels.map((label, i) => {
       const value = weights[i];
