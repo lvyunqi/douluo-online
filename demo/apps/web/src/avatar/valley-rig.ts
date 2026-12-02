@@ -321,7 +321,7 @@ export class ValleyAvatarRig {
       skinMatrix.toArray(this.matrices, i * 16);
     }
     const fast = name === "Run" || name === "Sprint" || name === "Sprint_Loop";
-    const activity = pose ? Math.min(1, pose.speed / 5) : fast ? 1 : locomotion.test(name) ? 0.48 : 0;
+    const activity = pose?.flight?.drive ?? (pose ? Math.min(1, pose.speed / 5) : fast ? 1 : locomotion.test(name) ? 0.48 : 0);
     this.hairSway.sample(this.matrices, seconds, wind, 2 * Math.PI * playing.time / next.duration, activity, fade);
   }
 

@@ -17,7 +17,9 @@ export class Controls {
   flightRise = 0;
   flightBoost = false;
   flightRequest = false;
-  orbiting = false;
+  freeLook = false;
+  followWeight = 1;
+  lastViewTap = null;
   constructor(canvas, stick, actionWheel, canPlay, soulRings = () => {}) {
     const trail = createTouchTrail(stick.querySelector("#touch-trail"));
     const orbitPointers = new Map();
@@ -44,7 +46,7 @@ export class Controls {
     const reset = this.reset = () => {
       resetStick();
       orbitPointers.clear();
-      this.orbiting = false;
+      this.lastViewTap = null;
       this.keys.clear();
       this.flightRequest = false;
       this.flightRise = 0;
@@ -60,6 +62,9 @@ export class Controls {
       if (e.code === "KeyG") {
         e.preventDefault();
         if (!e.repeat) soulRings();
+      } else if (e.code === "KeyR" && this.flightMode) {
+        e.preventDefault();
+        this.freeLook = false;
       } else if (e.code === "KeyF") {
         e.preventDefault();
         if (!e.repeat) this.flightRequest = true;
@@ -103,8 +108,11 @@ export class Controls {
       } else {
         const first = orbitPointers.values().next().value;
         if (first && (orbitPointers.size === 2 || !touch || !first.touch)) return;
-        orbitPointers.set(e.pointerId, { x, y, touch });
-        this.orbiting = true;
+        if (first) {
+          first.tap = false;
+          this.lastViewTap = null;
+        }
+        orbitPointers.set(e.pointerId, { x, y, startX: x, startY: y, start: e.timeStamp, touch, tap: !first });
       }
       canvas.setPointerCapture(e.pointerId);
     };
@@ -122,9 +130,18 @@ export class Controls {
         return;
       }
       if (orbitPointers.size === 1) {
-        this.yaw -= (px - orbit.x) * 0.006;
         const pitchSensitivity = orbit.touch ? Math.PI / Math.max(1, canvas.clientHeight) : 0.006;
-        this.pitch = clampCameraPitch(this.pitch + (py - orbit.y) * pitchSensitivity);
+        if (this.flightMode) {
+          if (orbit.tap && Math.hypot(px - orbit.startX, py - orbit.startY) < (orbit.touch ? 5 : 2)) return;
+          if (!this.freeLook) this.holdFlightView(this.yaw, this.pitch);
+          this.lookYaw -= (px - orbit.x) * .006;
+          this.lookPitch = clampCameraPitch(this.lookPitch + (py - orbit.y) * pitchSensitivity);
+          orbit.tap = false;
+          this.lastViewTap = null;
+        } else {
+          this.yaw -= (px - orbit.x) * .006;
+          this.pitch = clampCameraPitch(this.pitch + (py - orbit.y) * pitchSensitivity);
+        }
       } else {
         for (const other of orbitPointers.values()) {
           if (other === orbit) continue;
@@ -138,8 +155,16 @@ export class Controls {
     };
     const endPointer = (e) => {
       if (e.pointerId === this.stickId) resetStick();
+      const orbit = orbitPointers.get(e.pointerId);
+      if (orbit && this.flightMode && orbit.tap && e.type === "pointerup" && e.timeStamp - orbit.start < 300) {
+        const [x, y] = point(e);
+        const last = this.lastViewTap;
+        if (last && last.touch === orbit.touch && e.timeStamp - last.time < 350 && Math.hypot(last.x - x, last.y - y) < 28) {
+          this.freeLook = false;
+          this.lastViewTap = null;
+        } else this.lastViewTap = { x, y, touch: orbit.touch, time: e.timeStamp };
+      } else if (orbit) this.lastViewTap = null;
       orbitPointers.delete(e.pointerId);
-      this.orbiting = orbitPointers.size > 0;
     };
     canvas.onpointerup = endPointer;
     canvas.onpointercancel = endPointer;
@@ -149,6 +174,25 @@ export class Controls {
       e.preventDefault();
       this.distance = clampCameraDistance(this.distance + Math.sign(e.deltaY) * 0.8);
     };
+  }
+  holdFlightView(yaw, pitch) {
+    this.freeLook = true;
+    this.lookYaw = yaw;
+    this.lookPitch = pitch;
+  }
+  resetFlightView() {
+    this.freeLook = false;
+    this.followWeight = 1;
+    this.lastViewTap = null;
+  }
+  updateFlightView(flight, dt) {
+    // Pointer events accumulate in world space, even if a whole swipe falls between frames.
+    const yawDelta = this.freeLook ? this.lookYaw - this.yaw : wrap(flight.heading + Math.PI / 2 - this.yaw);
+    const pitch = this.freeLook ? this.lookPitch : .13 + Math.max(-.12, Math.min(.12, -flight.vy * .012));
+    const blend = -Math.expm1(-dt * (this.freeLook ? 32 : 4.5));
+    this.yaw += yawDelta * blend;
+    this.pitch += (pitch - this.pitch) * blend;
+    this.followWeight += (Number(!this.freeLook) - this.followWeight) * -Math.expm1(-dt * 7);
   }
   tryJump(now, start) {
     if (this.jumpDeadline === undefined) return;
@@ -160,7 +204,8 @@ export class Controls {
     const forward = this.axis("KeyW", "ArrowUp") - this.axis("KeyS", "ArrowDown");
     const side = this.axis("KeyD", "ArrowRight") - this.axis("KeyA", "ArrowLeft");
     const throttle = forward || flightAxis(-this.stickY);
-    const turn = side || flightAxis(this.stickX);
+    const stickTurn = flightAxis(this.stickX);
+    const turn = side || stickTurn * (.68 + .32 * Math.abs(stickTurn));
     const push = -this.stickY;
     if (mode === 1 && this.stickId != null && push >= .85) {
       this.boostSince ??= now;

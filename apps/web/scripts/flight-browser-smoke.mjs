@@ -34,6 +34,13 @@ async function desktop() {
     const s = window.eastGate.snapshot();
     return s.flight.speed > 15 && s.flight.fov > 61 && s.flightEffects.goldTrail > 0;
   }, undefined, waitOptions);
+  await page.mouse.move(660, 335);
+  await page.mouse.down();
+  await page.mouse.move(810, 270);
+  await page.mouse.up();
+  await page.waitForFunction(() => window.eastGate.snapshot().flight.view === "free", undefined, waitOptions);
+  await page.keyboard.press("KeyR");
+  assert.equal((await read(page)).view, "follow");
   await page.keyboard.up("Space");
   await page.keyboard.up("Shift");
   await page.keyboard.up("KeyW");
@@ -94,11 +101,54 @@ async function mobile(rotated) {
   await touch("touchCancel");
   await page.waitForFunction(() => !document.getElementById("action-wheel").dataset.flightVertical &&
     !document.getElementById("stick").classList.contains("active"), undefined, waitOptions);
-  const heading = (await read(page)).heading;
+  await page.evaluate(() => assetLab.setPlaying(false));
+  const start = await page.evaluate(() => assetLab.step(60).flight);
   await touch("touchStart", move(3, 520, 170));
   await touch("touchMove", move(3, 650, 110));
   await touch("touchEnd");
-  assert.ok(Math.abs((await read(page)).heading - heading) < .1, "right side changes the camera only");
+  const held = await page.evaluate(() => assetLab.step(30).flight);
+  assert.equal(held.view, "free");
+  assert.ok(Math.abs(held.viewYaw - start.viewYaw + .78) < .012, "the full swipe survives release between frames");
+  assert.ok(held.viewPitch < start.viewPitch - .2);
+  assert.equal(held.heading, start.heading);
+  const turned = await page.evaluate(() => assetLab.flight({ turn: 127 }, 18).flight);
+  assert.ok(Math.abs(turned.heading - held.heading) > .18, "left steering still works during free look");
+  assert.ok(Math.abs(turned.viewYaw - held.viewYaw) < .005 && Math.abs(turned.viewPitch - held.viewPitch) < .005,
+    "the camera keeps its world direction through a turn");
+  await touch("touchStart", move(4, 480, 145), move(5, 620, 145));
+  await touch("touchMove", move(4, 455, 145), move(5, 645, 145));
+  await touch("touchEnd");
+  assert.equal((await read(page)).view, "free", "pinching does not request a chase view");
+  for (let tap = 0; tap < 2; tap++) {
+    await touch("touchStart", move(7, 555, 160));
+    await touch("touchEnd");
+  }
+  const follow = await page.evaluate(() => assetLab.step(60).flight);
+  assert.equal(follow.view, "follow");
+  const delta = follow.viewYaw - follow.heading - Math.PI / 2;
+  assert.ok(Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) < .04);
+  if (!rotated) {
+    const poses = await page.evaluate(() => {
+      assetLab.select("meadow");
+      assetLab.flight({ flags: 1, yaw: 14000 });
+      function pose(input, ticks) {
+        const { flight, movement } = assetLab.flight(input, ticks);
+        const { feet, arms, torsoLean } = movement.gait.footPlacement;
+        return { flight, feet, arms, torsoLean };
+      }
+      const hover = pose({}, 24);
+      const boost = pose({ throttle: 127, rise: 127, flags: 4 }, 45);
+      const right = pose({ throttle: 127, turn: 127 }, 30);
+      const left = pose({ throttle: 127, turn: -127 }, 48);
+      const brake = pose({ throttle: -127, rise: -127 }, 12);
+      return { hover, boost, right, left, brake };
+    });
+    const spread = (pose) => pose.arms[1].abduction - pose.arms[0].abduction;
+    assert.ok(poses.boost.torsoLean > poses.hover.torsoLean + 5, "lean into acceleration");
+    assert.ok(poses.boost.feet.every((foot) => !foot.planted && Number.isFinite(foot.kneeBend)));
+    assert.ok(spread(poses.right) > 10 && spread(poses.left) < -10, "the outside arm opens on both banks");
+    assert.ok(poses.brake.feet[0].ahead > poses.boost.feet[0].ahead + .08, "bring the feet forward to brake");
+  }
   if (process.env.DOULUO_FLIGHT_SCREENSHOTS)
     await page.screenshot({ path: `${process.env.DOULUO_FLIGHT_SCREENSHOTS}/flight-${rotated ? "rotated" : "mobile"}.png` });
   await page.close();

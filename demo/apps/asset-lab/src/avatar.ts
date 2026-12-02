@@ -166,8 +166,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
         const clip = locomotion ? locomotion.mode === "idle" ? "Idle"
           : locomotion.mode === "run" ? "Run" : "Walk" : String(settings.clip);
         let authored: ReturnType<typeof elainaGait> | undefined;
-        // Flight supplies a fixed airborne stance through the same pose as a ground jump.
-        const useElaina = !next.flying && settings.motionSet === "elaina";
+        const useElaina = !locomotion?.flight && settings.motionSet === "elaina";
         if (locomotion && extraClips && useElaina) {
           sprinting = locomotion.mode === "run" && (locomotion.runBlend ?? 0) >= (sprinting ? .86 : .94);
           authored = elainaGait(locomotion, sprinting);

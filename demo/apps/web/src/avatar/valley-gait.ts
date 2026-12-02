@@ -81,6 +81,7 @@ export class ValleyLocomotion {
       p.runBlend = 0;
       p.stride = .30;
       p.jump = undefined;
+      p.flight = undefined;
       this.#jumpAge = -1;
       this.#jumpStart = false;
       this.#nextJumpLead = undefined;

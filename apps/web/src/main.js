@@ -208,6 +208,7 @@ export async function startGame({
     const actor = actors.get(localId);
     prediction.reset(x, z, seq);
     flying.mode = controls.flightMode = 0;
+    controls.resetFlightView();
     flightClearance = 0;
     flightLandable = false;
     region.resetFlightEffects();
@@ -352,12 +353,11 @@ export async function startGame({
     if (own) {
       const feet = own.body.position;
       aim.copy(feet).y += 1.25;
-      if (flying.mode && !controls.orbiting) {
-        const k = -Math.expm1(-dt * 4.5);
-        controls.yaw += wrap(flying.heading + Math.PI / 2 - controls.yaw) * k;
-        controls.pitch += (0.13 + Math.min(.12, Math.max(-.12, -flying.vy * .012)) - controls.pitch) * k;
-        aim.x -= Math.cos(flying.course) * flying.speed * .065;
-        aim.z += Math.sin(flying.course) * flying.speed * .065;
+      if (flying.mode) {
+        controls.updateFlightView(flying, dt);
+        const lookAhead = flying.speed * .065 * controls.followWeight;
+        aim.x -= Math.cos(flying.course) * lookAhead;
+        aim.z += Math.sin(flying.course) * lookAhead;
       }
       focus.lerp(aim, 1 - Math.exp(-dt * 18));
       if (!lab) {
@@ -392,7 +392,7 @@ export async function startGame({
       ? free
       : T.MathUtils.lerp(cameraDistance, free, 1 - Math.exp(-dt * 5));
     camera.position.copy(focus).addScaledVector(boom, cameraDistance);
-    const targetRoll = flying.mode && !controls.orbiting && !reducedMotion.matches ? -flying.bank * .14 : 0;
+    const targetRoll = flying.mode && !reducedMotion.matches ? -flying.bank * .14 * controls.followWeight : 0;
     cameraRoll = T.MathUtils.lerp(cameraRoll, targetRoll, -Math.expm1(-dt * 8));
     camera.rotation.set(-pitch, yaw, cameraRoll, "YXZ");
     if (own) mapHud.position(own.body.position.x, own.body.position.z,
@@ -510,12 +510,13 @@ export async function startGame({
       const wasFlying = controls.flightMode;
       controls.flightMode = flying.mode;
       if (wasFlying !== flying.mode) controls.jumpDeadline = undefined;
+      if (wasFlying && !flying.mode) controls.resetFlightView();
       own.airborne = !!flying.mode;
       if (flying.mode) {
         if (!shownFlightHint) {
           shownFlightHint = true;
-          showHint(touchDevice ? "左摇杆转向和加速 · 星键上下拖动升降"
-            : "WASD 巡航和转向 · Shift 加速 · 空格上升 · C 下降 · F 降落");
+          showHint(touchDevice ? "左摇杆飞行 · 星键升降 · 右侧拖动环视，双击回正"
+            : "WASD 飞行 · Shift 加速 · 空格 / C 升降 · 拖动环视，R 回正 · F 降落");
         }
         own.body.rotation.y += wrap(flying.heading + 1.5 * Math.PI - own.body.rotation.y) * turnBlend;
         const space = prediction.flightSpace;
@@ -630,7 +631,8 @@ export async function startGame({
       ready: readyAt > 0, readyAt, online: !!(readyAt && transport?.ready), id: localId, fps, rtt: transport?.rtt,
       position: p?.toArray(), camera: camera.position.toArray(), cameraPitch: -camera.rotation.x, survey: activeSurvey,
       geography: p && map.chartLocation(p.x, p.z),
-      flight: { ...flying, clearance: flightClearance, landable: flightLandable, fov: camera.fov, roll: cameraRoll },
+      flight: { ...flying, clearance: flightClearance, landable: flightLandable, fov: camera.fov, roll: cameraRoll,
+        view: controls.freeLook ? "free" : "follow", viewYaw: controls.yaw, viewPitch: controls.pitch },
       soulRings: soulRings.inspect(),
       combat: combat.snapshot(),
       soulRingLighting: region?.soulRingLighting(),
@@ -741,6 +743,7 @@ export async function startGame({
         if (![yaw, pitch, distance].every(Number.isFinite)) throw new RangeError("无效的地图取景参数");
         controls.yaw = yaw;
         controls.pitch = clampCameraPitch(pitch);
+        if (flying.mode) controls.holdFlightView(controls.yaw, controls.pitch);
         controls.distance = clampCameraDistance(distance);
         cameraDistance = 0;
       },

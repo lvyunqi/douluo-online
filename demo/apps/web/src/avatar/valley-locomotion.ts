@@ -1,4 +1,5 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
+import type { ValleyFlightStance } from "./valley-flight";
 
 export interface ValleyLocomotionPose {
   mode: "idle" | "walk" | "run";
@@ -17,6 +18,7 @@ export interface ValleyLocomotionPose {
   groundAt?: (x: number, z: number, referenceY: number) => number;
   /** Phase reaches one at ground contact. Blend fades out while gait resumes. */
   jump?: { phase: number; blend: number; recovery: number; moving: number; lead: 0 | 1 };
+  flight?: ValleyFlightStance;
   reset?: boolean;
 }
 
@@ -361,6 +363,24 @@ export class ValleyGaitRig {
     return MathUtils.lerp(this.walkBalance(duty, walkBlend), .105 * settings.lean, runBlend);
   }
 
+  private flightTargets(pose: ValleyLocomotionPose, air: ValleyFlightStance) {
+    this.idleTime = 0;
+    this.idleStep = this.idleSwing = -1;
+    this.idlePelvisYaw = 0;
+    for (let i = 0; i < 2; i++) {
+      const foot = this.feet[i];
+      const side = i * 2 - 1, lead = i === air.lead ? 1 : -1;
+      const lift = .09 + .10 * air.drive + .055 * air.climb + lead * (.045 + .015 * air.breath) - side * air.bank * .038;
+      const ahead = lead * (.055 + .04 * air.climb) - .25 * air.drive + .17 * air.brake;
+      this.toWorld(foot.point, foot.chain[2].authored.x * this.scale + side * .032 * air.weight,
+        this.soleCenter * this.scale + ahead * air.weight, pose.rootY + Math.max(.015, lift) * air.weight);
+      foot.pitch = (.12 + .27 * air.drive - .12 * air.brake) * air.weight;
+      foot.planted = false;
+      foot.swinging = true;
+      foot.weight = 0;
+    }
+  }
+
   private jumpTargets(pose: ValleyLocomotionPose, jump: NonNullable<ValleyLocomotionPose["jump"]>, reset: boolean) {
     const touchingDown = jump.phase >= 1;
     const spread = ease(clamp01(jump.phase / .33));
@@ -507,14 +527,16 @@ export class ValleyGaitRig {
     settings.kneeDrive = MathUtils.lerp(settings.kneeDrive, MathUtils.lerp(base.kneeDrive, style.run.kneeDrive, runBlend), mix);
     const blend = clamp01(pose.blend);
     const jump = pose.jump;
+    const air = pose.flight;
     this.jumpLead = jump?.lead ?? null;
     if (reset || !jump) this.wasAirborne = false;
     const jumping = jump && (jump.phase < 1 || this.wasAirborne);
     let groundBalance = .105 * settings.lean;
-    if (jumping) this.jumpTargets(pose, jump, reset);
+    if (air) this.flightTargets(pose, air);
+    else if (jumping) this.jumpTargets(pose, jump, reset);
     else if (idle) this.idleTargets(pose, dt, reset);
     else groundBalance = this.stepTargets(pose, settings, reset);
-    this.wasIdle = idle && !jumping;
+    this.wasIdle = idle && !jumping && !air;
     this.previousYaw = pose.yaw;
     if (!this.wasIdle) for (const foot of this.feet) {
       foot.yaw = foot.yawSin = 0;
@@ -538,7 +560,8 @@ export class ValleyGaitRig {
     const compression = 6.75 * recovery * (1 - recovery) ** 2;
     const jumpLean = movingJump > 0 ? .17 + movingJump * .17 - float * .035 : .022;
     const groundLean = settings.lean * blend * (1 - jumpMix);
-    const lean = groundLean + jumpLean * jumpMix + brace * .045 + compression * .045;
+    const lean = air ? (.035 + .17 * air.drive - .10 * air.brake) * air.weight
+      : groundLean + jumpLean * jumpMix + brace * .045 + compression * .045;
     this.torsoLean = lean;
     // Account for the pitch split across the joints when targeting a chest angle.
     const proceduralSpine = 1 - .66 * authoredWeight;
@@ -549,9 +572,11 @@ export class ValleyGaitRig {
       const pitchShare = i === 0 ? .54 : i < 4 ? .18
         : i === 4 ? MathUtils.lerp(-.17, -.58, lookAhead)
         : MathUtils.lerp(-.17, -.50, lookAhead);
-      const pitch = spineLean * pitchShare;
-      const twist = (i === 0 ? .029 * twistWave - .24 * jumpTwist : i === 3 ? -.066 * twistWave + jumpTwist : 0) * proceduralSpine;
-      const roll = (i === 0 ? .012 : i === 3 ? -.016 : 0) * rollWave * proceduralSpine;
+      const pitch = spineLean * pitchShare - (air && i >= 4 ? .14 * air.drive * air.weight : 0);
+      const twist = air ? (i >= 3 ? -.085 * air.bank * air.weight : 0)
+        : (i === 0 ? .029 * twistWave - .24 * jumpTwist : i === 3 ? -.066 * twistWave + jumpTwist : 0) * proceduralSpine;
+      const roll = air ? (i >= 4 ? -.10 * air.bank * air.weight : 0)
+        : (i === 0 ? .012 : i === 3 ? -.016 : 0) * rollWave * proceduralSpine;
       joint.node.quaternion.slerp(rest, (i > 3 ? .90 + .1 * jumpMix : 1) * (1 - .64 * authoredWeight))
         .multiply(this.q.setFromAxisAngle(pitchAxis, pitch))
         .multiply(this.q.setFromAxisAngle(twistAxis, twist))
@@ -620,13 +645,18 @@ export class ValleyGaitRig {
       const airborneSpread = .16 + .052 * movingJump + float * (.10 + .44 * movingJump);
       const airborneElbow = forwardArm < 0 ? .35 - .20 * float
         : i === forwardArm ? .41 - .22 * float : .18 - .06 * float;
-      const raise = MathUtils.lerp(.014 + (settings.armOffset - .014) * blend + settings.swing * depth, airborneRaise, jumpMix);
-      const spread = MathUtils.lerp(.108 + .027 * blend + .018 * Math.max(0, -depth), airborneSpread, jumpMix);
+      const raise = air ? (.08 - .43 * air.drive - .18 * air.boost + .42 * air.brake
+        + .17 * air.climb + sign * .13 * air.bank) * air.weight
+        : MathUtils.lerp(.014 + (settings.armOffset - .014) * blend + settings.swing * depth, airborneRaise, jumpMix);
+      const spread = air ? .108 + (.40 + .52 * air.drive - .40 * air.boost + .24 * air.brake
+        + .18 * air.climb + sign * .32 * air.bank + .035 * air.breath) * air.weight
+        : MathUtils.lerp(.108 + .027 * blend + .018 * Math.max(0, -depth), airborneSpread, jumpMix);
       this.sampledArm.copy(shoulder.node.quaternion);
       this.aim(shoulder, arm.first, this.v.set(sign * spread, -Math.cos(raise), Math.sin(raise)));
       this.blendArm(shoulder, authoredWeight);
       const elbowWave = depth + sign * .30 * rollWave;
-      const flexion = raise + MathUtils.lerp(settings.elbow + (elbowWave * .5 + .5) * .16 * blend, airborneElbow, jumpMix);
+      const flexion = raise + (air ? .22 + (.13 * air.boost + .20 * air.brake) * air.weight
+        : MathUtils.lerp(settings.elbow + (elbowWave * .5 + .5) * .16 * blend, airborneElbow, jumpMix));
       this.sampledArm.copy(elbow.node.quaternion);
       this.aim(elbow, arm.last, this.v.set(sign * (spread * .57 - .035), -Math.cos(flexion), Math.sin(flexion)));
       this.blendArm(elbow, authoredWeight);

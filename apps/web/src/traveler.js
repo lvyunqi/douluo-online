@@ -9,6 +9,7 @@ import { defaults } from "../../../demo/apps/asset-lab/src/contracts";
 import { elainaMotion } from "../../../demo/apps/asset-lab/src/elaina-assets";
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
+import { ValleyFlightStance } from "../../../demo/apps/web/src/avatar/valley-flight";
 import { downloadAsset } from "./world/asset-download.js";
 
 export function prepareAvatar(onRetry) {
@@ -44,9 +45,9 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
   body.add(fittedAvatar);
 
   const gait = new ValleyLocomotion();
-  const airStance = { phase: .66, blend: 0, recovery: 0, moving: 0, lead: id % 2 };
+  const airStance = new ValleyFlightStance(id % 2);
   let wasFlying = false;
-  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, flying: false, locomotionPose: gait.pose };
+  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
   let specimen, ready;
   function loadModel() {
     if (!specimen) {
@@ -70,7 +71,6 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
   const advancePose = (dt, distance, reset = false, strength, groundAt, jumpDt) => {
     reset ||= wasFlying;
     wasFlying = false;
-    sample.flying = false;
     shadow.visible = true;
     fittedAvatar.rotation.x *= Math.exp(-dt * 10);
     fittedAvatar.rotation.z *= Math.exp(-dt * 10);
@@ -99,17 +99,12 @@ export function traveler(id, { labelLayer, peer = false } = {}) {
   function flightPose(dt, flight, immediate = false) {
     const entering = !wasFlying;
     wasFlying = true;
-    sample.flying = true;
     shadow.visible = false;
     const motion = gait.update(0, 0, 0, entering);
-    const balance = -Math.expm1(-dt * 8);
-    const drive = Math.min(1, flight.speed / 26);
-    const targetPitch = Math.max(-.26, Math.min(.35, drive * .24 - flight.vy * .018));
-    fittedAvatar.rotation.x += (targetPitch - fittedAvatar.rotation.x) * balance;
-    fittedAvatar.rotation.z += (flight.bank * .64 - fittedAvatar.rotation.z) * balance;
-    airStance.blend += ((flight.mode === 2 ? .25 : .6 + .4 * drive) - airStance.blend) * balance;
-    airStance.moving += ((.22 + .55 * drive) - airStance.moving) * balance;
-    motion.jump = airStance;
+    airStance.update(dt, sample.seconds + dt, flight, entering);
+    fittedAvatar.rotation.x = (.26 * airStance.drive - .16 * airStance.climb - .15 * airStance.brake) * airStance.weight;
+    fittedAvatar.rotation.z = .58 * airStance.bank * airStance.weight;
+    motion.flight = airStance;
     motion.rootX = body.position.x;
     motion.rootY = body.position.y;
     motion.rootZ = body.position.z;
