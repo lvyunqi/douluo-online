@@ -729,7 +729,11 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         && send(&mut socket, initial.clone()).await
         && (!guest.first_entry_pending
             || matches!(
-                timeout(Duration::from_secs(3), realm.db.complete_first_entry(id, epoch)).await,
+                timeout(
+                    Duration::from_secs(3),
+                    realm.db.complete_first_entry(id, epoch)
+                )
+                .await,
                 Ok(Ok(1))
             ))
     {
