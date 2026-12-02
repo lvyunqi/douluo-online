@@ -99,6 +99,7 @@ pub(crate) fn router(db: Arc<Store>, test_guests: TestGuests) -> Router {
         .route("/api/v1/auth/recovery-code", post(recovery_code))
         .route("/api/v1/auth/reset-password", post(reset_password))
         .route("/api/v1/characters", post(create_character))
+        .route("/api/v1/characters/appearance", post(update_appearance))
         .route("/api/v1/characters/claim-guest", post(claim_guest))
         .route("/api/v1/characters/play-ticket", post(issue_ticket))
         .layer(DefaultBodyLimit::max(4096))
@@ -614,6 +615,42 @@ async fn create_character(
         // A concurrent insert can win after this statement's snapshot. Read again.
     }
     Err(UNAVAILABLE)
+}
+
+#[derive(Deserialize)]
+struct AppearanceUpdate {
+    character_id: i32,
+    appearance: profile::Appearance,
+}
+
+async fn update_appearance(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Json(input): Json<AppearanceUpdate>,
+) -> Result<StatusCode, Failure> {
+    trusted(&headers)?;
+    let digest = cookie(&headers).ok_or(LOGIN)?;
+    if !input.appearance.is_valid() {
+        return Err(BAD_INPUT);
+    }
+    let appearance = PgJson(input.appearance);
+    let db = auth.connection().await?;
+    let row = db
+        .query_opt(
+            "WITH active AS MATERIALIZED (
+                 SELECT account_id FROM east_gate_active_session WHERE digest=$1 FOR SHARE
+             ), updated AS (
+                 UPDATE east_gate_guest p SET appearance=$3 FROM active
+                 WHERE p.id=$2 AND p.account_id=active.account_id RETURNING p.id
+             ) SELECT EXISTS (SELECT 1 FROM updated) FROM active",
+            &[&digest.as_slice(), &input.character_id, &appearance],
+        )
+        .await?
+        .ok_or(LOGIN)?;
+    if !row.get::<_, bool>(0) {
+        return Err(Failure(StatusCode::NOT_FOUND, "当前账号下没有这个角色"));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

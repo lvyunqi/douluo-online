@@ -37,6 +37,21 @@ const looks = [
   ["ginkgo", "braid"],
 ];
 
+function modelSettings(id, look) {
+  const settings = defaults(valleyAvatar.controls);
+  [settings.outfit, settings.hair] = looks[id % looks.length];
+  settings.face = "cel";
+  settings.clip = "Idle";
+  settings.expression = "auto";
+  settings.gaussian = true;
+  settings.motionSet = "elaina";
+  return Object.assign(settings, look);
+}
+
+export function travelerAppearance(id, value) {
+  return characterAppearance(modelSettings(id, characterAppearance(value)));
+}
+
 export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
   const scope = new ResourceScope();
   const body = new Group();
@@ -51,23 +66,13 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
   const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
   let specimen, ready;
   let look = characterAppearance(appearance);
-  function modelSettings() {
-    const settings = defaults(valleyAvatar.controls);
-    [settings.outfit, settings.hair] = looks[id % looks.length];
-    settings.face = "cel";
-    settings.clip = "Idle";
-    settings.expression = "auto";
-    settings.gaussian = true;
-    settings.motionSet = "elaina";
-    return Object.assign(settings, look);
-  }
 
   function loadModel() {
     if (!specimen) {
       specimen = valleyAvatar.mount(
         { scene: fittedAvatar, scope, assetScope, clothProfile: peer ? "peer" : "player", redraw() {} }, 0, 0,
       );
-      specimen.apply(modelSettings());
+      specimen.apply(modelSettings(id, look));
       specimen.sample(sample);
       ready = specimen.select();
     }
@@ -146,7 +151,7 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
     },
     setAppearance(value) {
       look = characterAppearance(value);
-      specimen?.apply(modelSettings());
+      specimen?.apply(modelSettings(id, look));
     },
     get ready() { return loadModel(); },
     get hasModel() { return !!specimen; },

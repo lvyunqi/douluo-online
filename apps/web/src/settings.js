@@ -28,7 +28,7 @@ function videoSetting([id, title, options]) {
   return row;
 }
 
-export function createGameSettings(game, resetInput, onVideoChange) {
+export function createGameSettings(game, resetInput, onVideoChange, onPlayerPanel) {
   const menu = game.querySelector("#game-menu");
   const toggle = menu.querySelector("#game-menu-toggle");
   const actions = menu.querySelector("#game-menu-actions");
@@ -65,6 +65,12 @@ export function createGameSettings(game, resetInput, onVideoChange) {
   document.addEventListener("pointerdown", (event) => {
     if (expanded && !menu.contains(event.target)) setExpanded(false);
   });
+  for (const [id, tab] of [["open-player", "attributes"], ["open-inventory", "inventory"]]) {
+    menu.querySelector(`#${id}`)?.addEventListener("click", () => {
+      setExpanded(false);
+      onPlayerPanel?.(tab);
+    });
+  }
   menu.querySelector("#open-settings").addEventListener("click", () => {
     setExpanded(false);
     panel.hidden = false;

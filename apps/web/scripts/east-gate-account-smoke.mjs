@@ -158,6 +158,18 @@ try {
   await api("characters", 200, { name: "重复建角", appearance: { ...appearance, hair: "bob" } }, newcomerSession);
   const reLogin = await api("auth/login", 204, { login: login + "_new", password });
   assert.deepEqual((await birthProfile(token(reLogin.cookie))).appearance, appearance);
+  const edit = { character_id: character.id, appearance: { ...appearance, hair: "bob", jaw: 0.75 } };
+  await api("characters/appearance", 401, edit, session);
+  await api("characters/appearance", 403, edit, newcomerSession, "https://unrelated.example");
+  await api("characters/appearance", 404, edit, otherSession);
+  await api("characters/appearance", 400, { ...edit, appearance: { ...appearance, jaw: 2 } }, newcomerSession);
+  assert.deepEqual(await birthProfile(newcomerSession), newcomerProfile);
+  await api("characters/appearance", 204, edit, newcomerSession);
+  await api("characters/appearance", 204, edit, newcomerSession);
+  assert.deepEqual(await birthProfile(token(reLogin.cookie)), { ...newcomerProfile, appearance: edit.appearance });
+  assert.equal((await birthProfile(otherSession)).appearance, null);
+  await api("characters/appearance", 204, { character_id: other.id, appearance }, otherSession);
+  assert.deepEqual((await birthProfile(otherSession)).appearance, appearance);
   const fresh = await connect(wsUrl, 2, await playTicket(newcomerSession), 14);
   const freshPeer = await connect(wsUrl, undefined, await playTicket(otherSession), 14);
   assert.deepEqual(find(fresh), { id: character.id, x: 0, z: 0 });
