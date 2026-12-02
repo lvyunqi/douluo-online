@@ -5,11 +5,13 @@ on:
     paths:
       - "demo/**"
       - "crates/east-gate/**"
+      - "apps/web/scripts/east-gate-realtime-smoke.mjs"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
       - "demo/**"
       - "crates/east-gate/**"
+      - "apps/web/scripts/east-gate-realtime-smoke.mjs"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
 
@@ -102,6 +104,20 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: demo/package-lock.json
+
+      - name: Verify realtime flight and proximity snapshots
+        env:
+          DOULUO_DATABASE_URL: postgresql://douluo:douluo-test@127.0.0.1:5432/douluo
+          DEMO_BIND: 127.0.0.1:7788
+        run: |
+          target/release/demo-server &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:7788/health; then break; fi
+            sleep 1
+          done
+          node ../apps/web/scripts/east-gate-realtime-smoke.mjs
 
       - name: Build and measure playable web entry
         run: |
