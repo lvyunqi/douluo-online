@@ -9,6 +9,8 @@ const panel = $("character-panel");
 const content = $("account-content");
 const retry = $("account-retry");
 const status = $("account-status");
+const profile = $("character-profile");
+const enterGame = document.querySelector(".account-enter");
 const field = (form, name) => form.elements.namedItem(name);
 const labels = {
   metal: "金", wood: "木", water: "水", fire: "火", earth: "土",
@@ -91,7 +93,7 @@ async function refresh() {
   }
   show(panel);
   const character = me.character;
-  $("character-profile").hidden = !character;
+  profile.hidden = !character;
   create.hidden = !!character;
   if (character) renderProfile(character);
 }
@@ -198,6 +200,21 @@ $("logout").addEventListener("click", (event) => action(async () => {
   await refresh();
   return "已退出登录。";
 }, event.currentTarget));
+
+addEventListener("keydown", (event) => {
+  if (busy || content.hidden || panel.hidden || profile.hidden || event.defaultPrevented ||
+      event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
+      ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"].includes(event.key) ||
+      /^F\d{1,2}$/.test(event.key) ||
+      panel.querySelector("details[open]")) return;
+
+  const focused = document.activeElement;
+  if (focused instanceof Element && focused !== enterGame && focused.getClientRects().length &&
+      focused.closest("a, button, input, select, textarea, summary, [contenteditable]:not([contenteditable='false'])")) return;
+
+  event.preventDefault();
+  enterGame.click();
+});
 
 addEventListener("pagehide", clearRecovery);
 addEventListener("pageshow", (event) => { if (event.persisted) refreshView(); });
