@@ -155,7 +155,7 @@ impl Navigation {
 
     pub(crate) fn clear_segment(&self, from: (i32, i32), to: (i32, i32)) -> bool {
         let (dx, dz) = (to.0 - from.0, to.1 - from.1);
-        let steps = dx.abs().max(dz.abs()).div_ceil(24).max(1);
+        let steps = dx.unsigned_abs().max(dz.unsigned_abs()).div_ceil(24).max(1) as i32;
         (0..=steps).all(|i| self.free(from.0 + dx * i / steps, from.1 + dz * i / steps))
     }
 

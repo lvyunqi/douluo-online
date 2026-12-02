@@ -583,7 +583,7 @@ async fn write_client(
     let mut surface = realm.terrain.subscribe();
     surface.mark_changed();
     let mut flight = false;
-    let mut combat = None;
+    let mut combat: Option<watch::Receiver<()>> = None;
     let mut last_combat = None;
     loop {
         let (packet, snapshot) = tokio::select! {
