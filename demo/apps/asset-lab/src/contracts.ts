@@ -72,7 +72,9 @@ export interface Exhibit<Shared> {
   tags: string[];
   height: number;
   width?: number;
+  viewWidth?: number;
   viewElevation?: number;
+  viewFraming?(values: Readonly<Values>): { width: number; offsetX: number; offsetZ: number } | undefined;
   liveControls?: boolean;
   controls?: readonly Control[];
   material?: boolean;

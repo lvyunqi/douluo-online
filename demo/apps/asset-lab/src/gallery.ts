@@ -271,17 +271,18 @@ export class Gallery<Shared> {
   }
 
   focus(id: string, framing: "full" | "portrait" = "full") {
-    const { x, z, definition } = this.item(id);
+    const { x, z, definition, values } = this.item(id);
     this.overviewActive = false;
     const height = definition.height;
     if (framing === "portrait") {
       this.point(x, height * .74, z, 14.5 / Math.min(1, this.camera.aspect), this.viewDirection.set(.18,.13,1).normalize());
       return;
     }
-    const subject = Math.max(height * 1.17, (definition.width ?? 25) * 1.02);
+    const bounds = definition.viewFraming?.(values);
+    const subject = Math.max(height * 1.17, (bounds?.width ?? definition.viewWidth ?? definition.width ?? 25) * 1.02);
     const elevation = definition.viewElevation;
     const direction = elevation === undefined ? perspective : this.viewDirection.set(0.27, Math.hypot(0.27, 1) * Math.tan(elevation * Math.PI / 180), 1).normalize();
-    this.point(x, height * (elevation === undefined ? 0.43 : 0.46), z,
+    this.point(x + (bounds?.offsetX ?? 0), height * (elevation === undefined ? 0.43 : 0.46), z + (bounds?.offsetZ ?? 0),
       Math.max(34, subject * 1.7 / Math.min(1, this.camera.aspect)), direction);
   }
 
