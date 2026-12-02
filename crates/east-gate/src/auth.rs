@@ -617,6 +617,11 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
                 }),
             )
         });
+        let stats = level.map(|level| {
+            profile::derive_modified(level, points, active_soul.map_or(10_000, |s| s.affinity_bps), bonus)
+        });
+        let hp: Option<i64> = row.get(14);
+        let sp: Option<i64> = row.get(15);
         Some(Character {
             id,
             name: row.get(1),
@@ -630,19 +635,12 @@ async fn load_character(db: &Client, account: i64) -> Result<Option<Character>, 
             xp_to_next_level: xp_to_next_level.filter(|needed| *needed > 0),
             revision: row.get(4),
             rules_version: row.get(5),
-            stats: level.map(|level| {
-                profile::derive_modified(
-                    level,
-                    points,
-                    active_soul.map_or(10_000, |s| s.affinity_bps),
-                    bonus,
-                )
-            }),
+            stats,
             elements: profile::elements(&totals),
             free_attribute_points,
             active_soul_slot,
-            current_hp_centi: row.get(14),
-            current_sp_centi: row.get(15),
+            current_hp_centi: stats.map(|s| hp.unwrap_or(s.max_hp_centi).min(s.max_hp_centi)),
+            current_sp_centi: stats.map(|s| sp.unwrap_or(s.max_sp_centi).min(s.max_sp_centi)),
             martial_souls: souls,
             soul_rings,
             pending_soul_rings,

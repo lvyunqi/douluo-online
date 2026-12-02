@@ -130,12 +130,8 @@ impl Fighter {
         stats: profile::Stats,
         elements: [profile::ElementStat; 9],
     ) {
-        let old_hp = self.stats.max_hp_centi.max(1) as u64;
-        let old_sp = self.stats.max_sp_centi.max(1) as u64;
-        let new_hp = stats.max_hp_centi.max(1) as u64;
-        let new_sp = stats.max_sp_centi.max(1) as u64;
-        self.hp = ((u64::from(self.hp) * new_hp + old_hp / 2) / old_hp).min(new_hp) as u32;
-        self.sp = ((u64::from(self.sp) * new_sp + old_sp / 2) / old_sp).min(new_sp) as u32;
+        self.hp = self.hp.min(stats.max_hp_centi as u32);
+        self.sp = self.sp.min(stats.max_sp_centi as u32);
         self.stats = stats;
         self.elements = elements;
     }

@@ -560,6 +560,16 @@ mod tests {
             .unwrap();
         assert_eq!(advanced, 12);
 
+        let base = store.loaded_combat_profile(player_id).await.unwrap().unwrap();
+        db.execute("INSERT INTO east_gate_attribute_modifier(player_id,source_id,strength) VALUES($1,'bone.test',1)", &[&player_id]).await.unwrap();
+        let boosted = store.loaded_combat_profile(player_id).await.unwrap().unwrap();
+        assert_eq!(boosted.stats.primary_eighths[0],base.stats.primary_eighths[0]+1);
+        assert_eq!(boosted.stats.physical_attack_centi,base.stats.physical_attack_centi+13);
+        assert_eq!(boosted.revision,base.revision+1);
+        db.execute("DELETE FROM east_gate_attribute_modifier WHERE player_id=$1",&[&player_id]).await.unwrap();
+        let restored = store.loaded_combat_profile(player_id).await.unwrap().unwrap();
+        assert_eq!(restored.stats.physical_attack_centi,base.stats.physical_attack_centi);
+
         // Exercise both complete progressions, including the delayed ninth ring at 99.
         for delayed in [false, true] {
             db.execute(
