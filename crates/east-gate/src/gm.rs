@@ -60,14 +60,14 @@ fn parse_tokens(input: &str) -> Option<Vec<(String, [u8; 32])>> {
     let mut tokens = Vec::new();
     for pair in input.split(',') {
         let (name, secret) = pair.trim().split_once('=')?;
-        if !valid_id(name)
-            || secret.len() != 64
-            || !secret.bytes().all(|c| c.is_ascii_hexdigit())
-        {
+        if !valid_id(name) || secret.len() != 64 || !secret.bytes().all(|c| c.is_ascii_hexdigit()) {
             return None;
         }
         let digest = credential_digest(secret.as_bytes());
-        if tokens.iter().any(|(other, hash)| other == name || hash == &digest) {
+        if tokens
+            .iter()
+            .any(|(other, hash)| other == name || hash == &digest)
+        {
             return None;
         }
         tokens.push((name.to_owned(), digest));
@@ -87,10 +87,16 @@ pub(crate) fn router() -> Option<Router> {
             .route("/api/gm/players", get(players))
             .route("/api/gm/players/{id}", get(player))
             .route("/api/gm/players/{id}/note", put(save_note))
-            .route("/api/gm/players/{id}/experience", axum::routing::post(grant_experience))
+            .route(
+                "/api/gm/players/{id}/experience",
+                axum::routing::post(grant_experience),
+            )
             .route("/api/gm/awakening", get(awakening).put(save_awakening))
             .route("/api/gm/catalog/{kind}", get(catalog))
-            .route("/api/gm/catalog/{kind}/{id}", put(save_entry).delete(delete_entry))
+            .route(
+                "/api/gm/catalog/{kind}/{id}",
+                put(save_entry).delete(delete_entry),
+            )
             .route("/api/gm/audit", get(audit))
             .route("/api/gm/audit/{id}", get(audit_record))
             .layer(DefaultBodyLimit::max(256 * 1024))
@@ -178,7 +184,7 @@ async fn players(State(gm): State<Gm>, Query(search): Query<Search>) -> Reply {
         .query_one(
             "WITH matches AS (
                 SELECT p.id,p.display_name AS name,p.account_id IS NOT NULL AS registered,
-                       g.level,p.birth_city_id AS city,m.name AS soul
+                       g.level,g.awakening_event_id IS NOT NULL AS awakened,p.birth_city_id AS city,m.name AS soul
                 FROM east_gate_guest p
                 LEFT JOIN east_gate_player_growth g ON g.player_id=p.id
                 LEFT JOIN east_gate_player_martial_soul m ON m.player_id=p.id AND m.slot_no=g.active_soul_slot
@@ -200,6 +206,7 @@ async fn player(State(gm): State<Gm>, Path(id): Path<i32>) -> Reply {
     let row = db.query_opt(
         "SELECT jsonb_build_object('id',p.id,'name',p.display_name,'registered',p.account_id IS NOT NULL,
             'city',p.birth_city_id,'spawn',p.birth_point_id,'level',g.level,'xp',g.xp_into_level,
+            'awakened',g.awakening_event_id IS NOT NULL,
             'points',g.points,'active_slot',g.active_soul_slot,'rules_version',g.awakening_rules_version,
             'note',coalesce(n.note,''),'note_revision',coalesce(n.revision,0),
             'souls',coalesce((SELECT jsonb_agg(to_jsonb(m)-'player_id'-'created_at' ORDER BY slot_no)
@@ -233,8 +240,9 @@ async fn save_note(
         return Err(invalid("玩家备注最多 2000 字"));
     }
     let db = gm.connection().await?;
-    let row = db.query_opt(
-        "WITH previous AS (
+    let row = db
+        .query_opt(
+            "WITH previous AS (
             SELECT note,revision FROM east_gate_gm_player_note WHERE player_id=$1
          ), changed AS (
             INSERT INTO east_gate_gm_player_note AS target(player_id,note,revision)
@@ -248,8 +256,10 @@ async fn save_note(
             SELECT $4,'player.note','player/'||$1::text,$5,
                 (SELECT to_jsonb(previous) FROM previous),to_jsonb(changed) FROM changed
          ) SELECT to_jsonb(changed) FROM changed",
-        &[&id, &note, &input.revision, &operator.0, &reason],
-    ).await?.ok_or(CONFLICT)?;
+            &[&id, &note, &input.revision, &operator.0, &reason],
+        )
+        .await?
+        .ok_or(CONFLICT)?;
     Ok(Json(row.get(0)))
 }
 
@@ -271,12 +281,15 @@ async fn grant_experience(
         || input.request_id.len() != 32
         || !input.request_id.bytes().all(|c| c.is_ascii_hexdigit())
     {
-        return Err(invalid("经验须为 1–1,000,000 的整数，操作编号须为 32 位十六进制"));
+        return Err(invalid(
+            "经验须为 1–1,000,000 的整数，操作编号须为 32 位十六进制",
+        ));
     }
     let db = gm.connection().await?;
     let request_id = input.request_id.to_ascii_lowercase();
-    let row = db.query_opt(
-        "WITH awarded AS MATERIALIZED (
+    let row = db
+        .query_opt(
+            "WITH awarded AS MATERIALIZED (
             SELECT a.level_after,a.xp_after,a.block_reason
             FROM east_gate_award_experience($1,decode($2,'hex'),'gm', $3,NULL) a
          ), result AS (
@@ -287,8 +300,10 @@ async fn grant_experience(
                 value||jsonb_build_object('requested',$3::integer),$2 FROM result
             ON CONFLICT (target,request_id) DO NOTHING
          ) SELECT value FROM result",
-        &[&id, &request_id, &input.amount, &operator.0, &reason],
-    ).await?.ok_or_else(|| invalid("只有完成武魂觉醒的角色可以接收经验"))?;
+            &[&id, &request_id, &input.amount, &operator.0, &reason],
+        )
+        .await?
+        .ok_or_else(|| invalid("只有完成武魂觉醒的角色可以接收经验"))?;
     Ok(Json(row.get(0)))
 }
 
@@ -347,7 +362,9 @@ async fn save_awakening(
          ) SELECT revision FROM changed",
         &[&input.revision, &PgJson(&input.config), &operator.0, &reason, &baseline],
     ).await?.ok_or(CONFLICT)?;
-    Ok(Json(json!({"revision": row.get::<_, i16>(0), "config": input.config})))
+    Ok(Json(
+        json!({"revision": row.get::<_, i16>(0), "config": input.config}),
+    ))
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -367,7 +384,11 @@ fn catalog_kind(kind: &str) -> Result<(), Error> {
     }
 }
 
-async fn catalog(State(gm): State<Gm>, Path(kind): Path<String>, Query(search): Query<Search>) -> Reply {
+async fn catalog(
+    State(gm): State<Gm>,
+    Path(kind): Path<String>,
+    Query(search): Query<Search>,
+) -> Reply {
     catalog_kind(&kind)?;
     if !search.valid() {
         return Err(invalid("内容搜索条件无效"));
@@ -401,10 +422,13 @@ async fn save_entry(
     catalog_kind(&kind)?;
     let reason = reason(&input.reason)?;
     let entry = &input.content;
-    if !valid_id(&id) || input.revision < 0
-        || !valid_text(&entry.name, 64) || !valid_text(&entry.category, 32)
+    if !valid_id(&id)
+        || input.revision < 0
+        || !valid_text(&entry.name, 64)
+        || !valid_text(&entry.category, 32)
         || !(0..=150).contains(&entry.level)
-        || entry.description.chars().count() > 2000 || entry.description.contains('\0')
+        || entry.description.chars().count() > 2000
+        || entry.description.contains('\0')
     {
         return Err(invalid("请检查编号、名称、分类、等级及描述"));
     }
@@ -460,15 +484,17 @@ async fn audit(State(gm): State<Gm>, Query(search): Query<Search>) -> Reply {
         return Err(invalid("日志搜索条件无效"));
     }
     let db = gm.connection().await?;
-    let row = db.query_one(
-        "WITH matches AS (
+    let row = db
+        .query_one(
+            "WITH matches AS (
             SELECT id,created_at,operator,action,target,reason FROM east_gate_gm_audit
             WHERE $1='' OR strpos(lower(operator||' '||target||' '||reason),lower($1))>0
          ), page AS (SELECT * FROM matches ORDER BY id DESC LIMIT 20 OFFSET $2)
          SELECT jsonb_build_object('total',(SELECT count(*) FROM matches),
             'rows',coalesce((SELECT jsonb_agg(to_jsonb(page) ORDER BY id DESC) FROM page),'[]'))",
-        &[&search.q.trim(),&search.offset],
-    ).await?;
+            &[&search.q.trim(), &search.offset],
+        )
+        .await?;
     Ok(Json(row.get(0)))
 }
 

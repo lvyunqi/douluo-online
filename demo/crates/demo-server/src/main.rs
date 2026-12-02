@@ -253,7 +253,10 @@ async fn main() {
     };
     if let Ok(gm_address) = std::env::var("DOULUO_GM_BIND") {
         let gm_address: SocketAddr = gm_address.parse().expect("parse DOULUO_GM_BIND");
-        assert!(gm_address.ip().is_loopback(), "DOULUO_GM_BIND must use loopback");
+        assert!(
+            gm_address.ip().is_loopback(),
+            "DOULUO_GM_BIND must use loopback"
+        );
         let gm = east_gate::gm_router().expect("configure DOULUO_GM_TOKENS");
         let gm_root = std::env::var("DOULUO_GM_WEB").unwrap_or_else(|_| "gm-dist".into());
         let gm = gm.fallback_service(ServeDir::new(gm_root));

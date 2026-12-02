@@ -7,6 +7,7 @@ on:
       - "crates/east-gate/**"
       - "apps/web/scripts/east-gate-*.mjs"
       - "apps/web/src/player-panel.js"
+      - "apps/gm/**"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
@@ -14,6 +15,7 @@ on:
       - "crates/east-gate/**"
       - "apps/web/scripts/east-gate-*.mjs"
       - "apps/web/src/player-panel.js"
+      - "apps/gm/**"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
 
@@ -105,7 +107,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: demo/package-lock.json
+          cache-dependency-path: |
+            demo/package-lock.json
+            apps/gm/package-lock.json
 
       - name: Enable guest admission for CI clients
         run: |
@@ -113,12 +117,29 @@ jobs:
           echo "::add-mask::$guest_token"
           printf 'DOULUO_TEST_GUEST_TOKEN=%s\n' "$guest_token" >> "$GITHUB_ENV"
 
+      - name: Build the GM workbench
+        working-directory: apps/gm
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: douluo-gm-web
+          path: apps/gm/dist
+          if-no-files-found: error
+
       - name: Verify realtime snapshots and account admission
         env:
           DOULUO_DATABASE_URL: postgresql://douluo:douluo-test@127.0.0.1:5432/douluo
           DEMO_BIND: 127.0.0.1:7788
           DEMO_WEB_BIND: 127.0.0.1:6677
+          DOULUO_GM_BIND: 127.0.0.1:7790
+          DOULUO_GM_WEB: ../apps/gm/dist
         run: |
+          export DOULUO_GM_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$DOULUO_GM_TOKEN"
+          export DOULUO_GM_TOKENS="ci-gm=$DOULUO_GM_TOKEN"
           target/release/demo-server &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
@@ -128,6 +149,7 @@ jobs:
           done
           node ../apps/web/scripts/east-gate-realtime-smoke.mjs
           DOULUO_TEST_ORIGIN=http://127.0.0.1:6677 node ../apps/web/scripts/east-gate-account-smoke.mjs
+          node ../apps/gm/scripts/api-smoke.mjs
 
       - name: Verify shared world and failover across two nodes
         env:
