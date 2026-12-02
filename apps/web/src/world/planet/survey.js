@@ -28,7 +28,8 @@ const entry = travelControl("enter-region");
 const harborEntry = travelControl("enter-harbor", "dongyang-harbor");
 const fallsEntry = travelControl("enter-falls", "haotian-falls");
 const meadowEntry = travelControl("enter-meadow", "meadow");
-const travelControls = [entry, harborEntry, fallsEntry, meadowEntry];
+const wolfEntry = travelControl("enter-wolf-trial", "shrek-wolf-trial");
+const travelControls = [entry, harborEntry, fallsEntry, meadowEntry, wolfEntry];
 let traveling = false;
 
 function travelControl(id, destination = "") {
@@ -216,7 +217,7 @@ function select(id, animate = true, initialCenter) {
   entry.hidden = embedded && !destination;
   harborEntry.hidden = id !== "dongyang";
   fallsEntry.hidden = id !== "haotian";
-  meadowEntry.hidden = id !== "shrek";
+  meadowEntry.hidden = wolfEntry.hidden = id !== "shrek";
   viewTo.copy(initialCenter ?? marker?.unit ?? center);
   const close = initialCenter || marker;
   const distance = close ? 1.062 : id === "globe" ? 3.35 : 6.7;

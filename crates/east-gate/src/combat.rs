@@ -4,6 +4,10 @@ use crate::{
 };
 use axum::body::Bytes;
 
+mod wolf;
+
+pub(crate) use wolf::Target;
+
 pub(crate) const OPCODE: u8 = 17;
 const TRAINING_BEAST_EXPERIENCE: i32 = 120;
 const TRIAL_RADIUS: i32 = 1_800;
@@ -71,6 +75,12 @@ fn damage(power: i64, coefficient_bps: u32, defense: i64, target_level: i64) -> 
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum Area {
+    Meadow,
+    Wolf,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Cast {
     slot: u8,
     impact: u64,
@@ -81,7 +91,8 @@ pub(crate) struct Fighter {
     elements: [profile::ElementStat; 9],
     last_combat_tick: Option<u64>,
     last_request: u16,
-    active: bool,
+    area: Option<Area>,
+    wolf_hit: Option<(u64, u8)>,
     hp: u32,
     sp: u32,
     cooldowns: [u64; 2],
@@ -118,7 +129,8 @@ impl Fighter {
             elements,
             last_combat_tick: None,
             last_request: 0,
-            active: false,
+            area: None,
+            wolf_hit: None,
             cooldowns: [0; 2],
             cast: None,
             down_until: 0,
@@ -148,6 +160,8 @@ pub(crate) struct View {
     max_hp: u32,
     max_sp: u32,
     beast_hp: u32,
+    beast_max_hp: u32,
+    wolf: Option<wolf::Frame>,
     telegraph: u64,
     respawn: u64,
     cooldowns: [u64; 2],
@@ -158,15 +172,15 @@ pub(crate) struct View {
 
 impl View {
     pub(crate) fn packet(self, now: u64) -> Bytes {
-        let mut bytes = [0; 35];
-        bytes[..2].copy_from_slice(&[OPCODE, 1]);
+        let mut bytes = [0; 76];
+        bytes[..2].copy_from_slice(&[OPCODE, if self.wolf.is_some() { 7 } else { 1 }]);
         for (slot, value) in bytes[2..26].chunks_exact_mut(4).zip([
             self.hp,
             self.sp,
             self.beast_hp,
             self.max_hp,
             self.max_sp,
-            BEAST_MAX_HP,
+            self.beast_max_hp,
         ]) {
             slot.copy_from_slice(&value.to_le_bytes());
         }
@@ -183,7 +197,11 @@ impl View {
         }
         bytes[32] = self.cast.map_or(0, |cast| cast.slot + 1);
         bytes[33..35].copy_from_slice(&self.hit.to_le_bytes());
-        Bytes::copy_from_slice(&bytes)
+        let size = match self.wolf {
+            Some(wolf) => 35 + wolf.pack(&mut bytes[35..], now),
+            None => 35,
+        };
+        Bytes::copy_from_slice(&bytes[..size])
     }
 }
 
@@ -196,6 +214,7 @@ pub(crate) struct Trial {
     next_attack: u64,
     respawn: u64,
     hit: u16,
+    wolf: wolf::Wolf,
 }
 
 pub(crate) struct Update {
@@ -215,6 +234,7 @@ impl Default for Trial {
             next_attack: 0,
             respawn: 0,
             hit: 0,
+            wolf: wolf::Wolf::default(),
         }
     }
 }
@@ -230,19 +250,50 @@ impl Trial {
     }
 
     pub(crate) fn view(&self, fighter: &Fighter) -> Option<View> {
-        fighter.active.then_some(View {
+        let (beast_hp, beast_max_hp, telegraph, respawn, hit, wolf) = match fighter.area? {
+            Area::Meadow => (self.hp, BEAST_MAX_HP, self.telegraph, self.respawn, self.hit, None),
+            Area::Wolf => (
+                self.wolf.hp,
+                wolf::MAX_HP,
+                self.wolf.warning(),
+                self.wolf.respawn,
+                self.wolf.hit,
+                Some(self.wolf.frame),
+            ),
+        };
+        Some(View {
             hp: fighter.hp,
             sp: fighter.sp,
             max_hp: fighter.stats.max_hp_centi as u32,
             max_sp: fighter.stats.max_sp_centi as u32,
-            beast_hp: self.hp,
-            telegraph: self.telegraph,
-            respawn: self.respawn,
+            beast_hp,
+            beast_max_hp,
+            telegraph,
+            respawn,
             cooldowns: fighter.cooldowns,
             cast: fighter.cast,
             down_until: fighter.down_until,
-            hit: self.hit,
+            hit,
+            wolf,
         })
+    }
+
+    fn area(&self, point: Point) -> Option<Area> {
+        if within(point, self.center, TRIAL_RADIUS) {
+            Some(Area::Meadow)
+        } else if wolf::contains(point) {
+            Some(Area::Wolf)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn advance_wolf(
+        &mut self,
+        targets: impl Iterator<Item = Target>,
+        nav: &Navigation,
+    ) {
+        self.wolf.advance(self.tick, targets, nav);
     }
 
     pub(crate) fn begin_tick(&mut self) -> bool {
@@ -267,8 +318,12 @@ impl Trial {
         beast_strikes: bool,
         nav: &Navigation,
     ) -> Update {
-        let active = within(point, self.center, TRIAL_RADIUS);
         let before = self.view(fighter);
+        let area = self.area(point);
+        if fighter.area != area {
+            fighter.area = area;
+            fighter.cast = None;
+        }
         if fighter.hp == 0 && fighter.down_until == 0 {
             fighter.down_until = self.tick + TRAINING_RECOVERY;
         }
@@ -285,43 +340,27 @@ impl Trial {
             fighter.sp = (fighter.sp + fighter.stats.sp_regen_centi_per_second as u32)
                 .min(fighter.stats.max_sp_centi as u32);
         }
-        if !active && !fighter.active && fighter.down_until == 0 {
-            return Update {
-                changed: false,
-                defeated: false,
-            };
-        }
         let mut defeated = false;
-        fighter.active = active;
-        if !fighter.active {
-            fighter.cast = None;
-        }
         if fighter.down_until != 0 && self.tick >= fighter.down_until {
             fighter.hp = fighter.stats.max_hp_centi as u32;
             fighter.sp = fighter.stats.max_sp_centi as u32;
             fighter.cast = None;
             fighter.down_until = 0;
         }
-        if fighter.active && grounded && fighter.down_until == 0 {
-            if beast_strikes && self.can_hit(point, BEAST_REACH, nav) {
-                fighter.last_combat_tick = Some(self.tick);
-                fighter.hp = fighter.hp.saturating_sub(damage(
-                    9_500,
-                    10_000,
-                    fighter.stats.physical_defense_centi,
-                    i64::from(fighter.stats.level),
-                ));
-                if fighter.hp == 0 {
-                    fighter.down_until = self.tick + TRAINING_RECOVERY;
-                    fighter.cast = None;
+        if grounded && fighter.down_until == 0 {
+            match area {
+                Some(Area::Meadow) if beast_strikes && self.can_hit(point, BEAST_REACH, nav) => {
+                    fighter.take_damage(9_500, 10_000, None, self.tick);
                 }
+                Some(Area::Wolf) => self.wolf.strike(fighter, point, self.tick, nav),
+                _ => {}
             }
         }
         if let Some(cast) = fighter.cast {
             if !grounded || self.tick >= cast.impact {
                 fighter.cast = None;
                 let skill = &SKILLS[usize::from(cast.slot)];
-                if grounded && self.hp > 0 && self.can_hit(point, skill.reach, nav) {
+                if grounded && self.target_reachable(area, point, skill.reach, nav) {
                     let (power, defense) = match skill.element {
                         None => (fighter.stats.physical_attack_centi, 2_500),
                         Some(_) => (fighter.stats.soul_attack_centi, 1_800),
@@ -334,7 +373,10 @@ impl Trial {
                     if rand::random_range(0..10_000_i64) < fighter.stats.crit_bps {
                         hit = (hit * fighter.stats.crit_multiplier_bps + 5_000) / 10_000;
                     }
-                    self.hp = self.hp.saturating_sub(hit as u32);
+                    if area == Some(Area::Wolf) {
+                        self.wolf.take_damage(point, hit as u32, cast.slot, self.tick);
+                    } else {
+                        self.hp = self.hp.saturating_sub(hit as u32);
                     self.hit = (self.hit.wrapping_add(2) & !1) | u16::from(cast.slot);
                     if self.hp == 0 {
                         self.telegraph = 0;
@@ -342,6 +384,7 @@ impl Trial {
                         defeated = true;
                     } else if self.telegraph == 0 && self.tick >= self.next_attack {
                         self.telegraph = self.tick + BEAST_WINDUP;
+                    }
                     }
                 }
             }
@@ -360,6 +403,21 @@ impl Trial {
         within(point, self.beast, reach) && nav.clear_segment(point, self.beast)
     }
 
+    fn target_reachable(
+        &self,
+        area: Option<Area>,
+        point: Point,
+        reach: i32,
+        nav: &Navigation,
+    ) -> bool {
+        match area {
+            Some(Area::Meadow) => self.hp > 0 && self.can_hit(point, reach, nav),
+            Some(Area::Wolf) => self.wolf.hp > 0 && within(point, self.wolf.frame.position, reach)
+                && nav.clear_segment(point, self.wolf.frame.position),
+            None => false,
+        }
+    }
+
     pub(crate) fn cast(
         &self,
         fighter: &mut Fighter,
@@ -371,15 +429,20 @@ impl Trial {
     ) -> Bytes {
         let sequence = u16::from_le_bytes(request);
         let index = usize::from(slot);
+        let area = self.area(point);
         let status = if sequence != fighter.last_request.wrapping_add(1) {
             STALE
         } else {
             fighter.last_request = sequence;
-            if !within(point, self.center, TRIAL_RADIUS) {
+            if area.is_none() {
                 OUTSIDE
             } else if !grounded {
                 AIRBORNE
-            } else if self.hp == 0 || fighter.down_until != 0 || index >= SKILLS.len() {
+            } else if fighter.down_until != 0
+                || index >= SKILLS.len()
+                || (area == Some(Area::Meadow) && self.hp == 0)
+                || (area == Some(Area::Wolf) && self.wolf.hp == 0)
+            {
                 UNAVAILABLE
             } else {
                 let skill = &SKILLS[index];
@@ -388,9 +451,10 @@ impl Trial {
                     COOLDOWN
                 } else if fighter.sp < cost {
                     NO_SPIRIT
-                } else if !self.can_hit(point, skill.reach, nav) {
+                } else if !self.target_reachable(area, point, skill.reach, nav) {
                     OUT_OF_RANGE
                 } else {
+                    fighter.area = area;
                     fighter.sp -= cost;
                     fighter.last_combat_tick = Some(self.tick);
                     let cooldown = if index == 0 {
@@ -411,9 +475,16 @@ impl Trial {
         Bytes::copy_from_slice(&[OPCODE, 3, request[0], request[1], status])
     }
 
-    pub(crate) fn snapshot(&self) -> (u32, u64, u64) {
-        (self.hp, self.telegraph, self.respawn)
+    pub(crate) fn snapshot(&self) -> (u32, u64, u64, u16, wolf::Frame) {
+        (self.hp, self.telegraph, self.respawn, self.wolf.hit, self.wolf.frame)
     }
+
+    pub(crate) fn should_publish(&self, previous: (u32, u64, u64, u16, wolf::Frame)) -> bool {
+        let (hp, telegraph, respawn, wolf_hit, wolf_frame) = previous;
+        (self.hp, self.telegraph, self.respawn, self.wolf.hit) != (hp, telegraph, respawn, wolf_hit)
+            || self.wolf.frame.changed(wolf_frame, self.tick.is_multiple_of(3))
+    }
+
 }
 
 pub(crate) fn movement(speed_bps: u16) -> Bytes {
@@ -426,6 +497,31 @@ pub(crate) fn leave() -> Bytes {
 }
 
 impl Fighter {
+    fn take_damage(
+        &mut self,
+        power: i64,
+        coefficient: u32,
+        element: Option<profile::Element>,
+        tick: u64,
+    ) {
+        let (defense, resistance) = if let Some(element) = element {
+            (
+                self.stats.soul_defense_centi,
+                self.elements[element as usize - 1].resistance_bps,
+            )
+        } else {
+            (self.stats.physical_defense_centi, 0)
+        };
+        let amount = damage(power, coefficient, defense, i64::from(self.stats.level));
+        let amount = (i64::from(amount) * (10_000 - resistance) + 5_000) / 10_000;
+        self.last_combat_tick = Some(tick);
+        self.hp = self.hp.saturating_sub(amount as u32);
+        if self.hp == 0 {
+            self.down_until = tick + TRAINING_RECOVERY;
+            self.cast = None;
+        }
+    }
+
     pub(crate) fn down(&self) -> bool {
         self.down_until != 0
     }
@@ -473,6 +569,7 @@ mod tests {
         let mut fighter = Fighter::default();
         let point = (trial.center.0 + 170, trial.center.1);
         trial.hp = 1;
+        fighter.area = Some(Area::Meadow);
         fighter.cast = Some(Cast {
             slot: 0,
             impact: trial.tick,

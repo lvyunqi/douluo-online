@@ -1,3 +1,4 @@
+import { createGaleWolfActor } from "./soul-beasts/gale-wolf-actor.js";
 import { createSplatCreature } from "./fantasy/splat-creature.js";
 import { splatShapes } from "./fantasy/splat-shapes.js";
 import { makeManFacedSpider } from "./soul-beasts/man-faced-spider.js";
@@ -13,10 +14,6 @@ import { makeEarthKingScorpion } from "./soul-beasts/earth-king-scorpion.js";
 import { makePinkEmpressScorpion } from "./soul-beasts/pink-empress-scorpion.js";
 import { makeIceJadeEmperorScorpion } from "./soul-beasts/ice-jade-emperor-scorpion.js";
 import { makeSkydreamIceworm } from "./soul-beasts/skydream-iceworm.js";
-import { makeGaleWolf } from "./soul-beasts/gale-wolf.js";
-import { createGaleWolfRig } from "./soul-beasts/gale-wolf-rig.js";
-import { createGaleWolfSkills } from "./soul-beasts/gale-wolf-skills.js";
-import { createGaleWolfWind } from "./soul-beasts/gale-wolf-wind.js";
 
 export const SOUL_BEASTS = {
   "gale-wolf": {
@@ -83,34 +80,5 @@ export function createSoulBeast(kind, scope, { density = 1 } = {}) {
   if (kind !== "gale-wolf") {
     return createSplatCreature(`soul-beast-${kind}`, builders[kind](splatShapes(density)), scope);
   }
-  const actor = createGaleWolfRig(makeGaleWolf(splatShapes(density)), scope);
-  const wind = createGaleWolfWind(scope, { density });
-  actor.windAnchor.add(wind.object);
-  const skills = createGaleWolfSkills(actor, scope, { density });
-  let defaultMotion = "walk", defaultLoop = false;
-  return {
-    ...actor,
-    get count() { return actor.count + wind.count + skills.count; },
-    setMotion(motion, options) {
-      actor.setMotion(motion, options);
-      skills.setSkill("none");
-      defaultMotion = motion;
-      defaultLoop = !!options?.loop;
-    },
-    setSoulSkill(kind = "none", options) {
-      skills.setSkill(kind, options);
-      if (kind === "none") actor.setMotion(defaultMotion, { loop: defaultLoop });
-    },
-    configureSoulSkill: skills.configure,
-    inspect() { return { ...actor.inspect(), soulSkill: skills.inspect() }; },
-    pose(seconds, moving = true) {
-      const motion = skills.pose(seconds, moving);
-      wind.pose(seconds, motion !== "rest");
-    },
-    draw(camera, seconds) {
-      actor.draw(camera, seconds);
-      wind.draw(camera);
-      skills.draw(camera);
-    },
-  };
+  return createGaleWolfActor(scope, { density });
 }

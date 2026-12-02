@@ -26,6 +26,27 @@ export function decodeNameplates(view) {
   return names;
 }
 
+function decodeWolf(view) {
+  if (view.byteLength !== 51 && view.byteLength !== 72) return;
+  const frame = {
+    x: view.getInt32(35, true), z: view.getInt32(39, true),
+    yaw: view.getInt16(43, true) / 1000, moving: view.getUint8(45) === 1,
+    marked: view.getInt32(46, true), shield: view.getUint8(50) / 100,
+  };
+  if (view.byteLength === 72) {
+    const skill = view.getUint8(51);
+    if (skill < 1 || skill > 10) return;
+    const x = view.getInt32(58, true), z = view.getInt32(62, true);
+    frame.action = {
+      skill, elapsed: view.getUint16(52, true), impact: view.getUint16(54, true),
+      duration: view.getUint16(56, true), x, z,
+      toX: x + view.getInt16(66, true), toZ: z + view.getInt16(68, true),
+      width: view.getUint16(70, true) / 100,
+    };
+  }
+  return frame;
+}
+
 function combatPacket(view) {
   const type = view.getUint8(1);
   if (type === 0 && view.byteLength === 2) return { type: "leave" };
@@ -36,14 +57,15 @@ function combatPacket(view) {
   };
   if (type === 3 && view.byteLength === 5)
     return { type: "reply", request: view.getUint16(2, true), status: view.getUint8(4) };
-  if (type !== 1 || view.byteLength !== 35) return;
+  const wolf = type === 7 ? decodeWolf(view) : undefined;
+  if (type === 7 ? !wolf : type !== 1 || view.byteLength !== 35) return;
   return {
     type: "state", hp: view.getUint32(2, true), sp: view.getUint32(6, true),
     beastHP: view.getUint32(10, true), maxHP: view.getUint32(14, true), maxSP: view.getUint32(18, true),
     beastMaxHP: view.getUint32(22, true), warning: view.getUint8(26) * 100, respawn: view.getUint8(27) * 100,
     cooldowns: [view.getUint8(28) * 100, view.getUint8(29) * 100],
     down: view.getUint8(30) * 100, cast: view.getUint8(31) * 100, slot: view.getUint8(32),
-    hit: view.getUint16(33, true),
+    hit: view.getUint16(33, true), wolf,
   };
 }
 
