@@ -30,6 +30,22 @@ export function trackStartupFiles(images, onChange) {
   report();
 
   return {
+    async preload() {
+      const pending = [...expected];
+      async function loadFiles() {
+        while (pending.length) {
+          const url = pending.pop();
+          if (completed.has(url)) continue;
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(`Resource load failed: ${url} (${response.status})`);
+          await response.blob();
+          complete(url);
+          report();
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(6, pending.length) }, loadFiles));
+      this.sync();
+    },
     workerFinished(used) {
       if (!worker) return;
       const url = absolute(worker);

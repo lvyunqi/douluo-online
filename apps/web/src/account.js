@@ -11,6 +11,14 @@ const retry = $("account-retry");
 const status = $("account-status");
 const profile = $("character-profile");
 const enterGame = document.querySelector(".account-enter");
+const startupAccount = $("startup-account");
+
+if (startupAccount) {
+  enterGame.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (!busy) startupAccount.dispatchEvent(new Event("account-enter"));
+  });
+}
 const field = (form, name) => form.elements.namedItem(name);
 const labels = {
   metal: "金", wood: "木", water: "水", fire: "火", earth: "土",
@@ -20,6 +28,7 @@ const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 });
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
 let register = false;
 let busy = false;
+let pendingAdmissionError;
 
 function notify(message = "", error = false) {
   status.textContent = message;
@@ -82,7 +91,7 @@ function renderProfile(character) {
   }));
 }
 
-async function refresh() {
+async function refresh(autoEnter = true) {
   let me;
   try {
     me = await accountRequest("auth/me");
@@ -95,7 +104,10 @@ async function refresh() {
   const character = me.character;
   profile.hidden = !character;
   create.hidden = !!character;
-  if (character) renderProfile(character);
+  if (character) {
+    renderProfile(character);
+    if (startupAccount && autoEnter) startupAccount.dispatchEvent(new Event("account-enter"));
+  }
 }
 
 async function action(run, trigger, initializing = false) {
@@ -111,10 +123,23 @@ async function action(run, trigger, initializing = false) {
   } finally {
     busy = false;
     if (trigger) trigger.disabled = false;
+    if (pendingAdmissionError) handleAdmissionFailure();
   }
 }
 
 const refreshView = () => action(refresh, retry, true);
+function handleAdmissionFailure() {
+  const message = pendingAdmissionError;
+  pendingAdmissionError = undefined;
+  void action(async () => {
+    await refresh(false);
+    return message;
+  }, undefined, true);
+}
+startupAccount?.addEventListener("account-admission-failed", (event) => {
+  pendingAdmissionError = event.detail;
+  if (!busy) handleAdmissionFailure();
+});
 retry.addEventListener("click", refreshView);
 $("choose-login").addEventListener("click", () => { if (!busy) showLogin(); });
 $("choose-register").addEventListener("click", () => { if (!busy) showLogin(true); });
@@ -202,7 +227,7 @@ $("logout").addEventListener("click", (event) => action(async () => {
 }, event.currentTarget));
 
 addEventListener("keydown", (event) => {
-  if (busy || content.hidden || panel.hidden || profile.hidden || event.defaultPrevented ||
+  if (busy || startupAccount?.hidden || content.hidden || panel.hidden || profile.hidden || event.defaultPrevented ||
       event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
       ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"].includes(event.key) ||
       /^F\d{1,2}$/.test(event.key) ||

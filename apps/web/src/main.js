@@ -18,7 +18,8 @@ import { createCombatHud } from "./combat-hud.js";
 const el = (id) => document.getElementById(id);
 
 export async function startGame({
-  lab, touchDevice, fail, progress, connection, network, workerFinished, ready,
+  lab, touchDevice, fail, progress, connection, network, workerFinished, ready, initialTicket,
+  authenticationRequired,
 }) {
   const params = new URLSearchParams(location.search);
   const canvas = el("world"), labels = el("names"), status = el("status");
@@ -78,7 +79,7 @@ export async function startGame({
     gameStarted && !lab && !atlas.open && !settings.open && !flying.mode &&
     actors.get(localId)?.canJump && transport?.cast(slot));
   const controls = new Controls(canvas, el("stick"), actionWheel,
-    () => gameStarted && !atlas.open && !settings.open, toggleSoulRings);
+    () => gameStarted && !el("game").inert && !atlas.open && !settings.open, toggleSoulRings);
   let lowQualityLink = params.get("quality") === "low";
   const settings = createGameSettings(el("game"), () => controls.reset(), (preferences) => {
     lowQualityLink = false;
@@ -688,6 +689,9 @@ export async function startGame({
         quality.configure(preferences);
       },
       status: settings.setSaveStatus,
+    }, initialTicket, (resume) => {
+      controls.reset();
+      authenticationRequired(resume);
     }, combat.receive);
   }
   const loaded = await Promise.all([

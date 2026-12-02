@@ -2,11 +2,14 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <script>
+      if (new URLSearchParams(location.search).get("manage") !== "1") location.replace("/");
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>账号与角色 · 斗罗大陆</title>
     <link rel="stylesheet" href="./src/account.css" />
   </head>
-  <body>
+  <body class="account-page">
     <main class="account">
       <header class="account-heading">
         <p class="account-brand">斗罗大陆 <span>ONLINE</span></p>
