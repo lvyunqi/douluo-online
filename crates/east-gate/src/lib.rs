@@ -433,7 +433,11 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
             let mut room = world.lock().unwrap();
             let players = room.players.len();
             let mut moved = false;
-            let Room { players: fighters, combat, .. } = &mut *room;
+            let Room {
+                players: fighters,
+                combat,
+                ..
+            } = &mut *room;
             let previous_combat = combat.snapshot();
             let beast_strikes = combat.begin_tick();
             let mut combat_changed = false;
@@ -885,8 +889,9 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                                         &realm.navigation,
                                     )
                                 };
+                                let changed = reply[4] == 0;
                                 if out.try_send(ControlMessage::Reply(reply)).is_err() { break; }
-                                realm.combat_changes.send_replace(());
+                                if changed { realm.combat_changes.send_replace(()); }
                             }
                             [TRAVEL, lo, hi, route] if sequenced => {
                                 let (applied, done) = oneshot::channel();

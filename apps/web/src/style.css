@@ -156,6 +156,7 @@ body {
   text-shadow: 0 1px 5px #14202c, 0 2px 12px #14202c;
   font-size: var(--hud-small);
 }
+#game:has(:is(#game-settings, #game-atlas):not([hidden])) #combat-hud { visibility: hidden; }
 .combat-target {
   position: absolute;
   top: calc(var(--hud-top) + 15px);

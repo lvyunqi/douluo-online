@@ -122,14 +122,23 @@ impl View {
         let mut bytes = [0; 35];
         bytes[..2].copy_from_slice(&[OPCODE, 1]);
         for (slot, value) in bytes[2..26].chunks_exact_mut(4).zip([
-            self.hp, self.sp, self.beast_hp, self.max_hp, self.max_sp, BEAST_MAX_HP,
+            self.hp,
+            self.sp,
+            self.beast_hp,
+            self.max_hp,
+            self.max_sp,
+            BEAST_MAX_HP,
         ]) {
             slot.copy_from_slice(&value.to_le_bytes());
         }
         // Tenths of a second, rounded up. No countdown packets per tick.
         for (slot, deadline) in bytes[26..32].iter_mut().zip([
-            self.telegraph, self.respawn, self.cooldowns[0], self.cooldowns[1],
-            self.down_until, self.cast.map_or(0, |cast| cast.impact),
+            self.telegraph,
+            self.respawn,
+            self.cooldowns[0],
+            self.cooldowns[1],
+            self.down_until,
+            self.cast.map_or(0, |cast| cast.impact),
         ]) {
             *slot = deadline.saturating_sub(now).div_ceil(3).min(255) as u8;
         }
@@ -229,7 +238,10 @@ impl Trial {
         if fighter.active && grounded && fighter.down_until == 0 {
             if beast_strikes && self.can_hit(point, BEAST_REACH, nav) {
                 fighter.hp = fighter.hp.saturating_sub(damage(
-                    9_500, 10_000, fighter.stats.physical_defense_centi, 1,
+                    9_500,
+                    10_000,
+                    fighter.stats.physical_defense_centi,
+                    1,
                 ));
                 if fighter.hp == 0 {
                     fighter.down_until = self.tick + TRAINING_RECOVERY;
@@ -249,7 +261,9 @@ impl Trial {
                         None => (fighter.stats.physical_attack_centi, 2_500),
                         Some(_) => (fighter.stats.soul_attack_centi, 1_800),
                     };
-                    self.hp = self.hp.saturating_sub(damage(power, skill.coefficient_bps, defense, 1));
+                    self.hp =
+                        self.hp
+                            .saturating_sub(damage(power, skill.coefficient_bps, defense, 1));
                     self.hit = (self.hit.wrapping_add(2) & !1) | u16::from(cast.slot);
                     if self.hp == 0 {
                         self.telegraph = 0;
@@ -300,7 +314,10 @@ impl Trial {
                 } else {
                     fighter.sp -= cost;
                     fighter.cooldowns[index] = self.tick + skill.cooldown;
-                    fighter.cast = Some(Cast { slot, impact: self.tick + skill.windup });
+                    fighter.cast = Some(Cast {
+                        slot,
+                        impact: self.tick + skill.windup,
+                    });
                     ACCEPTED
                 }
             }
@@ -337,8 +354,14 @@ mod tests {
         let point = (center.0 + 170, center.1);
         assert!(trial.can_hit(point, SKILLS[0].reach, &nav));
         trial.update(&mut fighter, point, true, false, &nav);
-        assert_eq!(trial.cast(&mut fighter, [1, 0], 0, point, true, &nav)[4], ACCEPTED);
-        assert_eq!(trial.cast(&mut fighter, [1, 0], 0, point, true, &nav)[4], STALE);
+        assert_eq!(
+            trial.cast(&mut fighter, [1, 0], 0, point, true, &nav)[4],
+            ACCEPTED
+        );
+        assert_eq!(
+            trial.cast(&mut fighter, [1, 0], 0, point, true, &nav)[4],
+            STALE
+        );
         for _ in 0..4 {
             trial.begin_tick();
             trial.update(&mut fighter, point, true, false, &nav);
@@ -359,7 +382,10 @@ mod tests {
         let mut fighter = Fighter::default();
         let center = trial.center;
         trial.update(&mut fighter, center, true, false, &nav);
-        assert_eq!(trial.cast(&mut fighter, [1, 0], 1, center, true, &nav)[4], ACCEPTED);
+        assert_eq!(
+            trial.cast(&mut fighter, [1, 0], 1, center, true, &nav)[4],
+            ACCEPTED
+        );
         trial.update(&mut fighter, (0, 0), true, false, &nav);
         assert!(trial.view(&fighter).is_none());
         for _ in 0..10 {
@@ -367,6 +393,9 @@ mod tests {
             trial.update(&mut fighter, center, true, false, &nav);
         }
         assert_eq!(trial.hp, BEAST_MAX_HP);
-        assert_eq!(trial.cast(&mut fighter, [2, 0], 1, center, true, &nav)[4], COOLDOWN);
+        assert_eq!(
+            trial.cast(&mut fighter, [2, 0], 1, center, true, &nav)[4],
+            COOLDOWN
+        );
     }
 }
