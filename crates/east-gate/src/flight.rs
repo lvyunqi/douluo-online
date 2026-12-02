@@ -22,7 +22,6 @@ struct Solid {
     cos: f64,
     low: i32,
     high: i32,
-    slab: bool,
 }
 
 impl Solid {
@@ -72,6 +71,7 @@ pub(crate) struct Space {
     sea: i32,
     layers: Vec<Layer>,
     cells: HashMap<(i32, i32), Vec<Solid>>,
+    slabs: HashMap<(i32, i32), Vec<Solid>>,
 }
 
 fn signed(data: &[u8], at: usize) -> i32 {
@@ -131,6 +131,7 @@ impl Space {
             .collect();
         assert_eq!(data.len(), stop + 28 * signed(data, 8) as usize);
         let mut cells: HashMap<_, Vec<_>> = HashMap::new();
+        let mut slabs: HashMap<_, Vec<_>> = HashMap::new();
         for row in data[stop..].chunks_exact(28) {
             let x = f64::from(signed(row, 0));
             let z = f64::from(signed(row, 4));
@@ -147,12 +148,21 @@ impl Space {
                 cos,
                 low: signed(row, 16),
                 high: signed(row, 20),
-                slab: row[24] != 0,
             };
-            let extent = hx.hypot(hz).ceil() + RADIUS + 50.0;
-            for i in cell(x - extent)..=cell(x + extent) {
-                for j in cell(z - extent)..=cell(z + extent) {
+            let (ex, ez) = if hz == 0.0 {
+                (hx, hx)
+            } else {
+                (hx * cos.abs() + hz * sin.abs(), hx * sin.abs() + hz * cos.abs())
+            };
+            let ex = (ex + RADIUS).ceil();
+            let ez = (ez + RADIUS).ceil();
+            let slab = row[24] != 0;
+            for i in cell(x - ex)..=cell(x + ex) {
+                for j in cell(z - ez)..=cell(z + ez) {
                     cells.entry((i, j)).or_default().push(solid);
+                    if slab {
+                        slabs.entry((i, j)).or_default().push(solid);
+                    }
                 }
             }
         }
@@ -160,6 +170,7 @@ impl Space {
             sea: i32::from(unsigned(data, 6) as i16),
             layers,
             cells,
+            slabs,
         }
     }
 
@@ -192,7 +203,7 @@ impl Space {
 
     fn launch(&self, x: f64, z: f64) -> i32 {
         let ground = self.terrain(x, z);
-        let floor = self.surface(x, z, (ground + 55).max(self.sea + 250));
+        let floor = self.surface_with_terrain(x, z, (ground + 55).max(self.sea + 250), ground);
         if floor > self.sea {
             floor
         } else {
@@ -201,10 +212,14 @@ impl Space {
     }
 
     fn surface(&self, x: f64, z: f64, y: i32) -> i32 {
-        let mut floor = self.terrain(x, z).max(self.sea);
-        if let Some(solids) = self.cells.get(&(cell(x), cell(z))) {
+        self.surface_with_terrain(x, z, y, self.terrain(x, z))
+    }
+
+    fn surface_with_terrain(&self, x: f64, z: f64, y: i32, ground: i32) -> i32 {
+        let mut floor = ground.max(self.sea);
+        if let Some(solids) = self.slabs.get(&(cell(x), cell(z))) {
             for s in solids {
-                if s.slab && s.high <= y + 15 && s.high > floor && s.inside(x, z, 0.0) {
+                if s.high <= y + 15 && s.high > floor && s.inside(x, z, 0.0) {
                     floor = s.high;
                 }
             }

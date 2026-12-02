@@ -14,6 +14,10 @@ pub(crate) struct Guest {
     pub video_settings: video::Settings,
 }
 
+pub(crate) fn credential_digest(secret: &[u8]) -> [u8; 32] {
+    Sha256::digest(secret).into()
+}
+
 impl Store {
     async fn connection(&self) -> Result<Arc<Client>, String> {
         let mut slot = self.0.lock().await;
@@ -36,9 +40,8 @@ impl Store {
         Ok(client)
     }
 
-    pub async fn identify(&self, secret: &[u8]) -> Result<Guest, String> {
+    pub async fn identify(&self, digest: &[u8; 32]) -> Result<Guest, String> {
         let db = self.connection().await?;
-        let digest = Sha256::digest(secret).to_vec();
         for _ in 0..10 {
             let id: i32 = random_range(10_000_000..100_000_000);
             let spawn = (id % 7 - 3) * 130;
@@ -47,7 +50,7 @@ impl Store {
                     "INSERT INTO east_gate_guest (id, credential, x) VALUES ($1,$2,$3)
                  ON CONFLICT (credential) DO UPDATE SET credential=EXCLUDED.credential
                  RETURNING id,x,z,expanded_x,expanded_z,video_settings",
-                    &[&id, &digest, &spawn],
+                    &[&id, &digest.as_slice(), &spawn],
                 )
                 .await;
             match row {
@@ -105,8 +108,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires PostgreSQL"]
     async fn persists_video_settings_for_the_same_guest() {
-        let credential: [u8; 32] = rand::random();
-        let other_credential: [u8; 32] = rand::random();
+        let credential = credential_digest(&rand::random::<[u8; 32]>());
+        let other_credential = credential_digest(&rand::random::<[u8; 32]>());
         let store = Store::default();
         let guest = store.identify(&credential).await.unwrap();
         assert_eq!(guest.video_settings, video::Settings::default());

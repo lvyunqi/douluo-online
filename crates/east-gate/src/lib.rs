@@ -1,4 +1,5 @@
 mod flight;
+mod metrics;
 mod navigation;
 mod store;
 mod terrain;
@@ -15,16 +16,22 @@ use axum::{
     routing::get,
     Router,
 };
+use futures_util::{stream::SplitSink, SinkExt, StreamExt};
+use metrics::Metrics;
 use std::{
-    collections::{BTreeMap, VecDeque},
-    sync::{Arc, Mutex},
+    collections::{BTreeMap, HashMap, VecDeque},
+    sync::{Arc, Mutex, Weak},
     time::Duration,
 };
-use tokio::sync::{broadcast, watch, Semaphore};
+use tokio::sync::{broadcast, mpsc, oneshot, watch, Mutex as AsyncMutex, Semaphore};
 use tokio::task::JoinSet;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 const LIMIT: usize = 32;
+// Keep peers before they reach the renderer's 108 m visible boundary.
+const INTEREST_ENTER_SQ: i64 = 14_000 * 14_000;
+const INTEREST_LEAVE_SQ: i64 = 18_000 * 18_000;
+const CONTROL_QUEUE: usize = 16;
 const TRAVEL: u8 = 9;
 const JUMP: u8 = 11;
 const FLIGHT: u8 = 13;
@@ -45,7 +52,8 @@ enum Command {
 struct SequencedInput {
     received: u16,
     acknowledged: u16,
-    queue: VecDeque<(u16, Command)>,
+    queue: VecDeque<(u16, Command, Instant)>,
+    dropped: u64,
     last_jump: Option<Instant>,
 }
 
@@ -57,13 +65,14 @@ impl SequencedInput {
         self.received = seq;
         if self.queue.len() == INPUT_BACKLOG {
             self.acknowledged = self.queue.pop_front().unwrap().0;
+            self.dropped += 1;
         }
-        self.queue.push_back((seq, command));
+        self.queue.push_back((seq, command, Instant::now()));
         true
     }
 
     fn take(&mut self) -> Option<Command> {
-        let (seq, command) = self.queue.pop_front()?;
+        let (seq, command, _) = self.queue.pop_front()?;
         self.acknowledged = seq;
         Some(command)
     }
@@ -146,36 +155,72 @@ impl Player {
     }
 }
 
+struct ActorState {
+    id: i32,
+    x: i32,
+    z: i32,
+    ack: u16,
+    flight: Option<flight::State>,
+}
+
 #[derive(Default)]
 struct Frame {
     legacy: Bytes,
     tick: u32,
-    acknowledgments: Vec<(i32, u16)>,
-    flight: Vec<u8>,
+    actors: Vec<ActorState>,
 }
 
 impl Frame {
-    fn packet(&self, id: i32, sequenced: bool, flight: bool) -> Bytes {
+    fn packet(&self, id: i32, sequenced: bool, flight: bool, nearby: &mut Vec<i32>) -> Bytes {
         if !sequenced {
             return self.legacy.clone();
         }
-        let ack = self
-            .acknowledgments
-            .binary_search_by_key(&id, |&(id, _)| id)
-            .map_or(0, |i| self.acknowledgments[i].1);
-        let extended = flight && !self.flight.is_empty();
-        let mut bytes = Vec::with_capacity(
-            self.legacy.len() + if extended { 7 + self.flight.len() } else { 6 },
-        );
+        let own = self
+            .actors
+            .binary_search_by_key(&id, |actor| actor.id)
+            .ok()
+            .map(|i| &self.actors[i]);
+        let mut visible = 0_u32;
+        let mut flyers = 0;
+        for (index, actor) in self.actors.iter().enumerate() {
+            let in_range = own.is_some_and(|own| {
+                let dx = i64::from(actor.x) - i64::from(own.x);
+                let dz = i64::from(actor.z) - i64::from(own.z);
+                let distance = dx * dx + dz * dz;
+                distance <= INTEREST_ENTER_SQ
+                    || (distance <= INTEREST_LEAVE_SQ && nearby.binary_search(&actor.id).is_ok())
+            });
+            if in_range {
+                visible |= 1 << index;
+                flyers += usize::from(flight && actor.flight.is_some());
+            }
+        }
+        nearby.clear();
+        let count = visible.count_ones() as usize;
+        let extended = flyers != 0;
+        let header = if extended { 8 } else { 7 };
+        let mut bytes = Vec::with_capacity(header + 12 * count + 21 * flyers);
         bytes.push(if extended { FLIGHT } else { 8 });
         bytes.extend_from_slice(&self.tick.to_le_bytes());
-        bytes.extend_from_slice(&ack.to_le_bytes());
+        bytes.extend_from_slice(&own.map_or(0, |actor| actor.ack).to_le_bytes());
         if extended {
-            bytes.push(((self.legacy.len() - 1) / 12) as u8);
+            bytes.push(count as u8);
         }
-        bytes.extend_from_slice(&self.legacy[1..]);
+        for (index, actor) in self.actors.iter().enumerate() {
+            if visible & (1 << index) != 0 {
+                nearby.push(actor.id);
+                let offset = 1 + index * 12;
+                bytes.extend_from_slice(&self.legacy[offset..offset + 12]);
+            }
+        }
         if extended {
-            bytes.extend_from_slice(&self.flight);
+            for (index, actor) in self.actors.iter().enumerate() {
+                if visible & (1 << index) != 0 {
+                    if let Some(state) = actor.flight {
+                        state.pack(actor.id, &mut bytes);
+                    }
+                }
+            }
         }
         bytes.into()
     }
@@ -225,25 +270,42 @@ impl Room {
     fn snapshot(&self) -> Arc<Frame> {
         let mut bytes = Vec::with_capacity(1 + self.players.len() * 12);
         bytes.push(2);
-        let mut acknowledgments = Vec::new();
-        let mut flight = Vec::new();
+        let mut actors = Vec::with_capacity(self.players.len());
         for (id, player) in &self.players {
             bytes.extend(id.to_le_bytes());
             bytes.extend(player.x.to_le_bytes());
             bytes.extend(player.z.to_le_bytes());
-            if let Some(state) = player.flight {
-                state.pack(*id, &mut flight);
-            }
-            if let Some(input) = &player.sequenced {
-                acknowledgments.push((*id, input.acknowledged));
-            }
+            actors.push(ActorState {
+                id: *id,
+                x: player.x,
+                z: player.z,
+                ack: player.sequenced.as_ref().map_or(0, |input| input.acknowledged),
+                flight: player.flight,
+            });
         }
         Arc::new(Frame {
             legacy: bytes.into(),
             tick: self.tick,
-            acknowledgments,
-            flight,
+            actors,
         })
+    }
+}
+
+type GuestGate = AsyncMutex<()>;
+
+#[derive(Default)]
+struct Admission(Mutex<HashMap<[u8; 32], Weak<GuestGate>>>);
+
+impl Admission {
+    fn for_guest(&self, digest: [u8; 32]) -> Arc<GuestGate> {
+        let mut locks = self.0.lock().unwrap();
+        locks.retain(|_, gate| gate.strong_count() != 0);
+        if let Some(gate) = locks.get(&digest).and_then(Weak::upgrade) {
+            return gate;
+        }
+        let gate = Arc::new(GuestGate::default());
+        locks.insert(digest, Arc::downgrade(&gate));
+        gate
     }
 }
 
@@ -257,7 +319,8 @@ struct Realm {
     terrain: Arc<terrain::TerrainEvents>,
     slots: Arc<Semaphore>,
     // Serialize admission with final saving so a refresh sees the last position.
-    admission: Arc<tokio::sync::Mutex<()>>,
+    admission: Arc<Admission>,
+    metrics: Arc<Metrics>,
 }
 
 pub fn router() -> Router {
@@ -267,24 +330,51 @@ pub fn router() -> Router {
     let world = Arc::clone(&room);
     let navigation = Arc::new(Navigation::load());
     let nav = Arc::clone(&navigation);
+    let metrics = Arc::new(Metrics::default());
+    let world_metrics = Arc::clone(&metrics);
     let flight_space = flight::Space::load();
     tokio::spawn(async move {
         let mut clock = interval(Duration::from_nanos(1_000_000_000 / 30));
         clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut phase = 0;
+        let mut report_at = Instant::now() + Duration::from_secs(60);
         loop {
-            clock.tick().await;
+            let scheduled = clock.tick().await;
+            let start = Instant::now();
             let mut room = world.lock().unwrap();
+            let players = room.players.len();
             let mut moved = false;
-            for p in room.players.values_mut() {
-                moved |= p.advance(&nav, &flight_space);
+            for player in room.players.values_mut() {
+                if let Some(input) = &mut player.sequenced {
+                    if let Some((_, _, queued)) = input.queue.front() {
+                        world_metrics.input.record(start.saturating_duration_since(*queued));
+                    }
+                    world_metrics.dropped_inputs(std::mem::take(&mut input.dropped));
+                }
+                moved |= player.advance(&nav, &flight_space);
             }
             room.tick = room.tick.wrapping_add(1);
             room.dirty |= moved;
             phase = (phase + 1) % 3;
-            if phase == 0 && room.dirty {
-                publish.send_replace(room.snapshot());
+            let frame = if phase == 0 && room.dirty {
                 room.dirty = false;
+                Some(room.snapshot())
+            } else {
+                None
+            };
+            // Admission, travel and reads use the same lock to pair positions
+            // with their published version. A frame must be published in order.
+            if let Some(frame) = frame {
+                publish.send_replace(frame);
+            }
+            drop(room);
+            if players != 0 {
+                world_metrics.lateness.record(start.saturating_duration_since(scheduled));
+                world_metrics.tick.record(start.elapsed());
+            }
+            if start >= report_at {
+                world_metrics.report(players);
+                report_at = start + Duration::from_secs(60);
             }
         }
     });
@@ -299,6 +389,7 @@ pub fn router() -> Router {
             terrain: Arc::default(),
             slots: Arc::new(Semaphore::new(LIMIT)),
             admission: Arc::default(),
+            metrics,
         })
 }
 
@@ -314,7 +405,7 @@ async fn upgrade(State(realm): State<Realm>, ws: WebSocketUpgrade) -> Response {
         })
 }
 
-async fn send(socket: &mut WebSocket, bytes: Bytes) -> bool {
+async fn send(socket: &mut (impl futures_util::Sink<Message> + Unpin), bytes: Bytes) -> bool {
     matches!(
         timeout(Duration::from_secs(3), socket.send(Message::Binary(bytes))).await,
         Ok(Ok(()))
@@ -341,6 +432,110 @@ async fn save_position(db: &store::Store, id: i32, pos: (i32, i32)) -> bool {
     )
 }
 
+enum ControlMessage {
+    Reply(Bytes),
+    Flight,
+    Travel {
+        request: [u8; 2],
+        route: u8,
+        applied: oneshot::Sender<()>,
+    },
+}
+
+async fn write_client(
+    mut socket: SplitSink<WebSocket, Message>,
+    mut realm: Realm,
+    mut controls: mpsc::Receiver<ControlMessage>,
+    id: i32,
+    sequenced: bool,
+    mut nearby: Vec<i32>,
+    mut last_snapshot: Bytes,
+) {
+    let mut jumps = realm.jumps.subscribe();
+    let mut surface = realm.terrain.subscribe();
+    surface.mark_changed();
+    let mut flight = false;
+    loop {
+        let (packet, snapshot) = tokio::select! {
+            biased;
+            control = controls.recv() => match control {
+                Some(ControlMessage::Reply(packet)) => (packet, false),
+                Some(ControlMessage::Flight) => {
+                    flight = true;
+                    let frame = {
+                        let room = realm.room.lock().unwrap();
+                        realm.frames.borrow_and_update();
+                        room.snapshot()
+                    };
+                    (frame.packet(id, sequenced, flight, &mut nearby), true)
+                }
+                Some(ControlMessage::Travel { request, route, applied }) => {
+                    let arrival = {
+                        let mut room = realm.room.lock().unwrap();
+                        let result = room.travel(id, route, &realm.navigation);
+                        if result.is_some() {
+                            // Skip pre-travel frames. The writer sends the reply
+                            // before reading a snapshot from the new position.
+                            realm.frames.borrow_and_update();
+                            nearby.clear();
+                            last_snapshot = Bytes::new();
+                        }
+                        result
+                    };
+                    let _ = applied.send(());
+                    (travel_reply(request, arrival), false)
+                }
+                None => break,
+            },
+            result = jumps.recv(), if sequenced => match result {
+                Ok(packet) => {
+                    let player = i32::from_le_bytes(packet[1..5].try_into().unwrap());
+                    if nearby.binary_search(&player).is_err() {
+                        continue;
+                    }
+                    (packet, false)
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Closed) => break,
+            },
+            result = surface.changed() => {
+                if result.is_err() { break; }
+                let current = *surface.borrow_and_update();
+                let Some(packet) = current.and_then(terrain::Crater::packet) else { continue; };
+                (packet, false)
+            }
+            result = realm.frames.changed() => {
+                if result.is_err() { break; }
+                let frame = realm.frames.borrow_and_update().clone();
+                let packet = frame.packet(id, sequenced, flight, &mut nearby);
+                // Keep stationary views quiet when players elsewhere move.
+                let unchanged = if sequenced {
+                    packet.first() == last_snapshot.first()
+                        && packet.get(5..) == last_snapshot.get(5..)
+                } else {
+                    packet == last_snapshot
+                };
+                if unchanged { continue; }
+                (packet, true)
+            }
+        };
+        let started = Instant::now();
+        let len = packet.len();
+        if snapshot {
+            last_snapshot = packet.clone();
+        }
+        let written = send(&mut socket, packet).await;
+        realm.metrics.write.record(started.elapsed());
+        if snapshot && written {
+            realm.metrics.snapshot(len);
+        }
+        if !written {
+            realm.metrics.failed_write();
+            break;
+        }
+    }
+}
+
 async fn play(mut socket: WebSocket, mut realm: Realm) {
     let Ok(Some(Ok(Message::Binary(key)))) = timeout(Duration::from_secs(6), socket.recv()).await
     else {
@@ -358,8 +553,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     } else {
         None
     };
-    let admission = realm.admission.lock().await;
-    let identity = timeout(Duration::from_secs(5), realm.db.identify(&key[1..33])).await;
+    let digest = store::credential_digest(&key[1..33]);
+    let gate = realm.admission.for_guest(digest);
+    let admission = gate.lock().await;
+    let identity = timeout(Duration::from_secs(5), realm.db.identify(&digest)).await;
     let Ok(Ok(guest)) = identity else {
         drop(admission);
         let _ = send(&mut socket, Bytes::from_static(&[4, 1])).await;
@@ -395,138 +592,121 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let mut saved = (x, z);
     let mut saves = JoinSet::new();
     let mut video_saves = JoinSet::new();
-    let mut jumps = realm.jumps.subscribe();
+    let mut nearby = Vec::with_capacity(LIMIT);
+    let initial = first.packet(id, sequenced, false, &mut nearby);
     if send(&mut socket, hello.into()).await
         && (!sequenced || send(&mut socket, Bytes::from_static(&[10, 1])).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[JUMP, 1])).await)
         && (!sequenced || send(&mut socket, video::loaded(guest.video_settings)).await)
         && (!sequenced || send(&mut socket, Bytes::from_static(&[FLIGHT, 1])).await)
-        && send(&mut socket, first.packet(id, sequenced, false)).await
+        && send(&mut socket, initial.clone()).await
     {
-        let mut surface = realm.terrain.subscribe();
-        surface.mark_changed();
-        let mut flush = interval(Duration::from_secs(10));
-        let mut window = Instant::now();
-        let mut count = 0;
-        let mut wants_flight = false;
-        loop {
-            tokio::select! {
-                incoming = socket.recv() => {
-                    let Some(Ok(Message::Binary(data))) = incoming else {break};
-                    if window.elapsed() >= Duration::from_secs(1) {window = Instant::now(); count = 0;}
-                    count += 1;
-                    if count > 90 {break}
-                    match data[..] {
-                        [2,dx,dz] if !sequenced => {
-                            let mut room = realm.room.lock().unwrap();
-                            let p = room.players.get_mut(&id).unwrap();
-                            p.axes = [dx as i8, dz as i8];
-                            p.last_input = Some(Instant::now());
-                        }
-                        [8,lo,hi,dx,dz] if sequenced => {
-                            let seq = u16::from_le_bytes([lo, hi]);
-                            let mut room = realm.room.lock().unwrap();
-                            let input = room.players.get_mut(&id).unwrap().sequenced.as_mut().unwrap();
-                            if !input.enqueue(seq, Command::Walk([dx as i8, dz as i8])) {break;}
-                        }
-                        [FLIGHT] if sequenced && !wants_flight => {
-                            wants_flight = true;
-                            let frame = {
-                                let room = realm.room.lock().unwrap();
-                                realm.frames.borrow_and_update();
-                                room.snapshot()
-                            };
-                            if !send(&mut socket, frame.packet(id, sequenced, true)).await {break}
-                        }
-                        [FLIGHT, lo, hi, turn, throttle, rise, flags, yaw_lo, yaw_hi] if wants_flight && flags <= 7 => {
-                            let seq = u16::from_le_bytes([lo, hi]);
-                            let mut room = realm.room.lock().unwrap();
-                            let input = room.players.get_mut(&id).unwrap().sequenced.as_mut().unwrap();
-                            let command = flight::Input { turn: turn as i8, throttle: throttle as i8, rise: rise as i8,
-                                flags, yaw: i16::from_le_bytes([yaw_lo, yaw_hi]) };
-                            if !input.enqueue(seq, Command::Fly(command)) {break;}
-                        }
-                        [JUMP] if sequenced => {
-                            let packet = realm.room.lock().unwrap().jump(id, Instant::now());
-                            if let Some(packet) = packet {
-                                let _ = realm.jumps.send(packet);
-                            }
-                        }
-                        [TRAVEL, lo, hi, route] if sequenced => {
-                            let arrival = {
+        let (sink, mut incoming) = socket.split();
+        let (out, controls) = mpsc::channel(CONTROL_QUEUE);
+        let writer = write_client(sink, realm.clone(), controls, id, sequenced, nearby, initial);
+        let reader = async {
+            let mut flush = interval(Duration::from_secs(10));
+            let mut window = Instant::now();
+            let mut count = 0;
+            let mut wants_flight = false;
+            loop {
+                tokio::select! {
+                    message = incoming.next() => {
+                        let Some(Ok(message)) = message else {break};
+                        let data = match message {
+                            Message::Binary(data) => data,
+                            Message::Pong(_) | Message::Ping(_) => continue,
+                            _ => break,
+                        };
+                        if window.elapsed() >= Duration::from_secs(1) {window = Instant::now(); count = 0;}
+                        count += 1;
+                        if count > 90 {break}
+                        match data[..] {
+                            [2,dx,dz] if !sequenced => {
                                 let mut room = realm.room.lock().unwrap();
-                                let result = room.travel(id, route, &realm.navigation);
-                                if result.is_some() {
-                                    // The next snapshot sent after the travel reply must come from the new position.
-                                    realm.frames.borrow_and_update();
+                                let p = room.players.get_mut(&id).unwrap();
+                                p.axes = [dx as i8, dz as i8];
+                                p.last_input = Some(Instant::now());
+                            }
+                            [8,lo,hi,dx,dz] if sequenced => {
+                                let seq = u16::from_le_bytes([lo, hi]);
+                                let mut room = realm.room.lock().unwrap();
+                                let input = room.players.get_mut(&id).unwrap().sequenced.as_mut().unwrap();
+                                if !input.enqueue(seq, Command::Walk([dx as i8, dz as i8])) {break;}
+                            }
+                            [FLIGHT] if sequenced && !wants_flight => {
+                                wants_flight = true;
+                                if out.try_send(ControlMessage::Flight).is_err() {break;}
+                            }
+                            [FLIGHT, lo, hi, turn, throttle, rise, flags, yaw_lo, yaw_hi] if wants_flight && flags <= 7 => {
+                                let seq = u16::from_le_bytes([lo, hi]);
+                                let mut room = realm.room.lock().unwrap();
+                                let input = room.players.get_mut(&id).unwrap().sequenced.as_mut().unwrap();
+                                let command = flight::Input { turn: turn as i8, throttle: throttle as i8, rise: rise as i8,
+                                    flags, yaw: i16::from_le_bytes([yaw_lo, yaw_hi]) };
+                                if !input.enqueue(seq, Command::Fly(command)) {break;}
+                            }
+                            [JUMP] if sequenced => {
+                                let packet = realm.room.lock().unwrap().jump(id, Instant::now());
+                                if let Some(packet) = packet {
+                                    let _ = realm.jumps.send(packet);
                                 }
-                                result
-                            };
-                            if !send(&mut socket, travel_reply([lo, hi], arrival)).await {break}
+                            }
+                            [TRAVEL, lo, hi, route] if sequenced => {
+                                let (applied, done) = oneshot::channel();
+                                if out.try_send(ControlMessage::Travel {
+                                    request: [lo, hi], route, applied,
+                                }).is_err() || done.await.is_err() {break;}
+                            }
+                            [video::SETTINGS, lo, hi, ref values @ ..] if sequenced => {
+                                let status = match video::parse(values) {
+                                    Some(settings) if video_saves.is_empty() => {
+                                        let db = Arc::clone(&realm.db);
+                                        video_saves.spawn(async move {
+                                            let status = match timeout(Duration::from_secs(3), db.save_video_settings(id, settings)).await {
+                                                Ok(Ok(1)) => video::SAVED,
+                                                _ => video::UNAVAILABLE,
+                                            };
+                                            ([lo, hi], status)
+                                        });
+                                        continue;
+                                    }
+                                    Some(_) => video::UNAVAILABLE,
+                                    None => video::INVALID,
+                                };
+                                if out.try_send(ControlMessage::Reply(video::result([lo, hi], status))).is_err() {break;}
+                            }
+                            [3,_,_] => if out.try_send(ControlMessage::Reply(data)).is_err() {break;},
+                            [6] => {
+                                let (x, z) = { let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x, p.z) };
+                                realm.terrain.strike(x, z);
+                            }
+                            _ => break,
                         }
-                        [video::SETTINGS, lo, hi, ref values @ ..] if sequenced => {
-                            let status = match video::parse(values) {
-                                Some(settings) if video_saves.is_empty() => {
-                                    let db = Arc::clone(&realm.db);
-                                    video_saves.spawn(async move {
-                                        let status = match timeout(Duration::from_secs(3), db.save_video_settings(id, settings)).await {
-                                            Ok(Ok(1)) => video::SAVED,
-                                            _ => video::UNAVAILABLE,
-                                        };
-                                        ([lo, hi], status)
-                                    });
-                                    continue;
-                                }
-                                Some(_) => video::UNAVAILABLE,
-                                None => video::INVALID,
-                            };
-                            if !send(&mut socket, video::result([lo, hi], status)).await {break}
+                    }
+                    result = saves.join_next(), if !saves.is_empty() => {
+                        if let Some(Ok((pos, true))) = result {
+                            saved = pos;
                         }
-                        [3,_,_] => if !send(&mut socket,data).await {break},
-                        [6] => {
-                            let (x, z) = { let room = realm.room.lock().unwrap(); let p = &room.players[&id]; (p.x, p.z) };
-                            realm.terrain.strike(x, z);
+                    }
+                    result = video_saves.join_next(), if !video_saves.is_empty() => {
+                        if let Some(Ok((request, status))) = result {
+                            if out.try_send(ControlMessage::Reply(video::result(request, status))).is_err() {break;}
                         }
-                        _ => break,
                     }
-                }
-                result = realm.frames.changed() => {
-                    if result.is_err() {break}
-                    let frame = realm.frames.borrow_and_update().clone();
-                    if !send(&mut socket,frame.packet(id, sequenced, wants_flight)).await {break}
-                }
-                result = jumps.recv(), if sequenced => {
-                    match result {
-                        Ok(packet) => if !send(&mut socket, packet).await {break},
-                        Err(broadcast::error::RecvError::Lagged(_)) => {}
-                        Err(broadcast::error::RecvError::Closed) => break,
-                    }
-                }
-                result = surface.changed() => {
-                    if result.is_err() {break}
-                    let packet = (*surface.borrow_and_update()).and_then(terrain::Crater::packet);
-                    if let Some(packet) = packet {
-                        if !send(&mut socket, packet).await {break}
-                    }
-                }
-                result = saves.join_next(), if !saves.is_empty() => {
-                    if let Some(Ok((pos, true))) = result {
-                        saved = pos;
-                    }
-                }
-                result = video_saves.join_next(), if !video_saves.is_empty() => {
-                    if let Some(Ok((request, status))) = result {
-                        if !send(&mut socket, video::result(request, status)).await {break}
-                    }
-                }
-                _ = flush.tick(), if saves.is_empty() => {
-                    let pos = realm.room.lock().unwrap().players[&id].position_for_save();
-                    if pos != saved {
-                        let db = Arc::clone(&realm.db);
-                        saves.spawn(async move { (pos, save_position(&db, id, pos).await) });
+                    _ = flush.tick(), if saves.is_empty() => {
+                        let pos = realm.room.lock().unwrap().players[&id].position_for_save();
+                        if pos != saved {
+                            let db = Arc::clone(&realm.db);
+                            saves.spawn(async move { (pos, save_position(&db, id, pos).await) });
+                        }
                     }
                 }
             }
+        };
+        tokio::select! {
+            _ = reader => {}
+            _ = writer => {}
         }
     }
     // Finish the periodic write before saving the final position or admitting a
@@ -536,7 +716,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     }
     // Complete the settings write before releasing this identity to a reconnect.
     let _ = video_saves.join_next().await;
-    let _admission = realm.admission.lock().await;
+    let _admission = gate.lock().await;
     let player = {
         let mut room = realm.room.lock().unwrap();
         room.dirty = true;
@@ -652,14 +832,36 @@ mod movement_tests {
             },
         );
         let frame = room.snapshot();
-        let legacy = frame.packet(id, false, false);
-        let sequenced = frame.packet(id, true, false);
+        let mut nearby = Vec::new();
+        let legacy = frame.packet(id, false, false, &mut nearby);
+        let sequenced = frame.packet(id, true, false, &mut nearby);
         assert_eq!(legacy[0], 2);
         assert_eq!(sequenced[0], 8);
         assert_eq!(&sequenced[1..5], &tick.to_le_bytes());
         assert_eq!(&sequenced[5..7], &456u16.to_le_bytes());
-        assert_eq!(&frame.packet(id + 1, true, false)[5..7], &[0, 0]);
+        assert_eq!(&frame.packet(id + 1, true, false, &mut nearby)[5..7], &[0, 0]);
         assert_eq!(&sequenced[7..], &legacy[1..]);
+    }
+
+    #[test]
+    fn sends_sorted_nearby_rows_and_clears_peers_past_the_leave_radius() {
+        let mut room = Room::default();
+        room.players.insert(1, Player { x: -13_999, ..Player::default() });
+        room.players.insert(2, Player::default());
+        room.players.insert(3, Player { z: 50_000, ..Player::default() });
+        let mut nearby = Vec::new();
+        let rows = |packet: &[u8]| {
+            packet[7..].chunks_exact(12)
+                .map(|row| i32::from_le_bytes(row[..4].try_into().unwrap()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rows(&room.snapshot().packet(2, true, false, &mut nearby)), [1, 2]);
+        room.players.get_mut(&1).unwrap().x = -16_000;
+        assert_eq!(rows(&room.snapshot().packet(2, true, false, &mut nearby)), [1, 2]);
+        room.players.get_mut(&1).unwrap().x = -18_001;
+        assert_eq!(rows(&room.snapshot().packet(2, true, false, &mut nearby)), [2]);
+        room.players.get_mut(&1).unwrap().x = -16_000;
+        assert_eq!(rows(&room.snapshot().packet(2, true, false, &mut nearby)), [2]);
     }
 
     #[test]
