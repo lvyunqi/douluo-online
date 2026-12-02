@@ -498,3 +498,38 @@ CREATE OR REPLACE TRIGGER east_gate_attribute_change AFTER INSERT OR UPDATE OR D
 FOR EACH ROW EXECUTE FUNCTION east_gate_touch_modifier();
 CREATE OR REPLACE TRIGGER east_gate_element_change AFTER INSERT OR UPDATE OR DELETE ON east_gate_element_modifier
 FOR EACH ROW EXECUTE FUNCTION east_gate_touch_modifier();
+
+CREATE TABLE IF NOT EXISTS east_gate_gm_awakening (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    revision smallint NOT NULL CHECK (revision > 1),
+    content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object')
+);
+
+CREATE SEQUENCE IF NOT EXISTS east_gate_gm_catalog_revision;
+
+CREATE TABLE IF NOT EXISTS east_gate_gm_catalog (
+    kind text NOT NULL CHECK (kind IN ('skill','beast','item','quest','ring','bone')),
+    id text NOT NULL,
+    revision bigint NOT NULL DEFAULT nextval('east_gate_gm_catalog_revision'),
+    content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+    PRIMARY KEY (kind,id)
+);
+
+CREATE TABLE IF NOT EXISTS east_gate_gm_player_note (
+    player_id integer PRIMARY KEY REFERENCES east_gate_guest(id) ON DELETE CASCADE,
+    note text NOT NULL,
+    revision bigint NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS east_gate_gm_audit (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    operator text NOT NULL,
+    action text NOT NULL,
+    target text NOT NULL,
+    reason text NOT NULL,
+    previous jsonb,
+    resulting jsonb,
+    request_id text,
+    UNIQUE (target,request_id)
+);

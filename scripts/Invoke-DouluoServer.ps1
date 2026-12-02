@@ -7,6 +7,7 @@ param(
     [string]$Target,
     [string]$DistPath = (Join-Path $PSScriptRoot '..\apps\web\dist'),
     [string]$ServerPath,
+    [string]$GmDistPath,
     [string]$ReleaseId,
     [string]$TargetRelease,
     [switch]$BuildWeb
@@ -64,6 +65,12 @@ if ($Action -eq 'deploy-web') {
             throw 'The CI server artifact is missing.'
         }
     }
+    if ($GmDistPath) {
+        $GmDistPath = (Resolve-Path -LiteralPath $GmDistPath -ErrorAction Stop).ProviderPath
+        if (-not (Test-Path -LiteralPath (Join-Path $GmDistPath 'index.html') -PathType Leaf)) {
+            throw 'The GM web dist directory does not contain index.html.'
+        }
+    }
 }
 
 if ($TargetRelease -and $TargetRelease -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$') {
@@ -86,6 +93,7 @@ $payload = @{
     paramiko_path = $pythonPath
     dist_path = if ($DistPath) { [string]$DistPath } else { $null }
     server_path = if ($ServerPath) { [string]$ServerPath } else { $null }
+    gm_dist_path = if ($GmDistPath) { [string]$GmDistPath } else { $null }
     release_id = if ($ReleaseId) { $ReleaseId } else { $null }
     target_release = if ($TargetRelease) { $TargetRelease } else { $null }
 } | ConvertTo-Json -Compress -Depth 5

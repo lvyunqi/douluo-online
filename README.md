@@ -6,6 +6,7 @@
 - 斗罗星舆图（`/planet.html`） · [斗罗大陆地理图 · 城市与宗门](docs/world-geography/README.md) · [斗罗星尺寸、城市间距与首区范围](docs/world-geography/world-scale.md)
 - [地图实现、展台与回归](docs/world-geography/map-runtime.md) · [史莱克城、海神湖与黄金古树](docs/world-geography/shrek-city.md)
 - [单人试玩源码与启动方法](demo/README.md) · 资产实验室（`/asset-lab/`）
+- [服务端 GM 工作台](docs/gm-workbench.md)
 - [WorldForge 引擎](https://github.com/lvyunqi/WorldForge) · [图像生成](docs/image-generation.md)
 - [伊蕾娜飞控研究 · 操纵、尾迹与碰撞](docs/engine/elaina-flight.md) · [高斯轮廓光与残影特效备忘](docs/engine/gaussian-avatar-effects.md)
 - [原著魂兽 · 高斯模型与资产实验室](docs/engine/soul-beasts.md) · [疾风狼设计稿](docs/魂兽文案/疾风狼.md)
