@@ -3,7 +3,9 @@ use rand::random_range;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use tokio_postgres::{error::SqlState, Client, NoTls};
+use tokio_postgres::{error::SqlState, Client, NoTls, Row};
+
+pub(crate) const CLAIMED_GUEST: &str = "guest credential already claimed";
 
 #[derive(Default)]
 pub(crate) struct Store(Mutex<Option<Arc<Client>>>);
@@ -12,6 +14,27 @@ pub(crate) struct Guest {
     pub id: i32,
     pub position: (i32, i32),
     pub video_settings: video::Settings,
+}
+
+impl Guest {
+    fn from_row(row: Row) -> Self {
+        let position = match (row.get(3), row.get(4)) {
+            (Some(x), Some(z)) => (x, z),
+            _ => expand_saved_position(row.get(1), row.get(2)),
+        };
+        let stored: Option<&[u8]> = row.get(5);
+        Self {
+            id: row.get(0),
+            position,
+            video_settings: stored.and_then(video::parse).unwrap_or_default(),
+        }
+    }
+}
+
+pub(crate) struct Ticket {
+    pub id: i32,
+    pub session: Vec<u8>,
+    pub credential: [u8; 32],
 }
 
 pub(crate) fn credential_digest(secret: &[u8]) -> [u8; 32] {
@@ -58,29 +81,63 @@ impl Store {
                        AND epoch=$4 AND expires_at > clock_timestamp() FOR SHARE
                  )
                  ON CONFLICT (credential) DO UPDATE SET credential=EXCLUDED.credential
+                 WHERE east_gate_guest.account_id IS NULL
                  RETURNING id,x,z,expanded_x,expanded_z,video_settings",
                     &[&id, &digest.as_slice(), &spawn, &epoch],
                 )
                 .await;
             match row {
-                Ok(Some(row)) => {
-                    let position = match (row.get(3), row.get(4)) {
-                        (Some(x), Some(z)) => (x, z),
-                        _ => expand_saved_position(row.get(1), row.get(2)),
-                    };
-                    let stored: Option<&[u8]> = row.get(5);
-                    return Ok(Guest {
-                        id: row.get(0),
-                        position,
-                        video_settings: stored.and_then(video::parse).unwrap_or_default(),
-                    });
+                Ok(Some(row)) => return Ok(Guest::from_row(row)),
+                Ok(None) => {
+                    let claimed = db.query_opt(
+                        "SELECT 1 FROM east_gate_guest WHERE credential=$1 AND account_id IS NOT NULL",
+                        &[&digest.as_slice()],
+                    ).await.map_err(|_| "guest lookup")?;
+                    return Err(if claimed.is_some() { CLAIMED_GUEST } else { "world authority expired" }.into());
                 }
-                Ok(None) => return Err("world authority expired".into()),
                 Err(e) if e.code() == Some(&SqlState::UNIQUE_VIOLATION) => continue,
                 Err(_) => return Err("guest lookup".into()),
             }
         }
         Err("guest allocation".into())
+    }
+
+    pub async fn redeem_ticket(&self, digest: &[u8; 32], epoch: Option<i64>) -> Result<Option<Ticket>, String> {
+        let row = self.connection().await?.query_opt(
+            "DELETE FROM east_gate_play_ticket t USING east_gate_active_session s,east_gate_guest p
+             WHERE t.digest=$1 AND t.expires_at>clock_timestamp() AND t.session_digest=s.digest
+               AND p.id=t.player_id AND p.account_id=s.account_id
+               AND ($2::bigint IS NULL OR EXISTS (
+                   SELECT 1 FROM east_gate_world_lease WHERE world AND epoch=$2
+                     AND expires_at>clock_timestamp() FOR SHARE
+               ))
+             RETURNING p.id,s.digest,p.credential",
+            &[&digest.as_slice(), &epoch],
+        ).await.map_err(|_| "ticket redemption")?;
+        row.map(|row| {
+            let credential: &[u8] = row.get(2);
+            Ok(Ticket { id: row.get(0), session: row.get(1),
+                credential: credential.try_into().map_err(|_| "invalid character credential")? })
+        }).transpose()
+    }
+
+    pub async fn identify_account(&self, ticket: &Ticket) -> Result<Option<Guest>, String> {
+        self.connection().await?.query_opt(
+            "SELECT p.id,p.x,p.z,p.expanded_x,p.expanded_z,p.video_settings
+             FROM east_gate_guest p JOIN east_gate_active_session s USING(account_id)
+             WHERE p.id=$1 AND s.digest=$2",
+            &[&ticket.id, &ticket.session],
+        ).await.map(|row| row.map(Guest::from_row)).map_err(|_| "character lookup".into())
+    }
+
+    pub async fn admission_valid(&self, id: i32, session: Option<&[u8]>) -> Result<bool, String> {
+        self.connection().await?.query_opt(
+            "SELECT 1 FROM east_gate_guest p WHERE p.id=$1 AND
+             (($2::bytea IS NULL AND p.account_id IS NULL) OR EXISTS(
+                 SELECT 1 FROM east_gate_active_session s WHERE s.digest=$2 AND s.account_id=p.account_id
+             ))",
+            &[&id, &session],
+        ).await.map(|row| row.is_some()).map_err(|_| "admission check".into())
     }
 
     pub async fn save(

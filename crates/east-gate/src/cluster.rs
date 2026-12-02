@@ -207,7 +207,7 @@ impl Node {
     }
 }
 
-pub(crate) fn router(config: Config, map: Arc<WorldMap>, db: Arc<store::Store>) -> Router {
+pub(crate) fn routers(config: Config, map: Arc<WorldMap>, db: Arc<store::Store>) -> (Router, Router) {
     let (leader, _) = watch::channel(None);
     let node = Arc::new(Node {
         config,
@@ -216,12 +216,15 @@ pub(crate) fn router(config: Config, map: Arc<WorldMap>, db: Arc<store::Store>) 
         proxy_slots: Arc::new(Semaphore::new(LIMIT)),
     });
     tokio::spawn(coordinate(Arc::clone(&node), map, db));
-    Router::new()
+    let public = Router::new()
         .route("/alpha/play", get(public))
         .route("/alpha/ready", get(ready))
+        .with_state(Arc::clone(&node));
+    let internal = Router::new()
         .route(INTERNAL_PATH, get(internal))
         .route(INTERNAL_READY, get(internal_ready))
-        .with_state(node)
+        .with_state(node);
+    (public, internal)
 }
 
 async fn observe(store: &store::Store, node: &str, holder: &[u8]) -> Result<Row, ()> {

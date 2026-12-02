@@ -1,7 +1,9 @@
+mod auth;
 mod cluster;
 mod flight;
 mod metrics;
 mod navigation;
+mod profile;
 mod store;
 mod terrain;
 mod video;
@@ -36,6 +38,7 @@ const CONTROL_QUEUE: usize = 16;
 const TRAVEL: u8 = 9;
 const JUMP: u8 = 11;
 const FLIGHT: u8 = 13;
+const ACCOUNT_ADMISSION: u8 = 14;
 // The shortest flight is 520 ms. Leave room for arrival jitter between two
 // ground jumps while rejecting duplicate inputs sent in the same burst.
 const JUMP_INTERVAL: Duration = Duration::from_millis(400);
@@ -342,16 +345,22 @@ impl WorldMap {
     }
 }
 
-pub fn router() -> Router {
+pub fn routers() -> (Router, Router) {
     let map = Arc::new(WorldMap::load());
     let db = Arc::new(store::Store::default());
-    match cluster::Config::from_env().expect("invalid Douluo cluster configuration") {
-        Some(config) => cluster::router(config, map, db),
-        None => Router::new()
-            .route("/alpha/play", get(upgrade))
-            .route("/alpha/ready", get(|| async { cluster::readiness(true) }))
-            .with_state(create_realm(map, db, None)),
-    }
+    let accounts = auth::router(Arc::clone(&db));
+    let (public, internal) = match cluster::Config::from_env().expect("invalid Douluo cluster configuration") {
+        Some(config) => cluster::routers(config, map, db),
+        None => (
+            Router::new()
+                .route("/alpha/play", get(upgrade))
+                .route("/alpha/ready", get(|| async { cluster::readiness(true) }))
+                .with_state(create_realm(map, db, None)),
+            Router::new(),
+        ),
+    };
+    let public = public.merge(accounts);
+    (public.clone().merge(internal), public)
 }
 
 fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster::Lease>) -> Realm {
@@ -598,10 +607,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     else {
         return;
     };
-    if !matches!(key.len(), 33 | 34) || !matches!(key[0], 1 | 7) {
+    if !matches!(key.len(), 33 | 34) || !matches!(key[0], 1 | 7 | ACCOUNT_ADMISSION) {
         return;
     }
-    let sequenced = key[0] == 7;
+    let sequenced = key[0] != 1;
     let destination = if let Some(&route) = key.get(33) {
         let Some(point) = navigation::arrival(route) else {
             return;
@@ -611,17 +620,43 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         None
     };
     let digest = store::credential_digest(&key[1..33]);
+    let ticket = if key[0] == ACCOUNT_ADMISSION {
+        match timeout(Duration::from_secs(5), realm.db.redeem_ticket(&digest, realm.epoch)).await {
+            Ok(Ok(Some(ticket))) => Some(ticket),
+            Ok(Ok(None)) => {
+                let _ = send(&mut socket, Bytes::from_static(&[4, 4])).await;
+                return;
+            }
+            _ => {
+                let _ = send(&mut socket, Bytes::from_static(&[4, 1])).await;
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    let digest = ticket.as_ref().map_or(digest, |ticket| ticket.credential);
     let gate = realm.admission.for_guest(digest);
     let admission = gate.lock().await;
-    let identity = timeout(
-        Duration::from_secs(5),
-        realm.db.identify(&digest, realm.epoch),
-    )
-    .await;
-    let Ok(Ok(guest)) = identity else {
-        drop(admission);
-        let _ = send(&mut socket, Bytes::from_static(&[4, 1])).await;
-        return;
+    let identity = timeout(Duration::from_secs(5), async {
+        if let Some(ticket) = &ticket {
+            realm.db.identify_account(ticket).await
+        } else {
+            realm.db.identify(&digest, realm.epoch).await.map(Some)
+        }
+    }).await;
+    let guest = match identity {
+        Ok(Ok(Some(guest))) => guest,
+        rejected => {
+            drop(admission);
+            let reason = match rejected {
+                Ok(Ok(None)) => 4,
+                Ok(Err(error)) if error == store::CLAIMED_GUEST => 3,
+                _ => 1,
+            };
+            let _ = send(&mut socket, Bytes::copy_from_slice(&[4, reason])).await;
+            return;
+        }
     };
     let id = guest.id;
     let (x, z) = guest.position;
@@ -774,9 +809,25 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                 }
             }
         };
+        let ownership = async {
+            // Spread ownership checks across the period without waiting inside the tick or input loop.
+            let period = Duration::from_secs(5);
+            let stagger = Duration::from_millis(1 + id as u64 % 5000);
+            let mut clock = tokio::time::interval_at(Instant::now() + stagger, period);
+            clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
+            loop {
+                clock.tick().await;
+                let session = ticket.as_ref().map(|ticket| ticket.session.as_slice());
+                let valid = timeout(Duration::from_secs(3), realm.db.admission_valid(id, session)).await;
+                if matches!(valid, Ok(Ok(false))) || (session.is_some() && !matches!(valid, Ok(Ok(true)))) {
+                    break;
+                }
+            }
+        };
         tokio::select! {
             _ = reader => {}
             _ = writer => {}
+            _ = ownership => {}
         }
     }
     // Finish the periodic write before saving the final position or admitting a
