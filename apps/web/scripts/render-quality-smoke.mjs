@@ -1,8 +1,99 @@
 import assert from "node:assert/strict";
-import { BufferAttribute, BufferGeometry } from "three";
+import { createHash } from "node:crypto";
+import { BufferAttribute, BufferGeometry, Matrix4, Box3, MeshLambertMaterial } from "three";
 import { decodeVideoSettings, defaultVideoSettings, encodeVideoSettings, videoGroups } from "../src/video-settings.js";
 import { createRenderQuality, renderDevice } from "../src/world/render-quality.js";
 import { trackGeometryResidency } from "../src/world/geometry-residency.js";
+import { addMaterialHook, hookMaterial } from "../src/reference/majo-world/core/mats.js";
+import { createShrekArchitecture } from "../src/world/planet/shrek-architecture.js";
+import { shrekLayout } from "../src/world/planet/shrek-layout.js";
+
+// Compare every static cell on both driver paths, including packed attributes,
+// local origins, triangle indices, shadow eligibility and owned GPU lifetimes.
+function architectureCells(root) {
+  const records = [];
+  const matrix = new Matrix4(), box = new Box3();
+  for (const mesh of root.children.filter(object => object.isMesh)) {
+    const geometry = mesh.geometry;
+    assert.ok(geometry.attributes.normal.array instanceof Int16Array);
+    assert.ok(geometry.attributes.color.array instanceof Uint16Array);
+    assert.equal(geometry.attributes.normal.normalized, true);
+    assert.equal(geometry.attributes.color.normalized, true);
+    assert.equal(mesh.material.vertexColors, true);
+    for (let i = 0; i < (mesh.isBatchedMesh ? mesh.instanceCount : 1); i++) {
+      let range;
+      if (mesh.isBatchedMesh) {
+        const id = mesh.getGeometryIdAt(i);
+        range = mesh.getGeometryRangeAt(id);
+        mesh.getMatrixAt(i, matrix);
+        mesh.getBoundingBoxAt(id, box).applyMatrix4(matrix);
+      } else {
+        range = { vertexStart: 0, vertexCount: geometry.attributes.position.count,
+          indexStart: 0, indexCount: geometry.index.count };
+        mesh.updateMatrix();
+        box.copy(geometry.boundingBox).applyMatrix4(mesh.matrix);
+      }
+      const hash = createHash("sha256");
+      for (const name of ["position", "normal", "uv", "color"]) {
+        const attribute = geometry.attributes[name];
+        const { array, itemSize } = attribute;
+        const start = range.vertexStart * itemSize;
+        const count = range.vertexCount * itemSize;
+        hash.update(new Uint8Array(array.buffer, array.byteOffset + start * array.BYTES_PER_ELEMENT,
+          count * array.BYTES_PER_ELEMENT));
+      }
+      const indices = new Uint32Array(range.indexCount);
+      for (let j = 0; j < indices.length; j++) {
+        indices[j] = geometry.index.array[range.indexStart + j] - range.vertexStart;
+        assert.ok(indices[j] < range.vertexCount);
+      }
+      hash.update(new Uint8Array(indices.buffer));
+      records.push({ bounds: [...box.min.toArray(), ...box.max.toArray()],
+        shadow: mesh.castShadow, surface: mesh.material.userData.surface, hash: hash.digest("hex") });
+    }
+  }
+  return records.sort((a, b) => a.hash.localeCompare(b.hash));
+}
+
+for (const mobile of [false, true]) {
+  const heightAt = (x, z) => 17 + Math.sin(x * .01) + Math.cos(z * .02);
+  const fallback = createShrekArchitecture(shrekLayout, heightAt, { mobile });
+  const multiDraw = createShrekArchitecture(shrekLayout, heightAt, { mobile, multiDraw: true });
+  const actual = architectureCells(multiDraw), expected = architectureCells(fallback);
+  assert.equal(actual.length, expected.length);
+  for (let i = 0; i < actual.length; i++) {
+    assert.equal(actual[i].hash, expected[i].hash);
+    assert.equal(actual[i].shadow, expected[i].shadow);
+    assert.equal(actual[i].surface, expected[i].surface);
+    for (let j = 0; j < 6; j++) assert.ok(Math.abs(actual[i].bounds[j] - expected[i].bounds[j]) < .0002);
+  }
+  assert.equal(multiDraw.userData.stats().instances, fallback.userData.stats().instances);
+  assert.ok(multiDraw.userData.stats().staticBytes < 7_000_000);
+  if (mobile) multiDraw.traverse(mesh => assert.equal(mesh.castShadow, false));
+  for (const root of [fallback, multiDraw]) {
+    const resources = new Set();
+    root.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      resources.add(mesh.geometry);
+      if (!mesh.material.userData.shared) resources.add(mesh.material);
+    });
+    const released = new Set();
+    for (const resource of resources) resource.addEventListener("dispose", () => released.add(resource));
+    root.userData.dispose();
+    assert.deepEqual(released, resources);
+  }
+}
+
+{
+  const disposed = hookMaterial(new MeshLambertMaterial());
+  const live = hookMaterial(new MeshLambertMaterial());
+  disposed.dispose();
+  const seen = new Set();
+  addMaterialHook(material => seen.add(material));
+  assert.equal(seen.has(disposed), false);
+  assert.equal(seen.has(live), true);
+  live.dispose();
+}
 
 {
   const renderer = {

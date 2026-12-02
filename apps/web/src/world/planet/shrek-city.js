@@ -92,7 +92,9 @@ export function createShrekCity(G) {
       if (!root && visible) {
         root = new T.Group();
         root.name = "史莱克城";
-        architecture = createShrekArchitecture(shrekLayout, G.world.heightAt, { mobile });
+        architecture = createShrekArchitecture(shrekLayout, G.world.heightAt, {
+          mobile, multiDraw: G.renderer.extensions.has("WEBGL_multi_draw"),
+        });
         decoration = createShrekDecoration([...shrekStreetDecorations(), ...shrekLandmarkDecorations()],
           G.world.heightAt, { mobile });
         shore = buildShore(G.world.heightAt, mobile);
