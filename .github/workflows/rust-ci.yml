@@ -6,12 +6,14 @@ on:
       - "demo/**"
       - "crates/east-gate/**"
       - "apps/web/scripts/east-gate-*.mjs"
+      - "apps/web/src/player-panel.js"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
       - "demo/**"
       - "crates/east-gate/**"
       - "apps/web/scripts/east-gate-*.mjs"
+      - "apps/web/src/player-panel.js"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
 
