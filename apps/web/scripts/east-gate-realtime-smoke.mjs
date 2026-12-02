@@ -1,64 +1,9 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { connect, find, sockets, until } from "./east-gate-probe.mjs";
 
 const url = process.env.DOULUO_REALTIME_URL || "ws://127.0.0.1:7788/alpha/play";
-const sockets = [];
-const timeout = 10_000;
 
-async function until(check, description) {
-  const deadline = performance.now() + timeout;
-  while (!check() && performance.now() < deadline) await sleep(20);
-  assert.ok(check(), description);
-}
-
-async function connect(route, credential = randomBytes(32)) {
-  const socket = new WebSocket(url);
-  sockets.push(socket);
-  socket.binaryType = "arraybuffer";
-  const state = { socket, credential, id: 0, seq: 0, ack: 0, rows: [], flights: [], bytes: 0,
-    frames: 0, pendingPing: new Map(), rtt: [], travel: null, error: null };
-  socket.addEventListener("open", () => socket.send(Uint8Array.of(7, ...credential, route)));
-  socket.addEventListener("message", ({ data }) => {
-    const v = new DataView(data), type = v.getUint8(0);
-    if (type === 1) state.id = v.getUint32(1, true);
-    if (type === 4) state.error = v.getUint8(1);
-    if (type === 13 && data.byteLength === 2) {
-      socket.send(Uint8Array.of(13));
-    } else if (type === 8 || type === 13) {
-      const start = type === 8 ? 7 : 8;
-      const end = type === 8 ? v.byteLength : start + v.getUint8(7) * 12;
-      state.ack = v.getUint16(5, true);
-      state.rows = [];
-      state.flights = [];
-      for (let at = start; at < end; at += 12) {
-        state.rows.push({ id: v.getUint32(at, true), x: v.getInt32(at + 4, true), z: v.getInt32(at + 8, true) });
-      }
-      for (let at = end; at < v.byteLength; at += 21) {
-        state.flights.push({ id: v.getUint32(at, true), mode: v.getUint8(at + 4) });
-      }
-      state.frames++;
-      state.bytes += v.byteLength;
-      if (state.travel?.status === 0 && !state.travel.nextRows) state.travel.nextRows = state.rows;
-    } else if (type === 3) {
-      const seq = v.getUint16(1, true), sent = state.pendingPing.get(seq);
-      if (sent !== undefined) state.rtt.push(performance.now() - sent);
-      state.pendingPing.delete(seq);
-    } else if (type === 9) {
-      state.travel = { status: v.getUint8(3), request: v.getUint16(1, true) };
-      if (state.travel.status === 0) {
-        state.travel.x = v.getInt32(4, true);
-        state.travel.z = v.getInt32(8, true);
-        state.travel.ack = v.getUint16(12, true);
-      }
-    }
-  });
-  await until(() => state.error || (state.frames >= 2 && state.rows.some(({ id }) => id === state.id)), "guest admission");
-  assert.equal(state.error, null);
-  return state;
-}
-
-const find = (state, id = state.id) => state.rows.find((row) => row.id === id);
 function fly(state, flags) {
   const seq = ++state.seq;
   state.socket.send(Uint8Array.of(13, seq, seq >> 8, 0, 100, 127, flags, 0, 0));
@@ -69,8 +14,8 @@ function ping(state, seq) {
 }
 
 try {
-  const nearby = await Promise.all(Array.from({ length: 6 }, () => connect(6)));
-  const distant = await connect(2);
+  const nearby = await Promise.all(Array.from({ length: 6 }, () => connect(url, 6)));
+  const distant = await connect(url, 2);
   await until(() => nearby.every(({ rows }) => rows.length === 6), "six nearby guests visible");
   assert.deepEqual(distant.rows.map(({ id }) => id), [distant.id]);
   const before = nearby.map(({ bytes }) => bytes), distantBefore = distant.frames;

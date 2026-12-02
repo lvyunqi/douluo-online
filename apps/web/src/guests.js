@@ -71,6 +71,7 @@ export class Guests {
     this.canFly = false;
     this.videoSupported = false;
     this.probeAt = -Infinity;
+    this.probePending = false;
     this.rtt = 0;
     socket.binaryType = "arraybuffer";
     const deadline = setTimeout(() => socket.close(), 9000);
@@ -164,8 +165,10 @@ export class Guests {
         type === 3 &&
         view.byteLength === 3 &&
         view.getUint16(1, true) === this.probeId
-      )
+      ) {
+        this.probePending = false;
         this.rtt = Math.round(performance.now() - this.probeAt);
+      }
       if (type === 4 && view.byteLength === 2)
         reason =
           view.getUint8(1) === 2
@@ -191,7 +194,7 @@ export class Guests {
       this.onFrame([], this.id, true);
       this.onStatus(reason);
       if (!this.suspended)
-        this.retry = setTimeout(() => this.open(), this.backoff);
+        this.retry = setTimeout(() => this.open(), this.backoff * (0.8 + Math.random() * 0.4));
       this.backoff = Math.min(5000, this.backoff * 1.7);
     };
   }
@@ -288,9 +291,16 @@ export class Guests {
   };
   ping() {
     const now = performance.now();
-    if (!this.ready || this.socket.readyState !== WebSocket.OPEN || now - this.probeAt < 2000) return;
+    if (!this.ready || this.socket.readyState !== WebSocket.OPEN) return;
+    const elapsed = now - this.probeAt;
+    if (this.probePending) {
+      if (elapsed >= 8000 && document.visibilityState === "visible") this.socket.close();
+      return;
+    }
+    if (elapsed < 2000) return;
     this.probeId = ((this.probeId ?? 0) + 1) & 65535;
     this.probeAt = now;
+    this.probePending = true;
     this.socket.send(Uint8Array.of(3, this.probeId, this.probeId >> 8));
   }
 }

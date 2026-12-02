@@ -1,3 +1,4 @@
+mod cluster;
 mod flight;
 mod metrics;
 mod navigation;
@@ -324,25 +325,60 @@ struct Realm {
     // Serialize admission with final saving so a refresh sees the last position.
     admission: Arc<Admission>,
     metrics: Arc<Metrics>,
+    epoch: Option<i64>,
+}
+
+struct WorldMap {
+    navigation: Arc<Navigation>,
+    flight: flight::Space,
+}
+
+impl WorldMap {
+    fn load() -> Self {
+        Self { navigation: Arc::new(Navigation::load()), flight: flight::Space::load() }
+    }
 }
 
 pub fn router() -> Router {
+    let map = Arc::new(WorldMap::load());
+    let db = Arc::new(store::Store::default());
+    match cluster::Config::from_env().expect("invalid Douluo cluster configuration") {
+        Some(config) => cluster::router(config, map, db),
+        None => Router::new()
+            .route("/alpha/play", get(upgrade))
+            .route("/alpha/ready", get(|| async { cluster::readiness(true) }))
+            .with_state(create_realm(map, db, None)),
+    }
+}
+
+fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster::Lease>) -> Realm {
+    let navigation = Arc::clone(&map.navigation);
+    let epoch = lease.as_ref().map(cluster::Lease::epoch);
     let room = Arc::new(Mutex::new(Room::default()));
     let (publish, frames) = watch::channel(Arc::new(Frame::default()));
     let (jumps, _) = broadcast::channel(LIMIT * 2);
     let world = Arc::clone(&room);
-    let navigation = Arc::new(Navigation::load());
-    let nav = Arc::clone(&navigation);
     let metrics = Arc::new(Metrics::default());
     let world_metrics = Arc::clone(&metrics);
-    let flight_space = flight::Space::load();
     tokio::spawn(async move {
         let mut clock = interval(Duration::from_nanos(1_000_000_000 / 30));
         clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut phase = 0;
         let mut report_at = Instant::now() + Duration::from_secs(60);
+        let expired = async {
+            if let Some(lease) = lease {
+                lease.lost().await;
+            } else {
+                std::future::pending::<()>().await;
+            }
+        };
+        tokio::pin!(expired);
         loop {
-            let scheduled = clock.tick().await;
+            let scheduled = tokio::select! {
+                biased;
+                _ = &mut expired => break,
+                scheduled = clock.tick() => scheduled,
+            };
             let start = Instant::now();
             let mut room = world.lock().unwrap();
             let players = room.players.len();
@@ -356,7 +392,7 @@ pub fn router() -> Router {
                     }
                     world_metrics.dropped_inputs(std::mem::take(&mut input.dropped));
                 }
-                moved |= player.advance(&nav, &flight_space);
+                moved |= player.advance(&map.navigation, &map.flight);
             }
             room.tick = room.tick.wrapping_add(1);
             room.dirty |= moved;
@@ -385,29 +421,40 @@ pub fn router() -> Router {
             }
         }
     });
-    Router::new()
-        .route("/alpha/play", get(upgrade))
-        .with_state(Realm {
-            room,
-            db: Arc::default(),
-            frames,
-            jumps,
-            navigation,
-            terrain: Arc::default(),
-            slots: Arc::new(Semaphore::new(LIMIT)),
-            admission: Arc::default(),
-            metrics,
-        })
+    Realm {
+        room,
+        db,
+        frames,
+        jumps,
+        navigation,
+        terrain: Arc::default(),
+        slots: Arc::new(Semaphore::new(LIMIT)),
+        admission: Arc::default(),
+        metrics,
+        epoch,
+    }
 }
 
 async fn upgrade(State(realm): State<Realm>, ws: WebSocketUpgrade) -> Response {
+    accept(realm, ws, None)
+}
+
+fn accept(realm: Realm, ws: WebSocketUpgrade, lease: Option<cluster::Lease>) -> Response {
     let Ok(slot) = realm.slots.clone().try_acquire_owned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     ws.max_message_size(64)
         .max_frame_size(64)
         .on_upgrade(move |socket| async move {
-            play(socket, realm).await;
+            if let Some(lease) = lease {
+                tokio::select! {
+                    biased;
+                    _ = lease.lost() => {}
+                    _ = play(socket, realm) => {}
+                }
+            } else {
+                play(socket, realm).await;
+            }
             drop(slot);
         })
 }
@@ -432,10 +479,10 @@ fn travel_reply(request: [u8; 2], arrival: Option<((i32, i32), u16)>) -> Bytes {
     bytes.into()
 }
 
-async fn save_position(db: &store::Store, id: i32, pos: (i32, i32)) -> bool {
+async fn save_position(db: &store::Store, id: i32, pos: (i32, i32), epoch: Option<i64>) -> bool {
     matches!(
-        timeout(Duration::from_secs(3), db.save(id, pos)).await,
-        Ok(Ok(()))
+        timeout(Duration::from_secs(3), db.save(id, pos, epoch)).await,
+        Ok(Ok(1))
     )
 }
 
@@ -563,7 +610,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let digest = store::credential_digest(&key[1..33]);
     let gate = realm.admission.for_guest(digest);
     let admission = gate.lock().await;
-    let identity = timeout(Duration::from_secs(5), realm.db.identify(&digest)).await;
+    let identity = timeout(Duration::from_secs(5), realm.db.identify(&digest, realm.epoch)).await;
     let Ok(Ok(guest)) = identity else {
         drop(admission);
         let _ = send(&mut socket, Bytes::from_static(&[4, 1])).await;
@@ -619,8 +666,9 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             nearby,
             initial,
         );
+        let epoch = realm.epoch;
         let reader = async {
-            let mut flush = interval(Duration::from_secs(10));
+            let mut flush = interval(Duration::from_secs(if epoch.is_some() { 2 } else { 10 }));
             let mut window = Instant::now();
             let mut count = 0;
             let mut wants_flight = false;
@@ -678,7 +726,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                                     Some(settings) if video_saves.is_empty() => {
                                         let db = Arc::clone(&realm.db);
                                         video_saves.spawn(async move {
-                                            let status = match timeout(Duration::from_secs(3), db.save_video_settings(id, settings)).await {
+                                            let status = match timeout(Duration::from_secs(3), db.save_video_settings(id, settings, epoch)).await {
                                                 Ok(Ok(1)) => video::SAVED,
                                                 _ => video::UNAVAILABLE,
                                             };
@@ -713,7 +761,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
                         let pos = realm.room.lock().unwrap().players[&id].position_for_save();
                         if pos != saved {
                             let db = Arc::clone(&realm.db);
-                            saves.spawn(async move { (pos, save_position(&db, id, pos).await) });
+                            saves.spawn(async move { (pos, save_position(&db, id, pos, epoch).await) });
                         }
                     }
                 }
@@ -738,7 +786,7 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
         room.players.remove(&id).unwrap()
     };
     let final_position = player.position_for_save();
-    if final_position != saved && !save_position(&realm.db, id, final_position).await {
+    if final_position != saved && !save_position(&realm.db, id, final_position, realm.epoch).await {
         eprintln!("east-gate: guest position save unavailable");
     }
 }
