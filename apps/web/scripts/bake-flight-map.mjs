@@ -4,6 +4,7 @@ import { world } from "../src/reference/majo-world/world/ground.js";
 import { changeTrialLake } from "../src/reference/majo-world/world/trial-lake.js";
 import { destinations, ORIGIN_X, ORIGIN_Z } from "../src/world/planet/ground-chart.js";
 import { WORLD_X, WORLD_Z } from "../src/world/guest-navigation.js";
+import { shrekBounds } from "../src/world/planet/shrek-layout.js";
 
 const output = new URL("../../../crates/east-gate/map/flight.bin", import.meta.url);
 const sea = Math.round(world.seaLevel * 100);
@@ -48,6 +49,11 @@ for (const { id, route, x, z } of destinations.values()) {
     161, 161, 400, 10, 4800);
 }
 sample(-48_000, -16_000, 361, 561, 200, 1, 2400);
+const { north, south, west, east } = shrekBounds;
+const cityPad = 104, cityStep = 4;
+sample((north - cityPad - ORIGIN_Z) * 100, (ORIGIN_X - east - cityPad) * 100,
+  Math.ceil((south - north + cityPad * 2) / cityStep) + 1, Math.ceil((east - west + cityPad * 2) / cityStep) + 1,
+  cityStep * 100, 1, 2400);
 
 // The browser uses the real structure builders, including bridges and roof slabs.
 // Retain those shapes when refreshing heights alone.

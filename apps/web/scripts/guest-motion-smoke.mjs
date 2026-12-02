@@ -335,7 +335,7 @@ assert.ok(navigation.free(wall.x, wall.z));
 for (const [name, x, z, dx, dz] of [
   ["tree trunk", 724, 6812, 0, 15],
   ["boulder", -51059, -4014, 15, 0],
-  ["dry-stone wall", 17113, -4540, 14, 5],
+  ["dry-stone wall", 14637, 2875, 14, 5],
   ["wood fence", 12502, -11384, -4, 14],
   ["hay bale", -17206, -10079, 15, 0],
   ["farm cart", 19480, 106819, 15, 0],

@@ -13,6 +13,7 @@ import { districtRoad } from '../../../world/planet/district-layout.js';
 import { trunkRoadDistance, shapeRoadBed } from '../../../world/planet/roads.js';
 import { createPolylineField } from '../../../world/polyline-field.js';
 import { cascadeDistance, cascadeGround } from '../../../world/planet/cascade-layout.js';
+import { shrekContains, shrekGround, shrekRoadDistance } from '../../../world/planet/shrek-layout.js';
 
 export const SEA_LEVEL = WORLD.seaLevel;
 
@@ -62,6 +63,7 @@ export function riverDist(x, z, cap = Infinity) {
 export function roadDist(x, z, cap = Infinity) {
   let d = Math.min(cap, causewayDistance(x, z));
   if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return Math.min(d, districtRoad(x, z), trunkRoadDistance(x, z));
+  d = shrekRoadDistance(x, z, d);
   if (d <= 30) return roadField(x, z, d);
   for (const r of ROADS) d = Math.min(d, distToPolyline(x, z, r.pts));
   return d;
@@ -112,7 +114,7 @@ function deformAt(x, z) {
  * (their 结界 keeps the land and its grass from being torn up or set alight), fading to 0 about 10 m outside.
  */
 export function protectionAt(x,z) {
-  if(bellPaving(x,z,4)||journeyIndoor(x,z,3))return 1;
+  if(shrekContains(x,z)||bellPaving(x,z,4)||journeyIndoor(x,z,3))return 1;
   let closest=Infinity;
   for(const a of Object.values(JOURNEY_ANCHORS))closest=Math.min(closest,Math.hypot(x-a.x,z-a.z));
   return smoothstep(10,4,closest);
@@ -316,7 +318,7 @@ export function baseHeightAt(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
   if (edge <= AUTHORED_CORE) {
     const h = poolBed(x, z, naturalHeightAt(x, z));
-    return lerp(h, Math.max(h, 17), causeway(x, z));
+    return shrekGround(x, z, lerp(h, Math.max(h, 17), causeway(x, z)));
   }
   const weight = extensionWeight(x, z);
   const outer = shapeRoadBed(x, z, outerGround(x, z));

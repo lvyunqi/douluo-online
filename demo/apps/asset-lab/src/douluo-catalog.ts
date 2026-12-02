@@ -1,3 +1,8 @@
+import { shrekArchitectureExhibit } from "./shrek-architecture-exhibit";
+import { shrekLifeTreeExhibit } from "./shrek-life-tree-exhibit";
+import { shrekPavilionExhibit } from "./shrek-pavilion-exhibit";
+import { shrekStatuesExhibit } from "./shrek-statues-exhibit";
+import { shrekTrainingGroundExhibit } from "./shrek-training-ground-exhibit";
 import {
   CircleGeometry, DepthTexture, DoubleSide, Frustum, GreaterCompare, Group, Matrix4, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, SphereGeometry, UnsignedIntType,
@@ -308,4 +313,9 @@ export const catalog: readonly Exhibit<DouluoShared>[] = [
   ...(Object.keys(herbs) as HerbId[]).map(herb),
   paintedValleyRig, raeaRobotRig, valleyAvatar, valleyGait, eastGateAmbient, elainaReference, soulRingExhibit,
   ...wildlifeExhibits, ...fantasyCreatureExhibits,
+  shrekLifeTreeExhibit,
+  shrekPavilionExhibit,
+  shrekStatuesExhibit,
+  shrekTrainingGroundExhibit,
+  shrekArchitectureExhibit,
 ];

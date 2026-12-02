@@ -19,7 +19,8 @@ function fieldRevision(command) {
     if (path.endsWith(".js")) revision.update(path.replaceAll("\\", "/")).update(readFileSync(join(mapDir, path)));
   for (const file of ["terrain-field.js", "polyline-field.js", "planet/ground-chart.js", "planet/continent.js",
     "planet/coordinates.js", "planet/massifs.js", "planet/district-layout.js", "planet/landmark-layout.js",
-    "planet/harbor-layout.js", "planet/cascade-layout.js", "planet/roads.js", "planet/roads.json"])
+    "planet/harbor-layout.js", "planet/cascade-layout.js", "planet/shrek-layout.js", "planet/shrek-pavilion-layout.js",
+    "planet/shrek-plaza-layout.js", "planet/shrek-training-layout.js", "planet/roads.js", "planet/roads.json"])
     revision.update(readFileSync(new URL(`./src/world/${file}`, import.meta.url)));
   return `dev-${revision.digest("hex").slice(0, 20)}`;
 }

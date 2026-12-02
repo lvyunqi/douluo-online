@@ -9,6 +9,8 @@ import { DATA_HALF } from './textures.js';
 import { plotGLSL, ROW_SPACE, HILL_SPACE } from './paddyLayout.js';
 import { meadowPattern } from '../flora/meadowPattern.js';
 import { BIOME_GLSL } from '../../../../world/planet/biome.js';
+import { shrekBounds } from '../../../../world/planet/shrek-layout.js';
+import { shrekBoulevard, shrekPlaza } from '../../../../world/planet/shrek-plaza-layout.js';
 
 /** sRGB hex -> GLSL vec3 literal in linear space. */
 export function lin(hex, k = 1) {
@@ -496,8 +498,10 @@ if (snow > 0.002 && trNear) {
 trCol = mix(trCol, snowC, snow);
 
 // ---- footpaths, paving, plazas
-float pave = inSet * ((setKind == 3.0 || setKind == 4.0) ? 0.0 : 1.0);
-float pathW = 1.3 + 0.7 * inSet;
+float shrekPave = smoothstep(${shrekBounds.west - 33}.0, ${shrekBounds.west}.0, trP.x) * (1.0 - smoothstep(2227.0, 2260.0, trP.x)) *
+  smoothstep(65.0, 165.0, trP.z) * (1.0 - smoothstep(${shrekBounds.south + 2}.0, ${shrekBounds.south + 33}.0, trP.z));
+float pave = max(shrekPave, inSet * ((setKind == 3.0 || setKind == 4.0) ? 0.0 : 1.0));
+float pathW = 1.3 + 0.7 * max(shrekPave, inSet);
 float path = 1.0 - smoothstep(pathW, pathW + 0.9, trRoad + (n3 - 0.5) * 0.9);
 float worn = (1.0 - smoothstep(pathW + 0.6, pathW + 2.8, trRoad + (n2 - 0.5) * 1.4)) * (1.0 - path);
 trCol = mix(trCol, trCol * vec3(1.06, 0.97, 0.8), worn * 0.55 * (1.0 - snow));
@@ -532,6 +536,27 @@ float pathM = path * (1.0 - rock * 0.7) * (1.0 - snow * 0.6) * (1.0 - smoothstep
 pathM = trHB(pathM, mix(dirtH, stoneH, pave) - 0.1, dH);            // grass creeps over the path edges
 trCol = mix(trCol, pathC, pathM);
 dAcc = mix(dAcc, mix(dirtN, stoneN, pave), pathM);
+// The processional paving is part of the terrain surface, including the two inlaid borders.
+vec2 court = abs(trP.xz - vec2(${shrekPlaza.x}.0, ${shrekPlaza.z}.0));
+if (court.x < ${shrekPlaza.halfWidth + 1}.0 && trP.z > ${shrekBoulevard.north - 1}.0 && trP.z < ${shrekPlaza.z + shrekPlaza.halfLength + 1}.0) {
+  float squareEdge = max(max(court.x - ${shrekPlaza.halfWidth}.0, court.y - ${shrekPlaza.halfLength}.0),
+    (court.x + court.y - ${shrekPlaza.halfWidth + shrekPlaza.halfLength - shrekPlaza.corner}.0) * 0.7071068);
+  float avenueEdge = max(max(court.x - ${shrekBoulevard.halfWidth}.0, ${shrekBoulevard.north}.0 - trP.z), trP.z - ${shrekPlaza.z}.0);
+  float courtEdge = min(squareEdge, avenueEdge);
+  float cover = 1.0 - smoothstep(-0.48, 0.78, courtEdge);
+  float rim = 1.0 - smoothstep(0.27, 0.6, abs(courtEdge + 2.0));
+  float avenueStripe = (1.0 - smoothstep(0.18, 0.42, abs(court.x - 13.7))) * smoothstep(-6.0, -1.0, squareEdge);
+  float radial = length(court);
+  float circle = 1.0 - smoothstep(0.30, 0.58, abs(radial - 21.0));
+  circle = max(circle, 1.0 - smoothstep(0.42, 0.78, abs(radial - 25.0)));
+  float axes = 1.0 - smoothstep(0.32, 0.66, min(min(court.x, court.y), abs(court.x - court.y) * 0.707));
+  circle = max(circle, axes * smoothstep(15.0, 17.0, radial) * (1.0 - smoothstep(26.5, 27.0, radial)));
+  vec3 granite = trLand(${lin(0x9a9690)}, wDusk, wNight);
+  vec3 limestone = mix(stone, trLand(${lin(0xc9bba0)}, wDusk, wNight), 0.52);
+  limestone *= 0.95 + 0.10 * n3;
+  trCol = mix(trCol, mix(limestone, granite, max(max(rim, avenueStripe), circle)), cover);
+  dAcc = mix(dAcc, stoneN, cover * 0.8);
+}
 if (plaza > 0.001) {
   vec3 pc; vec4 pn = stoneN; float ph = stoneH;
   if (setKind == 1.0) {          // raked gravel rings

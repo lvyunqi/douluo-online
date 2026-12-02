@@ -20,7 +20,9 @@ for (const file of await readdir("dist", { recursive: true, withFileTypes: true 
     total += data.length;
     continue;
   }
-  const encoded = await br(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 8 } });
+  // Spend extra compression time on the two largest map tables, which are generated at build time.
+  const quality = /^(flight|majo-walls)-.+\.bin$/.test(file.name) ? 11 : 8;
+  const encoded = await br(data, { params: { [constants.BROTLI_PARAM_QUALITY]: quality } });
   total += Math.min(data.length, encoded.length);
   if (encoded.length >= data.length) continue;
   await writeFile(`${path}.br`, encoded);

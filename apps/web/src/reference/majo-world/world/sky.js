@@ -504,7 +504,7 @@ export const skySystem = {
     du.uWeather.value.set(overcast,warmth);
     du.uSkyNight.value=night;
     const dark=Math.max(night,weather.eclipse*.88);
-    du.uCloudH.value = cloudBase(overcast);
+    du.uCloudH.value = G.params?.mapOverview ? cam.position.y + 90 : cloudBase(overcast);
     const cloudShape=updateCloudField(G.state?.playTime ?? G.time.t,weather.cover,rain,st.cloud);
     du.uCloudCover.value=cloudShape.x;
     U.mvCloud.value.set(du.uCloudCover.value, du.uCloudH.value, .84 * (1 - st.cover), 0);

@@ -2,13 +2,14 @@ import { createTouchTrail } from "./world/touch-trail.js";
 import { bindTouchActions } from "./touch-actions.js";
 import { BOOST, LAND, TAKEOFF, wrap } from "./world/flight-motion.js";
 
-export const clampCameraPitch = (pitch) => Math.max(-Math.PI / 2, Math.min(1.32, pitch));
-export const clampCameraDistance = (distance) => Math.max(3.8, Math.min(16, distance));
+export const clampCameraPitch = (pitch, overview = false) => Math.max(overview ? 0.36 : -Math.PI / 2, Math.min(1.32, pitch));
+export const clampCameraDistance = (distance, overview = false) => Math.max(overview ? 320 : 3.8, Math.min(overview ? 1450 : 16, distance));
 
 export class Controls {
   yaw = Math.PI + 0.16;
   pitch = 0.39;
   distance = 7.8;
+  overview = false;
   stickX = 0;
   stickY = 0;
   keys = new Set();
@@ -140,14 +141,14 @@ export class Controls {
           this.lastViewTap = null;
         } else {
           this.yaw -= (px - orbit.x) * .006;
-          this.pitch = clampCameraPitch(this.pitch + (py - orbit.y) * pitchSensitivity);
+          this.pitch = clampCameraPitch(this.pitch + (py - orbit.y) * pitchSensitivity, this.overview);
         }
       } else {
         for (const other of orbitPointers.values()) {
           if (other === orbit) continue;
           const before = Math.hypot(orbit.x - other.x, orbit.y - other.y);
           const after = Math.hypot(px - other.x, py - other.y);
-          if (before > 1 && after > 1) this.distance = clampCameraDistance(this.distance * before / after);
+          if (before > 1 && after > 1) this.distance = clampCameraDistance(this.distance * before / after, this.overview);
         }
       }
       orbit.x = px;
@@ -172,7 +173,7 @@ export class Controls {
     canvas.onwheel = (e) => {
       if (!canPlay()) return;
       e.preventDefault();
-      this.distance = clampCameraDistance(this.distance + Math.sign(e.deltaY) * 0.8);
+      this.distance = clampCameraDistance(this.distance + Math.sign(e.deltaY) * (this.overview ? this.distance * 0.08 : 0.8), this.overview);
     };
   }
   holdFlightView(yaw, pitch) {

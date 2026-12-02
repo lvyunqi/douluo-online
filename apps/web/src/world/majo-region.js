@@ -23,6 +23,10 @@ import { createCascadeLayer } from "./planet/cascade.js";
 import { loadMapAssets } from "./majo-map-assets.js";
 import { createFlightEffects } from "./flight-effects.js";
 import { createSoulRingWorldLight } from "./soul-ring-world-light.js";
+import { createShrekCity } from "./planet/shrek-city.js";
+import { seaGodIsland, seaGodLake, shrekContains, shrekIslandDistance, shrekLakeDistance } from "./planet/shrek-layout.js";
+import { shrekBoulevardEdge, shrekPlaza, shrekSquareEdge } from "./planet/shrek-plaza-layout.js";
+import { shrekTrainingEdge, shrekTrainingGround } from "./planet/shrek-training-layout.js";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
 // authored map uses a different origin and points west along its main route.
@@ -44,10 +48,28 @@ export function combatGround(x, z) {
 }
 
 const gate = { id: "shrek", name: "史莱克东门", detail: "学院东门 · 猎魂路" };
+const city = { id: "shrek-city", atlasId: "shrek", name: "史莱克城", detail: "商街 · 唐门" };
+const academy = { id: "shrek-academy", atlasId: "shrek", name: "史莱克学院", detail: "外院 · 海神湖东岸" };
+const plaza = { id: "shrek-plaza", atlasId: "shrek", name: "史莱克广场", detail: "海神唐三像" };
+const avenue = { id: "shrek-avenue", atlasId: "shrek", name: "史莱克主干道", detail: "初代史莱克七怪群像" };
+const training = { id: "shrek-training-ground", atlasId: "shrek", name: "史莱克露天训练场", detail: "外院演武场 · 环形看台" };
+const lake = { id: "sea-god-lake", atlasId: "shrek", name: "海神湖", detail: "史莱克学院" };
+const island = { id: "sea-god-island", atlasId: "shrek", name: "海神岛", detail: "内院 · 海神阁 · 黄金古树" };
 const wilderness = { name: "斗罗大陆", detail: "野外" };
 export function placeAt(x, z) {
   if (Math.abs(x - 1910) < 70 && Math.abs(z + 187) < 62) return destinations.get("meadow");
   if (Math.abs(x - dock.x - 16) < 37 && Math.abs(z - dock.z) < 30) return dock;
+  if (shrekContains(x, z)) {
+    if (shrekSquareEdge(x, z) <= 0) return plaza;
+    if (shrekBoulevardEdge(x, z) <= 0) return avenue;
+    if (shrekTrainingEdge(x, z) <= 0) return training;
+    if (Math.abs(x - seaGodLake.x) < seaGodLake.rx * 1.30 && Math.abs(z - seaGodLake.z) < seaGodLake.rz * 1.30) {
+      if (Math.abs(x - seaGodIsland.x) < seaGodIsland.rx * 1.28 && Math.abs(z - seaGodIsland.z) < seaGodIsland.rz * 1.28 &&
+          shrekIslandDistance(x, z) < 1.12) return island;
+      if (shrekLakeDistance(x, z) < 1.13) return lake;
+    }
+    return x > 1925 && x < 2078 && z < 757 ? academy : city;
+  }
   if (Math.max(Math.abs(x), Math.abs(z)) < 3000) return gate;
   if (Math.abs(x - haotianCascade.x) < 66 && Math.abs(z - haotianCascade.z) < 55) return destinations.get("haotian-falls");
   for (const place of destinations.values()) {
@@ -65,6 +87,20 @@ const surveys = {
   lake: [1874, -174, 2.1, 9, 0.2],
   city: [-2160, -460, 0.02, 6.8, 0.15],
   causeway: [2525, ORIGIN_Z, -1.59, 9, 0.25],
+  "shrek-city": [1406, 530, 0.2, 1070, 0.72],
+  "shrek-west-houses": [790, 456, -0.42, 46, 0.29],
+  "shrek-south-houses": [1270, 869, -0.5, 56, 0.38],
+  "shrek-marble-houses": [2091, 531, -0.31, 33, 0.23],
+  "shrek-plaza": [shrekPlaza.x, shrekPlaza.z - 26, Math.PI, 249, 0.43],
+  "shrek-avenue": [shrekPlaza.x, 551, Math.PI, 108, 0.06],
+  "shrek-tang-san": [shrekPlaza.x, shrekPlaza.z - 23, Math.PI, 37, -0.32],
+  "shrek-training-ground": [shrekTrainingGround.x, shrekTrainingGround.z, 0.47, 280, 0.82],
+  "shrek-training-entry": [shrekTrainingGround.x + shrekTrainingGround.halfWidth - 1,
+    shrekTrainingGround.z, Math.PI / 2, 13, 0.20],
+  "sea-god-lake": [1949, 486, Math.PI / 2, 8, -0.185],
+  "sea-god-island": [1628, 468, 1.88, 13, -0.30],
+  "sea-god-council": [1604, 486, 1.68, 5, 0.06],
+  "sea-god-residence": [1531, 448, 0.04, 3.8, 0.04],
 };
 export { surveys };
 export const surveyNames = {
@@ -72,6 +108,13 @@ export const surveyNames = {
   meadow: "猎魂草场", lake: "西风湖", city: "远钟城街区",
   "battle-meadow": "猎魂草场 · 战斗展台",
   causeway: "史莱克东驿道",
+  "shrek-city": "史莱克城全景", "sea-god-lake": "海神湖 · 东岸", "sea-god-island": "海神岛 · 黄金古树",
+  "shrek-west-houses": "史莱克外城 · 西街石屋", "shrek-south-houses": "史莱克外城 · 南街石屋",
+  "shrek-marble-houses": "史莱克外城 · 大理石街屋",
+  "shrek-plaza": "史莱克广场 · 初代七怪群像", "shrek-avenue": "史莱克主干道",
+  "shrek-tang-san": "史莱克广场 · 海神唐三像",
+  "shrek-training-ground": "史莱克露天训练场 · 全景", "shrek-training-entry": "史莱克露天训练场 · 东入口",
+  "sea-god-council": "海神阁 · 议事大殿", "sea-god-residence": "海神阁 · 居所",
 };
 const [[roadX, roadZ], [nextX, nextZ]] = roads[0].points.slice(5, 7);
 surveys["east-trunk-road"] = [roadX, roadZ, Math.atan2(roadX - nextX, roadZ - nextZ), 10, 0.26];
@@ -98,6 +141,8 @@ surveys["haotian-falls"] = [cascadeArrival.x, cascadeArrival.z, cascadeArrival.y
 surveyNames["haotian-falls"] = "昊天飞瀑";
 
 export function arrivalView(x, z, id = placeAt(x, z).id) {
+  if (id === "shrek-city") return [x, z, 1.53, 9, 0.22];
+  if (id === "shrek-plaza" || id === "shrek-avenue") return [x, z, Math.PI, 9, 0.22];
   const view = surveys[id] ?? surveys[`world-${id}`] ?? surveys.gate;
   const [, , yaw, distance, pitch] = view;
   return [x, z, yaw, distance * 0.85, pitch];
@@ -167,10 +212,11 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   G.player.pos.y = Math.max(G.player.pos.y, harborFooting(x - dongyang.x, z - dongyang.z));
   const initialTerrainFocus = G.player.pos.toArray();
   G.env.focus.copy(G.player.pos);
-  const radius = Math.cos(pitch) * distance;
-  camera.position.set(x + Math.sin(yaw) * radius, G.player.pos.y + 1.25 + Math.sin(pitch) * distance,
+  const armPitch = Math.max(0, pitch);
+  const radius = Math.cos(armPitch) * distance;
+  camera.position.set(x + Math.sin(yaw) * radius, G.player.pos.y + 1.25 + Math.sin(armPitch) * distance,
     z + Math.cos(yaw) * radius);
-  camera.lookAt(x, G.player.pos.y + 1.25, z);
+  camera.rotation.set(-pitch, yaw, 0, "YXZ");
   world.onDeform((event) => G.events.emit("terrain:deformed", event));
   const loads = [
     [skySystem, "天空与云影"],
@@ -187,6 +233,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   terrainSystem.start();
   const woodland = createWoodland(G);
   const districts = createDistricts(G);
+  const shrek = createShrekCity(G);
   const cascades = createCascadeLayer(scene, mobile);
   const craters = createCraterEvents(world);
   const flightEffects = createFlightEffects(scene, world, mobile);
@@ -221,8 +268,9 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       }
       G.events.emit("video:quality", profile);
     },
-    draw(dt, seconds, feet, flight) {
+    draw(dt, seconds, feet, flight, mapOverview = false) {
       assets.startDecorations();
+      G.params.mapOverview = mapOverview;
       G.time.t = G.state.playTime = seconds;
       G.time.dt = G.time.rdt = dt;
       G.time.frame++;
@@ -235,6 +283,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       for (const [system] of loads) system.lateUpdate?.(dt, dt);
       woodland.update(camera);
       districts.update(camera);
+      shrek.update(camera, seconds);
       cascades.update(camera);
       eastGateAmbient.update(camera, seconds, SUN_DIR.y);
       wildlife.update(feet, seconds, camera);
@@ -309,11 +358,14 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         mapAssets: assets.stats(),
         terrainFieldSource: G.terrainFieldSource,
         terrain: G.terrain.stats(),
+        renderDraws: renderer.info.render.calls,
+        renderTriangles: renderer.info.render.triangles,
         flora: G.flora.stats?.(),
         grassQuality: G.flora.grass?.quality(),
         water: G.water.stats?.(),
         woodland: woodland.stats(),
         district: districts.stats(),
+        shrek: shrek.stats(),
         cascade: cascades.stats(),
         eastGateAmbience: eastGateAmbient.stats(),
         wildlife: wildlife.stats(),

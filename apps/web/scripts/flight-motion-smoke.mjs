@@ -77,7 +77,7 @@ for (const x of WORLD_X) for (const z of WORLD_Z) {
 for (const [name, x, z, low, over] of [
   ["tree trunk", 724, 6812, 1772, 6000],
   ["boulder", -51059, -4014, 9857, 10400],
-  ["dry-stone wall", 17113, -4540, 1541, 1800],
+  ["dry-stone wall", 14637, 2875, 2228, 2368],
   ["wood fence", 12502, -11384, 1592, 1800],
   ["hay bale", -17206, -10079, 2410, 2600],
 ]) {

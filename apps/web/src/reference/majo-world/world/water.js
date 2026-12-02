@@ -23,6 +23,7 @@ import { plantWake, wakeFoam } from './flora/wake-field.js';
 import { DATA_HALF } from './terrain/textures.js';
 import { PlanarReflection } from './water/reflect.js';
 import { createLegacyWater } from './water/legacy.js';
+import { seaGodLake, shrekWaterAt } from '../../../world/planet/shrek-layout.js';
 import { MAX_RIPPLES, MAX_WAKES, VERT_PARS, VERT_MAIN, fragPars, FRAG_COLOR, FRAG_NORMAL, fragReflect } from './water/glsl.js';
 
 /** Grid that is ~2 m apart near the centre and stretches to ±4500 m at the rim. */
@@ -55,7 +56,7 @@ function swellAt(x, z, depth, t, cam) {
   const lake = POI.lake;
   const cl = 1 - ss(lake.r - 25, lake.r + 10, Math.hypot(x - lake.x, z - lake.z));
   const md = Math.hypot(x - MOAT.x, z - MOAT.z);
-  const calm = Math.max(trialLakeContains(x,z)?1:0,cl, ss(MOAT.r0 - 8, MOAT.r0 + 2, md) * (1 - ss(MOAT.r1 - 2, MOAT.r1 + 10, md)));
+  const calm = Math.max(trialLakeContains(x,z)||shrekWaterAt(x,z)?1:0,cl, ss(MOAT.r0 - 8, MOAT.r0 + 2, md) * (1 - ss(MOAT.r1 - 2, MOAT.r1 + 10, md)));
   const far = cam ? ss(140, 380, Math.hypot(x - cam.x, z - cam.z)) : 0;
   const k = ss(4, 10, depth) * (1 - calm) * (1 - far);
   if (k <= 0) return 0;
@@ -90,6 +91,7 @@ export function createWater(G, { data, noise, exterior }) {
     wLake: { value: new THREE.Vector4(lake.x, lake.z, lake.r, 0) },
     wMoat: { value: new THREE.Vector4(MOAT.x, MOAT.z, MOAT.r0, MOAT.r1) },
     wTrial: {value:new THREE.Vector4(TRIAL_LAKE.x,TRIAL_LAKE.z,0,TRIAL_LAKE.rz)},
+    wShrekLake: { value: new THREE.Vector4(seaGodLake.x, seaGodLake.z, seaGodLake.rx, seaGodLake.rz) },
     wAtmosphere:{value:new THREE.Vector2(1,0)}, wWind:{value:1},
     wSunDir: U.mvSunDir, wSunCol: U.mvSunCam, wRingCol: U.mvRingCol,
     wReflMat: { value: refl.textureMatrix }, wViewProj: { value: new THREE.Matrix4() }, wInvViewProj: { value: new THREE.Matrix4() },
@@ -178,7 +180,7 @@ export function createWater(G, { data, noise, exterior }) {
   let preDone = false;
   const _lastP = new THREE.Vector3(1e9, 0, 0), _lastQ = new THREE.Quaternion();
   function reflectNow(renderer, scene, camera) {
-    if (!water.reflect) {
+    if (!water.reflect || G.params?.mapOverview) {
       uniforms.wReflK.value = 0;
       return;
     }

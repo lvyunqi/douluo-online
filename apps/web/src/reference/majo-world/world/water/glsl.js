@@ -34,10 +34,12 @@ float wBasin(vec2 p){
   return 1.-smoothstep(1.12,1.38,r);
 }
 float wCalmAt(vec2 p) {
+  vec2 shrek = (p - wShrekLake.xy) / wShrekLake.zw;
+  float seaGodLake = 1.0 - smoothstep(1.14, 1.34, length(shrek));
   float lake = 1.0 - smoothstep(wLake.z - 25.0, wLake.z + 10.0, distance(p, wLake.xy));
   float md = distance(p, wMoat.xy);
   float moat = smoothstep(wMoat.z - 8.0, wMoat.z + 2.0, md) * (1.0 - smoothstep(wMoat.w - 2.0, wMoat.w + 10.0, md));
-  return max(wBasin(p),max(lake, moat));
+  return max(seaGodLake,max(wBasin(p),max(lake, moat)));
 }
 `;
 
@@ -50,7 +52,7 @@ uniform vec4 wPressureRegion, wFoamRegion;
 varying vec4 vPressure;
 varying float vTrailFoam;
 uniform float wTime;
-uniform vec4 wLake, wMoat, wTrial;
+uniform vec4 wLake, wMoat, wTrial, wShrekLake;
 varying vec3 vWW;
 ${SWELL}
 `;
@@ -87,7 +89,7 @@ vec4 wPaint(vec2 uv) { return texture(wDetail,vec3(uv,0.)); }
 vec4 wNoiseAt(vec2 uv) { return texture(wDetail,vec3(uv,1.)); }
 uniform float wHasHemisphere;
 uniform float wTime, wWind, wRingK, wReflK, wSkyK, wRain, wDebug;
-uniform vec4 wVeil, wLake, wMoat, wTrial;
+uniform vec4 wVeil, wLake, wMoat, wTrial, wShrekLake;
 uniform vec2 wAtmosphere;
 uniform vec3 wSunDir, wSunCol, wRingCol;
 uniform mat4 wReflMat, wViewProj, wInvViewProj;

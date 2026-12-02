@@ -1,6 +1,7 @@
 import { destinations } from "./ground-chart.js";
 import { harborRoad } from "./harbor-layout.js";
 import { landmarks } from "./landmark-layout.js";
+import { shrekWalls } from "./shrek-layout.js";
 
 const sizes = [[7, 6], [8, 7.5], [6, 6.5], [13, 10]];
 const streets = [
@@ -52,10 +53,11 @@ export function districtRoad(x, z) {
 }
 
 export function districtWalls() {
-  return settlements.flatMap((area) => [...area.houses, ...area.props].map(({ x, z, w, d, yaw, variant, height, base }) => ({
+  const walls = settlements.flatMap((area) => [...area.houses, ...area.props].map(({ x, z, w, d, yaw, variant, height, base }) => ({
     x: area.x + x, z: area.z + z, halfX: w / 2 + 0.15, halfZ: d ? d / 2 + 0.15 : 0, yaw,
     height: height ?? (variant === 3 ? 8.7 : 7.5),
     base,
     eaves: height === undefined ? (variant === 3 ? 1.2 : 0.75) : 0,
   })));
+  return walls.concat(shrekWalls());
 }

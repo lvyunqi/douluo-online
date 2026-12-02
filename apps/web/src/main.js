@@ -335,7 +335,8 @@ export async function startGame({
       Math.round((map.ORIGIN_X - actor.body.position.x) * 100));
     actor.body.rotation.y = yaw + Math.PI;
     focus.copy(actor.body.position).y += 1.25;
-    Object.assign(controls, { yaw, distance, pitch });
+    const overview = id === "shrek-city" || id === "shrek-plaza" || id === "shrek-avenue" || id === "shrek-training-ground";
+    Object.assign(controls, { yaw, distance, pitch, overview });
     cameraDistance = 0;
     mapHud.place(map.surveyNames[id], "地图展台");
     return snapshot();
@@ -389,7 +390,9 @@ export async function startGame({
       camera.updateProjectionMatrix();
     }
     boom.set(radius * Math.sin(yaw), Math.sin(armPitch), radius * Math.cos(yaw));
-    const free = region.cameraClearance(focus, boom, (distance + 2.2 * drive - .55 * skimming) * (1 - 0.45 * approach));
+    const mapOverview = controls.overview;
+    const free = mapOverview ? distance
+      : region.cameraClearance(focus, boom, (distance + 2.2 * drive - .55 * skimming) * (1 - 0.45 * approach));
     cameraDistance = cameraDistance === 0 || free < cameraDistance
       ? free
       : T.MathUtils.lerp(cameraDistance, free, 1 - Math.exp(-dt * 5));
@@ -419,7 +422,7 @@ export async function startGame({
       }
     }
     geometryResidency?.beginFrame(now);
-    region.draw(dt, elapsed, own?.body.position ?? focus, flying);
+    region.draw(dt, elapsed, own?.body.position ?? focus, flying, mapOverview);
     geometryResidency?.sweep();
     frameCount++;
     if (now - meter >= 650) {
@@ -744,9 +747,9 @@ export async function startGame({
       setView: ({ yaw = controls.yaw, pitch = controls.pitch, distance = controls.distance }) => {
         if (![yaw, pitch, distance].every(Number.isFinite)) throw new RangeError("无效的地图取景参数");
         controls.yaw = yaw;
-        controls.pitch = clampCameraPitch(pitch);
+        controls.pitch = clampCameraPitch(pitch, controls.overview);
         if (flying.mode) controls.holdFlightView(controls.yaw, controls.pitch);
-        controls.distance = clampCameraDistance(distance);
+        controls.distance = clampCameraDistance(distance, controls.overview);
         cameraDistance = 0;
       },
       snapshot,

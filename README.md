@@ -4,7 +4,7 @@
 
 - [注册登录、角色档案与战斗属性](docs/accounts-and-character-profile.md) · [游客测试 API](docs/guest-test-api.md) · [首批开发计划 · 战斗与魂技](docs/first-playable.md) · [正式版总体设计](docs/game-design.md) · [角色与魂骨成长](docs/character-growth-and-balance.md) · [开放世界任务、城市出生与固定 NPC](docs/npcs-quests-dialogue.md)
 - 斗罗星舆图（`/planet.html`） · [斗罗大陆地理图 · 城市与宗门](docs/world-geography/README.md) · [斗罗星尺寸、城市间距与首区范围](docs/world-geography/world-scale.md)
-- [地图实现、展台与回归](docs/world-geography/map-runtime.md)
+- [地图实现、展台与回归](docs/world-geography/map-runtime.md) · [史莱克城、海神湖与黄金古树](docs/world-geography/shrek-city.md)
 - [单人试玩源码与启动方法](demo/README.md) · 资产实验室（`/asset-lab/`）
 - [WorldForge 引擎](https://github.com/lvyunqi/WorldForge) · [图像生成](docs/image-generation.md)
 - [伊蕾娜飞控研究 · 操纵、尾迹与碰撞](docs/engine/elaina-flight.md) · [高斯轮廓光与残影特效备忘](docs/engine/gaussian-avatar-effects.md)
