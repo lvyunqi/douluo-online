@@ -123,9 +123,9 @@ function upstairsDoor(g, w, d, h) {
     g.add(sign);
   }
 }
-function house(site, x, z, w, d, h, rot, seed, baseY = H) {
+function house(site, x, z, w, d, h, rot, seed, baseY = H, ambient) {
   // the hometown's street (buildEastTown) is modelled part by part: builders/home-house.js
-  if (baseY !== H) return homeHouse(site, x, z, w, d, h, rot, seed, baseY);
+  if (baseY !== H) return homeHouse(site, x, z, w, d, h, rot, seed, baseY, ambient);
   const g = new THREE.Group(),
     roof = tile[seed % tile.length],
     body = plaster[seed % plaster.length],
@@ -633,6 +633,7 @@ export async function buildBellcrown(ctx) {
 export async function buildEastTown(ctx) {
   const site = new Site('peacefulCountry', 2220, 48),
     floor = 19;
+  const ambient = { windows: [], chimneys: [] };
   // The house with the book and fireplace stands just inside the hometown's eastern street.
   for (const [i, [x, z, w, d, yaw]] of [
     [-20, -20, 8.4, 9.3, 0],
@@ -645,8 +646,8 @@ export async function buildEastTown(ctx) {
     [15, -20, 7.5, 8.1, 0],
     [-2, -26, 9.0, 7.4, 0]
   ].entries()) {
-    house(site, x, z, w, d, 6.8 + (i % 3) * 0.8, yaw, i + 20, floor);
+    house(site, x, z, w, d, 6.8 + (i % 3) * 0.8, yaw, i + 20, floor, ambient);
   }
   await site.bakeBlocksSliced(34, ctx.step);
-  ctx.place('peacefulCountry', { group: site.baked, site, blocks: site.blocks });
+  ctx.place('peacefulCountry', { group: site.baked, site, blocks: site.blocks, ambient });
 }

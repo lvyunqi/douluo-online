@@ -242,9 +242,14 @@ function shoreBeds() {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   const o = new THREE.Object3D();
+  const colliders = stones.map(({ x, z, a, sx, sz }) =>
+    G.world.addCollider({ x, z, box: true, hw: sx * 0.76, hd: sz * 0.76, rot: a, tag: 'shore-rock' }));
   function settle() {
     for (const [i, b] of stones.entries()) {
-      o.position.set(b.x, G.world.heightAt(b.x, b.z) - 0.26, b.z);
+      const ground = G.world.heightAt(b.x, b.z);
+      colliders[i].y0 = ground - 1;
+      colliders[i].y1 = ground + b.h * 0.74 - 0.26;
+      o.position.set(b.x, ground - 0.26, b.z);
       o.rotation.set(0, b.a, 0);
       o.scale.set(b.sx, b.h, b.sz);
       o.updateMatrix();
@@ -268,7 +273,6 @@ function familyBeds(stones) {
   const q = G.quality || { name: 'high' }, lod = q.mobile || q.name === 'low' ? 2 : rockLod(false) + 1;
   const tint = linHex(0xaea58f), rnd = mulberry32(5521);
   const put = { shelf: [], ledge: [] };
-  const steps = !q.mobile && q.name !== 'low';
   for (const b of stones) {
     const W = 2 * b.sx * 0.86, D = 2 * b.sz * 0.84, Hv = 0.74 * b.h - 0.26, k = 0.9 + 0.18 * rnd();
     const ca = Math.cos(b.a), sa = Math.sin(b.a), n = W > 6.5 ? 2 : 1;
@@ -277,7 +281,6 @@ function familyBeds(stones) {
       const off = (i - (n - 1) / 2) * (W / n) * 1.02, Wi = (W / n) * 1.05;
       put.shelf.push({ x: b.x + ca * off, z: b.z - sa * off, a: b.a + (rnd() - 0.5) * 0.25, W: Wi, D: D * (0.85 + 0.25 * rnd()), Hv: Math.max(Hv, 0.17 * Wi) * (1 - 0.16 * i), k: k * (0.96 + 0.08 * rnd()) });
     }
-    if (!steps) continue;
     // the step: off one end, lower, turned a little
     const sg = rnd() < 0.5 ? -1 : 1, off = W * (0.47 + 0.08 * rnd());
     put.ledge.push({ x: b.x + ca * off * sg, z: b.z - sa * off * sg, a: b.a + (rnd() - 0.5) * 0.9, W: Math.min(W * 0.36, 2.8), D: Math.min(D * 0.5, 2.4), Hv: Math.max(0.5, Hv * (0.5 + 0.2 * rnd())), k: k * (0.94 + 0.1 * rnd()) });
@@ -298,13 +301,18 @@ function familyBeds(stones) {
       if (isStone) list.forEach((b, i) => mesh.setColorAt(i, col.setRGB(tint[0] / NEUTRAL * b.k, tint[1] / NEUTRAL * b.k, tint[2] / NEUTRAL * b.k)));
       G.scene.add(mesh); meshes.push(mesh);
     }
-    sets.push({ list, meshes, bw, bd, bh });
+    const colliders = list.map(({ x, z, a, W, D }) =>
+      G.world.addCollider({ x, z, box: true, hw: W * 0.38, hd: D * 0.38, rot: a, tag: 'shore-rock' }));
+    sets.push({ list, meshes, bw, bd, bh, colliders });
   }
   function settle() {
-    for (const { list, meshes, bw, bd, bh } of sets) {
+    for (const { list, meshes, bw, bd, bh, colliders } of sets) {
       list.forEach((b, i) => {
         const sink = 0.45;
-        o.position.set(b.x, G.world.heightAt(b.x, b.z) - sink, b.z);
+        const ground = G.world.heightAt(b.x, b.z);
+        colliders[i].y0 = ground - 1;
+        colliders[i].y1 = ground + b.Hv;
+        o.position.set(b.x, ground - sink, b.z);
         o.rotation.set(0, b.a, 0);
         o.scale.set(b.W / bw, (b.Hv + sink) / bh, b.D / bd);
         o.updateMatrix();

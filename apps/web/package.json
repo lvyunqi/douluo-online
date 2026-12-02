@@ -9,6 +9,7 @@
     "build:android": "vite build --base=/ --mode android"
   },
   "dependencies": {
+    "@capacitor/core": "8.6.3",
     "@worldforge/render-gaussian": "https://github.com/lvyunqi/WorldForge/releases/download/v0.1.0/worldforge-render-gaussian-0.1.0.tgz",
     "@worldforge/web": "https://github.com/lvyunqi/WorldForge/releases/download/v0.1.0/worldforge-web-0.1.0.tgz",
     "three": "0.187.0"

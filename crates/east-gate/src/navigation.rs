@@ -8,8 +8,8 @@ const LEGACY_Z: (i32, i32) = (-3_690_000, 6_510_000);
 const fn expand(value: i32) -> i32 {
     value * 9 / 2
 }
-const X: (i32, i32) = (expand(LEGACY_X.0), expand(LEGACY_X.1));
-const Z: (i32, i32) = (expand(LEGACY_Z.0), expand(LEGACY_Z.1));
+pub(crate) const X: (i32, i32) = (expand(LEGACY_X.0), expand(LEGACY_X.1));
+pub(crate) const Z: (i32, i32) = (expand(LEGACY_Z.0), expand(LEGACY_Z.1));
 const ARRIVALS: &[u8] = include_bytes!("../map/arrivals.bin");
 const LEGACY_ARRIVALS: [(i32, i32); 15] = [
     (0, 0),
@@ -151,6 +151,12 @@ impl Navigation {
         self.0
             .get(&(x.div_euclid(CELL), z.div_euclid(CELL)))
             .is_none_or(|walls| !walls.iter().any(|wall| wall.blocks(x, z)))
+    }
+
+    pub(crate) fn clear_segment(&self, from: (i32, i32), to: (i32, i32)) -> bool {
+        let (dx, dz) = (to.0 - from.0, to.1 - from.1);
+        let steps = dx.unsigned_abs().max(dz.unsigned_abs()).div_ceil(24).max(1) as i32;
+        (0..=steps).all(|i| self.free(from.0 + dx * i / steps, from.1 + dz * i / steps))
     }
 
     pub(crate) fn recover(&self, x: i32, z: i32) -> (i32, i32) {

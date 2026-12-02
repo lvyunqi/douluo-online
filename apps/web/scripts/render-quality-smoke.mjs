@@ -1,6 +1,50 @@
 import assert from "node:assert/strict";
+import { BufferAttribute, BufferGeometry } from "three";
 import { decodeVideoSettings, defaultVideoSettings, encodeVideoSettings, videoGroups } from "../src/video-settings.js";
 import { createRenderQuality, renderDevice } from "../src/world/render-quality.js";
+import { trackGeometryResidency } from "../src/world/geometry-residency.js";
+
+{
+  const renderer = {
+    domElement: new EventTarget(), renderBufferDirect() {}, getContext: () => ({ isContextLost: () => false }),
+  };
+  const residency = trackGeometryResidency(renderer, 60);
+  const makeGeometry = (array) => new BufferGeometry().setAttribute("position", array);
+  const attribute = () => new BufferAttribute(new Float32Array(9), 3);
+  const old = makeGeometry(attribute());
+  const shared = attribute();
+  const nearby = makeGeometry(shared);
+  const distant = makeGeometry(shared);
+  const draw = (geometry) => renderer.renderBufferDirect(null, null, geometry);
+  const now = performance.now();
+  residency.beginFrame(now);
+  draw(old);
+  draw(nearby);
+  draw(distant);
+  assert.equal(residency.stats().residentBytes, 72);
+  residency.beginFrame(now + 16_000);
+  draw(nearby);
+  residency.sweep();
+  assert.equal(residency.stats().residentBytes, 36);
+  assert.equal(residency.stats().releases, 1);
+  assert.equal(residency.stats().geometries, 2);
+  assert.equal(old.getAttribute("position").count, 3);
+
+  draw(old);
+  assert.equal(residency.stats().residentBytes, 72);
+  distant.dispose();
+  assert.equal(residency.stats().geometries, 2);
+  residency.beginFrame(now + 78_000);
+  draw(old);
+  residency.sweep();
+  assert.equal(residency.stats().residentBytes, 36);
+  assert.equal(residency.stats().releasedBytes, 72);
+  renderer.domElement.dispatchEvent(new Event("webglcontextrestored"));
+  assert.equal(residency.stats().residentBytes, 0);
+  assert.equal(residency.stats().geometries, 0);
+  draw(old);
+  assert.equal(residency.stats().residentBytes, 36);
+}
 
 for (const mobile of [false, true]) {
   const applied = [];
@@ -21,7 +65,7 @@ for (const mobile of [false, true]) {
   assert.equal(quality.snapshot().level, 1);
   quality.update(.43);
   assert.deepEqual(applied.at(-1), [3, .43]);
-  for (let n = 0; n < 3200; n++) quality.update(1 / 60);
+  for (let n = 0; n < 5500; n++) quality.update(1 / 60);
   assert.equal(quality.snapshot().level, 0);
   for (let n = 0; n < 3; n++) quality.update(.1);
   assert.deepEqual(applied.at(-1), [3, .43]);
@@ -56,6 +100,18 @@ for (const mobile of [false, true]) {
   assert.equal(quality.snapshot().scale, .43);
 }
 
+{
+  const quality = createRenderQuality(true, () => {});
+  // 120 Hz with every sixth frame taking 30 ms still averages below 16.7 ms.
+  for (let i = 0; i < 270; i++) quality.update(i % 6 === 0 ? .030 : 1 / 120);
+  assert.ok(quality.snapshot().level > 0);
+  const lowered = quality.snapshot().level;
+  for (let i = 0; i < 1800; i++) quality.update(1 / 60, .014);
+  assert.equal(quality.snapshot().level, lowered);
+  for (let i = 0; i < 1500; i++) quality.update(1 / 60, .004);
+  assert.equal(quality.snapshot().level, 0);
+}
+
 const choices = Object.values(videoGroups).flat();
 const lastOptions = Object.fromEntries(choices.map(([id, , options]) => [id, options.at(-1)[0]]));
 const encoded = encodeVideoSettings(lastOptions);
@@ -73,4 +129,4 @@ const gl = (name) => ({ getParameter: () => name, getExtension: () => null });
 assert.equal(renderDevice(gl("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))")).software, true);
 assert.equal(renderDevice(gl("Mali-G610 MC6")).software, false);
 assert.equal(renderDevice(gl("WebKit WebGL")).software, false);
-console.log("FPS-only automatic quality, fixed manual levels and WebGL renderer detection passed.");
+console.log("Automatic quality, manual levels, WebGL detection and geometry residency passed.");

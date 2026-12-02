@@ -30,20 +30,22 @@ for (const hz of [10, 30, 60, 144]) {
   assert.ok(gait.pose.speed < .7);
   hold(.54, .6);
   assert.equal(gait.pose.mode, "walk");
-  hold(.55, .6);
-  assert.equal(gait.pose.mode, "brisk");
-  hold(.52, .6);
-  assert.equal(gait.pose.mode, "brisk");
-  hold(.50, .6);
+  hold(.70, .6);
+  assert.equal(gait.pose.mode, "walk");
+  const walkRunBlend = gait.pose.runBlend;
+  hold(.72, .6);
+  assert.equal(gait.pose.mode, "run");
+  assert.ok(gait.pose.runBlend > walkRunBlend && gait.pose.runBlend < 1);
+  hold(.68, .6);
+  assert.equal(gait.pose.mode, "run");
+  hold(.64, .6);
   assert.equal(gait.pose.mode, "walk");
   assert.equal(hold(1, 1.2), 0);
   assert.equal(gait.jumps, 0);
-  assert.equal(gait.pose.mode, "brisk");
-  close(gait.pose.speed, 1.65);
+  assert.equal(gait.pose.mode, "run");
+  close(gait.pose.speed, 5);
   assert.ok(gait.startJump());
   assert.ok(hold(1, .4) > .6);
-  assert.equal(gait.pose.mode, "brisk");
-  hold(1, .9);
   assert.equal(gait.pose.mode, "run");
   close(gait.movementPace(1), 1);
   hold(.9, .6);
@@ -52,7 +54,7 @@ for (const hz of [10, 30, 60, 144]) {
   assert.equal(gait.pose.mode, "idle");
   assert.ok(gait.pose.blend < .01);
   assert.equal(hold(1, .8), 0);
-  assert.equal(gait.pose.mode, "brisk");
+  assert.equal(gait.pose.mode, "run");
   assert.ok(gait.startJump());
   hold(1, 1.3);
   assert.equal(gait.pose.mode, "run");
@@ -132,13 +134,13 @@ for (const hz of [10, 30, 60, 144]) {
   };
   for (const effort of [.26, .65]) {
     takeStep(effort, .4);
-    assert.equal(gait.pose.mode, effort === .26 ? "walk" : "brisk");
+    assert.equal(gait.pose.mode, "walk");
     assert.ok(gait.startJump());
     takeStep(effort, .3);
     close(gait.movementPace(effort), valleyPace(effort));
     takeStep(effort, .95);
-    assert.equal(gait.pose.mode, "run");
-    assert.ok(gait.pose.speed > 4.3);
+    assert.equal(gait.pose.mode, "walk");
+    assert.ok(gait.pose.speed < 2);
     const released = effort === .26 ? 0 : .44;
     close(gait.movementPace(released), valleyPace(released));
     takeStep(released, .33);
@@ -149,7 +151,7 @@ for (const hz of [10, 30, 60, 144]) {
   assert.ok(gait.startJump());
   takeStep(0, .2);
   takeStep(.65, .9);
-  assert.equal(gait.pose.mode, "brisk");
+  assert.equal(gait.pose.mode, "walk");
   close(gait.movementPace(.65), valleyPace(.65));
 
   assert.ok(gait.startJump());
@@ -162,16 +164,20 @@ for (const hz of [10, 30, 60, 144]) {
   const peerStep = (speed, seconds) => {
     for (let n = 0; n < Math.ceil(hz * seconds); n++) peer.update(dt, speed * dt);
   };
-  peerStep(3.85, .65);
-  assert.equal(peer.pose.mode, "brisk");
-  peerStep(3, .65);
+  peerStep(1.65, .65);
+  assert.equal(peer.pose.mode, "walk");
+  peerStep(2.3, .65);
+  assert.equal(peer.pose.mode, "walk");
+  peerStep(2.5, .65);
+  assert.equal(peer.pose.mode, "run");
+  peerStep(3, .2);
   assert.ok(peer.startJump());
   peerStep(3, .6);
-  assert.equal(peer.pose.mode, "brisk");
+  assert.equal(peer.pose.mode, "run");
   peerStep(4.8, .5);
   assert.equal(peer.pose.mode, "run");
-  peerStep(2.7, .5);
-  assert.equal(peer.pose.mode, "brisk");
+  peerStep(1.8, .5);
+  assert.equal(peer.pose.mode, "walk");
   peer.update(dt, 0, undefined, true);
   peerStep(4.8, .65);
   assert.equal(peer.pose.mode, "run");
@@ -214,7 +220,7 @@ for (const hz of [30, 60, 120, 144]) {
 
 // At 10 FPS, every display frame still predicts three commands without
 // waiting for acknowledgments from a high-latency connection.
-for (const rtt of [328, 800]) {
+for (const rtt of [328, 800, 1500]) {
   const slowDisplay = new GuestPrediction(flat);
   const slowStepper = new FixedStepAccumulator(TICK_MS, 4);
   const delayedAcks = [];
@@ -277,6 +283,23 @@ assert.equal(idle.push(10000, 0, 10200), true);
 idle.sample(out, 10060, 1000 / 60);
 assert.equal(out.x, 10000);
 
+// Peers moving must not repeatedly replay our outstanding commands. A
+// correction with the same acknowledgment but a different base still counts.
+{
+  let advances = 0;
+  const counted = new GuestPrediction({ advance(p, dx, dz) {
+    advances++;
+    flat.advance(p, dx, dz);
+  } });
+  counted.reset(0, 0, 0);
+  counted.step(127, 0, () => true);
+  for (let i = 0; i < 12; i++) counted.reconcile(0, 0, 0);
+  assert.equal(advances, 1);
+  counted.reconcile(4, 0, 0);
+  assert.equal(advances, 2);
+  assert.equal(counted.x, 21);
+}
+
 const predicted = new GuestPrediction(flat);
 predicted.reset(0, 0, 65534);
 const send = () => true;
@@ -307,5 +330,29 @@ const wall = { x: 4_612_500, z: -1_755_000 };
 for (let n = 0; n < 90; n++) navigation.advance(wall, 17, 0);
 assert.ok(wall.x >= 4_613_200 && wall.x < 4_613_400);
 assert.ok(navigation.free(wall.x, wall.z));
+
+// Authored scenery centers in map centimeters. Each path starts 3 m away.
+for (const [name, x, z, dx, dz] of [
+  ["tree trunk", 724, 6812, 0, 15],
+  ["boulder", -51059, -4014, 15, 0],
+  ["dry-stone wall", 17113, -4540, 14, 5],
+  ["wood fence", 12502, -11384, -4, 14],
+  ["hay bale", -17206, -10079, 15, 0],
+  ["farm cart", 19480, 106819, 15, 0],
+]) {
+  assert.ok(!navigation.free(x, z), name);
+  for (const side of [-1, 1]) {
+    const pos = { x: x + side * dx * 20, z: z + side * dz * 20 };
+    assert.ok(navigation.free(pos.x, pos.z), name);
+    for (let step = 0; step < 40; step++) navigation.advance(pos, -side * dx, -side * dz);
+    assert.ok(side * ((pos.x - x) * dx + (pos.z - z) * dz) > 0, name);
+    assert.ok(navigation.free(pos.x, pos.z), name);
+  }
+}
+
+const farmGate = { x: -29515, z: -6473 };
+assert.ok(!navigation.free(-29777, -6873) && !navigation.free(-29053, -6633));
+for (let step = 0; step < 40; step++) navigation.advance(farmGate, 5, -14);
+assert.deepEqual(farmGate, { x: -29315, z: -7033 });
 
 console.log("Guest prediction, packet jitter, gait changes, distance, sequence wrap and world collision passed.");

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -6,8 +7,10 @@ import { chromium } from "../../../demo/node_modules/playwright-core/index.mjs";
 import { destinations, ORIGIN_X, ORIGIN_Z } from "../src/world/planet/ground-chart.js";
 import { settlements } from "../src/world/planet/district-layout.js";
 import { harbor } from "../src/world/planet/harbor-layout.js";
+import { testGuestPacket } from "./east-gate-probe.mjs";
 
 const site = new URL(process.env.DOULUO_URL || "https://douluo.mryunqi.com/");
+site.searchParams.set("account", "1");
 const verifyAtlasTravel = process.env.DOULUO_VERIFY_ATLAS_TRAVEL === "1";
 const verifyAtlas = process.env.DOULUO_VERIFY_ATLAS ?? (verifyAtlasTravel ? "portrait" : undefined);
 const travel = process.env.DOULUO_VERIFY_TRAVEL === "1" ? "xingluo" : process.env.DOULUO_VERIFY_TRAVEL;
@@ -17,6 +20,8 @@ if (travel) {
   site.searchParams.set("region", travel);
 }
 const endpoint = process.env.DOULUO_WSS || "wss://dapi.mryunqi.com/alpha/play";
+const peerAdmission = testGuestPacket(randomBytes(32), destination?.route, 16);
+const browserCredential = randomBytes(32);
 const output = resolve(import.meta.dirname, "../../../artifacts/map-qa");
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
@@ -30,10 +35,7 @@ const keepPeerAlive = setInterval(() => {
 }, 5000);
 let peerId, peerFrames;
 peer.addEventListener("open", () => {
-  const key = crypto.getRandomValues(new Uint8Array(travel ? 34 : 33));
-  key[0] = 1;
-  if (destination) key[33] = destination.route;
-  peer.send(key);
+  peer.send(peerAdmission);
 }, { once: true });
 peer.addEventListener("message", ({ data }) => {
   const view = new DataView(data);
@@ -111,6 +113,21 @@ try {
     isMobile: true, hasTouch: true, deviceScaleFactor: verifyAtlas ? 3 : 1,
   });
   const errors = [];
+  // The browser follows the same account transport as production. Keep the test token in Node.
+  await page.route("**/api/v1/characters/play-ticket", (route) =>
+    route.fulfill({ json: { secret: browserCredential.toString("hex") } }));
+  await page.routeWebSocket("**/alpha/play", (socket) => {
+    const server = socket.connectToServer();
+    let first = true;
+    socket.onMessage((message) => {
+      if (first) {
+        first = false;
+        const packet = Buffer.from(message);
+        assert.equal(packet[0], 14);
+        server.send(Buffer.from(testGuestPacket(browserCredential, packet[33])));
+      } else server.send(message);
+    });
+  });
   let topNavigations = 0, gameSockets = 0;
   page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) topNavigations++; });
   page.on("websocket", (socket) => { if (new URL(socket.url()).pathname === "/alpha/play") gameSockets++; });

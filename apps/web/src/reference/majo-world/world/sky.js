@@ -265,7 +265,7 @@ export const skySystem = {
       dome, sun, hemi, shadow, pipe, preset,
       exposure: 1, ringBoost: 1, ringBoostTarget: 1,
       flashCol: new THREE.Color(), flashT: 0, flashDur: 1,
-      grade: null, rain: 0, rainTarget: 0, cloud: null, autoRain: 0,
+      grade: null, localDusk: 0, rain: 0, rainTarget: 0, cloud: null, autoRain: 0,
       time: 0, sunVis: 1, cover: 0, detail: 0, refraction: true, shadowQuality: shadowTier,
     });
 
@@ -294,6 +294,7 @@ export const skySystem = {
         if (w.rainAt !== undefined) st.rainTarget = w.rainAt ? 1 : 0;
         if (w.cloud !== undefined) st.cloud = w.cloud === null ? null : clamp(+w.cloud, 0, 1);
       },
+      setLocalDusk(amount) { st.localDusk = clamp(amount, 0, 1); },
       /** Camera-local atmosphere numbers of the last frame (read-only, for debugging/tests). */
       /** Lamp pools (tests): { known, used (in the last bake), bakes, origin, night }. */
       /** World positions of every registered lamp (read-only copy; the ambient-life layer hangs its lantern moths on them). */
@@ -424,7 +425,16 @@ export const skySystem = {
       }
     });
 
-    G.renderFrame = () => this.render();
+    const normalSun = new THREE.Vector3();
+    const sunset = new THREE.Vector3(0.92, 0.035, 0.39).normalize();
+    G.renderFrame = () => {
+      if (!st.localDusk) return this.render();
+      normalSun.copy(SUN_DIR);
+      // The sky, water and shadow passes share the visible sun direction.
+      SUN_DIR.lerp(sunset, st.localDusk).normalize();
+      try { this.render(); }
+      finally { SUN_DIR.copy(normalSun); }
+    };
   },
 
   update(dt, rdt) {
@@ -467,7 +477,7 @@ export const skySystem = {
   render() {
     const st = this.state, r = G.renderer, cam = G.camera;
     r.info.reset();
-    const rdt = G.time.rdt || 0.016;
+    const rdt = G.time.rdt ?? 0.016;
     const cx = cam.position.x, cz = cam.position.z;
     const v = veilAt(cx, cz);
     const day = daylightFromVeil(v);
@@ -487,10 +497,13 @@ export const skySystem = {
     const ringK = smoothstep(0.86, 0.995, st.cover);
     const rain = st.rain;
     const weather = G.journeyWeather.state;
+    const night = Math.max(weather.night, st.localDusk * 0.46);
+    const warmth = Math.max(weather.warmth, st.localDusk * 0.96);
+    const sunlight = weather.sunlight * (1 - 0.5 * st.localDusk);
     const overcast = Math.max(rain, smoothstep(.40,.90,weather.cover));
-    du.uWeather.value.set(overcast,weather.warmth);
-    du.uSkyNight.value=weather.night;
-    const dark=Math.max(weather.night,weather.eclipse*.88);
+    du.uWeather.value.set(overcast,warmth);
+    du.uSkyNight.value=night;
+    const dark=Math.max(night,weather.eclipse*.88);
     du.uCloudH.value = cloudBase(overcast);
     const cloudShape=updateCloudField(G.state?.playTime ?? G.time.t,weather.cover,rain,st.cloud);
     du.uCloudCover.value=cloudShape.x;
@@ -504,13 +517,13 @@ export const skySystem = {
     pal('sunTint', v, _c).multiplyScalar(day);
     U.mvSunCam.value.copy(_c);
     st.sun.color.copy(_c);
-    st.sun.color.r *= 1 + weather.warmth*.15;
-    st.sun.color.g *= 1 - weather.warmth*.035;
-    st.sun.color.b *= 1 - weather.warmth*.18;
+    st.sun.color.r *= 1 + warmth*.15;
+    st.sun.color.g *= 1 - warmth*.035;
+    st.sun.color.b *= 1 - warmth*.18;
     // The cloud column already attenuates direct sun per surface. Keep the key
     // in an opening (or above the deck) and apply only broad atmospheric loss here.
     const look = lookOf(G.settings?.look); // the chosen look (settings): light ratio here, haze / grade below
-    st.sun.intensity=SUN_INTENSITY*(1-overcast*.24)*weather.sunlight*look.key;
+    st.sun.intensity=SUN_INTENSITY*(1-overcast*.24)*sunlight*look.key;
     // In clear daylight the sky fills the shaded facade. When the sun disappears
     // into stratus or below the horizon, the sky supplies a larger share of its light.
     const daylightFill = .74 + .31 * overcast;
@@ -534,12 +547,12 @@ export const skySystem = {
 
     // contact shadows under the heroine and the nearest people / creatures (veilhook mvContactAt)
     this.updateContacts(cam);
-    updateLampPools(cam, Math.max(v,weather.night,weather.eclipse*.80), rdt);
+    updateLampPools(cam, Math.max(v,night,weather.eclipse*.80), rdt);
     // shadows follow the focus
-    st.shadow.update((G.player?.pos ? daylightFromVeil(veilAt(G.player.pos.x, G.player.pos.z)) : day)*weather.sunlight, st.shadowQuality !== 'off');
+    st.shadow.update((G.player?.pos ? daylightFromVeil(veilAt(G.player.pos.x, G.player.pos.z)) : day)*sunlight, st.shadowQuality !== 'off');
 
     // exposure (eye adaptation)
-    const daylightExposure = 1 - .04 * weather.sunlight * (1 - .4 * overcast);
+    const daylightExposure = 1 - .04 * sunlight * (1 - .4 * overcast);
     const target = daylightExposure*(1+.09*dark)*_sc.exposure * (G.sky.exposure ?? 1) * (1 - rain * 0.12) * (1 + (st.ringBoost - 1) * 0.06);
     st.exposure = st.exposure === 1 && !st._expInit ? target : damp(st.exposure, target, 1.8, rdt);
     st._expInit = true;
@@ -567,9 +580,9 @@ export const skySystem = {
     const underCloud=1-smoothstep(du.uCloudH.value-2,du.uCloudH.value+19,cam.position.y);
     const sunAboveHorizon=smoothstep(.025,.14,SUN_DIR.y);
     // capped: facing a low sun, stronger beams turned the whole frame milky
-    sp.shaftK=sp.shafts ? Math.min(1.0, look.shafts*st.sunVis*(1-weather.night)*(1-overcast*.91)
-      *underCloud*sunAboveHorizon*(1+weather.warmth*.19)) : 0;
-    sp.compMat.uniforms.uShaftCol.value.setRGB(1, .93-weather.warmth*.10, .82-weather.warmth*.24);
+    sp.shaftK=sp.shafts ? Math.min(1.0, look.shafts*st.sunVis*(1-night)*(1-overcast*.91)
+      *underCloud*sunAboveHorizon*(1+warmth*.19)) : 0;
+    sp.compMat.uniforms.uShaftCol.value.setRGB(1, .93-warmth*.10, .82-warmth*.24);
     sp.compMat.uniforms.uExposure.value = st.exposure;
     // bloom by place
     pipe.bloom.threshold = _sc.bloomThreshold;
@@ -578,7 +591,7 @@ export const skySystem = {
     // grading
     const gu = pipe.grade.material.uniforms;
     const twilight = .51 * (1-smoothstep(-.035,.36,SUN_DIR.y));
-    const gradePhase = Math.max(v,twilight,weather.night,.8*weather.eclipse);
+    const gradePhase = Math.max(v,twilight,night,.8*weather.eclipse);
     let g;
     if (st.grade) g = GRADES[st.grade];
     else {

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <script>
+      if (new URLSearchParams(location.search).get("manage") !== "1") location.replace("/");
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>账号与角色 · 斗罗大陆</title>
+    <link rel="stylesheet" href="./src/account.css" />
+  </head>
+  <body class="account-page">
+    <main class="account">
+      <header class="account-heading">
+        <p class="account-brand">斗罗大陆 <span>ONLINE</span></p>
+        <h1>账号与角色</h1>
+      </header>
+      <p id="account-status" role="status">正在读取角色档案…</p>
+      <button id="account-retry" type="button" hidden>重新读取</button>
+      <div id="account-content" hidden>
+        <form id="credentials" hidden>
+          <div class="account-switch" aria-label="账号操作">
+            <button type="button" id="choose-login" aria-pressed="true">登录</button>
+            <button type="button" id="choose-register" aria-pressed="false">注册</button>
+          </div>
+          <label>账号 <input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="4" maxlength="32" pattern="[A-Za-z0-9_]+" required /></label>
+          <label>密码 <input name="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
+          <p id="register-hint" class="account-note" hidden>账号由 4–32 位字母、数字或下划线组成。密码至少 15 个字符。登录后可生成恢复码。</p>
+          <button class="account-primary" id="credentials-submit" type="submit">登录</button>
+          <button class="account-text" id="show-reset" type="button">用恢复码重设密码</button>
+        </form>
+        <form id="reset" hidden>
+          <h2>重设密码</h2>
+          <label>账号 <input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="4" maxlength="32" pattern="[A-Za-z0-9_]+" required /></label>
+          <label>恢复码 <input name="code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" pattern="[A-Fa-f0-9]{64}" required /></label>
+          <label>新密码 <input name="password" type="password" autocomplete="new-password" minlength="15" maxlength="256" required /></label>
+          <button class="account-primary" type="submit">重设密码</button>
+          <button class="account-text" id="cancel-reset" type="button">返回登录</button>
+        </form>
+        <section id="character-panel" aria-labelledby="character-title" hidden>
+          <h2 id="character-title">角色档案</h2>
+          <form id="character-create" hidden>
+            <label>角色名 <input name="name" autocomplete="off" maxlength="32" required /></label>
+            <button class="account-primary" type="submit">新建角色</button>
+          </form>
+          <div id="character-profile" hidden>
+            <p id="character-summary" class="account-note"></p>
+            <a class="account-enter" href="/?account=1"><span class="account-enter-key">任意键进入</span><span class="account-enter-touch">点击进入</span></a>
+            <dl id="character-stats" hidden></dl>
+            <details>
+              <summary>元素属性</summary>
+              <table>
+                <thead><tr><th scope="col">元素</th><th scope="col">增伤</th><th scope="col">抗性</th></tr></thead>
+                <tbody id="character-elements"></tbody>
+              </table>
+            </details>
+          </div>
+          <details class="account-security">
+            <summary>账号安全</summary>
+            <form id="recovery">
+              <label>当前密码 <input name="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
+              <p class="account-note">恢复码只在生成时显示。生成新码后，旧码立即失效。</p>
+              <button type="submit">生成恢复码</button>
+              <div id="recovery-result" hidden>
+                <output id="recovery-secret"></output>
+                <button id="copy-recovery" type="button">复制恢复码</button>
+              </div>
+            </form>
+            <button id="logout" type="button">退出登录</button>
+          </details>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="./src/account.js"></script>
+  </body>
+</html>

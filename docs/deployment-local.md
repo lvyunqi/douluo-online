@@ -38,9 +38,27 @@
 & .\scripts\Invoke-DouluoServer.ps1 -Action rollback -TargetRelease <release-id>
 ```
 
+如果当前提交只改了文档，发布时用 `-Commit <SHA>` 指定最近一次生成所需 CI 制品的提交。
+
 发布过程先上传到隐藏暂存目录，再解包到 `releases/<release-id>`。网页资源放在版本目录的 `dist/`，域名根路径直接打开游戏，`/alpha/` 保留兼容入口，`/asset-lab/` 提供资产预览平台。资产实验室与游戏网页一同构建和发布。网页单独更新时沿用当前的服务端，联机代码更新时从同一提交取服务端产物。脚本原子切换 `current`，重启服务并检查网页、`/asset-lab/`、API `/health` 均返回 `200` 且 systemd active。检查失败自动回滚。
+
+该脚本发布到现有业务机。第二台机器的制品安装、Nginx 私网互联、CDN 回源和切换验证见[多节点部署教程](world-cluster.md)。
+
+## 账号入口
+
+账号版需要同时发布游戏网页与服务端。网页监听器同时提供 `/account.html` 和 `/api/v1/`，沿用原来的回源端口。反向代理保留请求的原始 `Host`，账号接口与网页使用同一个 HTTPS 域名。将 `/api/v1/` 从 CDN 缓存规则中排除。联机沿用原有 WebSocket 入口。
+
+```nginx
+location ^~ /api/v1/ {
+    proxy_pass http://127.0.0.1:6677;
+    proxy_set_header Host $http_host;
+    proxy_cache off;
+}
+```
+
+未登录请求 `GET /api/v1/auth/me` 应返回 `401` 与 `Cache-Control: no-store`。启用绑定前先将全部节点更新到支持账号准入的版本。回滚时也选用能识别已绑定游客的服务器版本。
 
 ## 约束
 
 - Rust 格式检查、构建和测试仍由 GitHub Actions 完成。
-- Chrome 取景和联机检查在本地运行。对线上版本运行 `node apps/web/scripts/map-online-smoke.mjs`。
+- Chrome 取景和联机检查在本地运行。地图联机回归需要[启用游客测试 API](guest-test-api.md)的测试节点。

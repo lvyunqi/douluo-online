@@ -16,7 +16,7 @@
 
 ## 复查入口
 
-- 正式版地图展台使用 `?view=assets&asset=gate`。暂停后设置 `yaw: 1.36 + Math.PI, pitch: 0.18, distance: 4.6`，在同一帧对比，`assetLab.setVideoSettings({ preset: "low", resolution: "100", bloom: "off" })` 可排除辉光干扰。 [东门取景点](https://douluo.mryunqi.com/?view=assets&asset=gate)
-- `avatar-valley` 展品可调 `hair: "swallow"` 和 `gaussian`，用 `assetLab.inspect("avatar-valley").metrics.splats` 核对补笔是否绘制。`fx-gaussian` 展品已有透明雾与发光粒子的独立批次，可用于试验技能混合方式。 [角色展品](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley) · [高斯特效展品](https://douluo.mryunqi.com/asset-lab/?asset=fx-gaussian)
+- 正式版地图展台使用 `?view=assets&asset=gate`。暂停后设置 `yaw: 1.36 + Math.PI, pitch: 0.18, distance: 4.6`，在同一帧对比，`assetLab.setVideoSettings({ preset: "low", resolution: "100", bloom: "off" })` 可排除辉光干扰。 东门取景点（`/?view=assets&asset=gate`）
+- `avatar-valley` 展品可调 `hair: "swallow"` 和 `gaussian`，用 `assetLab.inspect("avatar-valley").metrics.splats` 核对补笔是否绘制。`fx-gaussian` 展品已有透明雾与发光粒子的独立批次，可用于试验技能混合方式。 角色展品（`/asset-lab/?asset=avatar-valley`） · 高斯特效展品（`/asset-lab/?asset=fx-gaussian`）
 
 本地 Chrome WebGL 对照使用东门正面镜头、`hanfu/swallow` 和 1000 × 600 画幅。关闭辉光后，以关闭补笔的同帧为基准，RGB 通道绝对差之和达到 12 的像素从 2329 降到 7。修复后 66 个补笔实例仍参与绘制，头发外侧的暖色虚影消失。

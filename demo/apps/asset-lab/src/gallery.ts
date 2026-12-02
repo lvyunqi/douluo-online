@@ -244,6 +244,7 @@ export class Gallery<Shared> {
     const item = this.item(id);
     if (this.selected === item) return;
     if (this.selected) {
+      this.selected.instance?.deselect?.();
       this.selected.label.classList.remove("current");
       this.platforms.setColorAt(this.selected.index, neutral);
     }
@@ -296,6 +297,13 @@ export class Gallery<Shared> {
   info(id: string) {
     const item = this.item(id);
     return { values: { ...item.values }, metrics: item.instance?.inspect?.() ?? {} };
+  }
+
+  importModel(id: string, file: Blob) {
+    const specimen = this.item(id).instance;
+    if (!specimen?.importModel) throw new RangeError(`Exhibit does not support a local model: ${id}`);
+    if (!(file instanceof Blob)) throw new TypeError("请选择本地 GLB 模型");
+    return specimen.importModel(file);
   }
 
   replaceAtlas(id: string, atlas: string, image: Blob | null) {

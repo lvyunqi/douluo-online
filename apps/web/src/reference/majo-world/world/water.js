@@ -131,7 +131,11 @@ export function createWater(G, { data, noise, exterior }) {
 
   // ---- is any water on screen? (the reflection pass is skipped when not) -------------------------------------------
   const _ray = new THREE.Vector3(), _o = new THREE.Vector3();
-  let seen = true, seenFrame = 0, rainTick = 0, rainTarget = 0;
+  let seen = true, rainTick = 0, rainTarget = 0;
+  let visibilityChecks = 0, probeAt = -Infinity;
+  const probeEye = new THREE.Vector3(), probeView = new THREE.Quaternion(), probeRider = new THREE.Vector3();
+  let probeFov, probeAspect;
+  G.events.on('terrain:deformed', () => { probeAt = -Infinity; });
   // weight of water samples on a 9x7 screen grid: near water counts fully, far water (where a reflection is a few
   // pixels tall and the sky layer does the job) counts little. The pass runs when the weight passes ~2 samples.
   function waterOnScreen(cam) {
@@ -180,9 +184,22 @@ export function createWater(G, { data, noise, exterior }) {
     }
     // Probe after the orbit/cutscene camera has reached its final pose.
     const moved = _lastP.distanceToSquared(camera.position);
-    if (++seenFrame >= 7 || moved > 36 || !refl.frames) {
-      seenFrame = 0;
+    const now = G.time.t;
+    // Dry land may never produce a reflection. Remember the pose of the visibility
+    // test independently of the pose of the last successful mirror render.
+    const travel = probeEye.distanceToSquared(camera.position), turn = Math.abs(probeView.dot(camera.quaternion));
+    const changed = travel > .01 || turn < .99999 || (G.player && probeRider.distanceToSquared(G.player.pos) > .04);
+    if (probeAt === -Infinity || now < probeAt || (changed && now - probeAt >= .12) || travel > 36 ||
+        turn < .998 || probeAspect !== camera.aspect ||
+        probeFov === undefined || Math.abs(camera.fov - probeFov) > 2) {
       seen = waterOnScreen(camera) > 0;
+      probeAt = now;
+      probeEye.copy(camera.position);
+      probeView.copy(camera.quaternion);
+      if (G.player) probeRider.copy(G.player.pos);
+      probeFov = camera.fov;
+      probeAspect = camera.aspect;
+      visibilityChecks++;
     }
     const on = seen && camera.position.y > SEA_LEVEL + 0.004;
     const was = uniforms.wReflK.value > 0;
@@ -252,7 +269,7 @@ export function createWater(G, { data, noise, exterior }) {
       return true;
     },
     /** { tier, reflection: on/off, ms (CPU, smoothed), calls } of the reflection pass. */
-    stats() { return { tier: WQ, reflection: uniforms.wReflK.value > 0, reflectionQuality,
+    stats() { return { tier: WQ, reflection: uniforms.wReflK.value > 0, reflectionQuality, visibilityChecks,
       reflectionSize: reflectionQuality === 'off' ? null : [refl.rt.width, refl.rt.height],
       refraction: water.refract, refractionActive: uniforms.wRefrK.value > 0,
       ms: +refl.ms.toFixed(2), calls: uniforms.wReflK.value > 0 ? refl.calls : 0 }; },
@@ -361,6 +378,7 @@ export function createWater(G, { data, noise, exterior }) {
     refl.nearSkinned = mode.detail === 2 ? 42 : 18;
     water.reflectEvery = mode.every;
     water.reflectStill = mode.still;
+    probeAt = -Infinity;
     refl.skipAge = reflSkip = Infinity;
   });
   return water;

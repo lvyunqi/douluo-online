@@ -39,9 +39,14 @@ export const valleyClipLabels = {
 
 export const valleyBoneCount = 65;
 let loading: Promise<GLTF> | undefined;
-export function loadValleyClips() {
+export function loadValleyClips(readBytes?: (url: string) => Promise<ArrayBuffer>) {
   return loading ??= import("three/addons/loaders/GLTFLoader.js")
-    .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(valleyClips))
+    .then(async ({ GLTFLoader }) => {
+      const loader = new GLTFLoader();
+      if (!readBytes) return loader.loadAsync(valleyClips);
+      const url = new URL(valleyClips, location.href);
+      return loader.parseAsync(await readBytes(url.href), new URL(".", url).href);
+    })
     .catch((error: unknown) => {
       loading = undefined;
       throw error;

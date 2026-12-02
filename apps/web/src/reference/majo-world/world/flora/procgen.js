@@ -114,6 +114,8 @@ function card(gb, o, eu, ev, tile, nFn, shFn, leaf, mixFn, segs = 1, droop = 0) 
 
 // ------------------------------------------------------------------ helpers
 function assetBox(G, asset) {
+  const bounds = G.assets?.bounds?.(asset);
+  if (bounds) return bounds;
   try {
     const o = G.assets?.model?.(asset);
     if (!o) return null;
@@ -973,6 +975,7 @@ const ROCKS = {
 /** Procedural model for a species key, or null (fall back to the asset). */
 /** Extra procedural species registered by other flora modules (countryside-species.js): key -> (G, seed) => model. */
 export const EXTRA_RECIPES = {};
+export const hasProcRecipe = (key) => Object.hasOwn(RECIPES, key) || Object.hasOwn(ROCKS, key);
 /** Builders shared with countryside-species.js. */
 export const PROC = { GB, tube, bill, card, model, bush, crossed, broadTree, rotUV, LEAF_LOOK, BLOSSOM_LOOK, DS, lin, sat, sstep };
 export function buildProcModel(G, key, sp) {

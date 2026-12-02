@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { mulberry32 } from "../../reference/majo-world/core/util.js";
 import { CIRCUMFERENCE, CONTINENT_SCALE, RADIUS, chartEast, chartNorth, places, toContinent, toSphere, tileAddress } from "./coordinates.js";
 import { PlanetTerrain, RELIEF_BOUND, atlasRadius, sampleAtlasHeight } from "./terrain.js";
 import { createAtlasClouds } from "./clouds.js";
@@ -11,6 +12,7 @@ import { roads } from "./roads.js";
 
 const el = (id) => document.getElementById(id);
 const root = el("atlas"), canvas = el("planet");
+const stars = el("atlas-stars").getContext("2d");
 const params = new URLSearchParams(location.search);
 const embedded = window.parent !== window && params.get("embedded") === "1";
 const player = embedded ? window.frameElement?.atlasPlayer : null;
@@ -25,7 +27,8 @@ const globeButton = el("globe"), continentButton = el("continent");
 const entry = travelControl("enter-region");
 const harborEntry = travelControl("enter-harbor", "dongyang-harbor");
 const fallsEntry = travelControl("enter-falls", "haotian-falls");
-const travelControls = [entry, harborEntry, fallsEntry];
+const meadowEntry = travelControl("enter-meadow", "meadow");
+const travelControls = [entry, harborEntry, fallsEntry, meadowEntry];
 let traveling = false;
 
 function travelControl(id, destination = "") {
@@ -74,7 +77,7 @@ const clouds = createAtlasClouds();
 clouds.mesh.renderOrder = 3;
 scene.add(clouds.mesh);
 const sea = new T.Mesh(new T.SphereGeometry(1, 192, 96), new T.MeshPhongMaterial({
-  color: "#2c6e93", shininess: 32, specular: "#577f9d",
+  color: "#33788e", shininess: 32, specular: "#578696",
 }));
 scene.add(sea);
 const routes = new Float32Array(roads.reduce((count, { points }) => count + (points.length - 1) * 6, 0));
@@ -96,10 +99,10 @@ for (const { points } of roads) {
 }
 const routeGeometry = new LineSegmentsGeometry().setPositions(routes);
 const routeEdge = new LineSegments2(routeGeometry, new LineMaterial({
-  color: "#57412c", linewidth: 2.7, opacity: 0.64, transparent: true, depthWrite: false, alphaToCoverage: true,
+  color: "#23434a", linewidth: 2.7, opacity: 0.76, transparent: true, depthWrite: false, alphaToCoverage: true,
 }));
 const routeLine = new LineSegments2(routeGeometry, new LineMaterial({
-  color: "#ffe4a0", linewidth: 1.45, opacity: 0.91, transparent: true, depthWrite: false, alphaToCoverage: true,
+  color: "#d8f2f4", linewidth: 1.45, opacity: 0.91, transparent: true, depthWrite: false, alphaToCoverage: true,
 }));
 routeEdge.renderOrder = 1;
 routeLine.renderOrder = 2;
@@ -196,7 +199,10 @@ function select(id, animate = true, initialCenter) {
   viewDirty = true;
   globeButton.setAttribute("aria-pressed", String(id === "globe"));
   continentButton.setAttribute("aria-pressed", String(id === "continent"));
-  for (const place of markers) place.node.toggleAttribute("aria-current", place.id === id);
+  for (const place of markers) {
+    if (place.id === id) place.node.setAttribute("aria-current", "location");
+    else place.node.removeAttribute("aria-current");
+  }
   el("city-name").textContent = marker?.name ?? (id === "globe" ? "斗罗星" : "斗罗大陆");
   el("city-area").textContent = marker?.detail ?? (id === "globe" ? "周长 1,048.576 千米" : "天魂、斗灵、星罗、日月");
   const destination = destinations.get(id);
@@ -204,12 +210,13 @@ function select(id, animate = true, initialCenter) {
     entry.dataset.destination = destination?.id ?? "";
     if (!traveling) travelStatus.textContent = "";
   } else {
-    entry.href = destination ? `./?region=${id}` : "./";
+    entry.href = destination ? `/?account=1&region=${id}` : "/?account=1";
   }
   entry.textContent = destination ? `前往${destination.name}` : "继续旅程";
   entry.hidden = embedded && !destination;
   harborEntry.hidden = id !== "dongyang";
   fallsEntry.hidden = id !== "haotian";
+  meadowEntry.hidden = id !== "shrek";
   viewTo.copy(initialCenter ?? marker?.unit ?? center);
   const close = initialCenter || marker;
   const distance = close ? 1.062 : id === "globe" ? 3.35 : 6.7;
@@ -236,6 +243,7 @@ function resize() {
   pixelRatio = nextRatio;
   viewDirty = true;
   renderer.setDrawingBufferSize(width, height, pixelRatio);
+  paintStars();
   if (presenter) {
     canvas.width = renderCanvas.width;
     canvas.height = renderCanvas.height;
@@ -249,6 +257,33 @@ function resize() {
   camera.updateProjectionMatrix();
   if (playing) requestDraw();
   else draw(performance.now());
+}
+
+function paintStars() {
+  if (!stars) return;
+  stars.canvas.width = renderCanvas.width;
+  stars.canvas.height = renderCanvas.height;
+  stars.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  const random = mulberry32(140421);
+  const count = Math.min(500, Math.round(Math.sqrt(width * height) * 0.26));
+  for (let index = 0; index < count; index++) {
+    const x = random() * width, y = random() * height;
+    const strength = random();
+    const hue = random();
+    const color = hue < 0.2 ? "#ddedff" : hue < 0.3 ? "#fff0dc" : "#f5f9ff";
+    const radius = 0.45 + strength ** 3 * 0.95;
+    stars.fillStyle = color;
+    if (strength > 0.95) {
+      stars.globalAlpha = 0.12;
+      stars.beginPath();
+      stars.arc(x, y, radius * 2, 0, Math.PI * 2);
+      stars.fill();
+    }
+    stars.globalAlpha = 0.22 + strength ** 2 * 0.61;
+    stars.beginPath();
+    stars.arc(x, y, radius, 0, Math.PI * 2);
+    stars.fill();
+  }
 }
 
 function draw(now) {

@@ -1,47 +1,52 @@
 import { decodeVideoSettings, encodeVideoSettings, videoSettingsCount } from "./video-settings.js";
+import { accountRequest } from "./account-api.js";
 
-const storeKey = "douluo.east-gate.guest.v1";
 const VIDEO_SETTINGS = 12;
+const FLIGHT = 13;
+const ACCOUNT_ADMISSION = 14;
+const COMBAT = 17;
 
-// Keep the private reconnect key off URLs, labels and diagnostics.
-let transient;
-function guestKey() {
-  let key;
-  try {
-    key = localStorage.getItem(storeKey);
-  } catch {
-    /* storage can be disabled */
-  }
-  if (!/^[0-9a-f]{64}$/.test(key ?? "")) {
-    key = transient ??= Array.from(
-      crypto.getRandomValues(new Uint8Array(32)),
-      (n) => n.toString(16).padStart(2, "0"),
-    ).join("");
-    try {
-      localStorage.setItem(storeKey, key);
-    } catch {
-      /* keep identity for this page */
-    }
-  }
-  return Uint8Array.from(key.match(/../g), (byte) => parseInt(byte, 16));
+function combatPacket(view) {
+  const type = view.getUint8(1);
+  if (type === 0 && view.byteLength === 2) return { type: "leave" };
+  if (type === 2 && view.byteLength === 12) return {
+    type: "config", x: view.getInt32(2, true), z: view.getInt32(6, true),
+    radius: view.getUint16(10, true) / 100,
+  };
+  if (type === 3 && view.byteLength === 5)
+    return { type: "reply", request: view.getUint16(2, true), status: view.getUint8(4) };
+  if (type !== 1 || view.byteLength !== 35) return;
+  return {
+    type: "state", hp: view.getUint32(2, true), sp: view.getUint32(6, true),
+    beastHP: view.getUint32(10, true), maxHP: view.getUint32(14, true), maxSP: view.getUint32(18, true),
+    beastMaxHP: view.getUint32(22, true), warning: view.getUint8(26) * 100, respawn: view.getUint8(27) * 100,
+    cooldowns: [view.getUint8(28) * 100, view.getUint8(29) * 100],
+    down: view.getUint8(30) * 100, cast: view.getUint8(31) * 100, slot: view.getUint8(32),
+    hit: view.getUint16(33, true),
+  };
 }
 
 export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
-  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video) {
+  constructor(onFrame, onStatus, arrival, onTerrain, onJump, video, initialTicket, onAuthenticationRequired, onCombat) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
     this.arrival = arrival;
     this.onTerrain = onTerrain;
     this.onJump = onJump;
     this.video = video;
+    this.onCombat = onCombat;
+    this.initialTicket = initialTicket;
+    this.onAuthenticationRequired = onAuthenticationRequired;
     this.backoff = 500;
     addEventListener("pagehide", () => {
       this.suspended = true;
       clearTimeout(this.retry);
-      this.socket?.close();
+      this.ticketRequest?.abort();
+      this.ticketRequest = undefined;
+      this.expire?.();
     });
     addEventListener("pageshow", () => {
       if (this.suspended) {
@@ -52,13 +57,49 @@ export class Guests {
     this.open();
   }
   open() {
+    if (this.suspended || this.authenticationRequired || this.socket || this.ticketRequest) return;
+    clearTimeout(this.retry);
     this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
+    const request = this.ticketRequest = new AbortController();
+    const deadline = setTimeout(() => request.abort(), 8000);
+    const ticket = this.initialTicket;
+    this.initialTicket = undefined;
+    const admission = ticket ? Promise.resolve({ secret: ticket })
+      : accountRequest("characters/play-ticket", {}, request.signal);
+    admission.then(({ secret }) => {
+      if (request !== this.ticketRequest || this.suspended) return;
+      if (!/^[0-9a-f]{64}$/.test(secret ?? "")) throw new Error("入场凭据无效");
+      this.#openSocket(Uint8Array.from(secret.match(/../g), (byte) => parseInt(byte, 16)));
+    }).catch((error) => {
+      if (request !== this.ticketRequest || this.suspended) return;
+      if (error.status === 401 || error.status === 409) {
+        this.authenticationRequired = true;
+        this.onAuthenticationRequired((secret) => {
+          this.initialTicket = secret;
+          this.authenticationRequired = false;
+          this.open();
+        });
+        return;
+      }
+      this.onStatus("正在重新获取入场凭据");
+      this.#retry();
+    }).finally(() => {
+      clearTimeout(deadline);
+      if (request === this.ticketRequest) this.ticketRequest = undefined;
+    });
+  }
+  #retry() {
+    if (!this.suspended && !this.authenticationRequired)
+      this.retry = setTimeout(() => this.open(), this.backoff * (0.8 + Math.random() * 0.4));
+    this.backoff = Math.min(5000, this.backoff * 1.7);
+  }
+  #openSocket(ticket) {
     const host =
       location.hostname === "douluo.mryunqi.com"
         ? "dapi.mryunqi.com"
         : location.host;
     const socket = new WebSocket(
-      import.meta.env.MODE === "android"
+      import.meta.env?.MODE === "android"
         ? "wss://dapi.mryunqi.com/alpha/play"
         : (location.protocol === "https:" ? "wss://" : "ws://") + host + "/alpha/play",
     );
@@ -67,16 +108,24 @@ export class Guests {
     this.ready = false;
     this.canTravel = false;
     this.canJump = false;
+    this.canFly = false;
     this.videoSupported = false;
+    this.combatSupported = false;
+    this.combatSequence = 0;
     this.probeAt = -Infinity;
+    this.probePending = false;
     this.rtt = 0;
     socket.binaryType = "arraybuffer";
-    const deadline = setTimeout(() => socket.close(), 9000);
+    const expire = this.expire = () => {
+      socket.close();
+      disconnected();
+    };
+    const deadline = setTimeout(expire, 9000);
     let reason = "连接中断，正在重连";
     socket.onopen = () => {
       const data = new Uint8Array(this.arrival === undefined ? 33 : 34);
-      data[0] = 7;
-      data.set(guestKey(), 1);
+      data[0] = ACCOUNT_ADMISSION;
+      data.set(ticket, 1);
       if (this.arrival !== undefined) data[33] = this.arrival;
       socket.send(data);
     };
@@ -85,6 +134,22 @@ export class Guests {
       if (!(data instanceof ArrayBuffer) || !data.byteLength) return;
       const view = new DataView(data);
       const type = view.getUint8(0);
+      if (type === COMBAT && view.byteLength >= 2) {
+        if (!this.onCombat) return;
+        if (view.byteLength === 2 && view.getUint8(1) === 4) {
+          this.combatSupported = true;
+          socket.send(Uint8Array.of(COMBAT, 2));
+        } else {
+          const packet = combatPacket(view);
+          if (packet) this.onCombat(packet);
+        }
+        return;
+      }
+      if (type === FLIGHT && view.byteLength === 2) {
+        this.canFly = view.getUint8(1) === 1;
+        if (this.canFly) socket.send(Uint8Array.of(FLIGHT));
+        return;
+      }
       if (type === VIDEO_SETTINGS) {
         if (view.byteLength === 1 + videoSettingsCount) {
           const preferences = decodeVideoSettings(new Uint8Array(data, 1));
@@ -120,14 +185,29 @@ export class Guests {
         }
         return;
       }
-      if (type === 8 && this.id && view.byteLength >= 7 && (view.byteLength - 7) % 12 === 0) {
+      if ((type === 8 || type === FLIGHT) && this.id && view.byteLength >= 7) {
+        const start = type === FLIGHT ? 8 : 7;
+        if (view.byteLength < start) return;
+        const end = type === FLIGHT ? start + 12 * view.getUint8(7) : view.byteLength;
+        if (end > view.byteLength || (end - start) % 12 || (view.byteLength - end) % 21) return;
         const players = [];
-        for (let at = 7; at < view.byteLength; at += 12)
+        for (let at = start; at < end; at += 12)
           players.push({
             id: view.getUint32(at, true),
             x: view.getInt32(at + 4, true),
             z: view.getInt32(at + 8, true),
           });
+        let index = 0;
+        // Both tables use the room's ascending player ID order.
+        for (let at = end; at < view.byteLength; at += 21) {
+          const id = view.getUint32(at, true);
+          while (index < players.length && players[index].id < id) index++;
+          const p = players[index];
+          if (p?.id === id) p.flight = { mode: view.getUint8(at + 4), y: view.getInt32(at + 5, true),
+            heading: view.getInt16(at + 9, true), course: view.getInt16(at + 11, true),
+            bank: view.getInt16(at + 13, true), speed: view.getInt16(at + 15, true),
+            vy: view.getInt16(at + 17, true), gust: view.getUint16(at + 19, true) };
+        }
         this.onFrame(players, this.id, !this.ready, view.getUint32(1, true),
           view.getUint16(5, true), performance.now());
         this.arrival = undefined;
@@ -142,13 +222,16 @@ export class Guests {
         type === 3 &&
         view.byteLength === 3 &&
         view.getUint16(1, true) === this.probeId
-      )
+      ) {
+        this.probePending = false;
         this.rtt = Math.round(performance.now() - this.probeAt);
-      if (type === 4 && view.byteLength === 2)
-        reason =
-          view.getUint8(1) === 2
-            ? "此角色已在另一个页面，关闭后将自动进入"
-            : "角色存档暂不可用，正在重连";
+      }
+      if (type === 4 && view.byteLength === 2) {
+        const error = view.getUint8(1);
+        reason = error === 2 ? "此角色已在另一个页面，关闭后将自动进入"
+          : error === 4 ? "正在重新获取入场凭据"
+          : "角色存档暂不可用，正在重连";
+      }
       if (type === 6 && view.byteLength === 15) this.onTerrain({
         id: view.getUint32(1, true),
         x: view.getInt32(5, true) / 100,
@@ -156,9 +239,10 @@ export class Guests {
         ttl: view.getUint16(13, true) / 1000,
       });
     };
-    socket.onclose = () => {
+    const disconnected = () => {
       clearTimeout(deadline);
       if (socket !== this.socket) return;
+      this.socket = undefined;
       this.ready = false;
       clearTimeout(this.videoRequest?.deadline);
       clearTimeout(this.videoRetry);
@@ -166,12 +250,12 @@ export class Guests {
       if (this.pendingVideo) this.video?.status("设置将在重连后保存");
       this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
       this.onTerrain(null);
+      this.onCombat?.({ type: "leave" });
       this.onFrame([], this.id, true);
       this.onStatus(reason);
-      if (!this.suspended)
-        this.retry = setTimeout(() => this.open(), this.backoff);
-      this.backoff = Math.min(5000, this.backoff * 1.7);
+      this.#retry();
     };
+    socket.onclose = disconnected;
   }
   saveVideoSettings(preferences) {
     this.pendingVideo = encodeVideoSettings(preferences);
@@ -231,7 +315,7 @@ export class Guests {
       const deadline = setTimeout(() => {
         this.#takeTravelRequest().reject(new Error("传送确认超时，正在同步位置。"));
         // A lost confirmation leaves the movement queue's base unknown until admission.
-        socket.close();
+      this.expire();
       }, 12_000);
       this.travelRequest = { id, resolve, reject, deadline };
       socket.send(Uint8Array.of(9, id, id >> 8, route));
@@ -240,6 +324,13 @@ export class Guests {
   testTerrain() {
     if (!this.ready || this.socket.readyState !== WebSocket.OPEN) return false;
     this.socket.send(Uint8Array.of(6));
+    return true;
+  }
+  cast(slot) {
+    if (!this.ready || !this.combatSupported || this.travelRequest || this.socket.readyState !== WebSocket.OPEN ||
+        this.socket.bufferedAmount > 2048) return false;
+    const seq = this.combatSequence = (this.combatSequence + 1) & 65535;
+    this.socket.send(Uint8Array.of(COMBAT, 3, seq, seq >> 8, slot));
     return true;
   }
   jump() {
@@ -258,11 +349,24 @@ export class Guests {
     this.socket.send(Uint8Array.of(8, seq, seq >> 8, dx, dz));
     return true;
   };
+  flightCommand = (seq, turn, throttle, rise, flags, yaw) => {
+    if (!this.ready || !this.canFly || this.travelRequest || this.socket.readyState !== WebSocket.OPEN ||
+      this.socket.bufferedAmount > 2048) return false;
+    this.socket.send(Uint8Array.of(FLIGHT, seq, seq >> 8, turn, throttle, rise, flags, yaw, yaw >> 8));
+    return true;
+  };
   ping() {
     const now = performance.now();
-    if (!this.ready || this.socket.readyState !== WebSocket.OPEN || now - this.probeAt < 2000) return;
+    if (!this.ready || this.socket.readyState !== WebSocket.OPEN) return;
+    const elapsed = now - this.probeAt;
+    if (this.probePending) {
+      if (elapsed >= 8000 && document.visibilityState === "visible") this.expire();
+      return;
+    }
+    if (elapsed < 2000) return;
     this.probeId = ((this.probeId ?? 0) + 1) & 65535;
     this.probeAt = now;
+    this.probePending = true;
     this.socket.send(Uint8Array.of(3, this.probeId, this.probeId >> 8));
   }
 }

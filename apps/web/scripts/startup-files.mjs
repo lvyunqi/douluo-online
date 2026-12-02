@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
+import { isStartupMajoAsset } from "../src/world/majo-asset-policy.js";
 
 const mapManifest = JSON.parse(readFileSync(
   new URL("../src/reference/majo-world/manifest.json", import.meta.url), "utf8",
 ));
-const mapFiles = [...new Set(Object.values(mapManifest)
-  .filter(({ type }) => type === "model" || type === "texture")
-  .map(({ file }) => `majo-world/${file}`))];
+const bounds = JSON.parse(readFileSync(new URL("../src/world/majo-asset-bounds.json", import.meta.url), "utf8"));
+const mapFiles = [...new Set(Object.entries(mapManifest)
+  .filter(([id, { type }]) => isStartupMajoAsset(id, type, bounds))
+  .map(([, { file }]) => `majo-world/${file}`))];
+
+// The game can enter with the original set while the Elaina animation downloads.
+const optionalMotion = /^assets\/(?:majo-elaina-actions-[^/]+\.glb|elaina-retarget-[^/]+\.js)$/;
 
 export function startupFiles() {
   return {
@@ -19,13 +24,17 @@ export function startupFiles() {
         let worker;
         if (bundle) {
           const walk = (name) => {
-            if (files.has(base + name)) return;
-            files.add(base + name);
+            if (files.has(base + name) || optionalMotion.test(name)) return;
             const output = bundle[name];
+            // Flight downloads on the first takeoff request.
+            if (output.type === "chunk" && output.facadeModuleId?.replaceAll("\\", "/").endsWith("/src/world/flight-space.js")) return;
+            files.add(base + name);
             if (output.type !== "chunk") return;
             for (const child of [...output.imports, ...output.dynamicImports]) walk(child);
             for (const file of output.viteMetadata.importedCss) files.add(base + file);
-            for (const file of output.viteMetadata.importedAssets) files.add(base + file);
+            for (const file of output.viteMetadata.importedAssets) {
+              if (!optionalMotion.test(file)) files.add(base + file);
+            }
           };
           walk(chunk.fileName);
           for (const filename of Object.keys(bundle)) {

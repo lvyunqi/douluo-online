@@ -1,7 +1,9 @@
+import { downloadAsset } from "./asset-download.js";
+
 const CELL = 1600;
 const RADIUS = 32;
-const MIN_X = -16537500, MAX_X = 18112500;
-const MIN_Z = -16605000, MAX_Z = 29295000;
+export const WORLD_X = [-16_537_500, 18_112_500], WORLD_Z = [-16_605_000, 29_295_000];
+const [MIN_X, MAX_X] = WORLD_X, [MIN_Z, MAX_Z] = WORLD_Z;
 // Offset fits the maximum cell index of either axis and avoids string keys.
 const key = (x, z) => x * 65536 + z;
 const cell = (value) => Math.floor(value / CELL);
@@ -66,10 +68,6 @@ export async function loadGuestNavigation() {
   const buffers = await Promise.all([
     new URL("../../../../crates/east-gate/map/majo-walls.bin", import.meta.url),
     new URL("../../../../crates/east-gate/map/district-walls.bin", import.meta.url),
-  ].map(async (url) => {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Navigation walls could not be loaded");
-    return response.arrayBuffer();
-  }));
+  ].map((url) => downloadAsset(url)));
   return new GuestNavigation(buffers);
 }

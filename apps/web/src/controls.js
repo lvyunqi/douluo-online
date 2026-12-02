@@ -1,5 +1,6 @@
 import { createTouchTrail } from "./world/touch-trail.js";
 import { bindTouchActions } from "./touch-actions.js";
+import { BOOST, LAND, TAKEOFF, wrap } from "./world/flight-motion.js";
 
 export const clampCameraPitch = (pitch) => Math.max(-Math.PI / 2, Math.min(1.32, pitch));
 export const clampCameraDistance = (distance) => Math.max(3.8, Math.min(16, distance));
@@ -12,13 +13,21 @@ export class Controls {
   stickY = 0;
   keys = new Set();
   jumpDeadline;
-  constructor(canvas, stick, actionWheel, canPlay) {
+  flightMode = 0;
+  flightRise = 0;
+  flightBoost = false;
+  flightRequest = false;
+  orbiting = false;
+  constructor(canvas, stick, actionWheel, canPlay, soulRings = () => {}) {
     const trail = createTouchTrail(stick.querySelector("#touch-trail"));
     const orbitPointers = new Map();
     let pressTimer;
     const resetStick = () => {
       this.stickX = this.stickY = 0;
       this.stickId = null;
+      this.flightBoost = false;
+      this.boostSince = undefined;
+      stick.classList.remove("flight-boost");
       stick.classList.remove("active");
       trail.clear();
     };
@@ -28,11 +37,17 @@ export class Controls {
       actionWheel.classList.add("is-pressed");
       pressTimer = setTimeout(() => actionWheel.classList.remove("is-pressed"), 150);
     };
-    const cancelActionGesture = bindTouchActions(actionWheel, canPlay, tapJump);
+    const cancelActionGesture = bindTouchActions(actionWheel, canPlay, tapJump, {
+      toggle: () => { this.flightRequest = true; },
+      rise: (value) => { this.flightRise = value; },
+    }, soulRings);
     const reset = this.reset = () => {
       resetStick();
       orbitPointers.clear();
+      this.orbiting = false;
       this.keys.clear();
+      this.flightRequest = false;
+      this.flightRise = 0;
       this.jumpDeadline = undefined;
       clearTimeout(pressTimer);
       actionWheel.classList.remove("is-pressed");
@@ -40,10 +55,20 @@ export class Controls {
     };
     const movement = /^(Key[WASDZ]|Arrow(Up|Down|Left|Right))$/;
     addEventListener("keydown", (e) => {
-      if (!canPlay()) return;
-      if (e.code === "Space") {
+      if (!canPlay() || e.altKey || e.ctrlKey || e.metaKey ||
+        e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable],button,a")) return;
+      if (e.code === "KeyG") {
         e.preventDefault();
-        if (!e.repeat) tapJump();
+        if (!e.repeat) soulRings();
+      } else if (e.code === "KeyF") {
+        e.preventDefault();
+        if (!e.repeat) this.flightRequest = true;
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        this.keys.add(e.code);
+        if (!this.flightMode && !e.repeat) tapJump();
+      } else if (e.code === "KeyC" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+        this.keys.add(e.code);
       } else if (movement.test(e.code)) {
         e.preventDefault();
         this.keys.add(e.code);
@@ -65,7 +90,7 @@ export class Controls {
         : [x, y];
     }
     canvas.onpointerdown = (e) => {
-      if (!canPlay()) return;
+      if (!canPlay() || e.button !== 0) return;
       const [x, y] = point(e);
       const touch = e.pointerType === "touch";
       if (e.pointerType !== "mouse" && x < canvas.clientWidth * 0.42) {
@@ -79,6 +104,7 @@ export class Controls {
         const first = orbitPointers.values().next().value;
         if (first && (orbitPointers.size === 2 || !touch || !first.touch)) return;
         orbitPointers.set(e.pointerId, { x, y, touch });
+        this.orbiting = true;
       }
       canvas.setPointerCapture(e.pointerId);
     };
@@ -113,6 +139,7 @@ export class Controls {
     const endPointer = (e) => {
       if (e.pointerId === this.stickId) resetStick();
       orbitPointers.delete(e.pointerId);
+      this.orbiting = orbitPointers.size > 0;
     };
     canvas.onpointerup = endPointer;
     canvas.onpointercancel = endPointer;
@@ -129,10 +156,32 @@ export class Controls {
     this.jumpDeadline ??= now + 160;
     if (now > this.jumpDeadline || start()) this.jumpDeadline = undefined;
   }
+  sampleFlight(out, now, mode, heading) {
+    const forward = this.axis("KeyW", "ArrowUp") - this.axis("KeyS", "ArrowDown");
+    const side = this.axis("KeyD", "ArrowRight") - this.axis("KeyA", "ArrowLeft");
+    const throttle = forward || flightAxis(-this.stickY);
+    const turn = side || flightAxis(this.stickX);
+    const push = -this.stickY;
+    if (mode === 1 && this.stickId != null && push >= .85) {
+      this.boostSince ??= now;
+      if (now - this.boostSince >= 180) this.flightBoost = true;
+    } else {
+      this.boostSince = undefined;
+      if (mode !== 1 || push < .70) this.flightBoost = false;
+    }
+    out.turn = Math.round(turn * 127);
+    out.throttle = Math.round(throttle * 127);
+    out.rise = Math.round((mode ? this.flightRise || (Number(this.keys.has("Space")) - Number(this.keys.has("KeyC"))) : 0) * 127);
+    out.yaw = Math.round(wrap(heading) * 10000);
+    out.flags = (this.flightRequest ? (mode ? LAND : TAKEOFF) : 0) |
+      (throttle > 0 && (this.flightBoost || this.axis("ShiftLeft", "ShiftRight")) ? BOOST : 0);
+  }
+  axis(a, b) {
+    return Number(this.keys.has(a) || this.keys.has(b));
+  }
   sample(out, movementPace) {
-    const down = (a, b) => Number(this.keys.has(a) || this.keys.has(b));
-    const keyX = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
-    const keyZ = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp");
+    const keyX = this.axis("KeyD", "ArrowRight") - this.axis("KeyA", "ArrowLeft");
+    const keyZ = this.axis("KeyS", "ArrowDown") - this.axis("KeyW", "ArrowUp");
     const keyboard = keyX !== 0 || keyZ !== 0;
     const x = keyboard ? keyX : this.stickX, z = keyboard ? keyZ : this.stickY;
     const mag = Math.hypot(x, z);
@@ -144,3 +193,5 @@ export class Controls {
     out.z = (-x * s + z * c) * speed;
   }
 }
+
+const flightAxis = (value) => Math.sign(value) * Math.max(0, (Math.abs(value) - .08) / .92);

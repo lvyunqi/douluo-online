@@ -6,12 +6,16 @@ import {
   prepareAvatarPaint,
 } from "../../../demo/apps/asset-lab/src/avatar";
 import { defaults } from "../../../demo/apps/asset-lab/src/contracts";
+import { elainaMotion } from "../../../demo/apps/asset-lab/src/elaina-assets";
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
+import { downloadAsset } from "./world/asset-download.js";
 
-export function prepareAvatar() {
+export function prepareAvatar(onRetry) {
+  const valley = loadValleyClips((url) => downloadAsset(url, onRetry));
+  void valley.then((asset) => elainaMotion.load(asset, downloadAsset)).catch(() => {});
   return Promise.all([
-    prepareFace(), prepareAvatarPaint(assetScope), loadValleyClips(),
+    prepareFace(), prepareAvatarPaint(assetScope), valley,
     import("../../../demo/apps/web/src/avatar/valley-rig"),
   ]);
 }
@@ -31,7 +35,7 @@ const looks = [
   ["ginkgo", "braid"],
 ];
 
-export function traveler(id, { labelLayer } = {}) {
+export function traveler(id, { labelLayer, peer = false } = {}) {
   const scope = new ResourceScope();
   const body = new Group();
   const fittedAvatar = new Group();
@@ -39,24 +43,37 @@ export function traveler(id, { labelLayer } = {}) {
   fittedAvatar.scale.setScalar(avatarScale);
   body.add(fittedAvatar);
 
-  const settings = defaults(valleyAvatar.controls);
-  [settings.outfit, settings.hair] = looks[id % looks.length];
-  settings.face = "cel";
-  settings.clip = "Idle";
-  settings.expression = "auto";
-  settings.gaussian = true;
-
-  const specimen = valleyAvatar.mount(
-    { scene: fittedAvatar, scope, assetScope, redraw() {} },
-    0,
-    0,
-  );
-  specimen.apply(settings);
-  const ready = specimen.select();
   const gait = new ValleyLocomotion();
-  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
+  const airStance = { phase: .66, blend: 0, recovery: 0, moving: 0, lead: id % 2 };
+  let wasFlying = false;
+  const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, flying: false, locomotionPose: gait.pose };
+  let specimen, ready;
+  function loadModel() {
+    if (!specimen) {
+      const settings = defaults(valleyAvatar.controls);
+      [settings.outfit, settings.hair] = looks[id % looks.length];
+      settings.face = "cel";
+      settings.clip = "Idle";
+      settings.expression = "auto";
+      settings.gaussian = true;
+      settings.motionSet = "elaina";
+      specimen = valleyAvatar.mount(
+        { scene: fittedAvatar, scope, assetScope, clothProfile: peer ? "peer" : "player", redraw() {} }, 0, 0,
+      );
+      specimen.apply(settings);
+      specimen.sample(sample);
+      ready = specimen.select();
+    }
+    return ready;
+  }
 
-  const pose = (dt, distance, reset = false, strength, groundAt, jumpDt) => {
+  const advancePose = (dt, distance, reset = false, strength, groundAt, jumpDt) => {
+    reset ||= wasFlying;
+    wasFlying = false;
+    sample.flying = false;
+    shadow.visible = true;
+    fittedAvatar.rotation.x *= Math.exp(-dt * 10);
+    fittedAvatar.rotation.z *= Math.exp(-dt * 10);
     const motion = gait.update(dt, distance, strength, reset, jumpDt);
     motion.rootX = body.position.x;
     motion.rootY = body.position.y;
@@ -64,13 +81,46 @@ export function traveler(id, { labelLayer } = {}) {
     motion.yaw = body.rotation.y;
     motion.scale = avatarScale;
     motion.groundAt = groundAt;
-    sample.dt = dt;
+    sample.dt += dt;
     sample.seconds += dt;
     sample.reset ||= reset;
+  };
+  const drawPose = () => {
+    loadModel();
+    gait.pose.reset = sample.reset;
     specimen.sample(sample);
     sample.reset = false;
+    sample.dt = 0;
   };
-  pose(0, 0);
+  const pose = (dt, distance, reset, strength, groundAt, jumpDt) => {
+    advancePose(dt, distance, reset, strength, groundAt, jumpDt);
+    drawPose();
+  };
+  function flightPose(dt, flight, immediate = false) {
+    const entering = !wasFlying;
+    wasFlying = true;
+    sample.flying = true;
+    shadow.visible = false;
+    const motion = gait.update(0, 0, 0, entering);
+    const balance = -Math.expm1(-dt * 8);
+    const drive = Math.min(1, flight.speed / 26);
+    const targetPitch = Math.max(-.26, Math.min(.35, drive * .24 - flight.vy * .018));
+    fittedAvatar.rotation.x += (targetPitch - fittedAvatar.rotation.x) * balance;
+    fittedAvatar.rotation.z += (flight.bank * .64 - fittedAvatar.rotation.z) * balance;
+    airStance.blend += ((flight.mode === 2 ? .25 : .6 + .4 * drive) - airStance.blend) * balance;
+    airStance.moving += ((.22 + .55 * drive) - airStance.moving) * balance;
+    motion.jump = airStance;
+    motion.rootX = body.position.x;
+    motion.rootY = body.position.y;
+    motion.rootZ = body.position.z;
+    motion.yaw = body.rotation.y;
+    motion.scale = avatarScale;
+    motion.groundAt = undefined;
+    sample.reset ||= entering;
+    sample.dt += dt;
+    sample.seconds += dt;
+    if (immediate) drawPose();
+  }
 
   const shadow = new Mesh(shadowShape, shadowInk);
   shadow.position.y = 0.01;
@@ -86,19 +136,24 @@ export function traveler(id, { labelLayer } = {}) {
   return {
     body,
     name,
-    ready,
+    get ready() { return loadModel(); },
+    get hasModel() { return !!specimen; },
     pose,
+    flightPose,
+    advancePose,
+    drawPose,
     get canJump() { return gait.canJump; },
     get lift() { return gait.pose.lift; },
     movementPace: (strength) => gait.movementPace(strength),
     startJump: (age) => gait.startJump(age),
     locomotion() {
-      const { clip, footPlacement } = specimen.inspect();
-      return { clip, mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
+      const { clip, clipTime, footPlacement, motionSet: activeMotionSet, motionStatus } = specimen?.inspect() ?? {};
+      return { clip, clipTime, motionSet: activeMotionSet, motionStatus,
+        mode: gait.pose.mode, speed: gait.pose.speed, phase: gait.pose.phase,
         distance: gait.distance,
         jump: gait.pose.jump && { ...gait.pose.jump, lift: gait.pose.lift }, jumps: gait.jumps, footPlacement };
     },
-    inspect: specimen.inspect,
+    inspect: () => specimen?.inspect(),
     dispose() {
       name.remove();
       scope.dispose();

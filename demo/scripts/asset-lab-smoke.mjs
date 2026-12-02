@@ -37,7 +37,10 @@ try {
   assert.equal(initial.state.version, 1);
   assert.equal(initial.state.view, "gallery");
   assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some((entry) => /\.glb$/.test(entry.name))), false);
-  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some((entry) => /\/avatar-(ginkgo|hanfu|academy)[^/]*\.png/.test(entry.name))), false);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some((entry) => {
+    const url = new URL(entry.name);
+    return /\/avatar-(ginkgo|hanfu|academy)[^/]*\.png$/.test(url.pathname) && !url.searchParams.has("import");
+  })), false);
   assert.ok(initial.state.gallery.triangles > 100);
   assert.equal(new Set(initial.catalog.map(({ id }) => id)).size, initial.catalog.length);
   for (const id of ["avatar-modular", "hero-female", "hero-male", "hero-rig", "sprite-flame", "sprite-atlas", "tree-oak", "terrain-waterfall", "fx-gaussian", "physics-jump"])
@@ -180,6 +183,54 @@ try {
   assert.ok(hanfu.triangles > 0 && hanfu.triangles < 18000);
   await shot(page, "asset-lab-avatar-hanfu-default");
   assert.deepEqual(await clipChoices(page), valleyChoices);
+  const motionSet = page.getByLabel("动作来源", { exact: true });
+  const elainaClip = page.getByLabel("伊蕾娜动作", { exact: true });
+  assert.equal(await motionSet.inputValue(), "valley");
+  assert.equal(await elainaClip.isVisible(), false);
+  const originalCapture = await page.evaluate(() => {
+    assetLab.seek(0.32);
+    return assetLab.capture();
+  });
+  await motionSet.selectOption("elaina");
+  await page.waitForFunction(() => assetLab.inspect("avatar-valley").metrics.motionSet === "elaina");
+  assert.equal(await elainaClip.isVisible(), true);
+  assert.equal(await page.getByLabel("原版动作", { exact: true }).isVisible(), false);
+  const elainaPreview = await page.evaluate((originalCapture) => {
+    const id = "avatar-valley";
+    const { metrics } = assetLab.inspect(id);
+    assetLab.seek(0.32);
+    const capturesDifferentPose = assetLab.capture() !== originalCapture;
+    const clips = {};
+    for (const name of ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop",
+      "Jump_Start", "Jump_Loop", "Jump_Land", "Cast_Fire"]) {
+      assetLab.configure(id, { elainaClip: name });
+      assetLab.seek(0.22);
+      const first = assetLab.capture();
+      assetLab.seek(0.48);
+      const current = assetLab.inspect(id).metrics;
+      const moving = first !== assetLab.capture();
+      assetLab.seek(0.22);
+      clips[name] = current.clip === name && current.duration > 0 && Number.isFinite(current.groundOffset)
+        && moving && first === assetLab.capture();
+    }
+    return { metrics, capturesDifferentPose, clips };
+  }, originalCapture);
+  assert.equal(elainaPreview.metrics.bones, 65);
+  assert.equal(elainaPreview.metrics.clips, 33);
+  assert.equal(elainaPreview.metrics.elainaClips, 8);
+  assert.equal(elainaPreview.capturesDifferentPose, true);
+  for (const [name, works] of Object.entries(elainaPreview.clips)) assert.equal(works, true, name);
+  await motionSet.selectOption("valley");
+  const restored = await page.evaluate((originalCapture) => {
+    const id = "avatar-valley";
+    assetLab.seek(0.32);
+    return { ...assetLab.inspect(id).metrics, sameFrame: assetLab.capture() === originalCapture };
+  }, originalCapture);
+  assert.equal(restored.sameFrame, true);
+  assert.equal(restored.motionSet, "valley");
+  assert.equal(restored.clip, "Idle");
+  assert.equal(restored.appearance, hanfu.appearance);
+  assert.equal(restored.assemblies, hanfu.assemblies);
   assert.deepEqual(await page.getByLabel("原版动作").selectOption({ label: "奔跑" }), ["Run"]);
   await page.getByLabel("服装", { exact: true }).selectOption("forest");
   await page.getByLabel("发型", { exact: true }).selectOption("pony");
@@ -285,15 +336,22 @@ try {
         return assetLab.inspect(id).metrics;
       });
     }
+    const walkRunStart = sample("walkRun", "flat", 2);
+    assetLab.step(36);
+    const walkRunMiddle = assetLab.inspect(id).metrics;
+    assetLab.step(48);
+    const walkRunEnd = assetLab.inspect(id).metrics;
     const samples = {
       walk: sample("walk", "flat", 36),
-      beforeJumpLanding: sample("run", "flat", 34),
+      walkRunStart,
+      walkRunMiddle,
+      walkRunEnd,
+      runOnly: sample("run", "flat", 34),
       runJump: sample("runJump", "flat", 102),
       descent: sample("runJump", "flat", 118),
       compressed: sample("runJump", "flat", 133),
       walkTakeoff: sample("walkJump", "flat", 40),
-      walkRun: sample("walkJump", "flat", 80),
-      briskRun: sample("briskJump", "flat", 86),
+      walkAfterJump: sample("walkJump", "flat", 80),
       chainFirst: sample("chainJump", "flat", 34),
       chainSecond: sample("chainJump", "flat", 80),
       beforeSlowDown: sample("slowDown", "flat", 66),
@@ -309,39 +367,36 @@ try {
       pivot.push(assetLab.inspect(id).metrics.footPlacement);
     }
     const walkCycle = cycle("walk", 25, 37).map(({ footPlacement }) => footPlacement);
-    const briskCycle = cycle("brisk", 24, 65, 1);
-    const runCycle = cycle("run", 75, 21);
-    return { ...samples, pivot, walkCycle, briskCycle, runCycle };
+    const runCycle = cycle("run", 75, 42, 1);
+    return { ...samples, pivot, walkCycle, runCycle };
   }, gaitId);
   assert.equal(gait.walk.gaitMode, "walk");
   assert.ok(gait.walk.gaitSpeed > 1);
   assert.ok(gait.walk.footPlacement.arms.every(({ abduction }) => abduction < 10));
-  assert.ok(gait.briskCycle.every(({ gaitMode, gaitSpeed, jumps, footPlacement }) =>
-    gaitMode === "brisk" && gaitSpeed <= 1.66 && jumps === 0 && footPlacement.feet.some(({ planted }) => planted)));
   for (const side of [0, 1]) {
-    for (let frame = 1; frame < gait.briskCycle.length; frame++) {
-      const knee = gait.briskCycle[frame].footPlacement.feet[side].kneeBend;
-      const previous = gait.briskCycle[frame - 1].footPlacement.feet[side].kneeBend;
-      assert.ok(Math.abs(knee - previous) < 22, `Brisk knee snapped on frame ${frame}, side ${side}.`);
+    for (let frame = 1; frame < gait.runCycle.length; frame++) {
+      const knee = gait.runCycle[frame].footPlacement.feet[side].kneeBend;
+      const previous = gait.runCycle[frame - 1].footPlacement.feet[side].kneeBend;
+      assert.ok(Math.abs(knee - previous) < 40, `Run knee snapped on frame ${frame}, side ${side}.`);
     }
-    assert.ok(gait.briskCycle.some(({ footPlacement: { feet, arms } }) => {
+    assert.ok(gait.runCycle.some(({ footPlacement: { feet, arms } }) => {
       const other = 1 - side;
-      return arms[side].raise > 18 && arms[other].raise < 0 &&
+      return arms[side].raise > arms[other].raise + 18 &&
         feet[other].ahead > feet[side].ahead + .10;
-    }), `Brisk gait fails the opposite-arm swing on side ${side}.`);
-    const clearance = Math.max(...gait.briskCycle.map(({ footPlacement }) => footPlacement.feet[side].y));
-    assert.ok(clearance > .065 && clearance < .10);
+    }), `Run fails to pair the forward arm with the opposite leg on side ${side}.`);
     assert.ok(gait.runCycle.some(({ footPlacement: { feet } }) => {
       const { planted, y, kneeBend, thighRaise } = feet[side];
       return !planted && y > .18 && kneeBend > 70 && thighRaise > 65;
     }), `Run fails to lift and bend the leg on side ${side}.`);
   }
-  assert.ok(gait.runCycle.every(({ gaitMode, gaitSpeed, jumps, jumpPhase }) =>
-    gaitMode === "run" && gaitSpeed > 3 && jumps === 1 && jumpPhase === undefined));
-  assert.ok(gait.runCycle.every(({ footPlacement }) => footPlacement.torsoAngle >= 42 && footPlacement.torsoAngle <= 48));
+  assert.ok(gait.runCycle.every(({ gaitMode, gaitSpeed, gaitRunBlend, jumps, jumpPhase }) =>
+    gaitMode === "run" && gaitSpeed > 3 && gaitRunBlend > .9 && jumps === 0 && jumpPhase === undefined));
+  assert.ok(gait.runCycle.every(({ footPlacement }) => footPlacement.torsoAngle >= 8 && footPlacement.torsoAngle <= 30));
+  assert.ok(gait.runCycle.every(({ footPlacement: { arms } }) => !(arms[0].ahead > .18 && arms[1].ahead > .18)),
+    "Run tucks both arms strongly forward at the same time.");
   assert.ok(gait.runCycle.every(({ footPlacement }) => Math.abs(footPlacement.headPitch) < 6));
-  assert.ok(gait.runCycle.every(({ footPlacement }) => footPlacement.arms.every(({ raise, ahead }) =>
-    raise > 10 && raise < 80 && ahead > .1)));
+  assert.ok(gait.runCycle.some(({ footPlacement }) => footPlacement.arms.some(({ ahead }) => ahead < -.04)));
+  assert.ok(gait.runCycle.some(({ footPlacement }) => footPlacement.arms.some(({ ahead }) => ahead > .04)));
   for (const side of [0, 1]) {
     assert.ok(gait.runCycle.some(({ footPlacement: { feet, arms } }) => {
       const other = 1 - side;
@@ -350,8 +405,13 @@ try {
     }), `Run fails to pair the forward arm with the opposite leg on side ${side}.`);
   }
   assert.ok(gait.runCycle.some(({ footPlacement }) => footPlacement.feet.every(({ planted }) => !planted)));
-  assert.equal(gait.beforeJumpLanding.gaitMode, "brisk");
-  assert.ok(gait.beforeJumpLanding.jumpPhase > 0 && gait.beforeJumpLanding.jumpPhase < 1);
+  assert.equal(gait.runOnly.gaitMode, "run");
+  assert.equal(gait.runOnly.jumps, 0);
+  assert.equal(gait.runOnly.jumpPhase, undefined);
+  assert.equal(gait.walkRunStart.gaitMode, "walk");
+  assert.ok(gait.walkRunStart.gaitRunBlend < gait.walkRunMiddle.gaitRunBlend);
+  assert.ok(gait.walkRunMiddle.gaitRunBlend < gait.walkRunEnd.gaitRunBlend);
+  assert.equal(gait.walkRunEnd.gaitMode, "run");
   assert.equal(gait.runJump.gaitMode, "run");
   assert.equal(gait.runJump.jumps, 2);
   assert.ok(gait.runJump.gaitLift > .9);
@@ -373,13 +433,14 @@ try {
   assert.equal(gait.walkTakeoff.gaitMode, "walk");
   assert.ok(gait.walkTakeoff.gaitLift > .5 && gait.walkTakeoff.footPlacement.torsoLean > 10);
   checkOppositeArm(gait.walkTakeoff);
-  for (const sample of [gait.walkRun, gait.briskRun]) {
-    assert.equal(sample.gaitMode, "run");
-    assert.equal(sample.jumps, 1);
-    assert.ok(sample.gaitSpeed > 3);
-    assert.ok(sample.footPlacement.torsoLean > 20);
-    assert.ok(sample.footPlacement.arms.some(({ raise }) => raise > 10));
-  }
+  assert.equal(gait.walkAfterJump.gaitMode, "walk");
+  assert.equal(gait.walkAfterJump.jumps, 1);
+  assert.ok(gait.walkAfterJump.gaitSpeed < 2);
+  assert.equal(gait.runJump.gaitMode, "run");
+  assert.equal(gait.runJump.jumps, 2);
+  assert.ok(gait.runJump.gaitSpeed > 3);
+  assert.ok(gait.runJump.footPlacement.torsoLean > 8 && gait.runJump.footPlacement.torsoLean < 30);
+  assert.ok(gait.runJump.footPlacement.arms.some(({ raise }) => raise > 10));
   assert.ok(gait.pivot.every(({ feet }) => feet.some(({ planted }) => planted)));
   assert.deepEqual([...new Set(gait.pivot.map(({ turnFoot }) => turnFoot).filter(foot => foot !== null))].sort(), [0, 1]);
   for (let i = 1; i < gait.pivot.length; i++) {
@@ -400,7 +461,7 @@ try {
   assert.notEqual(gait.chainFirst.jumpLead, gait.chainSecond.jumpLead);
   assert.ok(gait.chainSecond.jumpPhase > 0 && gait.chainSecond.jumpPhase < 1);
   assert.equal(gait.beforeSlowDown.gaitMode, "run");
-  assert.equal(gait.afterSlowDown.gaitMode, "brisk");
+  assert.equal(gait.afterSlowDown.gaitMode, "walk");
   assert.equal(gait.jump.gaitMode, "idle");
   assert.ok(gait.jump.gaitLift > .35);
   assert.ok(Math.abs(gait.jump.footPlacement.feet[0].ahead - gait.jump.footPlacement.feet[1].ahead) < .01);
@@ -430,6 +491,50 @@ try {
         assert.ok(Math.hypot(foot.x - previous[side].x, foot.z - previous[side].z) < .005);
     }
   }
+  await page.evaluate(id => assetLab.configure(id, { motionSet: "elaina", movement: "walk", surface: "flat" }), gaitId);
+  await page.waitForFunction(id => assetLab.inspect(id).metrics.motionSet === "elaina", gaitId);
+  const authoredGait = await page.evaluate(id => {
+    const info = () => assetLab.inspect(id).metrics;
+    assetLab.seek(0);
+    assetLab.step(36);
+    const walk = info();
+    const footfalls = [walk.footPlacement.feet];
+    for (let frame = 0; frame < 30; frame++) {
+      assetLab.step(1);
+      footfalls.push(info().footPlacement.feet);
+    }
+    assetLab.configure(id, { movement: "jump" });
+    assetLab.seek(0);
+    const jump = [];
+    for (let frame = 0; frame < 58; frame++) {
+      assetLab.step(1);
+      jump.push(info());
+    }
+    assetLab.configure(id, { motionSet: "valley", movement: "walk" });
+    assetLab.seek(0);
+    assetLab.step(36);
+    return { walk, footfalls, jump, restored: info() };
+  }, gaitId);
+  assert.equal(authoredGait.walk.clip, "Walk_Loop");
+  assert.equal(authoredGait.restored.clip, "Walk");
+  const roundPose = (pose) => JSON.stringify(pose, (_, value) =>
+    typeof value === "number" ? Math.round(value * 1000) / 1000 : value);
+  assert.equal(roundPose(authoredGait.restored.footPlacement), roundPose(gait.walk.footPlacement));
+  assert.notDeepEqual(authoredGait.walk.footPlacement.arms, gait.walk.footPlacement.arms);
+  for (let frame = 1; frame < authoredGait.footfalls.length; frame++) {
+    const previous = authoredGait.footfalls[frame - 1];
+    for (const [side, foot] of authoredGait.footfalls[frame].entries()) {
+      if (foot.planted && previous[side].planted) {
+        assert.ok(Math.abs(foot.y) < .005);
+        assert.ok(Math.hypot(foot.x - previous[side].x, foot.z - previous[side].z) < .005);
+      }
+    }
+  }
+  assert.deepEqual([...new Set(authoredGait.jump.map(({ clip }) => clip))],
+    ["Idle_Loop", "Jump_Start", "Jump_Loop", "Jump_Land"]);
+  assert.ok(authoredGait.jump.some(({ gaitLift, clip }) => clip === "Jump_Loop" && gaitLift > .35));
+  assert.ok(authoredGait.jump.some(({ gaitLift, clip, footPlacement }) => clip === "Jump_Land" && gaitLift === 0 &&
+    footPlacement.feet.every(({ y, planted }) => planted && Math.abs(y) < .001)));
   const frames = await page.evaluate(() => {
     assetLab.configure("sprite-hero", { profile: "male", direction: "4", action: "walk", flip: true });
     assetLab.configure("sprite-atlas", { sprite: "beast" });
@@ -483,6 +588,141 @@ try {
   assert.deepEqual(await page.evaluate(() => assetLab.reset().exhibit.values.preset), "glaze");
   await page.close();
 
+  const ambientId = "fx-east-gate-ambient";
+  const ambientUrl = new URL(url);
+  ambientUrl.searchParams.set("asset", ambientId);
+  const ambientPage = await ready({ viewport: { width: 1280, height: 850 } }, ambientUrl);
+  assert.equal(await ambientPage.evaluate(() => assetLab.snapshot().selected), ambientId);
+  await ambientPage.getByLabel("东门光照").selectOption("day");
+  const ambient = await ambientPage.evaluate((id) => {
+    assetLab.seek(0.65);
+    const day = assetLab.inspect(id).metrics;
+    const dayFrame = assetLab.capture();
+    assetLab.configure(id, { lighting: "dusk" });
+    const dusk = assetLab.inspect(id).metrics;
+    const duskFrame = assetLab.capture();
+    assetLab.seek(2.65);
+    const smokeMoved = assetLab.capture() !== duskFrame;
+    assetLab.seek(0.65);
+    const repeated = assetLab.capture() === duskFrame;
+    assetLab.select("material-celadon", true);
+    assetLab.seek(0.65);
+    const away = assetLab.inspect(id).metrics;
+    assetLab.select(id, true);
+    assetLab.seek(0.65);
+    const returned = assetLab.inspect(id).metrics;
+    return {
+      day, dusk, away, returned, smokeMoved, repeated, changedLighting: dayFrame !== duskFrame,
+      remountedAtSameFrame: assetLab.capture() === duskFrame,
+      expectedPuffs: matchMedia("(pointer: coarse)").matches ? 3 : 5,
+    };
+  }, ambientId);
+  assert.equal(ambient.day.dusk, 0);
+  assert.ok(ambient.dusk.dusk > 0.5 && ambient.dusk.windowOpacity > ambient.day.windowOpacity);
+  assert.equal(ambient.dusk.windows, 2);
+  assert.equal(ambient.dusk.smoke, ambient.expectedPuffs);
+  assert.equal(ambient.dusk.seconds, 0.65);
+  assert.ok(ambient.changedLighting && ambient.smokeMoved && ambient.repeated && ambient.remountedAtSameFrame);
+  assert.equal(ambient.away.allocated, false);
+  assert.equal(ambient.away.releases, ambient.dusk.releases + 1);
+  assert.equal(ambient.returned.mounts, ambient.dusk.mounts + 1);
+  await shot(ambientPage, "asset-lab-east-gate-dusk");
+  await ambientPage.close();
+
+  const butterflyId = "wildlife-butterfly";
+  const wildlifeUrl = new URL(url);
+  wildlifeUrl.searchParams.set("asset", butterflyId);
+  const wildlife = await ready({ viewport: { width: 1024, height: 720 } }, wildlifeUrl);
+  for (const id of [butterflyId, "wildlife-bird", "wildlife-rabbit"]) {
+    const replay = await wildlife.evaluate((id) => {
+      assetLab.select(id, true);
+      assetLab.seek(0.10);
+      const start = assetLab.capture();
+      assetLab.seek(0.28);
+      const moved = start !== assetLab.capture();
+      assetLab.seek(0.10);
+      return moved && start === assetLab.capture();
+    }, id);
+    assert.ok(replay, id);
+  }
+  await wildlife.evaluate((id) => assetLab.select(id, true), butterflyId);
+  const rendering = wildlife.getByLabel("渲染", { exact: true });
+  const meshFrame = await wildlife.evaluate(() => assetLab.capture());
+  await rendering.selectOption("splats");
+  const splats = await wildlife.evaluate((id) => {
+    const count = assetLab.inspect(id).metrics.splats;
+    const start = assetLab.capture();
+    assetLab.seek(0.28);
+    const moved = start !== assetLab.capture();
+    assetLab.seek(0.10);
+    return { count, start, moved, repeated: start === assetLab.capture() };
+  }, butterflyId);
+  assert.ok(splats.count > 0 && splats.moved && splats.repeated);
+  assert.notEqual(splats.start, meshFrame);
+  await shot(wildlife, "asset-lab-wildlife-butterfly-splats");
+  await rendering.selectOption("mesh");
+  assert.equal(await wildlife.evaluate(() => assetLab.capture()), meshFrame);
+  const palettes = await wildlife.evaluate((id) => {
+    const { options, value } = assetLab.catalog().find((entry) => entry.id === id).controls.find((control) => control.key === "palette");
+    return ["mesh", "splats"].map((surface) => {
+      assetLab.configure(id, { surface, palette: value });
+      assetLab.seek(0.12);
+      const original = assetLab.capture();
+      const frames = Object.keys(options).map((palette) => {
+        assetLab.configure(id, { palette });
+        if (assetLab.inspect(id).metrics.palette !== palette) throw new Error(`Incorrect butterfly palette: ${palette}`);
+        return assetLab.capture();
+      });
+      assetLab.configure(id, { palette: value });
+      return { distinct: new Set(frames).size, restored: assetLab.capture() === original };
+    });
+  }, butterflyId);
+  assert.deepEqual(palettes, [{ distinct: 8, restored: true }, { distinct: 8, restored: true }]);
+  await wildlife.close();
+
+  const fantasyIds = ["fantasy-earwing", "fantasy-moon-jelly", "fantasy-cloud-ray"];
+  const fantasyUrl = new URL(url);
+  fantasyUrl.searchParams.set("asset", fantasyIds[0]);
+  const fantasy = await ready({ viewport: { width: 1024, height: 720 } }, fantasyUrl);
+  assert.equal(await fantasy.evaluate(() => assetLab.snapshot().selected), fantasyIds[0]);
+  for (const id of fantasyIds) {
+    const creature = await fantasy.evaluate((id) => {
+      assetLab.select(id, true);
+      assetLab.seek(0.23);
+      const { splats, jointPose } = assetLab.inspect(id).metrics;
+      const start = assetLab.capture();
+      assetLab.seek(0.61);
+      const moved = start !== assetLab.capture();
+      const changedPose = JSON.stringify(jointPose) !== JSON.stringify(assetLab.inspect(id).metrics.jointPose);
+      assetLab.seek(0.23);
+      const repeated = start === assetLab.capture();
+      assetLab.configure(id, { motion: "rest" });
+      const resting = !assetLab.inspect(id).metrics.moving && start !== assetLab.capture();
+      assetLab.configure(id, { motion: "active" });
+      assetLab.select("material-celadon", true);
+      const released = !assetLab.inspect(id).metrics.allocated && assetLab.inspect(id).metrics.splats === 0;
+      assetLab.select(id, true);
+      const remounted = start === assetLab.capture() && splats === assetLab.inspect(id).metrics.splats;
+      return { splats, moved, changedPose, repeated, resting, released, remounted };
+    }, id);
+    assert.ok(creature.splats > 100, id);
+    for (const key of ["moved", "changedPose", "repeated", "resting", "released", "remounted"])
+      assert.equal(creature[key], true, `${id} ${key}`);
+    await shot(fantasy, `asset-lab-${id}`);
+  }
+  await fantasy.close();
+
+  const elainaId = "elaina-motion-reference";
+  const elainaUrl = new URL(url);
+  elainaUrl.searchParams.set("asset", elainaId);
+  const elaina = await ready({ viewport: { width: 1024, height: 720 } }, elainaUrl);
+  assert.equal(await elaina.evaluate(() => assetLab.snapshot().selected), elainaId);
+  assert.equal(await elaina.evaluate((id) => assetLab.inspect(id).metrics.status, elainaId), "请导入角色 GLB");
+  assert.equal(await elaina.getByRole("button", { name: "导入本机 GLB" }).count(), 1);
+  assert.equal(await elaina.getByRole("link", { name: "上游模型文件" }).count(), 1);
+  assert.equal(await elaina.evaluate(() => performance.getEntriesByType("resource").some(({ name }) => name.endsWith(".glb"))), false);
+  await elaina.close();
+
   const phoneUrl = new URL(url);
   phoneUrl.searchParams.set("asset", "material-celadon");
   const phone = await ready({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, phoneUrl);
@@ -517,8 +757,15 @@ try {
   await phone.getByLabel("原版动作").selectOption({ label: "后退" });
   assert.equal(await phone.evaluate(() => assetLab.inspect("painted-valley-rig").metrics.clip), "Walk_Bwd");
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+  await phone.locator(`[data-id="${ambientId}"]`).tap();
+  const mobileAmbient = await phone.evaluate((id) => {
+    assetLab.seek(0.65);
+    return assetLab.inspect(id).metrics;
+  }, ambientId);
+  assert.equal(mobileAmbient.windows, 2);
+  assert.equal(mobileAmbient.smoke, 3);
   assert.deepEqual(errors, []);
-  console.log(`Asset lab: ${initial.catalog.length} exhibits, WebGL2, rigs/wardrobe/sprites, material transactions, HD scene, capture and mobile touch passed.`);
+  console.log(`Asset lab: ${initial.catalog.length} exhibits, WebGL2, rigs/wardrobe/sprites, material transactions, East Gate ambience, wildlife, fantasy creatures, HD scene, capture and mobile touch passed.`);
 } finally {
   await browser.close();
 }

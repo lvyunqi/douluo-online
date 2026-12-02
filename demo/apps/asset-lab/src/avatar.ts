@@ -1,5 +1,6 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, SRGBColorSpace, Texture } from "three";
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, SRGBColorSpace, Texture, type AnimationClip } from "three";
 import type { ResourceScope } from "@worldforge/web";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import eyeArt from "../../web/src/assets/avatar-eyes.png";
 import { smooth } from "../../web/src/locomotion";
 import { HeroMotion, unit } from "../../web/src/hero-motion";
@@ -10,6 +11,7 @@ import { buildBody, buildHair, buildOutfit, hairAtlas, hairLabels, outfitAtlas, 
 import { AvatarMotion, avatarBoneCount, avatarBoneSegmentCount, avatarJoints } from "../../web/src/avatar/motion";
 import { AvatarSurface, AvatarWardrobe, type AvatarPart } from "../../web/src/avatar/render";
 import { avatarAtlasIds, type AvatarAtlasId } from "../../web/src/avatar/wardrobe-atlas";
+import { elainaGait } from "../../web/src/avatar/elaina-gait";
 import type { ValleyAvatarRig } from "../../web/src/avatar/valley-rig";
 import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./contracts";
 import { type DouluoShared } from "./douluo-catalog";
@@ -17,6 +19,7 @@ import { HeroPreview, heroActions, type HeroAction } from "./hero-preview";
 import { loadValleyClips, valleyBoneCount, valleyClipLabels } from "./valley-assets";
 import { AvatarAtlases } from "./avatar-atlas";
 import { AvatarGaitPreview, gaitControls } from "./avatar-gait";
+import { elainaMotion } from "./elaina-assets";
 
 const eyes = new Image();
 eyes.src = eyeArt;
@@ -76,22 +79,26 @@ const viewControls = [
 ];
 
 function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
+  const motionSource = valley ? [choice("motionSet", "动作来源", "valley", { valley: "Painted Valley 原版", elaina: "伊蕾娜" })] : [];
+  const motionControls = gait ? gaitControls : valley ? [
+    choice("clip", "原版动作", "Idle", valleyClipLabels),
+    choice("elainaClip", "伊蕾娜动作", elainaMotion.defaultClip, elainaMotion.labels),
+    range("speed", "播放倍率", 1, 0.25, 2, 0.05),
+    toggle("loop", "循环播放", true),
+  ] : [choice("action", "动作", "idle", heroActions)];
   const controls = [
     choice("outfit", "服装", valley ? "hanfu" : "river", outfitLabels),
     choice("hair", "发型", valley ? "apricot" : "pony", hairLabels),
     choice("face", "脸型", valley ? "cel" : "classic", { cel: "软圆杏眼", classic: "旅者原貌" }),
-    ...(gait ? gaitControls : []), ...faceControls, ...(valley && !gait ? [
-    choice("clip", "原版动作", "Idle", valleyClipLabels),
-    range("speed", "播放倍率", 1, 0.25, 2, 0.05),
-    toggle("loop", "循环播放", true),
-  ] : valley ? [] : [choice("action", "动作", "idle", heroActions)]), ...viewControls, toggle("gaussian", "局部高斯补笔", valley)];
+    ...motionSource, ...motionControls, ...faceControls, ...viewControls, toggle("gaussian", "局部高斯补笔", valley),
+  ];
   const bones = valley ? valleyBoneCount : avatarBoneCount;
   const segments = valley ? valleyBoneCount - 1 : avatarBoneSegmentCount;
   return {
   id: gait ? "avatar-valley-gait" : valley ? "avatar-valley" : "avatar-modular",
   name: gait ? "女角色 · 走跑与落脚" : valley ? "斗罗素体 · Painted Valley 骨架" : "手绘卡通 · 模块化角色", category: "角色",
-  description: gait ? "切换慢走、快走、轻跃起跑和跳跃。用平地或台阶检查落脚，开启关节显示查看肩肘与髋膝。" : valley
-    ? "将 Painted Valley 的 65 关节和 33 段原版动作重定向到斗罗女性素体。可换装、捏脸、暂停检查肩肘与髋膝。"
+  description: gait ? "从慢走平滑过渡到跑步，也可单独检查跳跃和落脚。用平地或台阶检查步态，开启关节显示查看肩肘与髋膝。" : valley
+    ? "使用斗罗女性素体与现有 Painted Valley 骨架。可切换 33 段原版动作与伊蕾娜动作，暂停检查关节。"
     : "可旋转的 3D 素体。换衣、换发型，调整下颌和眼距。播放走跑跳，开启高斯补笔对比发梢和衣摆。",
   tags: ["3D", "换装", "捏脸", "表情", "GPU 蒙皮", "高斯泼溅"],
   height: 20.4, width: gait ? 20 : 14.5, viewElevation: valley ? 8 : 19, controls, liveControls: true,
@@ -116,9 +123,14 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
     const pose = motion && new AvatarMotion(motion);
     const matrices = pose?.matrices ?? new Float32Array(avatarBoneCount * 16);
     let imported: ValleyAvatarRig | undefined;
+    let valleyAsset: GLTF | undefined;
+    let extraClips: ReadonlyMap<string, AnimationClip> | undefined;
+    let activeExtra: AnimationClip | undefined;
+    let sprinting = false;
+    let motionStatus = "未加载";
     let status = "未加载", disposed = false;
     let lastSample: Sample = { seconds: 0, dt: 0, reset: true };
-    const cloth = scope.own(new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined,fit));
+    const cloth = scope.own(new AvatarCloth(matrices, valley ? femaleAvatarBindPoint : undefined, fit, context.clothProfile));
     const avatar = scope.own(new AvatarSurface(matrices, valley ? faces.cel : faces.classic, ink, atlases.uniforms, cloth, unit));
     const bonePoints = new Float32Array(segments * 6);
     const attribute = new BufferAttribute(bonePoints, 3).setUsage(DynamicDrawUsage);
@@ -153,10 +165,20 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
         const locomotion = gaitPreview?.sample(next) ?? next.locomotionPose;
         const clip = locomotion ? locomotion.mode === "idle" ? "Idle"
           : locomotion.mode === "run" ? "Run" : "Walk" : String(settings.clip);
-        const scrub = !locomotion && paused === true && (clip !== imported.clip || heading !== imported.yaw);
-        imported.sample(clip, seconds, dt, Number(settings.speed ?? 1), locomotion?.yaw ?? heading,
-          locomotion !== undefined || settings.loop === true, reset || scrub || locomotion?.reset === true, wind,
-          next.locomotionDistance, locomotion);
+        let authored: ReturnType<typeof elainaGait> | undefined;
+        // Flight supplies a fixed airborne stance through the same pose as a ground jump.
+        const useElaina = !next.flying && settings.motionSet === "elaina";
+        if (locomotion && extraClips && useElaina) {
+          sprinting = locomotion.mode === "run" && (locomotion.runBlend ?? 0) >= (sprinting ? .86 : .94);
+          authored = elainaGait(locomotion, sprinting);
+        }
+        const extra = useElaina ? extraClips?.get(authored?.clip ?? String(settings.elainaClip)) : undefined;
+        const scrub = !locomotion && paused === true
+          && ((extra?.name ?? clip) !== imported.clip || extra !== activeExtra || heading !== imported.yaw);
+        activeExtra = extra;
+        imported.sample(extra ?? clip, seconds, dt, Number(settings.speed ?? 1), locomotion?.yaw ?? heading,
+          authored?.loop ?? (locomotion !== undefined || settings.loop === true), reset || scrub || locomotion?.reset === true, wind,
+          next.locomotionDistance, locomotion, authored?.phase);
         avatar.group.rotation.y = gaitPreview && locomotion ? locomotion.yaw : locomotion ? 0 : imported.yaw;
         if (gaitPreview && locomotion) avatar.group.position.set(
           locomotion.rootX / locomotion.scale, locomotion.rootY / locomotion.scale, locomotion.rootZ / locomotion.scale);
@@ -179,6 +201,19 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
       const blink = expression === "auto" ? 1 - smooth(0.018, 0.1, Math.abs(phase - 2.74)) : expression === "blink" || expression === "joy" ? 1 : 0;
       avatar.expression.set(blink, expression === "smile" || expression === "joy" ? 1 : 0);
     }
+    function requestExtraMotion() {
+      if (!valleyAsset || settings.motionSet !== "elaina" || extraClips || motionStatus === "加载中") return;
+      motionStatus = "加载中";
+      void elainaMotion.load(valleyAsset).then((clips) => {
+        if (disposed) return;
+        extraClips = clips;
+        motionStatus = "就绪";
+        if (settings.motionSet === "elaina")
+          sample({ ...lastSample, dt: 0, reset: !gaitPreview && !lastSample.locomotionPose });
+      }).catch((error: unknown) => {
+        if (!disposed) motionStatus = error instanceof Error ? error.message : "伊蕾娜动作加载失败";
+      }).finally(() => { if (!disposed) redraw(); });
+    }
     return {
       contactAnchor: gaitPreview ? avatar.group : undefined,
       select() {
@@ -193,6 +228,8 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
           sample({ ...lastSample, dt: 0, reset: true });
           avatar.group.visible = true;
           status = "就绪";
+          valleyAsset = asset;
+          requestExtraMotion();
         }).catch((error: unknown) => {
           if (disposed) return;
           imported?.dispose();
@@ -200,8 +237,9 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
           status = error instanceof Error ? error.message : "骨骼加载失败";
         }).finally(() => { if (!disposed) redraw(); });
       },
-      apply(values) {
+      apply(values, patch = values) {
         settings = values;
+        if (patch.motionSet === "elaina") requestExtraMotion();
         gaitPreview?.apply(values);
         avatar.face.geometry = faces[values.face as FaceStyle];
         const outfit = values.outfit as OutfitId;
@@ -250,6 +288,7 @@ function avatarExhibit(valley: boolean, gait = false): Exhibit<DouluoShared> {
           status, bodyProfile: "female", bindHipWidth, bindShoulderWidth,
           bindThighLength, bindShinLength, bindNeckLength, headOffsetY: femaleHeadOffsetY,
           clips: imported?.readyClips ?? 0, clip: imported?.clip ?? String(settings.clip),
+          motionSet: activeExtra ? "elaina" : "valley", motionStatus, elainaClips: extraClips?.size ?? 0,
           clipTime: imported?.time ?? 0, duration: imported?.duration ?? 0,
           cycleDistance: imported?.cycleDistance ?? 0,
           groundOffset: imported?.floorCorrection ?? 0,

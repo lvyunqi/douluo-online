@@ -22,7 +22,11 @@ import { waterDropMesh } from "../../web/src/waterfall";
 import { WorldClock } from "../../web/src/world-clock";
 import { atlasSprite, fireSprite, hero, heroSprite, mistDeer, prepareCharacters } from "./characters";
 import { modularAvatar, prepareAvatar, valleyAvatar, valleyGait } from "./avatar";
-import { paintedValleyRig, raeaRobotRig } from "./reference-motion";
+import { eastGateAmbient } from "./east-gate-ambient";
+import { fantasyCreatureExhibits } from "./fantasy-creatures";
+import { wildlifeExhibits } from "./wildlife";
+import { elainaReference, paintedValleyRig, raeaRobotRig } from "./reference-motion";
+import { soulRingExhibit } from "./soul-ring-exhibit";
 import { choice, range, type Exhibit } from "./contracts";
 
 export interface DouluoShared {
@@ -36,6 +40,7 @@ export interface DouluoShared {
 }
 
 export const prepareCatalog = () => Promise.all([prepareCharacters(), prepareAvatar()]);
+
 
 export function douluoShared(scope: ResourceScope): DouluoShared {
   const environment = scope.own(new WorldEnvironment());
@@ -301,5 +306,6 @@ export const catalog: readonly Exhibit<DouluoShared>[] = [
   mountains, falls, gaussian, physics, tree("cedar", 115),
   tree("birch", 115), tree("maple", 115), tree("camphor", 115),
   ...(Object.keys(herbs) as HerbId[]).map(herb),
-  paintedValleyRig, raeaRobotRig, valleyAvatar, valleyGait,
+  paintedValleyRig, raeaRobotRig, valleyAvatar, valleyGait, eastGateAmbient, elainaReference, soulRingExhibit,
+  ...wildlifeExhibits, ...fantasyCreatureExhibits,
 ];

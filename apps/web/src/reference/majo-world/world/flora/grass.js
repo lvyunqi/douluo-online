@@ -555,19 +555,32 @@ export function createGrass(G) {
   const fieldCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   shared.gF0 = { value: fieldRT.textures[0] }; shared.gF1 = { value: fieldRT.textures[1] }; shared.gF2 = { value: fieldRT.textures[2] };
   shared.gField = fieldU.gField;
-  let fieldX=Infinity, fieldZ=Infinity, fieldAge=Infinity;
+  let fieldX = Infinity, fieldZ = Infinity, fieldAge = 0, fieldBakes = 0;
+  let groundVersion = -1, scorchVersion = -1, discsChanged = false;
+  // The 448 m field covers even the outermost flower ring. Retain more of that
+  // guard band on phones, whose outer ring ends just 104 m from the camera.
+  const fieldTravel = q.mobile ? 16 : 4;
+  const invalidateField = () => { fieldX = Infinity; };
+  G.renderer.domElement.addEventListener('webglcontextrestored', invalidateField);
   const renderField = (cx, cz, dt) => {
-    fieldAge+=dt;
-    // World-aligned samples stay valid under a moving camera. The guard band
-    // extends beyond the last flowers; a periodic refresh picks up scorched ground.
-    if(Math.abs(cx-fieldX)<4 && Math.abs(cz-fieldZ)<4 && fieldAge<.16)return;
-    fieldX=cx;fieldZ=cz;fieldAge=0;
+    fieldAge += dt;
+    const ground = shared.gData.value.version, scorch = shared.gScorch.value.version;
+    if (Math.abs(cx - fieldX) < fieldTravel && Math.abs(cz - fieldZ) < fieldTravel &&
+        ground === groundVersion && scorch === scorchVersion && !(discsChanged && fieldAge >= .16)) return;
     const texel = FS / FN;
     fieldU.gField.value.set(Math.floor((cx - FS / 2) / texel) * texel, Math.floor((cz - FS / 2) / texel) * texel, FS);
     const r = G.renderer, prev = r.getRenderTarget(), ac = r.autoClear;
     r.autoClear = false;
     r.setRenderTarget(fieldRT); r.render(fieldScene, fieldCam);
     r.setRenderTarget(prev); r.autoClear = ac;
+    fieldX = cx; fieldZ = cz; fieldAge = 0;
+    groundVersion = ground; scorchVersion = scorch; discsChanged = false;
+    fieldBakes++;
+  };
+  const setDisc = (v, x, z, radius, strength) => {
+    if (v.x === x && v.y === z && v.z === radius && v.w === strength) return;
+    v.set(x, z, radius, strength);
+    discsChanged = true;
   };
   let seed = 7;
   const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -697,7 +710,7 @@ export function createGrass(G) {
   const lowerBound = (a, v) => { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m] < v) l = m + 1; else h = m; } return l % a.length; };
   const api = {
     meshes, uniforms: shared, _fieldRT: fieldRT, meadowWake:wake,
-    refreshField() {fieldAge=Infinity;},
+    refreshField: invalidateField,
     /** Remove grass inside a radius for `life` seconds (it grows back from the edge over the last third). */
     clear(x, z, r, life = 90) {
       if (craters.length >= MAXT) craters.shift();
@@ -738,9 +751,8 @@ export function createGrass(G) {
         shared.gData.value = outside ? exterior.texture : TR.dataTexture;
         shared.gDataBox.value = outside ? exterior.bounds : authoredBox;
         exteriorActive = outside;
-        fieldAge = Infinity;
+        invalidateField();
       }
-      try { renderField(cam.position.x, cam.position.z, dt); } catch (e) { G.reportError?.('grass:field', e); }
       // sun direction (view space) and colour for the translucency
       const sun = G.lights?.sun;
       if (sun) {
@@ -777,7 +789,7 @@ export function createGrass(G) {
       for (; ci < craters.length && ci < MAXT; ci++) {
         const c = craters[ci];
         const k = c.t / c.life;
-        cv[ci].set(c.x, c.z, c.r * (k < 0.66 ? 1 : 1 - (k - 0.66) / 0.34 * 0.9), 1);
+        setDisc(cv[ci], c.x, c.z, c.r * (k < 0.66 ? 1 : 1 - (k - 0.66) / 0.34 * 0.9), 1);
       }
       if (api.scarFeed) {
         scarAge += dt;
@@ -787,9 +799,10 @@ export function createGrass(G) {
           try { n = api.scarFeed(scarX, scarZ, scars) | 0; } catch (e) { G.reportError?.('grass:scars', e); }
           scars.length = Math.min(n, scars.length);
         }
-        for (let j = 0; j < scars.length && ci < MAXC; j++, ci++) { const c = scars[j]; cv[ci].set(c.x, c.z, c.r, c.k ?? 1); }
+        for (let j = 0; j < scars.length && ci < MAXC; j++, ci++) { const c = scars[j]; setDisc(cv[ci], c.x, c.z, c.r, c.k ?? 1); }
       }
-      for (; ci < MAXC; ci++) cv[ci].set(0, 0, 0, 0);
+      for (; ci < MAXC; ci++) if (cv[ci].w || cv[ci].z) setDisc(cv[ci], 0, 0, 0, 0);
+      try { renderField(cam.position.x, cam.position.z, dt); } catch (e) { G.reportError?.('grass:field', e); }
       const bv = shared.gBlast.value;
       for (let i = 0; i < MAXB; i++) if (bv[i].w > 0 && shared.gTime.value - bv[i].z > 3.5) bv[i].w = 0;
     },
@@ -801,7 +814,7 @@ export function createGrass(G) {
       }
       return n;
     },
-    quality() { return { level: vegetationQuality, bladeFraction: bladeFraction[vegetationQuality], radius: visibleRadius }; },
+    quality() { return { level: vegetationQuality, bladeFraction: bladeFraction[vegetationQuality], radius: visibleRadius, fieldBakes }; },
     /** Blades submitted this frame (upper bound before masks: instances × blades per patch). */
     blades() {
       let n = 0;

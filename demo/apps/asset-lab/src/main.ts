@@ -3,6 +3,8 @@ import { checked, choice, metadata, range, toggle, type Control, type Sample, ty
 import { catalog, douluoShared, finishCatalog, prepareCatalog, type DouluoShared } from "./douluo-catalog";
 import { Gallery } from "./gallery";
 import { isWardrobeExhibit } from "./avatar";
+import { elainaReference } from "./reference-motion";
+import { createSoulRingSeed, createSoulRingSeeds, readSoulRingSeeds, soulRingId, soulRingSeedFields } from "./soul-ring-exhibit";
 import { hairAtlas, outfitAtlas, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import type { RuntimeLab } from "./runtime";
 import type { FlightLab } from "./flight-lab";
@@ -74,7 +76,7 @@ function renderList() {
   count.textContent = `${matches.length} / ${catalog.length}`;
 }
 
-function wireField(field: Control, initial: Values[string], apply: (value: Values[string]) => void) {
+function wireField(field: Control, initial: Values[string], apply: (value: Values[string]) => void, parent: HTMLElement = controls) {
   const row = document.createElement("label");
   row.className = "property";
   const label = document.createElement("span");
@@ -85,7 +87,10 @@ function wireField(field: Control, initial: Values[string], apply: (value: Value
     for (const [id, name] of Object.entries(field.options)) select.add(new Option(name, id));
     select.addEventListener("change", () => apply(select.value));
     row.append(label, select);
-    update = (value) => { select.value = String(value); };
+    update = (value) => {
+      select.value = String(value);
+      if (field.key === "motionSet") controls.dataset.motionSet = select.value;
+    };
   } else {
     const input = document.createElement("input");
     input.type = field.type === "toggle" ? "checkbox" : field.type;
@@ -103,6 +108,16 @@ function wireField(field: Control, initial: Values[string], apply: (value: Value
         input.value = String(value);
         readout.textContent = Number(value).toFixed(decimals);
       };
+    } else if (field.type === "number") {
+      input.required = true;
+      input.min = String(field.min);
+      input.max = String(field.max);
+      input.step = "1";
+      input.addEventListener("change", () => {
+        if (input.reportValidity()) apply(input.valueAsNumber);
+        else update(gallery.info(selected).values[field.key]);
+      });
+      update = (value) => { input.value = String(value); };
     } else if (field.type === "toggle") {
       input.addEventListener("change", () => apply(input.checked));
       update = (value) => { input.checked = value === true; };
@@ -114,9 +129,10 @@ function wireField(field: Control, initial: Values[string], apply: (value: Value
   const input = row.querySelector("input, select")!;
   input.setAttribute("aria-label", field.label);
   input.setAttribute("data-key", field.key);
-  controls.append(row);
+  parent.append(row);
   bindings.set(field.key, update);
   update(initial);
+  return input;
 }
 
 function button(name: string, action: () => void) {
@@ -125,6 +141,42 @@ function button(name: string, action: () => void) {
   result.textContent = name;
   result.onclick = action;
   return result;
+}
+
+function soulRingSeedTools(values: Values) {
+  const actions = document.createElement("div");
+  actions.className = "action-row soul-ring-actions";
+  const replay = () => playSoulRings(readSoulRingSeeds(gallery.info(soulRingId).values));
+  const visibility = button("显示魂环", () => {
+    if (gallery.info(soulRingId).values.showRings) configure(soulRingId, { showRings: false });
+    else replay();
+  });
+  const updateVisibility = (value: Values[string]) => visibility.setAttribute("aria-pressed", String(value === true));
+  bindings.set("showRings", updateVisibility);
+  updateVisibility(values.showRings);
+  actions.append(visibility, button("全部随机", () => playSoulRings()), button("重播", replay));
+
+  const fields = document.createElement("fieldset");
+  fields.className = "soul-ring-seeds";
+  const label = document.createElement("legend");
+  label.textContent = "独立种子";
+  fields.append(label);
+  for (const [index, field] of soulRingSeedFields.entries()) {
+    const cell = document.createElement("div");
+    cell.className = "soul-ring-seed";
+    const input = wireField(field, values[field.key], (value) => configure(soulRingId, { [field.key]: value }), cell);
+    input.setAttribute("aria-label", `${field.label}种子`);
+    const reroll = button("随机", () => {
+      const seeds = readSoulRingSeeds(gallery.info(soulRingId).values);
+      let next = createSoulRingSeed();
+      while (seeds.includes(next)) next = createSoulRingSeed();
+      configure(soulRingId, { [field.key]: next });
+    });
+    reroll.setAttribute("aria-label", `随机生成第${index + 1}环种子`);
+    cell.append(reroll);
+    fields.append(cell);
+  }
+  controls.append(actions, fields);
 }
 
 function wardrobeTools(id: string) {
@@ -168,8 +220,42 @@ function wardrobeTools(id: string) {
   return actions;
 }
 
+function elainaTools(id: string) {
+  const actions = document.createElement("div");
+  actions.className = "action-row wardrobe-tools";
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "model/gltf-binary,.glb";
+  file.setAttribute("aria-label", "伊蕾娜角色 GLB");
+  file.hidden = true;
+  const pick = button("导入本机 GLB", () => file.click());
+  const source = document.createElement("a");
+  source.href = "https://raw.githubusercontent.com/shoal-rat/majo-no-tabitabi/ac4066ca8b966129f6d16bb1227847d45d320c76/assets/models/journey/elaina.glb";
+  source.target = "_blank";
+  source.rel = "noopener noreferrer";
+  source.textContent = "上游模型文件";
+  file.onchange = async () => {
+    const model = file.files?.[0];
+    file.value = "";
+    if (!model) return;
+    pick.disabled = true;
+    try {
+      await gallery.importModel(id, model);
+      showNotice("模型已载入，可切换动作", 2200);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : "GLB 读取失败", 4000);
+    } finally {
+      pick.disabled = false;
+      renderMetrics();
+    }
+  };
+  actions.append(pick, source, file);
+  return actions;
+}
+
 function renderInspector() {
   controls.replaceChildren();
+  delete controls.dataset.motionSet;
   bindings.clear();
   if (view === "gallery") {
     const item = assets.get(selected)!;
@@ -177,8 +263,22 @@ function renderInspector() {
     kind.textContent = item.id;
     summary.textContent = item.description;
     const { values } = gallery.info(selected);
-    for (const field of item.controls ?? []) wireField(field, values[field.key], (value) => configure(item.id, { [field.key]: value }));
+    if (selected === soulRingId) {
+      soulRingSeedTools(values);
+    } else {
+      for (const field of item.controls ?? []) {
+        wireField(field, values[field.key], (value) => configure(item.id, { [field.key]: value }));
+        if (field.key === "motionSet") {
+          const status = document.createElement("p");
+          status.className = "motion-status";
+          status.setAttribute("role", "status");
+          status.hidden = true;
+          controls.append(status);
+        }
+      }
+    }
     if (isWardrobeExhibit(selected)) controls.append(wardrobeTools(selected));
+    if (selected === elainaReference.id) controls.append(elainaTools(selected));
     renderMetrics();
     return;
   }
@@ -247,9 +347,26 @@ const metricNames: Record<string, string> = {
   tiles: "可见地形块", terrainTriangles: "地形三角形", heightBytes: "高度纹理 B",
   packedBytes: "静态模型块 B", wakeStations: "尾流截面", interactionBytes: "交互场 B",
   cloudProgress: "云层烘焙进度", renderPixels: "渲染像素数", droppedSteps: "丢弃模拟步", scale: "渲染比例",
+  motionStatus: "伊蕾娜动作状态", elainaClips: "伊蕾娜动作数",
 };
 
+function renderMotionStatus() {
+  const status = controls.querySelector<HTMLElement>(".motion-status");
+  if (!status) return;
+  if (controls.dataset.motionSet !== "elaina") {
+    status.hidden = true;
+    return;
+  }
+  const { metrics: { motionStatus } } = gallery.info(selected);
+  const text = motionStatus === "未加载" || motionStatus === "加载中"
+    ? "正在载入伊蕾娜动作，当前播放原版。"
+    : motionStatus === "就绪" ? "" : String(motionStatus);
+  status.hidden = text === "";
+  if (status.textContent !== text) status.textContent = text;
+}
+
 function renderMetrics() {
+  if (view === "gallery") renderMotionStatus();
   if (!details.open) return;
   const values = view === "gallery" ? (() => {
     const { width, height, triangles, ...gpu } = gallery.stats();
@@ -285,7 +402,10 @@ function select(id: string, focus = false) {
   if (previous === id) return;
   for (const row of list.querySelectorAll<HTMLButtonElement>("button[data-id]"))
     row.setAttribute("aria-current", String(row.dataset.id === id));
-  if (view === "gallery") renderInspector();
+  if (view === "gallery") {
+    renderInspector();
+    if (id === soulRingId) seek(0);
+  }
 }
 
 function configure(id: string, patch: Values, materialOnly = false) {
@@ -318,6 +438,19 @@ function setPlaying(value: boolean) {
   playButton.setAttribute("aria-pressed", String(playing));
   if (!playing) diagnostics.textContent = "已暂停时间";
   return playing;
+}
+
+function playSoulRings(seeds: readonly number[] = createSoulRingSeeds()) {
+  if (view !== "gallery") throw new Error("请在资产展台试演魂环。");
+  if (!Array.isArray(seeds) || seeds.length !== soulRingSeedFields.length)
+    throw new RangeError("请提供九个魂环种子。");
+  const entries = soulRingSeedFields.map(({ key }, index) => [key, seeds[index]]);
+  const patch = checked(soulRingSeedFields, Object.fromEntries(entries));
+  if (selected === soulRingId) seek(0);
+  select(soulRingId, true);
+  const result = configure(soulRingId, { ...patch, showRings: true });
+  setPlaying(true);
+  return result;
 }
 
 function seek(value: number) {
@@ -513,6 +646,7 @@ function frame(now: number) {
   const drawn = view === "gallery" ? gallery.draw(sample)
     : view === "flight" ? flight().draw(wall, playing)
     : runtime!.draw(sample, Math.min(wall, 0.06));
+  if (drawn && !playing && view === "gallery") renderMotionStatus();
   if (playing && frames.push(wall * 1000, performance.now() - start, drawn)) {
     if (document.activeElement !== timeline) timeline.value = seconds.toFixed(1);
     diagnostics.textContent = view === "gallery" ? `${frames.fps} FPS · ${gallery.stats().drawCalls} 绘制` : `${frames.fps} FPS`;
@@ -527,10 +661,12 @@ const api = {
   catalog: () => catalog.map(metadata),
   inspect: (id = selected) => gallery.info(id),
   snapshot, select, setView, setPlaying, seek, step, reset, capture,
+  playSoulRings,
   overview: () => gallery.overview(),
   focus: (id = selected, framing: "full" | "portrait" = "full") => gallery.focus(id, framing),
   project: (id = selected) => gallery.project(id),
   configure: (id: string, patch: Values) => configure(id, patch),
+  importModel: (id: string, file: Blob) => gallery.importModel(id, file),
   replaceAvatarAtlas: (id: string, atlas: string, image: Blob | null) => gallery.replaceAtlas(id, atlas, image),
   setMaterial: (id: string, patch: Values) => configure(id, patch, true),
   sceneControls() {
@@ -561,7 +697,7 @@ async function init() {
   if (isWardrobeExhibit(selected)) {
     const look: Values = {};
     for (const field of assets.get(selected)!.controls ?? []) {
-      if (field.type !== "select" || !["outfit", "hair", "face"].includes(field.key)) continue;
+      if (field.type !== "select" || !["outfit", "hair", "face", "motionSet", "elainaClip"].includes(field.key)) continue;
       const id = parameters.get(field.key);
       if (id && Object.hasOwn(field.options, id)) look[field.key] = id;
     }

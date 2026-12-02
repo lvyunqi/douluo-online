@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0e1929" />
+    <meta name="theme-color" content="#101b2b" />
     <link rel="icon" href="data:," />
     <title>斗罗星</title>
     <link rel="stylesheet" href="./src/style.css" />
@@ -12,6 +12,7 @@
   </head>
   <body>
     <main id="atlas">
+      <canvas id="atlas-stars" aria-hidden="true"></canvas>
       <canvas id="planet" aria-label="斗罗星地图"></canvas>
       <div id="city-markers" aria-label="城市与地标">
         <span id="atlas-player" role="img" aria-label="当前位置" hidden>
@@ -22,9 +23,15 @@
         <h1>斗罗星</h1>
       </header>
       <div class="atlas-dock">
-        <nav class="atlas-actions" aria-label="舆图视角">
-          <button type="button" id="globe" aria-pressed="false">整颗星球</button>
-          <button type="button" id="continent" aria-pressed="false">斗罗大陆</button>
+        <nav class="atlas-actions" aria-label="地图视角">
+          <button type="button" id="globe" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" /><ellipse cx="12" cy="12" rx="3.5" ry="8" /><path d="M4 12h16" /></svg>
+            整颗星球
+          </button>
+          <button type="button" id="continent" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3.5 18 6-10 3.2 5 2.6-3.2 5.2 8.2h-17ZM7.6 11.2l1.9 1.5 1.8-1.5" /></svg>
+            斗罗大陆
+          </button>
         </nav>
         <aside class="atlas-place" aria-label="地点详情">
           <div class="atlas-place-name" aria-live="polite" aria-atomic="true">
@@ -32,9 +39,10 @@
             <p id="city-area">天魂、斗灵、星罗、日月</p>
           </div>
           <div class="atlas-destinations">
-            <a id="enter-region" href="./" hidden>继续旅程</a>
-            <a id="enter-harbor" href="./?region=dongyang-harbor" hidden>前往东阳港</a>
-            <a id="enter-falls" href="./?region=haotian-falls" hidden>前往昊天飞瀑</a>
+            <a id="enter-region" href="/?account=1" hidden>继续旅程</a>
+            <a id="enter-harbor" href="/?account=1&amp;region=dongyang-harbor" hidden>前往东阳港</a>
+            <a id="enter-falls" href="/?account=1&amp;region=haotian-falls" hidden>前往昊天飞瀑</a>
+            <a id="enter-meadow" href="/?account=1&amp;region=meadow" hidden>前往猎魂草场</a>
           </div>
           <p id="travel-status" role="status"></p>
         </aside>

@@ -18,21 +18,22 @@ npm run dev:lab -- --port 48179
 
 `npm run build:lab` 生成独立静态包 `artifacts/asset-lab/`，支持子路径托管。`npm run preview:lab -- --port 48179` 用于检查生产包。GitHub Actions 将它归档为 `engine-asset-lab`。实验室入口需要 WebGL2，Canvas 2D 精灵由实际游戏的 Canvas 绘图代码生成，再展示到 WebGL2 展台。实验室自身可独立运行。
 
-线上入口为 [斗罗资产实验室](https://douluo.mryunqi.com/asset-lab/)。网页工作流会构建资产实验室，并将它放入同一网页发布包的 `dist/asset-lab/`。斗罗网页服务直接从当前版本目录提供静态文件，发布与回滚会同时切换游戏网页和资产实验室。
+部署后的资产实验室入口为 `/asset-lab/`。网页工作流会构建资产实验室，并将它放入同一网页发布包的 `dist/asset-lab/`。斗罗网页服务直接从当前版本目录提供静态文件，发布与回滚会同时切换游戏网页和资产实验室。
 
 ## 技术覆盖
 
 | 能力 | 在哪里检查 | 配方或运行模块 |
 | --- | --- | --- |
-| 3D 素体、换装、捏脸、动态表情、37 关节和局部高斯补笔 | [手绘卡通角色展品](https://douluo.mryunqi.com/asset-lab/?asset=avatar-modular) | `avatar.ts`、`apps/web/src/avatar/`、`content/avatar-wardrobe.json` |
-| 65 关节驱动斗罗素体及原版动作切换 | [斗罗素体 · Painted Valley 骨架](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley) | `avatar.ts`、`apps/web/src/avatar/valley-rig.ts` |
-| 女角色慢走、快走、轻跃起跑和台阶落脚 | [走跑与落脚](https://douluo.mryunqi.com/asset-lab/?asset=avatar-valley-gait) | `avatar-gait.ts`、`apps/web/src/avatar/valley-gait.ts`、`apps/web/src/avatar/valley-locomotion.ts` |
-| 原版骨架、动作库和交叉淡入淡出 | [Painted Valley](https://douluo.mryunqi.com/asset-lab/?asset=painted-valley-rig) 的 65 关节与 33 段动作，[Raea 机器人示例](https://douluo.mryunqi.com/asset-lab/?asset=raea-robot-rig) 的 43 关节与 14 段动作 | `reference-motion.ts`、`assets/motion/` |
+| 3D 素体、换装、捏脸、动态表情、37 关节和局部高斯补笔 | 手绘卡通角色展品（`/asset-lab/?asset=avatar-modular`） | `avatar.ts`、`apps/web/src/avatar/`、`content/avatar-wardrobe.json` |
+| 65 关节驱动斗罗素体，可切换原版与伊蕾娜动作 | 斗罗素体 · Painted Valley 骨架（`/asset-lab/?asset=avatar-valley`） | `avatar.ts`、`elaina-retarget.ts`、`apps/web/src/avatar/valley-rig.ts` |
+| 女角色慢走到跑步的平滑切换、跳跃和台阶落脚 | 走跑与落脚（`/asset-lab/?asset=avatar-valley-gait`） | `avatar-gait.ts`、`apps/web/src/avatar/valley-gait.ts`、`apps/web/src/avatar/valley-locomotion.ts` |
+| 原版骨架、动作库和交叉淡入淡出 | Painted Valley（`/asset-lab/?asset=painted-valley-rig`）的 65 关节与 33 段动作，Raea 机器人示例（`/asset-lab/?asset=raea-robot-rig`）的 43 关节与 14 段动作 | `reference-motion.ts`、`assets/motion/` |
 | 男女角色、PNG 皮肤、GPU 蒙皮、两段腿部 IK、足底接触、发尾和衣摆 | `hero-female`、`hero-male`，切换待机、行走、奔跑、跳跃、挥击和表面模式 | `hero.ts`、`hero-rig.ts`、`hero-surface.ts`、`hero-motion.ts`、`hero-model.ts`、`hero-splats.ts`、`locomotion.ts` |
 | 骨骼与装备挂点 | `hero-rig`，查看运行时关节线和左右手、头顶、背部、双脚挂点 | `HeroMotion.writeBoneSegments`、`HeroMotion.socketMatrix` |
 | NPC、魂兽、柔性链 | `npc-guide`、`beast-mist-deer`，调节鹿角和尾部的扰动 | `forest-art.ts`、`mist-deer.ts`、`secondary-motion.ts`、`strand-splats.ts` |
 | 像素精灵与图集动画 | `sprite-hero` 的五面男女动作，`sprite-atlas` 的 20 种素材，`sprite-flame` 的火焰帧和播放倍率 | `hero.ts`、`art.ts`、`flame.ts`、`flame-sprites.ts` |
 | 笔触建筑和灯晕 | `model-lodge`、`model-gate` | `forest-art.ts`、`painted-mesh.ts`、高斯插件 |
+| 东门灯窗与炊烟 | `?asset=fx-east-gate-ambient` | `east-gate-ambient.ts`、正式版 `apps/web/src/world/east-gate-ambient.js` |
 | 七种树、五种草花、地表草甸、风和剔除 | 展台树种和草花，场景实验的风力、草束、树冠笔触、根部苔纹和近树避让 | `botany.ts`、`vegetation.ts`、`tree-roots.ts`、`leaf-brushes.ts`、`plant-wind.ts`、`meadow-grass.ts`、`tree-camera.ts` |
 | 山体、断崖、瀑布、溪面、焦散和涟漪 | `terrain-mountains`、`terrain-waterfall`，场景实验的水流观察点和「触发涟漪」 | `mountains.ts`、`rock-cliff.ts`、`waterfall.ts`、`stream.ts`、`creek-art.ts`、`water-motion.ts` |
 | PBR 材质参数 | `material-celadon`、`material-metal`，同一球体几何和摄影棚光源下比较颜色、金属度、粗糙度和清漆 | Three.js `MeshPhysicalMaterial`，展台自有预设 |
@@ -65,7 +66,15 @@ npm run dev:lab -- --port 48179
 
 原版展品选中后才下载 GLB。可逐条切换动作、调整倍率、显示骨骼，支持暂停与按秒定位。动作菜单显示中文，`configure()` 的 `clip` 仍使用 GLB 原始 ID，例如「奔跑」对应 `Run`。Painted Valley 的「固定地面位置」可切换有无根节点平移，保留转身。资产授权与版本见[第三方素材说明](../../apps/asset-lab/src/assets/motion/README.md)。
 
-`avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。平地可预览原地转身、慢走跳接奔跑、快走跳接奔跑、移动连跳及奔跑转快走。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。先 `seek(0)`，再 `step(帧数)` 可以复现同一帧。`inspect()` 返回步态相位、领跳脚 `jumpLead`、转身抬起的脚 `footPlacement.turnFoot`、脚相对身体的前后位置 `footPlacement.feet[].ahead` 和骨盆前后偏移 `footPlacement.pelvisForward`。
+伊蕾娜旅行装展品使用 `?asset=elaina-motion-reference`。从展品里的上游链接下载 `elaina.glb`，点击「导入本机 GLB」后可切换 11 段动作。浏览器直接读取本机模型。脚本可用 `assetLab.importModel("elaina-motion-reference", file)` 导入，再用 `configure()` 和 `seek()` 复现姿态。
+
+`?asset=avatar-valley&motionSet=elaina&elainaClip=Cast_Fire` 直接预览斗罗角色的施法动作。切换「动作来源」可回到 Painted Valley 原版动作，上次选择的原版动作和外观会保留。脚本使用 `configure("avatar-valley", { motionSet: "elaina", elainaClip: "Cast_Fire" })`，待 `inspect("avatar-valley").metrics.motionSet` 变为 `"elaina"` 后，用 `seek(0.4)` 检查姿势。走跑在展台原地回放。
+
+`avatar-valley-gait` 使用与正式版相同的步态和骨骼求解器。平地可预览原地转身、慢走转跑、移动跳跃、落地再跳及跑步减速至慢走。选两级台阶可以看抬脚与落地。选单脚踩台阶时角色站定。先 `seek(0)`，再 `step(帧数)` 可以复现同一帧。`inspect()` 返回步态相位、领跳脚 `jumpLead`、转身抬起的脚 `footPlacement.turnFoot`、脚相对身体的前后位置 `footPlacement.feet[].ahead` 和骨盆前后偏移 `footPlacement.pelvisForward`。
+
+在走跑展品用 `configure("avatar-valley-gait", { motionSet: "elaina", movement: "runJump" })` 重放正式游戏使用的伊蕾娜走跑和跳跃。动作按实际移动距离与跳跃状态采样，脚底由同一个地形 IK 求解器定位。正式游戏默认使用伊蕾娜动作。在展台设为 `motionSet: "valley"` 可复测原版。火系施法可以在 `avatar-valley` 展品预览。
+
+`fx-east-gate-ambient` 用样屋展示正式地图的实例化灯窗和炊烟。切换「东门光照」可比较白天、黄昏和关闭特效。暂停后用 `configure("fx-east-gate-ambient", { lighting: "dusk" })` 选黄昏，分别 `seek(0.65)` 和 `seek(2.65)` 再 `capture()`，可观察炊烟变化。`inspect()` 返回灯窗数、炊烟粒子数、黄昏强度和资源挂载状态。
 
 ```js
 const lab = window.assetLab

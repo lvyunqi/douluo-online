@@ -8,6 +8,9 @@ const gz = promisify(gzip);
 const html = await readFile("dist/index.html", "utf8");
 const scripts = [...new Set([...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((match) => match[1]))];
 if (!scripts.length) throw new Error("The map must load from the origin root.");
+const startup = JSON.parse(html.match(/<script id="startup-files" type="application\/json">([^<]+)<\/script>/)?.[1]);
+if (startup.files.some((file) => /\/flight(?:-space)?-[^/]+\.(?:js|bin)$/.test(file)))
+  throw new Error("The flight map and its loader must stay outside the startup manifest.");
 let total = 0;
 for (const file of await readdir("dist", { recursive: true, withFileTypes: true })) {
   if (!file.isFile()) continue;

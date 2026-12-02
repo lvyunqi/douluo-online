@@ -1,5 +1,4 @@
 import * as T from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { G } from "../reference/majo-world/core/game.js";
 import { world } from "../reference/majo-world/world/ground.js";
 import { skySystem } from "../reference/majo-world/world/sky.js";
@@ -8,8 +7,11 @@ import { floraSystem } from "../reference/majo-world/world/flora.js";
 import { landformsSystem } from "../reference/majo-world/world/landforms.js";
 import { structuresSystem } from "../reference/majo-world/world/structures.js";
 import { changeTrialLake } from "../reference/majo-world/world/trial-lake.js";
+import { SUN_DIR } from "../reference/majo-world/world/veil.js";
 import { prepareTerrainField } from "./terrain-bake.js";
 import { createCraterEvents } from "./crater-events.js";
+import { createEastGateAmbient } from "./east-gate-ambient.js";
+import { createAmbientWildlife } from "./ambient-wildlife.js";
 import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground-chart.js";
 import { createWoodland } from "./planet/woodland.js";
 import { createDistricts } from "./planet/districts.js";
@@ -18,19 +20,27 @@ import { harborFooting } from "./planet/harbor-layout.js";
 import { roads } from "./planet/roads.js";
 import { cascadeArrival, haotianCascade } from "./planet/cascade-layout.js";
 import { createCascadeLayer } from "./planet/cascade.js";
-import manifest from "../reference/majo-world/manifest.json";
+import { loadMapAssets } from "./majo-map-assets.js";
+import { createFlightEffects } from "./flight-effects.js";
+import { createSoulRingWorldLight } from "./soul-ring-world-light.js";
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
 // authored map uses a different origin and points west along its main route.
 export { ORIGIN_X, ORIGIN_Z, chartLocation, destinations };
 const dongyang = destinations.get("dongyang");
 const dock = destinations.get("dongyang-harbor");
+const meadowArrival = destinations.get("meadow");
+const lowScenery = new Set(["bench", "log-pile", "barrel", "fence", "haystack", "hay-bale", "fold-wall", "shore-rock"]);
 
 export function mapPosition(out, x, z, feet = -Infinity) {
   const px = ORIGIN_X - z;
   const pz = ORIGIN_Z + x;
   if (feet === -Infinity) feet = harborFooting(px - dongyang.x, pz - dongyang.z);
   return out.set(px, world.groundAt(px, pz, feet), pz);
+}
+
+export function combatGround(x, z) {
+  return world.groundAt(x, z);
 }
 
 const gate = { id: "shrek", name: "史莱克东门", detail: "学院东门 · 猎魂路" };
@@ -51,6 +61,7 @@ const surveys = {
   village: [2200, 59, 0.2, 8, 0.22],
   forest: [2077, -20, 1.48, 7, 0.24],
   meadow: [1906, -202, 1.4, 9, 0.24],
+  "battle-meadow": [meadowArrival.x, meadowArrival.z + 4, 1.1, 10, 0.34],
   lake: [1874, -174, 2.1, 9, 0.2],
   city: [-2160, -460, 0.02, 6.8, 0.15],
   causeway: [2525, ORIGIN_Z, -1.59, 9, 0.25],
@@ -59,6 +70,7 @@ export { surveys };
 export const surveyNames = {
   gate: "史莱克东门", village: "东门村舍", forest: "林间小径",
   meadow: "猎魂草场", lake: "西风湖", city: "远钟城街区",
+  "battle-meadow": "猎魂草场 · 战斗展台",
   causeway: "史莱克东驿道",
 };
 const [[roadX, roadZ], [nextX, nextZ]] = roads[0].points.slice(5, 7);
@@ -132,34 +144,6 @@ function cameraClearance(origin, direction, distance) {
   return Math.max(0.25, nearest);
 }
 
-async function loadMapAssets() {
-  const loader = new GLTFLoader();
-  const textures = new T.TextureLoader();
-  const models = new Map(), maps = new Map();
-  const queue = Object.entries(manifest);
-  let next = 0;
-  async function worker() {
-    for (let i; (i = next++) < queue.length;) {
-      const [key, entry] = queue[i];
-      const url = `${import.meta.env.BASE_URL}majo-world/${entry.file}`;
-      if (entry.type === "model") models.set(key, (await loader.loadAsync(url)).scene);
-      else if (entry.type === "texture") {
-        const texture = await textures.loadAsync(url);
-        texture.colorSpace = T.SRGBColorSpace;
-        maps.set(key, texture);
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: 6 }, worker));
-  return {
-    raw: (id) => models.get(id),
-    ready: (id) => models.has(id),
-    model: (id) => models.get(id)?.clone(true),
-    texture: (id) => maps.get(id),
-    info: (id) => manifest[id],
-  };
-}
-
 const desktop = { name: "med", shadowSize: 1536, density: 0.75, viewDist: 1600 };
 const handheld = { name: "low", mobile: true, shadowSize: 1024, density: 0.35, viewDist: 850, bloom: false };
 const renderDistance = { low: 1600, medium: 2400, high: 3600 };
@@ -169,12 +153,15 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   Object.assign(G, {
     scene, camera, renderer, world, mode: "play",
     quality: mobile ? handheld : desktop,
+    floraPlacementDensity: desktop.density,
     terrainField: prepareTerrainField(workerFinished),
     params: {}, settings: {}, state: { flags: {}, playTime: 0 },
     player: { pos: new T.Vector3(), vel: new T.Vector3(), speed: 0 },
   });
   progress("正在读取地貌与素材");
-  const [[x, z, yaw, distance, pitch], assets] = await Promise.all([start, loadMapAssets()]);
+  const [[x, z, yaw, distance, pitch], assets] = await Promise.all([
+    start, loadMapAssets(() => progress("连接不稳，正在重新加载地图素材")),
+  ]);
   G.assets = assets;
   mapPosition(G.player.pos, z - ORIGIN_Z, ORIGIN_X - x);
   G.player.pos.y = Math.max(G.player.pos.y, harborFooting(x - dongyang.x, z - dongyang.z));
@@ -202,7 +189,14 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const districts = createDistricts(G);
   const cascades = createCascadeLayer(scene, mobile);
   const craters = createCraterEvents(world);
+  const flightEffects = createFlightEffects(scene, world, mobile);
+  const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile, G.sky.setLocalDusk);
+  const soulRingLight = createSoulRingWorldLight(scene, world);
+  const wildlife = createAmbientWildlife(scene, world, G.flora, woodland, mobile);
   return {
+    setEastGateLighting: eastGateAmbient.setLighting,
+    setSoulRingLight: soulRingLight.update,
+    soulRingLighting: soulRingLight.inspect,
     weather() {
       const weather = G.journeyWeather.state;
       const sky = skySystem.state;
@@ -227,12 +221,14 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       }
       G.events.emit("video:quality", profile);
     },
-    draw(dt, seconds, feet) {
+    draw(dt, seconds, feet, flight) {
+      assets.startDecorations();
       G.time.t = G.state.playTime = seconds;
       G.time.dt = G.time.rdt = dt;
       G.time.frame++;
       craters.advance(lab ? seconds : performance.now() / 1000);
       G.player.pos.copy(feet);
+      flightEffects.update(dt, seconds, G.player, feet, flight);
       G.env.focus.copy(feet);
       for (const [system] of loads) system.update?.(dt, dt);
       camera.updateMatrixWorld();
@@ -240,27 +236,77 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       woodland.update(camera);
       districts.update(camera);
       cascades.update(camera);
+      eastGateAmbient.update(camera, seconds, SUN_DIR.y);
+      wildlife.update(feet, seconds, camera);
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
+    flightGround(x, z, y) { return Math.max(world.seaLevel, world.groundAt(x, z, y, .15)); },
+    // Flight predicts from a global height field. Near the ground, put the
+    // feet at the same clearance over the terrain that is actually drawn.
+    flightHeight(x, z, y, netX, netZ, space) {
+      if (!space?.contains(netX, netZ)) return Math.max(y, world.seaLevel, world.heightAt(x, z));
+      const raw = space.terrain(netX, netZ);
+      const ground = Math.max(space.sea, raw);
+      const surface = space.surface(netX, netZ, Math.round(y * 100), raw);
+      if (surface > ground) return y;
+      const clearance = Math.max(0, y - ground / 100);
+      const local = Math.max(world.seaLevel, world.heightAt(x, z));
+      const delta = local - ground / 100;
+      const near = 1 - T.MathUtils.smoothstep(clearance, 4, 30 + 2 * Math.abs(delta));
+      return Math.max(local, y + delta * near);
+    },
     footGround(x, z, referenceY) { return world.groundAt(x, z, referenceY, .30); },
     craters,
+    resetFlightEffects: flightEffects.clear,
+    meadowWake(x, z) { return G.flora.grass?.meadowWake?.field.at(x, z, G.time.t); },
+    peerSkim(x, z, y, speed) {
+      const clearance = y - world.seaLevel;
+      if (clearance > 1.45 || clearance < 0 || speed < 5) return false;
+      return G.water.wake(x, z, Math.min(.7, speed * .032) * (1 - clearance / 1.65));
+    },
     deformation(x, z) { return world.deformOffsetAt(x, z); },
+    flightGeometry() {
+      const staticHeight = (x, z) => world.heightAt(x, z) - world.deformOffsetAt(x, z);
+      const solids = [];
+      for (const shapes of [world.colliders, world.platforms]) {
+        for (const shape of shapes) {
+          const { x, z, box, hw, hd, r, rot, y0, y1, top, thick } = shape;
+          if (shape.dead) continue;
+          if (shape.tag === "flora" && !shape.prop) continue;
+          const nx = Math.round((z - ORIGIN_Z) * 100), nz = Math.round((ORIGIN_X - x) * 100);
+          const slab = shapes === world.platforms;
+          const low = slab ? top - thick : y0;
+          const high = slab ? top : y1;
+          const terrain = staticHeight(x, z), eaves = shape.eaves || 0;
+          solids.push([nx, nz, Math.min(65535, Math.ceil((box ? hw + eaves : r) * 100)),
+            box ? Math.min(65535, Math.ceil((hd + eaves) * 100)) : 0,
+            box ? Math.fround((rot || 0) + Math.PI / 2) : 0,
+            Math.floor((Number.isFinite(low) ? low : terrain - 10) * 100),
+            Math.ceil((Number.isFinite(high) ? high : terrain + 30) * 100), Number(slab)]);
+        }
+      }
+      return solids;
+    },
     cameraClearance,
     navigationWalls() {
       return world.colliders.filter((wall) => {
-        if (wall.dead || wall.tag === "flora" || wall.tag === "district") return false;
+        if (wall.dead || wall.tag === "district" || (wall.tag === "flora" && !wall.prop)) return false;
         const ground = world.heightAt(wall.x, wall.z);
-        return wall.y1 > ground + 0.65 && wall.y0 < ground + 1.74;
-      }).map(({ x, z, box, hw, hd, rot, r }) => ({
+        const low = wall.prop || lowScenery.has(wall.tag);
+        return wall.y1 > ground + (low ? 0.2 : 0.65) && wall.y0 < ground + 1.74;
+      }).map(({ x, z, box, hw, hd, rot, r, prop, tag }) => ({
         x: z - ORIGIN_Z, z: ORIGIN_X - x,
         halfX: box ? hw : r, halfZ: box ? hd : 0,
-        yaw: box ? (rot || 0) + Math.PI / 2 : 0,
+        yaw: box ? (rot || 0) + Math.PI / 2 : 0, prop: prop ?? tag,
       }));
     },
     stats() {
       return {
         initialTerrainFocus,
+        flightEffects: { ...flightEffects.stats(), water: G.water?.flightWakeStats(),
+          meadow: G.flora.grass?.meadowWake?.stats },
+        mapAssets: assets.stats(),
         terrainFieldSource: G.terrainFieldSource,
         terrain: G.terrain.stats(),
         flora: G.flora.stats?.(),
@@ -269,8 +315,13 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         woodland: woodland.stats(),
         district: districts.stats(),
         cascade: cascades.stats(),
+        eastGateAmbience: eastGateAmbient.stats(),
+        wildlife: wildlife.stats(),
+        ...(lab && { butterflies: wildlife.butterflyStats() }),
+        fantasyWildlife: wildlife.fantasyStats(),
         renderDistance: camera.far,
         renderSize: G.post.renderSize.toArray(),
+        skyCaptures: skySystem.state.dome.lowCaptures,
         renderFeatures: G.post.features(),
         videoEffects: G.post.videoEffects(),
         structures: Object.keys(G.structures.places),
@@ -284,6 +335,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       position.z = z;
       position.y = world.groundAt(x, z, y);
       world.resolveCollisions(position, 0.32, 1.74);
+      woodland.resolveCollisions(position, 0.32, 1.74);
       position.y = world.groundAt(position.x, position.z, y);
     },
   };

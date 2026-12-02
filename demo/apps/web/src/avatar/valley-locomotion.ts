@@ -1,11 +1,12 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
 
 export interface ValleyLocomotionPose {
-  mode: "idle" | "walk" | "brisk" | "run";
+  mode: "idle" | "walk" | "run";
   /** Phase and stride both describe a full left-to-left cycle. */
   phase: number;
   stride?: number;
   blend: number;
+  runBlend?: number;
   lift: number;
   speed: number;
   rootX: number;
@@ -35,10 +36,8 @@ const turnDelta = (target: number, from: number) => Math.atan2(Math.sin(target -
 const style = {
   idle:   { stance: .64, stride: .56, clearance: .040, swing: .09, elbow: .15, lean: 0, armOffset: .014, kneeDrive: 0 },
   walk:   { stance: .60, stride: .70, clearance: .105, swing: .135, elbow: .17, lean: .008, armOffset: .014, kneeDrive: 0 },
-  brisk:  { stance: .55, stride: 1.12, clearance: .076, swing: .48, elbow: .41, lean: .075, armOffset: .105, kneeDrive: 0 },
-  // Use Painted Valley's Run as a reference for alternating, bent-elbow arm
-  // pumps. Center the swing against the forward lean instead of trailing both hands.
-  run:    { stance: .25, stride: 2.40, clearance: .235, swing: .50, elbow: 1.47, lean: Math.PI / 4, armOffset: .74, kneeDrive: 1 },
+  // Keep the chest open and the elbows loose while the arms counter-swing.
+  run:    { stance: .30, stride: 3.30, clearance: .205, swing: .46, elbow: .42, lean: .19, armOffset: .014, kneeDrive: .45 },
 };
 
 class Limb {
@@ -103,6 +102,7 @@ export class ValleyGaitRig {
   private readonly q = new Quaternion();
   private readonly parentRotation = new Quaternion();
   private readonly rotation = new Quaternion();
+  private readonly sampledArm = new Quaternion();
   private readonly v = new Vector3();
   private readonly w = new Vector3();
   private readonly hip = new Vector3();
@@ -285,14 +285,14 @@ export class ValleyGaitRig {
   }
 
   private stepTargets(pose: ValleyLocomotionPose, settings: typeof style.walk, reset: boolean) {
-    const walking = pose.mode !== "run";
     const blend = clamp01(pose.blend);
-    const slowWalk = clamp01((settings.stance - style.brisk.stance) / (style.walk.stance - style.brisk.stance));
-    const pitchRange = walking ? .11 + .105 * slowWalk : .24;
+    const runBlend = clamp01(pose.runBlend ?? Number(pose.mode === "run"));
+    const walkBlend = 1 - runBlend;
+    const pitchRange = .11 + .105 * walkBlend + .025 * runBlend;
     const stride = pose.stride ?? settings.stride;
     // Limit how far the hips travel over a planted foot before the paired gait
     // reaches toe-off. Keeping the limit in distance avoids an overextended knee.
-    const reach = walking ? WALK_STANCE_TRAVEL : RUN_STANCE_TRAVEL;
+    const reach = MathUtils.lerp(WALK_STANCE_TRAVEL, RUN_STANCE_TRAVEL, runBlend);
     const duty = Math.min(settings.stance, reach / stride);
     const touchdown = stride * duty * .5;
     this.idleTime = 0;
@@ -339,7 +339,7 @@ export class ValleyGaitRig {
         const glide = swing + swing * (1 - swing) * mid * mid * mid;
         const t = MathUtils.lerp(glide, ease(swing + .14 * settings.kneeDrive * arc), settings.kneeDrive);
         // Clear the ground early, then lower the foot with the toe raised for contact.
-        const toeClearance = arc * arc * (1 + .43 * slowWalk * (.5 - swing));
+        const toeClearance = arc * arc * (1 + .43 * walkBlend * (.5 - swing));
         // Gather the heel into a high knee on the forward swing. The squared
         // arc keeps vertical velocity at zero when the sprint foot meets ground.
         const liftArc = MathUtils.lerp(toeClearance, arc * arc * (.82 + .36 * swing), settings.kneeDrive);
@@ -358,7 +358,7 @@ export class ValleyGaitRig {
         foot.swinging = true;
       }
     }
-    return walking ? this.walkBalance(duty, slowWalk) : .105 * settings.lean;
+    return MathUtils.lerp(this.walkBalance(duty, walkBlend), .105 * settings.lean, runBlend);
   }
 
   private jumpTargets(pose: ValleyLocomotionPose, jump: NonNullable<ValleyLocomotionPose["jump"]>, reset: boolean) {
@@ -453,7 +453,7 @@ export class ValleyGaitRig {
       (this.st * dx + this.ct * dz) / this.scale + foot.yawCos * heel);
   }
 
-  private solveFoot(foot: Foot) {
+  private solveFoot(foot: Foot, authoredWeight: number) {
     const [thigh, calf, ankle] = foot.chain;
     thigh.node.updateWorldMatrix(false, false);
     this.hip.setFromMatrixPosition(thigh.node.matrixWorld);
@@ -466,6 +466,15 @@ export class ValleyGaitRig {
     const height = Math.sqrt(Math.max(0, foot.a ** 2 - along * along));
     this.pole.set(foot.yawSin, 0, foot.yawCos);
     this.pole.addScaledVector(this.axis, -this.pole.dot(this.axis)).normalize();
+    if (authoredWeight > 0) {
+      // Keep the ground target and transfer only some of the authored knee
+      // direction. A near-straight leg has no stable direction to transfer.
+      const bend = this.v.copy(foot.first).applyQuaternion(this.q.copy(thigh.orientation).invert())
+        .transformDirection(thigh.node.matrixWorld);
+      bend.addScaledVector(this.axis, -bend.dot(this.axis));
+      if (bend.lengthSq() > .01 && bend.normalize().dot(this.pole) > -.3)
+        this.pole.lerp(bend, authoredWeight * (foot.planted ? .18 : .52)).normalize();
+    }
     this.knee.copy(this.hip).addScaledVector(this.axis, along).addScaledVector(this.pole, height);
     this.aim(thigh, foot.first, this.v.subVectors(this.knee, this.hip));
     this.aim(calf, foot.last, this.v.copy(this.hip).addScaledVector(this.axis, d).sub(this.knee));
@@ -476,24 +485,26 @@ export class ValleyGaitRig {
     foot.kneeBend = MathUtils.clamp(bend, -1, 1);
   }
 
-  apply(pose: ValleyLocomotionPose, dt: number, reset: boolean) {
+  apply(pose: ValleyLocomotionPose, dt: number, reset: boolean, authoredWeight = 0, authoredHeight = 0) {
     reset ||= Boolean(pose.reset);
     this.x = pose.rootX;
     this.z = pose.rootZ;
     this.ct = Math.cos(pose.yaw);
     this.st = Math.sin(pose.yaw);
     this.scale = pose.scale;
-    const target = style[pose.mode], settings = this.settings;
-    const mix = reset ? 1 : -Math.expm1(-14 * dt);
-    settings.stance = MathUtils.lerp(settings.stance, target.stance, mix);
-    settings.stride = MathUtils.lerp(settings.stride, target.stride, mix);
-    settings.clearance = MathUtils.lerp(settings.clearance, target.clearance, mix);
-    settings.swing = MathUtils.lerp(settings.swing, target.swing, mix);
-    settings.elbow = MathUtils.lerp(settings.elbow, target.elbow, mix);
-    settings.lean = MathUtils.lerp(settings.lean, target.lean, mix);
-    settings.armOffset = MathUtils.lerp(settings.armOffset, target.armOffset, mix);
-    settings.kneeDrive = MathUtils.lerp(settings.kneeDrive, target.kneeDrive, mix);
+    const settings = this.settings;
     const idle = pose.mode === "idle";
+    const runBlend = idle ? 0 : clamp01(pose.runBlend ?? Number(pose.mode === "run"));
+    const base = idle ? style.idle : style.walk;
+    const mix = reset ? 1 : -Math.expm1(-9 * dt);
+    settings.stance = MathUtils.lerp(settings.stance, MathUtils.lerp(base.stance, style.run.stance, runBlend), mix);
+    settings.stride = MathUtils.lerp(settings.stride, MathUtils.lerp(base.stride, style.run.stride, runBlend), mix);
+    settings.clearance = MathUtils.lerp(settings.clearance, MathUtils.lerp(base.clearance, style.run.clearance, runBlend), mix);
+    settings.swing = MathUtils.lerp(settings.swing, MathUtils.lerp(base.swing, style.run.swing, runBlend), mix);
+    settings.elbow = MathUtils.lerp(settings.elbow, MathUtils.lerp(base.elbow, style.run.elbow, runBlend), mix);
+    settings.lean = MathUtils.lerp(settings.lean, MathUtils.lerp(base.lean, style.run.lean, runBlend), mix);
+    settings.armOffset = MathUtils.lerp(settings.armOffset, MathUtils.lerp(base.armOffset, style.run.armOffset, runBlend), mix);
+    settings.kneeDrive = MathUtils.lerp(settings.kneeDrive, MathUtils.lerp(base.kneeDrive, style.run.kneeDrive, runBlend), mix);
     const blend = clamp01(pose.blend);
     const jump = pose.jump;
     this.jumpLead = jump?.lead ?? null;
@@ -530,38 +541,40 @@ export class ValleyGaitRig {
     const lean = groundLean + jumpLean * jumpMix + brace * .045 + compression * .045;
     this.torsoLean = lean;
     // Account for the pitch split across the joints when targeting a chest angle.
-    const spineLean = lean + .39 * groundLean * settings.kneeDrive;
-    const lookAhead = clamp01((groundLean - .14) / .48);
+    const proceduralSpine = 1 - .66 * authoredWeight;
+    const spineLean = (lean + .39 * groundLean * settings.kneeDrive) * proceduralSpine;
+    const lookAhead = clamp01(groundLean / .25);
     for (let i = 0; i < this.spine.length; i++) {
       const { joint, rest, pitchAxis, rollAxis, twistAxis } = this.spine[i];
       const pitchShare = i === 0 ? .54 : i < 4 ? .18
         : i === 4 ? MathUtils.lerp(-.17, -.58, lookAhead)
         : MathUtils.lerp(-.17, -.50, lookAhead);
       const pitch = spineLean * pitchShare;
-      const twist = i === 0 ? .029 * twistWave - .24 * jumpTwist : i === 3 ? -.066 * twistWave + jumpTwist : 0;
-      const roll = (i === 0 ? .012 : i === 3 ? -.016 : 0) * rollWave;
-      joint.node.quaternion.slerp(rest, i > 3 ? .90 + .1 * jumpMix : 1)
+      const twist = (i === 0 ? .029 * twistWave - .24 * jumpTwist : i === 3 ? -.066 * twistWave + jumpTwist : 0) * proceduralSpine;
+      const roll = (i === 0 ? .012 : i === 3 ? -.016 : 0) * rollWave * proceduralSpine;
+      joint.node.quaternion.slerp(rest, (i > 3 ? .90 + .1 * jumpMix : 1) * (1 - .64 * authoredWeight))
         .multiply(this.q.setFromAxisAngle(pitchAxis, pitch))
         .multiply(this.q.setFromAxisAngle(twistAxis, twist))
         .multiply(this.q.setFromAxisAngle(rollAxis, roll));
     }
     if (this.wasIdle || this.idlePelvisYaw) this.alignIdlePelvis(dt, reset);
-    for (const { joint, rest } of this.clavicles) joint.node.quaternion.copy(rest);
+    for (const { joint, rest } of this.clavicles) joint.node.quaternion.slerp(rest, 1 - authoredWeight);
     for (const { joint, rest } of this.toes) joint.node.quaternion.copy(rest);
 
     const balance = (jump ? this.jumpBalance(jump) : 0) + groundBalance * blend * (1 - jumpMix);
-    this.pelvisForward = reset ? balance : MathUtils.damp(this.pelvisForward, balance, pose.mode === "brisk" ? 14 : 24, dt);
+    this.pelvisForward = reset ? balance : MathUtils.damp(this.pelvisForward, balance, pose.mode === "walk" ? 14 : 24, dt);
     this.pelvis.node.position.addScaledVector(this.rootForward, this.pelvisForward / this.scale);
     this.pelvis.node.updateWorldMatrix(false, false);
     let bodyY = pose.lift + (this.idleStep < 0 ? 0 : .031) - brace * (.012 + .007 * movingJump) - compression * (.042 + .025 * movingJump);
+    bodyY += MathUtils.clamp(.42 * authoredHeight, -.046, .035) * authoredWeight;
     let reachY = Infinity;
     let contactCeiling = Infinity;
-    const groundWalk = !jump && (pose.mode === "brisk" || pose.mode === "walk");
+    const groundWalk = !jump && pose.mode === "walk";
     if (groundWalk) {
       // Lower the hips ahead of double support, when the heels are farthest
       // apart. Scale the excursion with stride squared (pendulum sag).
       const stride = pose.stride ?? settings.stride;
-      bodyY -= blend * (.008 + stride * stride * (.015 + .072 * wave * wave));
+      bodyY -= blend * (1 - runBlend) * (.008 + stride * stride * (.015 + .072 * wave * wave));
     }
     for (const foot of this.feet) {
       foot.chain[0].node.updateWorldMatrix(false, false);
@@ -570,7 +583,7 @@ export class ValleyGaitRig {
       const dx = foot.ankle.x - this.hip.x, dz = foot.ankle.z - this.hip.z;
       // Reserve a little flexion at full reach. Near a straight knee a small
       // change in heel distance otherwise causes a large change in joint angle.
-      const extension = groundWalk ? (foot.a + foot.b) * .985 : foot.a + foot.b - .012;
+      const extension = MathUtils.lerp((foot.a + foot.b) * .985, foot.a + foot.b - .012, runBlend);
       const vertical = Math.sqrt(Math.max(extension ** 2 * .12, extension ** 2 - dx * dx - dz * dz));
       // Release the extra pelvis correction as the other foot swings forward.
       const ceiling = (foot.ankle.y + vertical - this.hip.y) * pose.scale;
@@ -590,9 +603,15 @@ export class ValleyGaitRig {
     for (const { joint } of this.clavicles) joint.node.updateWorldMatrix(false, false);
 
     for (let i = 0; i < 2; i++) {
-      this.solveFoot(this.feet[i]);
+      this.solveFoot(this.feet[i], authoredWeight);
       const arm = this.arms[i];
       const [shoulder, elbow, wrist] = arm.chain;
+      if (authoredWeight >= 1) {
+        shoulder.node.updateWorldMatrix(false, false);
+        elbow.node.updateWorldMatrix(false, false);
+        this.inspectArmDirection(shoulder, elbow, i);
+        continue;
+      }
       const sign = i * 2 - 1;
       const depth = sign * wave;
       const airborneRaise = forwardArm < 0 ? .29 + .075 * float
@@ -603,15 +622,37 @@ export class ValleyGaitRig {
         : i === forwardArm ? .41 - .22 * float : .18 - .06 * float;
       const raise = MathUtils.lerp(.014 + (settings.armOffset - .014) * blend + settings.swing * depth, airborneRaise, jumpMix);
       const spread = MathUtils.lerp(.108 + .027 * blend + .018 * Math.max(0, -depth), airborneSpread, jumpMix);
+      this.sampledArm.copy(shoulder.node.quaternion);
       this.aim(shoulder, arm.first, this.v.set(sign * spread, -Math.cos(raise), Math.sin(raise)));
+      this.blendArm(shoulder, authoredWeight);
       const elbowWave = depth + sign * .30 * rollWave;
       const flexion = raise + MathUtils.lerp(settings.elbow + (elbowWave * .5 + .5) * .16 * blend, airborneElbow, jumpMix);
+      this.sampledArm.copy(elbow.node.quaternion);
       this.aim(elbow, arm.last, this.v.set(sign * (spread * .57 - .035), -Math.cos(flexion), Math.sin(flexion)));
+      this.blendArm(elbow, authoredWeight);
+      this.sampledArm.copy(wrist.node.quaternion);
       this.rotation.setFromUnitVectors(arm.last, this.v).multiply(wrist.orientation);
       this.setWorldRotation(wrist, this.rotation);
-      this.armRaises[i] = raise;
-      this.armSpreads[i] = Math.atan(spread);
+      this.blendArm(wrist, authoredWeight);
+      if (authoredWeight > 0) this.inspectArmDirection(shoulder, elbow, i);
+      else {
+        this.armRaises[i] = raise;
+        this.armSpreads[i] = Math.atan(spread);
+      }
     }
+  }
+
+  private blendArm(joint: Joint, authoredWeight: number) {
+    if (authoredWeight <= 0) return;
+    joint.node.quaternion.slerp(this.sampledArm, authoredWeight);
+    joint.node.updateWorldMatrix(false, false);
+  }
+
+  private inspectArmDirection(shoulder: Joint, elbow: Joint, side: number) {
+    const from = shoulder.node.matrixWorld.elements, to = elbow.node.matrixWorld.elements;
+    const x = to[12] - from[12], y = to[13] - from[13], z = to[14] - from[14];
+    this.armRaises[side] = Math.atan2(z, -y);
+    this.armSpreads[side] = Math.atan2(Math.abs(x), Math.hypot(y, z));
   }
 
   inspect() {

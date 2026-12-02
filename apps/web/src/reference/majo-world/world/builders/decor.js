@@ -501,6 +501,16 @@ export function assetModel(id, scale = 1) {
   return m;
 }
 
+/** A visual boat can fill its reserved pose after the pier is playable. */
+export function placeRowingBoat(site, x, y, z, yaw, scale = 1) {
+  const berth = site.addDynamic(new THREE.Group(), x, y, z, yaw);
+  void G.assets.rowingBoat().then((boat) => {
+    if (!boat) return;
+    boat.scale.setScalar(scale);
+    berth.add(boat);
+  });
+}
+
 export { mulberry32 };
 
 // ---------------------------------------------------------------------------------------------------------------

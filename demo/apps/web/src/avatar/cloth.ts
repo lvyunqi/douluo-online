@@ -31,7 +31,8 @@ export class AvatarCloth {
   readonly uniforms = { clothSurface: { value: this.texture } };
   active = false;
 
-  constructor(private readonly joints: Float32Array, bindPoint: BindPoint = heroBindPoint, private readonly fit?: SkinFit) {
+  constructor(private readonly joints: Float32Array, bindPoint: BindPoint = heroBindPoint, private readonly fit?: SkinFit,
+    private readonly profile?: "player" | "peer") {
     this.bind = legJoints.map(id => new Vector3(...bindPoint(id)).multiplyScalar(unit));
     this.texture.minFilter = this.texture.magFilter = NearestFilter;
     this.texture.generateMipmaps = false;
@@ -64,7 +65,8 @@ export class AvatarCloth {
       garment = { rest, solver: new ClothSurface({ rest, pinned,
         edges, capsules: clothCapsules,
         resetDirections: this.resetDirections, maxContactCorrection: .12,
-        clearance: clothClearance+.04, damping: 3.5, shapeMemory: 9, simulationHz: 120, iterations: 8 }) };
+        clearance: clothClearance+.04, damping: 3.5, shapeMemory: 9,
+        simulationHz: this.profile === "peer" ? 30 : 120, iterations: this.profile === "peer" ? 3 : 8 }) };
       this.garments.set(outfit,garment);
     }
     if (this.current !== garment) this.replaced = true;
@@ -103,7 +105,10 @@ export class AvatarCloth {
     }
     this.acceleration[0] = wind*(2.8+1.1*Math.sin(seconds*1.4));
     this.acceleration[2] = wind*(1.8+.7*Math.sin(seconds*.93));
-    const positions = solver.update(dt,this.targets,this.colliders,this.acceleration,reset || this.replaced);
+    // Catching up cosmetic cloth after a long display frame can stall the next
+    // input and snapshot. Always project against the current pose and legs.
+    const simulatedDt = this.profile ? Math.min(dt, 1/30) : dt;
+    const positions = solver.update(simulatedDt,this.targets,this.colliders,this.acceleration,reset || this.replaced);
     this.replaced = false;
     for (let i = 0; i < positions.length/3; i++)
       this.point.fromArray(positions,i*3).applyMatrix4(this.inverseRoot).toArray(this.texels,i*4);

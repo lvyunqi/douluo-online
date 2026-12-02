@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
+import { connect, find, sockets, until } from "./east-gate-probe.mjs";
+
+const url = process.env.DOULUO_REALTIME_URL || "ws://127.0.0.1:7788/alpha/play";
+
+function fly(state, flags) {
+  const seq = ++state.seq;
+  state.socket.send(Uint8Array.of(13, seq, seq >> 8, 0, 100, 127, flags, 0, 0));
+}
+function ping(state, seq) {
+  state.pendingPing.set(seq, performance.now());
+  state.socket.send(Uint8Array.of(3, seq, seq >> 8));
+}
+
+try {
+  const nearby = await Promise.all(Array.from({ length: 6 }, () => connect(url, 6)));
+  const distant = await connect(url, 2);
+  await until(() => nearby.every(({ rows }) => rows.length === 6), "six nearby guests visible");
+  assert.deepEqual(distant.rows.map(({ id }) => id), [distant.id]);
+  const before = nearby.map(({ bytes }) => bytes), distantBefore = distant.frames;
+  let allFlying = false;
+  for (let tick = 0; tick < 75; tick++) {
+    for (const state of nearby) {
+      fly(state, tick === 0 ? 1 : 0);
+      if (tick % 10 === 0) ping(state, tick);
+    }
+    await sleep(34);
+    allFlying ||= nearby.every(({ flights }) => flights.filter(({ mode }) => mode === 1).length === 6);
+  }
+  await until(() => nearby.every((state) => state.ack === state.seq && state.pendingPing.size === 0),
+    "flight input ACK and Ping replies");
+  assert.ok(allFlying, "all six guests appear in the extended flight snapshots");
+  assert.equal(distant.frames, distantBefore, "an unchanged distant view stays quiet");
+  const rtt = nearby.flatMap(({ rtt }) => rtt).sort((a, b) => a - b);
+  const bytes = nearby.reduce((sum, state, i) => sum + state.bytes - before[i], 0);
+  console.log(JSON.stringify({ players: 6, pingSamples: rtt.length,
+    localCiPingP95Ms: +rtt[Math.ceil(rtt.length * .95) - 1].toFixed(2), snapshotBytes: bytes,
+    distantSnapshots: distant.frames - distantBefore }));
+
+  const traveler = nearby[0];
+  traveler.socket.send(Uint8Array.of(9, 42, 0, 2));
+  await until(() => traveler.travel?.nextRows && find(distant, traveler.id) &&
+    nearby.slice(1).every((state) => !find(state, traveler.id)), "travel reply and AOI update");
+  assert.equal(traveler.travel.request, 42);
+  assert.equal(traveler.travel.ack, traveler.seq);
+  const arrival = traveler.travel.nextRows.find(({ id }) => id === traveler.id);
+  assert.ok(arrival);
+  assert.deepEqual([arrival.x, arrival.z], [traveler.travel.x, traveler.travel.z]);
+  assert.ok(traveler.travel.nextRows.some(({ id }) => id === distant.id));
+} finally {
+  for (const socket of sockets) socket.close();
+}

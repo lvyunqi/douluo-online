@@ -5,11 +5,13 @@ on:
     paths:
       - "demo/**"
       - "crates/east-gate/**"
+      - "apps/web/scripts/east-gate-*.mjs"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
       - "demo/**"
       - "crates/east-gate/**"
+      - "apps/web/scripts/east-gate-*.mjs"
       - ".github/workflows/rust-ci.yml"
   workflow_dispatch:
 
@@ -76,10 +78,10 @@ jobs:
           cargo test --workspace --locked
           cargo test --manifest-path ../crates/east-gate/Cargo.toml
 
-      - name: Verify PostgreSQL guest settings persistence
+      - name: Verify PostgreSQL guest persistence and lease fencing
         env:
           DOULUO_DATABASE_URL: postgresql://douluo:douluo-test@127.0.0.1:5432/douluo
-        run: cargo test --manifest-path ../crates/east-gate/Cargo.toml persists_video_settings_for_the_same_guest -- --ignored
+        run: cargo test --manifest-path ../crates/east-gate/Cargo.toml store::tests -- --ignored
 
       - name: Build release artifacts
         run: cargo build --workspace --release --locked
@@ -102,6 +104,33 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: demo/package-lock.json
+
+      - name: Enable guest admission for CI clients
+        run: |
+          guest_token="$(openssl rand -hex 16)"
+          echo "::add-mask::$guest_token"
+          printf 'DOULUO_TEST_GUEST_TOKEN=%s\n' "$guest_token" >> "$GITHUB_ENV"
+
+      - name: Verify realtime snapshots and account admission
+        env:
+          DOULUO_DATABASE_URL: postgresql://douluo:douluo-test@127.0.0.1:5432/douluo
+          DEMO_BIND: 127.0.0.1:7788
+          DEMO_WEB_BIND: 127.0.0.1:6677
+        run: |
+          target/release/demo-server &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:7788/alpha/ready; then break; fi
+            sleep 1
+          done
+          node ../apps/web/scripts/east-gate-realtime-smoke.mjs
+          DOULUO_TEST_ORIGIN=http://127.0.0.1:6677 node ../apps/web/scripts/east-gate-account-smoke.mjs
+
+      - name: Verify shared world and failover across two nodes
+        env:
+          DOULUO_DATABASE_URL: postgresql://douluo:douluo-test@127.0.0.1:5432/douluo
+        run: node ../apps/web/scripts/east-gate-cluster-smoke.mjs ./target/release/demo-server
 
       - name: Build and measure playable web entry
         run: |

@@ -55,7 +55,7 @@ function sculptedMill(site,ctx,y) {
 // before and after the flood; only the slope below changes), skip the causeway and the road, and carry colliders.
 function millCrown(site) {
   if(!G.sculpt?.on?.('rockfam')) return;
-  const q=G.quality||{}, n=q.mobile||q.name==='low'?10:16, rnd=mulberry32(1818), shapes=['ledge','shelf','field','split','ledge','crag'];
+  const n=16, rnd=mulberry32(1818), shapes=['ledge','shelf','field','split','ledge','crag'];
   const tint=new THREE.Color(0x9c968a).toArray();
   for(let k=0;k<n;k++) {
     const phi=(k+.5)/n*Math.PI*2+(rnd()-.5)*.25, dx=Math.cos(phi), dz=Math.sin(phi);
@@ -115,8 +115,11 @@ function wallRun(site,pts) {
     const g=new THREE.Group();
     for(const [geo,m] of [[P.stone,M.stone],[P.moss,M.moss]]) if(geo){const mesh=new THREE.Mesh(geo,m);mesh.castShadow=!!(m===M.stone);mesh.receiveShadow=true;g.add(mesh);}
     g.scale.set(chord/2.4,1,1);
-    site.add(g,mx,site.h(mx,mz)-.1,mz,Math.atan2(-(b[1]-a[1]),b[0]-a[0]));
-    g.rotation.z=Math.atan2(site.h(b[0],b[1])-site.h(a[0],a[1]),chord);
+    const low = site.h(a[0],a[1]), high = site.h(b[0],b[1]);
+    const yaw = Math.atan2(a[1]-b[1],b[0]-a[0]);
+    site.add(g,mx,site.h(mx,mz)-.1,mz,yaw);
+    g.rotation.z=Math.atan2(high-low,chord);
+    site.colBox(mx,mz,chord/2,.33,yaw,Math.min(low,high)-.25,Math.max(low,high)+1,'fold-wall');
   }
   return true;
 }
@@ -132,11 +135,12 @@ function fold(site,random,wide) {
       rock(site, Math.sin(angle)*radius,base+.14+row*.31, Math.cos(angle)*6.4,
         .85+random()*.25,.34+random()*.08,.49,random()<.72?limestone:shale,-a);
     }
-    if(i%2===0)site.colCyl(x,z,.72,base-.25,base+1.08);
+    if(!laid)site.colCyl(x,z,.41,base-.25,base+1.08,'fold-wall');
   }
   for(let i=0;i<3;i++) {
     const x=-radius-1.4-i*1.95,z=-2.8+i*.78,y=site.h(x,z);
     const bale=cyl(.64,.65,1.55,grain,x,y+.63,z,16); bale.rotation.z=Math.PI/2; site.add(bale);
+    site.colBox(x,z,.78,.65,0,y-.08,y+1.27,'hay-bale');
     for(const offset of [-.46,.46]) {
       const band=torus(.646,.022,timber,x+offset,y+.63,z);band.rotation.y=Math.PI/2;site.add(band);
     }
@@ -186,6 +190,7 @@ function observationPoint(site,bank) {
     site.add(cyl(.085,.13,high-g+.42,dark,x,(g+high-.42)/2,z,8));
   }
   site.add(beam(-1.15,y+1.01,length*.4,1.15,y+1.01,length*.4,.11,.14,timber));
+  site.colBox(0,length*.4,1.15,.07,0,y+.75,y+1.08,'boardwalk-rail');
   site.platBox(0,0,1.36,length/2,0,y+.065,.18);
   for(let i=0;i<3;i++){
     const z=-length*.5-1.05+i*.36,low=site.h(0,z),top=low+(y-low)*(i+1)/4;

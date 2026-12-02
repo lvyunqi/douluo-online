@@ -1,6 +1,6 @@
 # 风谷飞行实验
 
-打开[飞行展台](https://douluo.mryunqi.com/asset-lab/?view=flight)。WASD 或方向键调整航向，Shift 加速，空格减速，E 降落或起飞。手机左侧摇杆控制飞行，右侧拖动镜头。检查器可以暂停、调时间、切画质和开关辅助。
+打开飞行展台（`/asset-lab/?view=flight`）。WASD 或方向键调整航向，Shift 加速，空格减速，E 降落或起飞。手机左侧摇杆控制飞行，右侧拖动镜头。检查器可以暂停、调时间、切画质和开关辅助。
 
 ```js
 await assetLab.setView("flight");

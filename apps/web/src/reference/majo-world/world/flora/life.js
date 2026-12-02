@@ -14,6 +14,7 @@ const REG_R = 52, UNREG_R = 66, MAX_REG = 320;
 // rocks), CRACKED a rock split by blows (darker, one more blow away from breaking)
 export const WRECK = { CHARRED: 1, FELLED: 2, GONE: 4, CRACKED: 8 };
 const WOODY = /^(log|fallen|stump)/;
+const BOULDER = /^(boulder|moss|snowRock)/;
 // field furniture of the countryside (flora/countryside-species.js) breaks too, each in its own way
 const FIELD = { fence: 'wood', haybale: 'straw', drywall: 'stone' };
 // how much one hit of each element bruises a rock / a fence / a bale (power-scaled); see hpOf for what they take
@@ -88,17 +89,27 @@ export function createLife(ctx) {
       if (d.kind === 'shroom') {
         const capY = y + m.box.max.y * s;
         const capR = Math.min(m.box.max.x - m.box.min.x, m.box.max.z - m.box.min.z) * 0.5 * s;
-        colliders.set(i, W.addCollider({ x, z, r, y0: y - 1, y1: capY - 1.2, tag: 'flora', climb: false }));
+        colliders.set(i, W.addCollider({ x, z, r, y0: y - 1, y1: capY - 1.2, tag: 'flora', prop: 'mushroom', climb: false }));
         const platform = W.addPlatform({ x, z, r: capR * 0.55, top: capY - 0.15, thick: 1.0, tag: 'flora-cap' });
         const pad = { pos: new THREE.Vector3(x, capY - 0.15, z), radius: capR * 0.7, power: 15 + Math.min(8, capR * 1.5), id: i };
         Object.defineProperty(pad, 'platform', { value: platform, enumerable: false });
         bouncePads.push(pad); padOf.set(i, pad);
-      } else colliders.set(i, W.addCollider({ x, z, r, y0: y - 1, y1: top, tag: 'flora', climb: false }));   // trunks are not climbing walls
+      } else colliders.set(i, W.addCollider({ x, z, r, y0: y - 1, y1: top, tag: 'flora', prop: 'tree', climb: false }));
       nCol++;
-    } else if ((d.kind === 'rock' || d.kind === 'crystal') && (d.solid || d.breakable)) {
+    } else if (sp.key === 'drywall' || sp.key === 'fence' || sp.key === 'haybale') {
+      // Match each placed segment separately so farm gates stay open.
+      const pitch = S.tz[i];
+      const [hw, hd, prop] = sp.key === 'drywall' ? [1.2, 0.33, 'wall']
+        : sp.key === 'fence' ? [1.5, 0.11, 'fence'] : [0.62, 0.72, 'hay-bale'];
+      colliders.set(i, W.addCollider({ x, z, box: true, hw: hw * s * Math.cos(pitch), hd: hd * s,
+        rot: S.rot[i], y0: y - 1, y1: y + s * (m.height + hw * Math.abs(Math.sin(pitch))),
+        tag: 'flora', prop }));
+      nCol++;
+    } else if ((d.kind === 'rock' || d.kind === 'crystal') && (d.solid || d.breakable || BOULDER.test(sp.key))) {
       const bw = Math.min(m.box.max.x - m.box.min.x, m.box.max.z - m.box.min.z) * 0.5 * s;
-      if (bw < 0.45) continue;
-      colliders.set(i, W.addCollider({ x, z, r: bw * 0.8, y0: y - 1, y1: y + m.height * s, tag: 'flora' }));
+      const top = y + m.height * s;
+      if (bw < 0.35 || top < y + 0.3) continue;
+      colliders.set(i, W.addCollider({ x, z, r: bw * 0.8, y0: y - 1, y1: top, tag: 'flora', prop: 'rock' }));
       nCol++;
     }
   }
@@ -1038,8 +1049,19 @@ export function createLife(ctx) {
     return out;
   }
 
+  const floweringPlants = new Set(['flower1', 'flower2', 'flower4', 'sunflower', 'lavender', 'heather', 'gorse']);
+  function butterflyPlantsNear(x, z, r) {
+    const plants = [];
+    each(x, z, r, (i, { key }) => {
+      const flowering = floweringPlants.has(key);
+      if (S.state[i] !== 0 || (!flowering && key !== 'fern1' && key !== 'fern2')) return;
+      plants.push({ x: S.x[i], z: S.z[i], key, flowering, standing: () => S.state[i] === 0 });
+    });
+    return plants;
+  }
+
   return {
-    update, fell, shatter, removeInRadius, treesNear, bouncePads, squashPad, wreck: wreckApi,
+    update, fell, shatter, removeInRadius, treesNear, butterflyPlantsNear, bouncePads, squashPad, wreck: wreckApi,
     regrowIn(x, z, r, secs = 1.2) { for (const g of regrow) if (Math.hypot(S.x[g.i] - x, S.z[g.i] - z) < r) g.t = Math.min(g.t, secs * (0.3 + 0.7 * Math.random())); },
     stats() {
       let trees = 0, rocks = 0, plants = 0;

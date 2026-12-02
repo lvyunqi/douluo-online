@@ -54,6 +54,7 @@ try {
     await writeFile(resolve(import.meta.dirname, "../../../crates/east-gate/map/majo-walls.bin"), file);
     console.log(`${walls.length} walls, ${file.length} bytes.`);
   }
+  const fantasyAtSurvey = { forest: "earwing", lake: "moon-jelly" };
   for (const id of ["gate", "city", "forest", "lake"]) {
     const report = await page.evaluate((survey) => {
       const lab = window.assetLab;
@@ -66,6 +67,15 @@ try {
     assert.ok(report.terrain.drawn > 0);
     assert.ok(report.flora.grassTriangles > 0);
     assert.ok(report.position.every(Number.isFinite) && report.camera.every(Number.isFinite));
+    assert.equal(report.fantasyWildlife?.kind, fantasyAtSurvey[id]);
+    if (report.fantasyWildlife) assert.ok(report.fantasyWildlife.splats > 0);
+    assert.equal(report.butterflies.length, report.wildlife.butterfly);
+    if (id === "city") assert.equal(report.butterflies.length, 0);
+    if (id === "forest" || id === "lake") assert.ok(report.butterflies.length > 0);
+    for (const { plant, anchor: [x, z], position: [px, , pz] } of report.butterflies) {
+      assert.match(plant, /^(flower[124]|fern[12]|sunflower|lavender|heather|gorse)$/);
+      assert.ok(Math.hypot(x - px, z - pz) < 0.65);
+    }
     console.log(id, JSON.stringify({
       bootMs: Math.round(report.readyAt), position: report.position,
       grassTriangles: report.flora.grassTriangles, terrainTriangles: report.terrain.triangles,
@@ -307,6 +317,10 @@ try {
       lab.select("lake");
       lab.setQuality(null);
       const original = lab.step(1);
+      let stationary;
+      for (let frame = 0; frame < 12; frame++) stationary = lab.step(1);
+      lab.setView({ yaw: .65 });
+      const orbit = lab.step(1);
       const hitch = lab.profileQuality([900]);
       const shed = lab.profileQuality(Array(64).fill(33));
       const lighter = lab.step(1);
@@ -316,13 +330,19 @@ try {
       const restored = lab.step(1);
       lab.profileQuality([400, 400, 400]);
       const emergency = lab.step(1);
-      return { original, hitch, shed, lighter, reduced, restored, emergency };
+      return { original, stationary, orbit, hitch, shed, lighter, reduced, restored, emergency };
     });
+    assert.equal(proof.stationary.grassQuality.fieldBakes, proof.original.grassQuality.fieldBakes);
+    assert.equal(proof.stationary.water.visibilityChecks, proof.original.water.visibilityChecks);
+    assert.ok(proof.stationary.skyCaptures > proof.original.skyCaptures);
+    assert.ok(proof.stationary.skyCaptures < proof.original.skyCaptures + 12);
+    assert.ok(proof.orbit.skyCaptures > proof.stationary.skyCaptures);
+    assert.ok(proof.orbit.water.visibilityChecks > proof.stationary.water.visibilityChecks);
     assert.equal(proof.hitch.level, 0);
     assert.equal(proof.shed.detail, 1);
-    assert.equal(proof.shed.scale, 1);
+    assert.ok(proof.shed.scale < proof.original.quality.scale);
     assert.equal(proof.lighter.water.reflection, false);
-    assert.ok(proof.lighter.flora.grassTriangles < proof.original.flora.grassTriangles);
+    assert.ok(proof.lighter.flora.grassTriangles < proof.orbit.flora.grassTriangles);
     assert.ok(proof.reduced.renderSize[0] < proof.original.renderSize[0]);
     assert.equal(proof.restored.quality.level, 0);
     assert.deepEqual(proof.restored.renderSize, proof.original.renderSize);

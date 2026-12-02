@@ -1,8 +1,10 @@
 import { trackStartupFiles } from "./startup-files.js";
+import { accountRequest } from "./account-api.js";
 
 const orientationPrompt = document.getElementById("startup-orientation");
 const notice = document.getElementById("startup-notice");
 const journey = document.getElementById("startup-journey");
+const account = document.getElementById("startup-account");
 const loading = document.getElementById("loading");
 const message = document.getElementById("loading-message");
 const progress = document.getElementById("load-progress");
@@ -13,6 +15,7 @@ const theme = document.querySelector('meta[name="theme-color"]');
 const game = document.getElementById("game");
 const params = new URLSearchParams(location.search);
 const lab = params.get("view") === "assets";
+const touchLab = lab && (params.get("flight") === "1" || params.get("soul-rings") === "1");
 const coarsePointer = matchMedia("(pointer: coarse)").matches;
 const touchStartup = !lab && coarsePointer;
 const touchDevice = coarsePointer || navigator.maxTouchPoints > 0;
@@ -25,6 +28,11 @@ let connectionMessage = "";
 let failure = "";
 let enter;
 let started = false;
+let preloadReady = false;
+let journeyShown = false;
+let accountShown = false;
+let admitting = false;
+let resumeAdmission;
 
 function showNotice() {
   loading.classList.toggle("landscape-fallback", touchStartup);
@@ -37,13 +45,32 @@ function showJourney() {
   notice.hidden = true;
   journey.hidden = false;
   theme.content = "#203733";
+  journeyShown = true;
+  update();
 }
 
 function update() {
   if (started) return;
   const filesReady = totalFiles > 0 && loadedFiles === totalFiles;
   const percent = totalFiles ? Math.floor(100 * loadedFiles / totalFiles) : 0;
-  const ready = !lab && filesReady && networkReady && !!enter && !failure;
+  const ready = !lab && preloadReady && filesReady && networkReady && !!enter && !failure;
+  if (ready) {
+    openGame();
+    enter();
+    return;
+  }
+  if (!lab && journeyShown && preloadReady && filesReady && !accountShown && !failure) {
+    journey.hidden = true;
+    account.hidden = false;
+    files.stop();
+    void import("./account.js").catch((error) => {
+      console.error(error);
+      account.hidden = true;
+      journey.hidden = false;
+      fail("账号界面加载失败，请重新加载");
+    });
+    accountShown = true;
+  }
   journey.dataset.state = failure ? "failed" : ready ? "ready" : "loading";
   progress.style.setProperty("--progress", `${totalFiles ? 100 * loadedFiles / totalFiles : 0}%`);
   progress.setAttribute("aria-valuenow", String(percent));
@@ -57,7 +84,7 @@ function update() {
 }
 
 function syncDisplayMode() {
-  game.classList.toggle("landscape-fallback", started && touchStartup && !landscape.matches);
+  game.classList.toggle("landscape-fallback", started && (touchStartup || touchLab && touchDevice) && !landscape.matches);
 }
 
 async function requestLandscape() {
@@ -87,9 +114,6 @@ function openGame() {
 button.addEventListener("click", () => {
   if (failure) {
     location.reload();
-  } else if (!started && journey.dataset.state === "ready") {
-    openGame();
-    enter();
   }
 });
 landscape.addEventListener("change", syncDisplayMode);
@@ -134,10 +158,25 @@ const firstPaint = new Promise((resolve) => {
   requestAnimationFrame(() => requestAnimationFrame(resolve));
 });
 const gameModule = import("./main.js");
-Promise.all([gameModule, firstPaint]).then(([{ startGame }]) => {
+
+async function prepareGame(initialTicket) {
+  const [{ startGame }] = await Promise.all([gameModule, firstPaint]);
   return startGame({
     lab,
     touchDevice,
+    initialTicket,
+    authenticationRequired(resume) {
+      resumeAdmission = resume;
+      admitting = false;
+      networkReady = false;
+      game.inert = true;
+      loading.hidden = false;
+      journey.hidden = true;
+      account.hidden = false;
+      account.dispatchEvent(new CustomEvent("account-admission-failed", {
+        detail: "账号状态已变更，请确认后重试。",
+      }));
+    },
     fail,
     progress(label) {
       phase = label;
@@ -165,7 +204,54 @@ Promise.all([gameModule, firstPaint]).then(([{ startGame }]) => {
       }
     },
   });
-}).catch((error) => {
+}
+
+function gameFailed(error) {
   console.error(error);
   if (!failure) fail("游戏加载失败，请重新加载");
-});
+}
+
+if (lab) {
+  void prepareGame().catch(gameFailed);
+} else {
+  account.addEventListener("account-enter", async () => {
+    if (admitting) return;
+    admitting = true;
+    account.hidden = true;
+    journey.hidden = false;
+    phase = "正在连接并准备游戏";
+    update();
+    let secret;
+    try {
+      ({ secret } = await accountRequest("characters/play-ticket", {}));
+      if (!/^[0-9a-f]{64}$/.test(secret ?? "")) throw new Error("入场凭据无效");
+    } catch (error) {
+      admitting = false;
+      journey.hidden = true;
+      account.hidden = false;
+      account.dispatchEvent(new CustomEvent("account-admission-failed", {
+        detail: error.status === 401 || error.status === 409
+          ? "账号状态已变更，请确认后重试。" : "连接失败，请重试进入游戏。",
+      }));
+      return;
+    }
+    if (resumeAdmission) {
+      const resume = resumeAdmission;
+      resumeAdmission = undefined;
+      resume(secret);
+      if (started) {
+        loading.hidden = true;
+        game.inert = false;
+      }
+    } else {
+      void prepareGame(secret).catch(gameFailed);
+    }
+  });
+  Promise.all([gameModule, firstPaint, presentation, files.preload()]).then(() => {
+    preloadReady = true;
+    update();
+  }).catch((error) => {
+    console.error(error);
+    if (!failure) fail("游戏资源加载失败，请重新加载");
+  });
+}

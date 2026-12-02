@@ -1,12 +1,13 @@
 import {
-  AnimationClip, AnimationMixer, Box3, Group, LoopOnce, LoopRepeat, MeshToonMaterial,
-  SkeletonHelper, Vector3, type AnimationAction, type Object3D, type SkinnedMesh,
+  AnimationClip, AnimationMixer, Box3, Group, LoadingManager, LoopOnce, LoopRepeat, MeshToonMaterial,
+  SkeletonHelper, Vector3, type AnimationAction, type Object3D, type SkinnedMesh, type Texture,
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { choice, defaults, range, toggle, type Exhibit, type Sample } from "./contracts";
 import type { DouluoShared } from "./douluo-catalog";
 import valleyBody from "./assets/motion/painted-valley-body.glb?url";
 import robot from "./assets/motion/robot-expressive.glb?url";
+import { defaultElainaClip, elainaPreviewClipLabels, loadElainaActions } from "./elaina-assets";
 import { loadValleyClips, valleyClipLabels } from "./valley-assets";
 const robotClipLabels = {
   Dance: "跳舞",
@@ -31,30 +32,41 @@ type Reference = {
   id: string;
   name: string;
   description: string;
-  body: string;
+  body?: string;
   sourceClips?: () => Promise<GLTF>;
   clipLabels: Record<string, string>;
+  defaultClip?: string;
+  valleyStyle?: boolean;
 };
 
 function disposeScene(root: Object3D) {
   const resources = new Set<{ dispose(): void }>();
+  const bitmaps = new Set<ImageBitmap>();
   root.traverse((node) => {
     const mesh = node as SkinnedMesh;
     if (!mesh.isMesh) return;
     resources.add(mesh.geometry);
     if (mesh.isSkinnedMesh) resources.add(mesh.skeleton);
-    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) resources.add(material);
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      resources.add(material);
+      for (const texture of Object.values(material) as (Texture | undefined)[]) {
+        if (!texture?.isTexture) continue;
+        resources.add(texture);
+        if (typeof ImageBitmap !== "undefined" && texture.image instanceof ImageBitmap) bitmaps.add(texture.image);
+      }
+    }
   });
   for (const resource of resources) resource.dispose();
+  for (const bitmap of bitmaps) bitmap.close();
 }
 
 function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
   const controls = [
-    choice("clip", "原版动作", "Idle", ref.clipLabels),
+    choice("clip", "原版动作", ref.defaultClip ?? "Idle", ref.clipLabels),
     range("speed", "播放倍率", 1, 0.25, 2, 0.05),
     range("heading", "朝向", 12, -180, 180, 1),
     toggle("bones", "显示骨骼", false),
-    ...(ref.sourceClips ? [toggle("inPlace", "固定地面位置", true)] : []),
+    ...(ref.valleyStyle ? [toggle("inPlace", "固定地面位置", true)] : []),
     toggle("loop", "循环播放", true),
   ];
   return {
@@ -65,7 +77,7 @@ function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
       const group = new Group();
       group.position.set(x, 0, z);
       scene.add(group);
-      let status = "未加载";
+      let status = ref.body ? "未加载" : "请导入角色 GLB";
       let disposed = false;
       let values = defaults(controls);
       let lastTime = 0;
@@ -77,15 +89,18 @@ function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
       let playing: AnimationAction | undefined;
       let outgoing: AnimationAction | undefined;
       let fadeLeft = 0;
-      scope.defer(() => {
-        disposed = true;
+      function releaseModel() {
         mixer?.stopAllAction();
         if (model) {
           mixer?.uncacheRoot(model.scene);
           disposeScene(model.scene);
         }
+        helper?.removeFromParent();
         helper?.dispose();
-      });
+        group.clear();
+        mixer = playing = outgoing = undefined;
+      }
+      scope.defer(() => { disposed = true; releaseModel(); });
 
       function sample({ seconds, dt, reset, paused }: Sample) {
         lastTime = seconds;
@@ -125,22 +140,39 @@ function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
         mixer.update(dt);
       }
 
-      async function load() {
+      async function load(file?: Blob) {
+        if (status === "加载中") {
+          if (file) throw new Error("已有模型正在载入");
+          return;
+        }
+        if (file && (file.size < 20 || file.size > 32 * 1024 * 1024)) throw new Error("请选择 32 MB 以内的 GLB 模型");
         status = "加载中";
+        redraw();
         let body: GLTF | undefined;
         try {
           const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-          const loader = new GLTFLoader();
+          async function parseLocalModel(file: Blob) {
+            const bytes = await file.arrayBuffer();
+            if (new DataView(bytes).getUint32(0, true) !== 0x46546c67) throw new Error("请选择有效的 GLB 模型");
+            const manager = new LoadingManager().setURLModifier((url) => {
+              if (/^(blob:|data:)/.test(url)) return url;
+              throw new Error("请使用内嵌贴图和网格的 GLB 模型");
+            });
+            return new GLTFLoader(manager).parseAsync(bytes, "");
+          }
           const files = await Promise.allSettled([
-            loader.loadAsync(ref.body),
+            file ? parseLocalModel(file) : new GLTFLoader().loadAsync(ref.body!),
             ref.sourceClips?.(),
           ]);
           if (files[0].status === "fulfilled") body = files[0].value;
+          else if (file) throw files[0].reason;
           if (!body || files[1].status === "rejected") throw new Error("参考模型或动作文件加载失败");
           if (disposed) { disposeScene(body.scene); return; }
           const animations = files[1].value?.animations ?? body.animations;
           const bounds = new Box3().setFromObject(body.scene);
-          const scale = 19 / bounds.getSize(new Vector3()).y;
+          const height = bounds.getSize(new Vector3()).y;
+          if (!Number.isFinite(height) || height <= 0) throw new Error("模型没有可显示的网格");
+          const scale = 19 / height;
           const base = new Group();
           base.scale.setScalar(scale);
           base.position.y = -bounds.min.y * scale;
@@ -153,7 +185,7 @@ function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
             if (!mesh.isSkinnedMesh) return;
             mesh.frustumCulled = false;
             for (const bone of mesh.skeleton.bones) bones.add(bone);
-            if (!ref.sourceClips || Array.isArray(mesh.material)) return;
+            if (!ref.valleyStyle || Array.isArray(mesh.material)) return;
             const prior = mesh.material;
             let paint = palette.get(prior.name);
             if (!paint) {
@@ -164,14 +196,22 @@ function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
             mesh.material = paint;
           });
           for (const material of original) material.dispose();
+          if (file) {
+            const boneNames = new Set([...bones].map((bone) => bone.name));
+            if (!animations.every((clip) => clip.tracks.every((track) => boneNames.has(track.name.split(".")[0]))))
+              throw new Error("模型骨骼与伊蕾娜动作不匹配，请选择上游旅行装 GLB");
+          }
+          if (Object.keys(ref.clipLabels).some((name) => !animations.some((clip) => clip.name === name)))
+            throw new Error("原版动作清单不完整");
+          releaseModel();
+          clips.clear();
           sourceBones = bones.size;
           for (const clip of animations) {
-            const stationary = ref.sourceClips
+            const stationary = ref.valleyStyle
               ? new AnimationClip(clip.name, clip.duration, clip.tracks.filter((track) => track.name !== "root.position"))
               : clip;
             clips.set(clip.name, [clip, stationary]);
           }
-          if (Object.keys(ref.clipLabels).some((name) => !clips.has(name))) throw new Error("原版动作清单不完整");
           mixer = new AnimationMixer(body.scene);
           helper = new SkeletonHelper(body.scene);
           helper.frustumCulled = false;
@@ -187,15 +227,18 @@ function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
           status = "就绪";
           sample({ seconds: lastTime, dt: 0, reset: true });
         } catch (error) {
-          if (body && !model) disposeScene(body.scene);
-          if (!disposed) status = error instanceof Error ? error.message : "加载失败";
+          if (body && body !== model) disposeScene(body.scene);
+          if (disposed) return;
+          status = model ? "就绪" : error instanceof Error ? error.message : "加载失败";
+          if (file) throw error;
         } finally {
           if (!disposed) redraw();
         }
       }
 
       return {
-        select() { if (!model && status !== "加载中") void load(); },
+        select() { if (ref.body && !model) void load(); },
+        importModel: ref.body ? undefined : load,
         apply(settings) {
           values = settings;
           group.rotation.y = Number(values.heading) * Math.PI / 180;
@@ -213,9 +256,20 @@ function referenceExhibit(ref: Reference): Exhibit<DouluoShared> {
 
 export const paintedValleyRig = referenceExhibit({
   id: "painted-valley-rig", name: "Painted Valley · 原版骨骼", body: valleyBody, sourceClips: loadValleyClips, clipLabels: valleyClipLabels,
-  description: "65 个原版关节，33 段动作。",
+  description: "65 个原版关节，33 段动作。", valleyStyle: true,
 });
 export const raeaRobotRig = referenceExhibit({
   id: "raea-robot-rig", name: "Raea · RobotExpressive", body: robot, clipLabels: robotClipLabels,
   description: "Raea 动画示例，43 个关节，14 段动作。",
+});
+
+export const elainaReference = referenceExhibit({
+  id: "elaina-motion-reference", name: "伊蕾娜 · 魔女旅行装",
+  description: "导入上游旅行装 GLB，查看 202 个蒙皮关节和 11 段参考动作。模型由浏览器直接读取。",
+  defaultClip: defaultElainaClip,
+  sourceClips: loadElainaActions,
+  clipLabels: {
+    ...elainaPreviewClipLabels, Jog_Fwd_Loop: "慢跑",
+    Wave: "挥手", Broom_Ride_Loop: "骑扫帚姿势", Glide_Loop: "滑翔姿势",
+  },
 });

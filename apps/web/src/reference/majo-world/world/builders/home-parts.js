@@ -149,7 +149,8 @@ export function homeWindow(g, P, x, y, z0, w, h, o = {}) {
   if (lv > 0 && !o.inner) for (const s of [-1, 1]) g.add(cbox(0.1, 0.13, 0.12, P.sill, x + s * (w / 2 + sur - 0.02), y - h / 2 - 0.15, z0 + 0.06, 0.015));
   if (o.inner) g.add(cbox(w + sur * 2, 0.16, 0.035, fm, x, y - h / 2 - 0.17, z0 + 0.018, 0.01)); // apron under the stool
   // glass on the wall face, then the casement: frame, mullion, transom and (high tier) glazing bars
-  g.add(slab(w, h, 0.02, P.glass, x, y, z0 + 0.012));
+  const glass = slab(w, h, 0.02, P.glass, x, y, z0 + 0.012);
+  g.add(glass);
   const sm = P.sash, zf = z0 + 0.04, fw = 0.07;
   for (const s of [-1, 1]) {
     g.add(cbox(fw, h, 0.05, sm, x + s * (w / 2 - fw / 2), y, zf, 0.012 * k));
@@ -169,6 +170,7 @@ export function homeWindow(g, P, x, y, z0, w, h, o = {}) {
     for (const s of [-1, 1]) shutter(g, P, x + s * (w / 2 + sur + 0.03 + sw / 2), y, z0 + 0.03, sw, h + 0.04, s, o.louvre, lv);
   }
   if (o.box && !o.inner) flowerBox(g, P, x, y - h / 2 + 0.005, z0 + dep + 0.04, w + 0.18, lv, rnd);   // sits on the sill
+  return glass;
 }
 /** One shutter leaf, opened back flat against the wall; `side` = -1 left of the window, +1 right. */
 function shutter(g, P, x, y, z, sw, sh, side, louvre, lv) {
