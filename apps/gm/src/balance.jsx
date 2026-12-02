@@ -189,6 +189,32 @@ export function BalanceBar({published, draft, reset, open}) {
   </div>;
 }
 
+function SoulReview({before, after}) {
+  const current = new Map(before.map((entry) => [entry.id, entry]));
+  const proposed = new Map(after.map((entry) => [entry.id, entry]));
+  const labels = {
+    name: ["名称"], form: ["形态", (value) => forms[value]], role: ["定位"], weight: ["抽取权重"],
+    affinity_bps: ["亲和", percent],
+    experience_multiplier_bps: ["经验需求倍率", (value) => value == null ? "按品质" : percent(value)],
+  };
+  return [...new Set([...current.keys(), ...proposed.keys()])].map((id) => {
+    const original = current.get(id);
+    const next = proposed.get(id);
+    const changes = original && next ? Object.entries(labels)
+      .filter(([key]) => original[key] !== next[key]) : [];
+    if (original && next && !changes.length) return null;
+    return <div key={id} className="inset">
+      <div className="split"><strong>{next?.name || original.name}</strong>
+        <small>{original && next ? "编辑" : original ? "移除" : "新增"}</small>
+      </div>
+      {changes.map(([key, [label, format = String]]) => <p key={key}>
+        {label}　{format(original[key])} → {format(next[key])}
+      </p>)}
+      {!changes.length && <p>{id}</p>}
+    </div>;
+  });
+}
+
 export function BalancePublish({api, published, draft, close, saved}) {
   const [reason, setReason] = useState("");
   const changes = changeSummary(published.config, draft);
@@ -207,6 +233,9 @@ export function BalancePublish({api, published, draft, close, saved}) {
         ["变动的概率分组", changes.probabilities]].map(([label, n]) =>
           <div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}
     </dl>
+    {changes.created + changes.updated + changes.deleted > 0 && <div className="detail-section">
+      <h3>武魂调整</h3><SoulReview before={published.config.souls} after={draft.souls} />
+    </div>}
     {Object.keys(groups).map((key) => {
       const old = published.config.probabilities[key];
       const next = draft.probabilities[key];
