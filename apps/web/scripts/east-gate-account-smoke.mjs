@@ -52,6 +52,10 @@ try {
   const guest = await connect(wsUrl, 2);
   const oldPosition = find(guest);
   const guestSecret = guest.credential.toString("hex");
+  const preferences = [3, 1, 4, 2, 2, 1, 2, 3, 2, 1, 2, 0, 1, 2];
+  guest.socket.send(Uint8Array.of(12, 1, 0, ...preferences));
+  await until(() => guest.videoSaved, "guest video settings acknowledgement");
+  assert.deepEqual(guest.videoSaved, { id: 1, status: 0 });
   await api("auth/register", 409, {
     ...credentials, claim: { name: "无效游客", credential: randomBytes(32).toString("hex") },
   });
@@ -78,6 +82,7 @@ try {
   const ticket = await playTicket(secondSession);
   const player = await connect(wsUrl, undefined, ticket, 14);
   assert.deepEqual(find(player), oldPosition);
+  assert.deepEqual(player.videoSettings, preferences);
   await denied(14, ticket, 4);
   await denied(14, await playTicket(session), 2);
 

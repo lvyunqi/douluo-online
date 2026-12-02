@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { connect, find, sockets, until } from "./east-gate-probe.mjs";
@@ -42,6 +43,19 @@ const play = (id, route, credential) => connect(`ws://${addresses[id]}/alpha/pla
 const authority = (id) => status(id, "/alpha/internal/ready", authorized);
 const sharesWorld = (a, b) => find(a, b.id) && find(b, a.id);
 
+async function account(id, path, body, expected, cookie) {
+  const origin = `http://${addresses[id]}`;
+  const response = await fetch(origin + "/api/v1/" + path, {
+    method: "POST",
+    headers: { Origin: origin, "X-Douluo-Request": "1", "Content-Type": "application/json",
+      ...(cookie ? { Cookie: cookie } : {}) },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  });
+  assert.equal(response.status, expected, path);
+  return response;
+}
+
 try {
   const main = start("a");
   await until(async () => await authority("a") === 200, "A acquires the initial world lease");
@@ -74,8 +88,20 @@ try {
   const reconnected = await play("a", 2, direct.credential);
   assert.equal(reconnected.id, direct.id);
   await until(() => sharesWorld(recovered, reconnected), "A and B share B's world after failover");
+  const login = "cluster_" + randomBytes(6).toString("hex");
+  const registration = await account("a", "auth/register", { login, password: randomBytes(16).toString("hex") }, 204);
+  const session = registration.headers.get("set-cookie").split(";")[0];
+  const { id } = await (await account("b", "characters/claim-guest", {
+    name: "Cluster guest", credential: reconnected.credential.toString("hex"),
+  }, 200, session)).json();
+  assert.equal(id, reconnected.id);
+  await until(() => reconnected.closed, "forwarded guest loses access after claim");
+  const { secret } = await (await account("a", "characters/play-ticket", {}, 200, session)).json();
+  const member = await connect(`ws://${addresses.a}/alpha/play`, undefined, Buffer.from(secret, "hex"), 14);
+  assert.equal(member.id, id);
+  await until(() => sharesWorld(recovered, member), "account ticket reaches the current authority");
   console.log(JSON.stringify({ nodes: 2, takeoverMs: Math.round(takeoverMs),
-    restoredId: true, restoredPosition: true, restartedNodeProxies: true }));
+    restoredId: true, restoredPosition: true, restartedNodeProxies: true, accountThroughFollower: true }));
 } finally {
   for (const socket of sockets) socket.close();
   await Promise.all(nodes.map(stop));

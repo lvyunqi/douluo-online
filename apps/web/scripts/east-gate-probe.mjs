@@ -29,6 +29,8 @@ export async function connect(url, route, credential = randomBytes(32), opcode =
     const v = new DataView(data), type = v.getUint8(0);
     if (type === 1) state.id = v.getUint32(1, true);
     if (type === 4) state.error = v.getUint8(1);
+    if (type === 12 && data.byteLength === 15) state.videoSettings = [...new Uint8Array(data, 1)];
+    if (type === 12 && data.byteLength === 4) state.videoSaved = { id: v.getUint16(1, true), status: v.getUint8(3) };
     if (type === 13 && data.byteLength === 2) {
       socket.send(Uint8Array.of(13));
     } else if (type === 8 || type === 13) {

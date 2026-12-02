@@ -44,6 +44,20 @@
 
 该脚本发布到现有业务机。第二台机器的制品安装、Nginx 私网互联、CDN 回源和切换验证见[多节点部署教程](world-cluster.md)。
 
+## 账号入口
+
+账号版需要同时发布游戏网页与服务端。网页监听器同时提供 `/account.html` 和 `/api/v1/`，沿用原来的回源端口。反向代理保留请求的原始 `Host`，账号接口与网页使用同一个 HTTPS 域名。将 `/api/v1/` 从 CDN 缓存规则中排除。联机沿用原有 WebSocket 入口。
+
+```nginx
+location ^~ /api/v1/ {
+    proxy_pass http://127.0.0.1:6677;
+    proxy_set_header Host $http_host;
+    proxy_cache off;
+}
+```
+
+未登录请求 `GET /api/v1/auth/me` 应返回 `401` 与 `Cache-Control: no-store`。启用绑定前先将全部节点更新到支持账号准入的版本。回滚时也选用能识别已绑定游客的服务器版本。
+
 ## 约束
 
 - Rust 格式检查、构建和测试仍由 GitHub Actions 完成。

@@ -105,10 +105,11 @@ jobs:
           cache: npm
           cache-dependency-path: demo/package-lock.json
 
-      - name: Verify realtime flight and proximity snapshots
+      - name: Verify realtime snapshots and account admission
         env:
           DOULUO_DATABASE_URL: postgresql://douluo:douluo-test@127.0.0.1:5432/douluo
           DEMO_BIND: 127.0.0.1:7788
+          DEMO_WEB_BIND: 127.0.0.1:6677
         run: |
           target/release/demo-server &
           server=$!
@@ -118,7 +119,7 @@ jobs:
             sleep 1
           done
           node ../apps/web/scripts/east-gate-realtime-smoke.mjs
-          node ../apps/web/scripts/east-gate-account-smoke.mjs
+          DOULUO_TEST_ORIGIN=http://127.0.0.1:6677 node ../apps/web/scripts/east-gate-account-smoke.mjs
 
       - name: Verify shared world and failover across two nodes
         env:
