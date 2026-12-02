@@ -265,11 +265,21 @@
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
                   <rect x="3.5" y="4.5" width="17" height="12" rx="1.5" /><path d="M12 16.5v3m-4 0h8" />
                 </svg>
-                视频
+                视频与声音
               </button>
             </div>
             <div id="settings-video" role="tabpanel" aria-labelledby="settings-video-tab">
               <div id="video-preset" class="settings-preset"></div>
+              <section class="settings-group settings-audio" aria-labelledby="settings-audio-title">
+                <h2 id="settings-audio-title">声音</h2>
+                <div class="settings-row">
+                  <label for="ambience-volume" class="settings-label">环境音量</label>
+                  <div class="settings-volume">
+                    <input id="ambience-volume" type="range" min="0" max="100" step="5" value="70" />
+                    <output id="ambience-volume-value" for="ambience-volume" aria-hidden="true">70%</output>
+                  </div>
+                </div>
+              </section>
               <section class="settings-group settings-display" aria-labelledby="video-display-title">
                 <h2 id="video-display-title">显示</h2>
                 <div id="video-display" class="settings-rows"></div>

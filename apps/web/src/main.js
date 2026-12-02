@@ -15,6 +15,7 @@ import { createFlightHud } from "./flight-hud.js";
 import { syncSoulRingAction } from "./touch-actions.js";
 import { canLand, wrap } from "./world/flight-motion.js";
 import { SoulRingCeremony } from "./world/soul-ring-ceremony.js";
+import { createWorldAmbience } from "./world/world-ambience.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -31,6 +32,8 @@ export async function startGame({
   const flightLab = lab && params.get("flight") === "1";
   const soulRingLab = lab && params.get("soul-rings") === "1";
   const combatLab = lab && params.get("combat") === "1";
+  const ambienceLab = lab && params.get("ambience") === "1";
+  const ambience = (!lab || ambienceLab) ? createWorldAmbience() : null;
   const actionWheel = el("action-wheel");
   const canPlay = () => gameStarted && !el("game").inert && !atlas.open && !settings.open && !playerPanel.open;
   const flightSoulRingToggle = el("flight-soul-ring-toggle");
@@ -40,6 +43,14 @@ export async function startGame({
   let gameStarted = false;
   let hintTimer, shownFlightHint = false;
   status.hidden = true;
+
+  function unlockAmbience(event) {
+    if (event.isTrusted && gameStarted && !el("game").inert) ambience.activate();
+  }
+  if (ambience) {
+    for (const type of ["pointerup", "click", "keydown"]) window.addEventListener(type, unlockAmbience, { capture: true });
+    document.addEventListener("visibilitychange", () => ambience.setVisible(!document.hidden));
+  }
 
   function showHint(message) {
     const hint = el("hint");
@@ -51,13 +62,14 @@ export async function startGame({
 
   function enterWorld() {
     gameStarted = true;
+    if (navigator.userActivation?.isActive) ambience?.activate();
     el("map-hud").hidden = false;
     el("metrics").hidden = lab;
     el("hud-speed").hidden = lab && !flightLab;
     el("stick").hidden = false;
     actionWheel.hidden = (lab && !flightLab && !soulRingLab) || !touchDevice;
     navigationHud.hidden = false;
-    if (!lab) settings.show();
+    if (!lab || ambienceLab) settings.show();
     if (!lab || combatLab) combat.show();
     mapHud.weather(region.weather());
     el("terrain-tool").hidden = !surfaceTools;
@@ -89,7 +101,10 @@ export async function startGame({
     lowQualityLink = false;
     quality.configure(preferences);
     transport?.saveVideoSettings(preferences);
-  }, (tab) => playerPanel.show(tab));
+  }, (tab) => playerPanel.show(tab), (volume) => {
+    ambience?.setVolume(volume);
+    if (gameStarted && navigator.userActivation?.isActive) ambience?.activate();
+  });
   const atlas = createGameAtlas(el("game"), () => {
     controls.reset();
     resetFrameTiming();
@@ -352,6 +367,10 @@ export async function startGame({
     return snapshot();
   }
 
+  function updateAmbience(now, own) {
+    if (gameStarted && own && ambience) ambience.update(lab ? performance.now() : now, own.body.position, region.ambienceAt);
+  }
+
   function draw(dt, now) {
     const own = actors.get(localId);
     combat.draw(map, lab ? elapsed * 1000 : now, gameStarted, !!flying.mode, atlas.open || settings.open || playerPanel.open);
@@ -433,6 +452,7 @@ export async function startGame({
     }
     geometryResidency?.beginFrame(now);
     region.draw(dt, elapsed, now, own?.body.position ?? focus, flying, mapOverview);
+    updateAmbience(now, own);
     mapHud.time(region.worldMinute);
     geometryResidency?.sweep();
     frameCount++;
@@ -769,6 +789,14 @@ export async function startGame({
       },
       snapshot,
       playSoulRings,
+      ...(ambienceLab && {
+        ambience: ambience.inspect,
+        moveAmbienceProbe(x, z, height = 0) {
+          if (![x, z, height].every(Number.isFinite) || height < 0) throw new RangeError("无效的环境音取样位置");
+          const own = actors.get(localId);
+          own.body.position.set(x, region.flightGround(x, z, Infinity) + height, z);
+        },
+      }),
       ...(combatLab && { combat: (changes = {}) => {
         const meadow = map.destinations.get("meadow");
         combat.receive({
@@ -874,6 +902,7 @@ export async function startGame({
     if (!playing) return;
     if (atlas.open) {
       if (prediction.flight?.mode) tick(dt, now, realDt);
+      updateAmbience(now, actors.get(localId));
       transport?.ping();
       return;
     }

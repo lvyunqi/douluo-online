@@ -28,7 +28,7 @@ function videoSetting([id, title, options]) {
   return row;
 }
 
-export function createGameSettings(game, resetInput, onVideoChange, onPlayerPanel) {
+export function createGameSettings(game, resetInput, onVideoChange, onPlayerPanel, onAmbienceChange) {
   const menu = game.querySelector("#game-menu");
   const toggle = menu.querySelector("#game-menu-toggle");
   const actions = menu.querySelector("#game-menu-actions");
@@ -36,10 +36,25 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
   const video = panel.querySelector("#settings-video");
   const close = panel.querySelector("#close-settings");
   const status = panel.querySelector("#settings-save-status");
+  const volume = panel.querySelector("#ambience-volume");
+  const value = panel.querySelector("#ambience-volume-value");
+  const volumeKey = "douluo-ambience-volume";
   for (const [group, settings] of Object.entries(videoGroups)) {
     panel.querySelector(`#video-${group}`).append(...settings.map(videoSetting));
   }
-  bindRotatedScroll(game, video);
+  bindRotatedScroll(game, video, "#ambience-volume");
+
+  try { volume.value = localStorage.getItem(volumeKey) ?? volume.defaultValue; } catch { /* Optional device preference. */ }
+  function updateVolume() {
+    value.value = volume.value + "%";
+    volume.setAttribute("aria-valuetext", volume.valueAsNumber ? value.value : "静音");
+    onAmbienceChange(volume.valueAsNumber / 100);
+  }
+  updateVolume();
+  volume.addEventListener("input", updateVolume);
+  volume.addEventListener("change", () => {
+    try { localStorage.setItem(volumeKey, volume.value); } catch { /* The session still uses the new volume. */ }
+  });
 
   let selected = { ...defaultVideoSettings };
   video.addEventListener("change", ({ target }) => {
@@ -100,7 +115,7 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
         toggle.focus({ preventScroll: true });
       }
     } else if (event.key === "Tab" && !panel.hidden) {
-      const focusable = panel.querySelectorAll("button:not(:disabled), input:checked");
+      const focusable = panel.querySelectorAll("button:not(:disabled), input:checked, input[type=range]");
       const first = focusable[0], last = focusable[focusable.length - 1];
       const next = event.shiftKey && document.activeElement === first ? last
         : !event.shiftKey && document.activeElement === last ? first : null;
@@ -115,7 +130,7 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
     show() { menu.hidden = false; },
     setVideo(preferences) {
       selected = { ...defaultVideoSettings, ...preferences };
-      for (const input of video.querySelectorAll("input")) {
+      for (const input of video.querySelectorAll('input[type="radio"]')) {
         input.checked = selected[input.name.slice("video-".length)] === input.value;
       }
     },

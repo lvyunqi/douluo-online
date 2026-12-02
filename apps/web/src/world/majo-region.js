@@ -11,6 +11,7 @@ import { prepareTerrainField } from "./terrain-bake.js";
 import { createCraterEvents } from "./crater-events.js";
 import { createEastGateAmbient } from "./east-gate-ambient.js";
 import { createAmbientWildlife } from "./ambient-wildlife.js";
+import { ambienceMix } from "./ambience-zones.js";
 import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground-chart.js";
 import { createWoodland } from "./planet/woodland.js";
 import { createDistricts } from "./planet/districts.js";
@@ -45,6 +46,10 @@ export function mapPosition(out, x, z, feet = -Infinity) {
 
 export function combatGround(x, z) {
   return world.groundAt(x, z);
+}
+
+function flightGround(x, z, y) {
+  return Math.max(world.seaLevel, world.groundAt(x, z, y, 0.15));
 }
 
 const gate = { id: "shrek", name: "史莱克东门", detail: "学院东门 · 猎魂路" };
@@ -259,6 +264,9 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     setEastGateLighting: eastGateAmbient.setLighting,
     setSoulRingLight: soulRingLight.update,
     soulRingLighting: soulRingLight.inspect,
+    ambienceAt({ x, y, z }, out) {
+      ambienceMix(x, z, Math.max(0, y - flightGround(x, z, y)), G.journeyWeather.state.night, out);
+    },
     weather() {
       const weather = G.journeyWeather.state;
       const sky = skySystem.state;
@@ -306,7 +314,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
-    flightGround(x, z, y) { return Math.max(world.seaLevel, world.groundAt(x, z, y, .15)); },
+    flightGround,
     // Flight predicts from a global height field. Near the ground, put the
     // feet at the same clearance over the terrain that is actually drawn.
     flightHeight(x, z, y, netX, netZ, space) {

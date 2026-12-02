@@ -214,6 +214,7 @@
 #game.landscape-fallback #settings-video { touch-action: none; }
 
 .settings-preset,
+.settings-audio,
 .settings-display { grid-column: 1 / -1; }
 
 .settings-preset .settings-row {
@@ -254,6 +255,18 @@
   font: 500 clamp(13px, 1.7cqw, 15px)/1.25 system-ui, "Microsoft YaHei", sans-serif;
   white-space: nowrap;
 }
+
+.settings-volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 192px);
+  font: 500 12px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-volume input { flex: 1; min-width: 0; min-height: 34px; accent-color: var(--settings-accent); }
+.settings-volume output { min-width: 4ch; text-align: end; color: var(--settings-muted); }
 
 .settings-choices {
   display: flex;
@@ -314,6 +327,7 @@
 #game-menu button:focus-visible { outline: 2px solid var(--hud-text); outline-offset: 2px; }
 
 #game-settings button:focus-visible,
+.settings-volume input:focus-visible,
 .settings-choices input:focus-visible + span {
   outline: 2px solid var(--settings-accent);
   outline-offset: 2px;
