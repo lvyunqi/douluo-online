@@ -38,7 +38,7 @@ export class Guests {
       clearTimeout(this.retry);
       this.ticketRequest?.abort();
       this.ticketRequest = undefined;
-      this.socket?.close();
+      this.expire?.();
     });
     addEventListener("pageshow", () => {
       if (this.suspended) {
@@ -49,9 +49,10 @@ export class Guests {
     this.open();
   }
   open() {
+    if (this.suspended || this.socket || this.ticketRequest) return;
+    clearTimeout(this.retry);
     this.#takeTravelRequest()?.reject(new Error("连接中断，重连后可重试传送。"));
     if (this.account) {
-      if (this.suspended || this.ticketRequest) return;
       const request = this.ticketRequest = new AbortController();
       const deadline = setTimeout(() => request.abort(), 8000);
       accountRequest("characters/play-ticket", {}, request.signal).then(({ secret }) => {
