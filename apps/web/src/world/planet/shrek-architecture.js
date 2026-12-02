@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { flat, hookMaterial } from "../../reference/majo-world/core/mats.js";
 
 const districts = {
@@ -177,7 +178,7 @@ function marbleMaterial() {
   return hookMaterial(marble);
 }
 
-export function createShrekArchitecture(layout, heightAt, { mobile = false } = {}) {
+export function createShrekArchitecture(layout, heightAt, { mobile = false, multiDraw = false } = {}) {
   const root = new T.Group();
   root.name = "史莱克城街区与城墙";
   const box = new T.BoxGeometry();
@@ -582,10 +583,105 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
 
   const pose = new T.Object3D(), color = new T.Color();
   const batches = [];
+  const staticBatches = new Map();
+  const ownedGeometries = [];
+  const ownedMaterials = [];
+  let staticBytes = 0, staticCells = 0;
   let instanceCount = 0;
+  function sourceMaterial(kind) {
+    return kind === "marbleWall" || kind === "marbleColumn" ? marbleMaterial() : materialFor[kind];
+  }
+  function addStaticCell(entries) {
+    const groups = new Map();
+    const origin = new T.Vector3();
+    for (const [kind, parts] of entries) {
+      const source = sourceMaterial(kind);
+      const castShadow = !mobile && kind !== "archPane" && kind !== "gableStone";
+      const key = `${source.id}:${castShadow}`;
+      if (!staticBatches.has(key)) {
+        const material = source.clone();
+        material.vertexColors = true;
+        material.userData.shared = false;
+        hookMaterial(material);
+        ownedMaterials.push(material);
+        staticBatches.set(key, { material, castShadow, cells: [], vertices: 0, indices: 0 });
+      }
+      if (!groups.size) origin.set(parts[0].x, parts[0].y, parts[0].z);
+      if (!groups.has(key)) groups.set(key, []);
+      const pieces = groups.get(key);
+      for (const part of parts) {
+        pose.position.set(part.x - origin.x, part.y - origin.y, part.z - origin.z);
+        pose.rotation.set(part.tilt, part.yaw, part.roll, "YXZ");
+        pose.scale.set(part.w, part.h, part.d);
+        pose.updateMatrix();
+        const geometry = geom[kind].clone().applyMatrix4(pose.matrix);
+        const count = geometry.attributes.position.count;
+        if (!geometry.index) geometry.setIndex(Array.from({ length: count }, (_, i) => i));
+        color.setHex(part.color);
+        // Linear colors retain 16-bit precision without three floats per vertex.
+        const rgb = new Uint16Array(count * 3);
+        for (let i = 0; i < rgb.length; i += 3) {
+          rgb[i] = Math.round(color.r * 65535);
+          rgb[i + 1] = Math.round(color.g * 65535);
+          rgb[i + 2] = Math.round(color.b * 65535);
+        }
+        geometry.setAttribute("color", new T.BufferAttribute(rgb, 3, true));
+        pieces.push(geometry);
+      }
+      instanceCount += parts.length;
+    }
+    for (const [key, pieces] of groups) {
+      const geometry = mergeGeometries(pieces);
+      for (const piece of pieces) piece.dispose();
+      const normals = geometry.attributes.normal.array;
+      const packedNormals = new Int16Array(normals.length);
+      for (let i = 0; i < normals.length; i++) packedNormals[i] = Math.round(normals[i] * 32767);
+      geometry.setAttribute("normal", new T.BufferAttribute(packedNormals, 3, true));
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+      const batch = staticBatches.get(key);
+      batch.cells.push({ geometry, origin: origin.clone() });
+      batch.vertices += geometry.attributes.position.count;
+      batch.indices += geometry.index.count;
+      staticCells++;
+    }
+  }
+  function finishStaticBatches() {
+    for (const { material, castShadow, cells, vertices, indices } of staticBatches.values()) {
+      if (multiDraw) {
+        // One instance per spatial cell keeps culling cheap and avoids per-piece matrix textures.
+        const mesh = new T.BatchedMesh(cells.length, vertices, indices, material);
+        mesh.frustumCulled = true;
+        mesh.castShadow = castShadow;
+        mesh.receiveShadow = true;
+        for (const { geometry, origin } of cells) {
+          const id = mesh.addInstance(mesh.addGeometry(geometry));
+          mesh.setMatrixAt(id, new T.Matrix4().makeTranslation(origin.x, origin.y, origin.z));
+          geometry.dispose();
+        }
+        mesh.computeBoundingSphere();
+        root.add(mesh);
+        for (const attribute of Object.values(mesh.geometry.attributes)) staticBytes += attribute.array.byteLength;
+        staticBytes += mesh.geometry.index.array.byteLength;
+      } else {
+        // Drivers without multi-draw submit one merged cell, with ordinary mesh culling.
+        for (const { geometry, origin } of cells) {
+          const mesh = new T.Mesh(geometry, material);
+          mesh.position.copy(origin);
+          mesh.castShadow = castShadow;
+          mesh.receiveShadow = true;
+          root.add(mesh);
+          ownedGeometries.push(geometry);
+          for (const attribute of Object.values(geometry.attributes)) staticBytes += attribute.array.byteLength;
+          staticBytes += geometry.index.array.byteLength;
+        }
+      }
+    }
+    staticBatches.clear();
+  }
   function addBatches(entries, parent, shadows) {
     for (const [kind, parts] of entries) {
-      const material = kind === "marbleWall" || kind === "marbleColumn" ? marbleMaterial() : materialFor[kind];
+      const material = sourceMaterial(kind);
       const mesh = new T.InstancedMesh(geom[kind], material, parts.length);
       for (const [i, part] of parts.entries()) {
         pose.position.set(part.x, part.y, part.z);
@@ -602,9 +698,9 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
       parent.add(mesh);
     }
   }
-  for (const entries of outerBatches.values()) addBatches(entries, root, !mobile);
+  for (const entries of outerBatches.values()) addStaticCell(entries);
   for (const cell of cells.values()) {
-    addBatches(cell.main, root, !mobile);
+    addStaticCell(cell.main);
     if (!cell.near.size) continue;
     const detail = new T.Group();
     addBatches(cell.near, detail, false);
@@ -612,6 +708,7 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
     root.add(detail);
     batches.push({ x: cell.x, y: cell.y, z: cell.z, detail });
   }
+  finishStaticBatches();
 
   let detailedCells = 0;
   root.userData.update = ({ position }) => {
@@ -622,9 +719,12 @@ export function createShrekArchitecture(layout, heightAt, { mobile = false } = {
       if (detail.visible) detailedCells++;
     }
   };
-  root.userData.stats = () => ({ cells: cells.size, detailedCells, instances: instanceCount, marbleBuildings, families: Object.fromEntries(houses) });
+  root.userData.stats = () => ({ cells: cells.size, detailedCells, instances: instanceCount, staticCells,
+    staticBytes, multiDraw, marbleBuildings, families: Object.fromEntries(houses) });
   root.userData.dispose = () => {
-    root.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
+    root.traverse(object => { if (object.isInstancedMesh || object.isBatchedMesh) object.dispose(); });
+    for (const geometry of ownedGeometries) geometry.dispose();
+    for (const material of ownedMaterials) material.dispose();
     for (const geometry of new Set(Object.values(geom))) geometry.dispose();
     root.removeFromParent();
   };

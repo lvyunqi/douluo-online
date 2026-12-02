@@ -41,6 +41,10 @@ export function toonGradient() {
 const cache = new Map();
 const hooks = [];
 const hooked = new Set();
+function releaseHookedMaterial(event) {
+  hooked.delete(event.target);
+  event.target.removeEventListener('dispose', releaseHookedMaterial);
+}
 /**
  * Register a function that is applied to every LIT material of the game — those made by toon()/flat() (past and future)
  * and those passed to hookMaterial(). The sky system uses this to add Veil shading (the land far away under the Moon is
@@ -58,6 +62,7 @@ export function addMaterialHook(fn) {
 export function hookMaterial(m) {
   if (hooked.has(m)) return m;
   hooked.add(m);
+  m.addEventListener('dispose', releaseHookedMaterial);
   for (const fn of hooks) fn(m);
   return m;
 }
