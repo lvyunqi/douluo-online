@@ -6,6 +6,7 @@ import { isWardrobeExhibit } from "./avatar";
 import { elainaReference } from "./reference-motion";
 import { createSoulRingSeed, createSoulRingSeeds, readSoulRingSeeds, soulRingId, soulRingSeedFields } from "./soul-ring-exhibit";
 import { soulSkillId } from "./soul-skills";
+import { wolfTrainingId } from "./wolf-training-exhibit";
 import { hairAtlas, outfitAtlas, type HairId, type OutfitId } from "../../web/src/avatar/hero-parts";
 import type { RuntimeLab } from "./runtime";
 import type { FlightLab } from "./flight-lab";
@@ -349,19 +350,19 @@ const metricNames: Record<string, string> = {
   tiles: "可见地形块", terrainTriangles: "地形三角形", heightBytes: "高度纹理 B",
   packedBytes: "静态模型块 B", wakeStations: "尾流截面", interactionBytes: "交互场 B",
   cloudProgress: "云层烘焙进度", renderPixels: "渲染像素数", droppedSteps: "丢弃模拟步", scale: "渲染比例",
-  motionStatus: "伊蕾娜动作状态", elainaClips: "伊蕾娜动作数",
+  motionStatus: "动作加载状态", elainaClips: "伊蕾娜原版动作数", walkClips: "步行组合动作数",
 };
 
 function renderMotionStatus() {
   const status = controls.querySelector<HTMLElement>(".motion-status");
   if (!status) return;
-  if (controls.dataset.motionSet !== "elaina") {
+  if (controls.dataset.motionSet === "valley") {
     status.hidden = true;
     return;
   }
   const { metrics: { motionStatus } } = gallery.info(selected);
   const text = motionStatus === "未加载" || motionStatus === "加载中"
-    ? "正在载入伊蕾娜动作，当前播放原版。"
+    ? "正在载入所选动作组合。"
     : motionStatus === "就绪" ? "" : String(motionStatus);
   status.hidden = text === "";
   if (status.textContent !== text) status.textContent = text;
@@ -406,7 +407,7 @@ function select(id: string, focus = false) {
     row.setAttribute("aria-current", String(row.dataset.id === id));
   if (view === "gallery") {
     renderInspector();
-    if (id === soulRingId || id === galeWolfId || id === soulSkillId) seek(0);
+    if (id === soulRingId || id === galeWolfId || id === soulSkillId || id === wolfTrainingId) seek(0);
   }
 }
 
@@ -415,7 +416,8 @@ function configure(id: string, patch: Values, materialOnly = false) {
     Object.hasOwn(patch, "soulSkill") && patch.soulSkill !== gallery.info(id).values.soulSkill;
   const restart = view === "gallery" && id === selected && (
     (id === galeWolfId && (Object.hasOwn(patch, "motion") || wolfSkillChanged)) ||
-    (id === soulSkillId && (Object.hasOwn(patch, "skill") || Object.hasOwn(patch, "seed")))
+    (id === soulSkillId && (Object.hasOwn(patch, "skill") || Object.hasOwn(patch, "seed"))) ||
+    (id === wolfTrainingId && Object.hasOwn(patch, "skill"))
   );
   gallery.configure(id, patch, restart ? 0 : seconds, playing, materialOnly);
   if (wolfSkillChanged) gallery.focus(id);
@@ -707,7 +709,7 @@ async function init() {
   if (isWardrobeExhibit(selected)) {
     const look: Values = {};
     for (const field of assets.get(selected)!.controls ?? []) {
-      if (field.type !== "select" || !["outfit", "hair", "face", "motionSet", "elainaClip"].includes(field.key)) continue;
+      if (field.type !== "select" || !["outfit", "hair", "face", "motionSet", "elainaClip", "walkClip", "movement"].includes(field.key)) continue;
       const id = parameters.get(field.key);
       if (id && Object.hasOwn(field.options, id)) look[field.key] = id;
     }

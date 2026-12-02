@@ -11,6 +11,7 @@
 - [伊蕾娜飞控研究 · 操纵、尾迹与碰撞](docs/engine/elaina-flight.md) · [高斯轮廓光与残影特效备忘](docs/engine/gaussian-avatar-effects.md)
 - [原著魂兽 · 高斯模型与资产实验室](docs/engine/soul-beasts.md) · [疾风狼设计稿](docs/魂兽文案/疾风狼.md)
 - [正式地图飞行 · 键鼠、触屏和展台](docs/engine/world-flight.md)
+- [伊蕾娜步行动作组合与来源](docs/character-movement-animation.md)
 - [联机服务 · 多节点部署教程](docs/world-cluster.md)
 
 东门的 Rust 服务从环境变量 `DOULUO_DATABASE_URL` 读取 PostgreSQL 连接串。业务机由 systemd 加载 `/etc/douluo-online/guest.env`，文件仅 root 可读。位置存档周期随部署模式调整。

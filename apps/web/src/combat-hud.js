@@ -1,9 +1,10 @@
 import { bindRotatedScroll } from "./rotated-scroll.js";
 import { createTrialPresentation, trialName } from "./world/combat-view.js";
+import { WOLF_SKILLS } from "./world/soul-beasts/wolf-training-skills.js";
 
 const messages = ["", "这里是安全区", "落地后可施放", "暂时无法施放", "招式冷却中", "魂力不足", "再靠近一些"];
 
-export function createCombatHud(scene, canPlay, cast) {
+export function createCombatHud(scene, canPlay, cast, mobile) {
   const hud = document.getElementById("combat-hud");
   const toggle = hud.querySelector("#combat-toggle");
   const actions = hud.querySelector("#combat-actions");
@@ -22,6 +23,18 @@ export function createCombatHud(scene, canPlay, cast) {
   bindRotatedScroll(hud.closest("#game"), viewport);
   let config, state, presentation, receivedAt, noticeEnd = 0, lastPhase, nextInput = 0;
   let trialActive = false, airborne = false;
+  let wolfFactory, wolfReady;
+
+  function loadWolf() {
+    if (wolfReady) return wolfReady;
+    wolfReady = import("./world/soul-beasts/wolf-training-view.js").then(({ createWolfTrainingPresentation }) => {
+      wolfFactory = createWolfTrainingPresentation;
+    }, (error) => {
+      wolfReady = undefined;
+      console.error(error);
+    });
+    return wolfReady;
+  }
   const show = (text, now) => {
     if (notice.textContent !== text) notice.textContent = text;
     notice.hidden = !text;
@@ -112,9 +125,11 @@ export function createCombatHud(scene, canPlay, cast) {
       case "config":
         config = packet;
         break;
-      case "state":
+      case "state": {
+        if (!!state?.wolf !== !!packet.wolf) clear();
+        if (packet.wolf) loadWolf();
         if (state && packet.beastHP < state.beastHP)
-          show(packet.beastHP === 0 ? "击退灵兔" : "命中", now);
+          show(packet.beastHP === 0 ? (packet.wolf ? "击退疾风狼" : "击退灵兔") : "命中", now);
         else if (state && packet.hp < state.hp)
           show(packet.hp === 0 ? "倒地 · 准备重试" : "受到反击", now);
         state = packet;
@@ -127,22 +142,27 @@ export function createCombatHud(scene, canPlay, cast) {
           bars[index].setAttribute("aria-valuetext", `${Math.ceil(value / 100)} / ${Math.ceil(max / 100)}`);
         }
         break;
+      }
       case "reply":
         if (packet.status && messages[packet.status]) show(messages[packet.status], now);
         break;
     }
   }
-  function draw(map, now, enabled, flying, inputBlocked) {
+  function draw(map, now, enabled, flying, inputBlocked, playerPosition) {
     airborne = flying;
-    const visible = !!(config && state);
+    const visible = !!(state && (config || state.wolf));
     const interactive = visible && enabled && !inputBlocked;
     if (trial.hidden === interactive) trial.hidden = !interactive;
     if (vitals.hidden === interactive) vitals.hidden = !interactive;
     if (!visible) return;
-    presentation ??= createTrialPresentation(scene);
-    const x = map.ORIGIN_X - config.z / 100, z = map.ORIGIN_Z + config.x / 100;
-    const ground = map.combatGround;
-    presentation.update({ state, x, z, radius: config.radius, ground, now });
+    if (state.wolf) {
+      if (wolfFactory) presentation ??= wolfFactory(scene, { mobile });
+      presentation?.update({ state, map, now, receivedAt, playerPosition });
+    } else {
+      presentation ??= createTrialPresentation(scene);
+      const x = map.ORIGIN_X - config.z / 100, z = map.ORIGIN_Z + config.x / 100;
+      presentation.update({ state, x, z, radius: config.radius, ground: map.combatGround, now });
+    }
     if (!interactive) return;
     if (!trialActive) {
       trialActive = true;
@@ -150,10 +170,13 @@ export function createCombatHud(scene, canPlay, cast) {
       if (actions.hidden) setOpen(true);
     }
     const elapsed = Math.max(0, now - receivedAt);
-    const phase = state.down ? "倒地" : !state.beastHP ? "即将返回" : state.warning ? "准备反击" : "";
-    if (phase !== lastPhase) {
-      name.textContent = phase ? `${trialName} · ${phase}` : trialName;
-      lastPhase = phase;
+    const wolfSkill = WOLF_SKILLS[state.wolf?.action?.skill]?.label;
+    const phase = state.down ? "倒地" : !state.beastHP ? "即将返回" : wolfSkill || (state.warning ? "准备反击" : "");
+    const label = state.wolf ? "疾风狼" : trialName;
+    const title = phase ? `${label} · ${phase}` : label;
+    if (title !== lastPhase) {
+      name.textContent = title;
+      lastPhase = title;
     }
     trialButtons.forEach((button, slot) => {
       const unavailable = flying || !!state.down || !state.beastHP || elapsed < state.cooldowns[slot]
@@ -163,7 +186,8 @@ export function createCombatHud(scene, canPlay, cast) {
     if (!notice.hidden && now >= noticeEnd) notice.hidden = true;
   }
   return {
-    receive, draw, clear,
+    receive, draw, clear, loadWolf,
+    drawEffects(camera) { presentation?.draw?.(camera); },
     show() { hud.hidden = false; },
     get down() { return Boolean(state?.down); },
     snapshot: () => state && { ...state, presentation: presentation?.inspect() },

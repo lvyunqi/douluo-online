@@ -496,7 +496,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
             let previous_combat = combat.snapshot();
             let beast_strikes = combat.begin_tick();
             let mut combat_changed = false;
-            for (player_id, player) in fighters.iter_mut() {
+            for player in fighters.values_mut() {
                 if let Some(input) = &mut player.sequenced {
                     if let Some((_, _, queued)) = input.queue.front() {
                         world_metrics
@@ -506,6 +506,19 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                     world_metrics.dropped_inputs(std::mem::take(&mut input.dropped));
                 }
                 moved |= player.advance(&map.navigation, &map.flight);
+            }
+            combat.advance_wolf(
+                fighters.iter().filter_map(|(&id, player)| {
+                    let fighter = player.fighter.as_ref()?;
+                    let on_foot = player.flight.is_none_or(|flight| flight.mode == 0);
+                    (!fighter.down() && on_foot).then_some(combat::Target {
+                        id,
+                        point: (player.x, player.z),
+                    })
+                }),
+                &map.navigation,
+            );
+            for (player_id, player) in fighters.iter_mut() {
                 let grounded = player.combat_grounded();
                 if let Some(fighter) = &mut player.fighter {
                     let update = combat.update(
@@ -537,7 +550,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                     }
                 }
             }
-            if combat_changed || previous_combat != combat.snapshot() {
+            if combat_changed || combat.should_publish(previous_combat) {
                 combat_updates.send_replace(());
             }
             room.tick = room.tick.wrapping_add(1);

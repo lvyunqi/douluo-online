@@ -6,7 +6,14 @@ const gameWorld = fileURLToPath(new URL("../../../apps/web/src/world/", import.m
 const gameAssets = fileURLToPath(new URL("../../../apps/web/src/assets/", import.meta.url));
 const gameReferenceCore = fileURLToPath(new URL("../../../apps/web/src/reference/majo-world/core/", import.meta.url));
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   resolve: { dedupe: ["three", "@worldforge/web", "@worldforge/render-gaussian"] },
   server: { fs: { allow: [searchForWorkspaceRoot(labRoot), gameWorld, gameAssets, gameReferenceCore] } },
-});
+  experimental: {
+    renderBuiltUrl(filename, { type }) {
+      // The combined release serves the game's copy of both motion libraries.
+      if (mode === "world-release" && type === "asset" &&
+          /^assets\/(?:majo-elaina-actions|elaina-motion-room-walk)-[^/]+\.glb$/.test(filename)) return `/${filename}`;
+    },
+  },
+}));

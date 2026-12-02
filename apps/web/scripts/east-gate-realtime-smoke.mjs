@@ -13,6 +13,17 @@ function ping(state, seq) {
   state.socket.send(Uint8Array.of(3, seq, seq >> 8));
 }
 
+async function step(states, dx, dz, count) {
+  for (let tick = 0; tick < count; tick++) {
+    for (const state of states) {
+      const seq = ++state.seq;
+      state.socket.send(Uint8Array.of(8, seq, seq >> 8, dx, dz));
+    }
+    await sleep(34);
+  }
+  await until(() => states.every((state) => state.ack === state.seq), "training movement acknowledged");
+}
+
 try {
   const nearby = await Promise.all(Array.from({ length: 6 }, () => connect(url, 6)));
   const distant = await connect(url, 2);
@@ -48,6 +59,26 @@ try {
   assert.ok(arrival);
   assert.deepEqual([arrival.x, arrival.z], [traveler.travel.x, traveler.travel.z]);
   assert.ok(traveler.travel.nextRows.some(({ id }) => id === distant.id));
+
+  const sparring = await Promise.all([connect(url, 15), connect(url, 15)]);
+  for (const state of [...sparring, distant]) state.socket.send(Uint8Array.of(17, 2));
+  await until(() => sparring.every((state) => state.combat?.wolf) && distant.combatConfig, "training encounter opened");
+  for (const state of sparring) {
+    assert.equal(state.combat.beastHP, 235_000);
+    assert.deepEqual([state.combat.wolf.x, state.combat.wolf.z], [77_600, 38_400]);
+  }
+  await step(sparring, 0, 127, 51);
+  sparring[0].socket.send(Uint8Array.of(17, 3, 1, 0, 1));
+  await until(() => sparring[0].castReply?.id === 1, "soul skill acknowledged in the arena");
+  assert.equal(sparring[0].castReply.status, 0);
+  await until(() => sparring.every((state) => state.combat?.beastHP < 235_000), "both clients see damage to the wolf");
+  assert.equal(sparring[0].combat.beastHP, sparring[1].combat.beastHP);
+  await until(() => sparring.every((state) => state.wolfSkills?.size >= 2), "wolf chained multiple skills");
+  assert.deepEqual([...sparring[0].wolfSkills], [...sparring[1].wolfSkills]);
+  assert.equal(distant.wolfFrames, undefined, "the arena stays quiet on other maps");
+  for (const state of sparring) state.socket.send(Uint8Array.of(9, 1, 0, 2));
+  await until(() => sparring.every((state) => state.travel?.nextRows && state.combat === null), "leaving the arena clears the encounter");
+  console.log("Gale wolf training route, shared HP, linked skills and combat visibility passed.");
 } finally {
   for (const socket of sockets) socket.close();
 }

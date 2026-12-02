@@ -101,6 +101,7 @@ const surveys = {
   "shrek-colonnade": [shrekPlaza.x - 48, shrekPlaza.z - 8, Math.PI - 0.16, 22, 0.045],
   "shrek-avenue": [shrekPlaza.x, 551, Math.PI, 108, 0.06],
   "shrek-tang-san": [shrekPlaza.x, shrekPlaza.z - 23, Math.PI, 37, -0.32],
+  "shrek-wolf-trial": [shrekTrainingGround.x + 8, shrekTrainingGround.z, Math.PI / 2, 9, 0.25],
   "shrek-training-ground": [shrekTrainingGround.x, shrekTrainingGround.z, 0.47, 280, 0.82],
   "shrek-training-entry": [shrekTrainingGround.x + shrekTrainingGround.halfWidth - 1,
     shrekTrainingGround.z, Math.PI / 2, 13, 0.20],
@@ -125,6 +126,7 @@ export const surveyNames = {
   "shrek-plaza": "史莱克广场 · 初代七怪群像", "shrek-avenue": "史莱克主干道",
   "shrek-colonnade": "史莱克广场 · 藤柱廊", "sea-god-promenade": "海神湖 · 滨湖步道",
   "shrek-tang-san": "史莱克广场 · 海神唐三像",
+  "shrek-wolf-trial": "史莱克露天训练场 · 疾风狼演武",
   "shrek-training-ground": "史莱克露天训练场 · 全景", "shrek-training-entry": "史莱克露天训练场 · 东入口",
   "sea-god-council": "海神阁 · 议事大殿", "sea-god-residence": "海神阁 · 居所",
 };
@@ -153,6 +155,7 @@ surveys["haotian-falls"] = [cascadeArrival.x, cascadeArrival.z, cascadeArrival.y
 surveyNames["haotian-falls"] = "昊天飞瀑";
 
 export function arrivalView(x, z, id = placeAt(x, z).id) {
+  if (id === "shrek-wolf-trial") return [x, z, Math.PI / 2, 7.6, 0.23];
   if (id === "shrek-city") return [x, z, 1.53, 9, 0.22];
   if (id === "shrek-plaza" || id === "shrek-avenue") return [x, z, Math.PI, 9, 0.22];
   const view = surveys[id] ?? surveys[`world-${id}`] ?? surveys.gate;

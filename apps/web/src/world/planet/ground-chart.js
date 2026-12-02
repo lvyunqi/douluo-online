@@ -4,6 +4,7 @@ import { chartEast, chartNorth, chartPosition, MAP_ORIGIN_EAST, MAP_ORIGIN_NORTH
   ORIGIN_X, ORIGIN_Z, places, tileAddress, toSphere } from "./coordinates.js";
 import { harbor, harborGround } from "./harbor-layout.js";
 import { cascadeArrival, cascadeRelief } from "./cascade-layout.js";
+import { shrekTrainingGround } from "./shrek-training-layout.js";
 
 export { chartPosition, ORIGIN_X, ORIGIN_Z };
 export const AUTHORED_CORE = 2370;
@@ -12,7 +13,7 @@ export const [GATE_ROAD_JOIN] = chartPosition(15_256, MAP_ORIGIN_NORTH);
 const GATE_ROAD_END = GATE_ROAD_JOIN + 180;
 // Route indices are part of the guest protocol. Append new destinations.
 const routes = ["shrek", "forest", "tiandou", "lingdou", "xingluo", "mingdu", "meadow",
-  "dragon", "haotian", "white-tiger", "oak", "dongyang", "dongyang-harbor", "haotian-falls", "far-north"];
+  "dragon", "haotian", "white-tiger", "oak", "dongyang", "dongyang-harbor", "haotian-falls", "far-north", "shrek-wolf-trial"];
 
 export function chartLocation(x, z) {
   const east = chartEast(x), north = chartNorth(z);
@@ -24,6 +25,11 @@ export const destinations = new Map(
     if (id === "meadow") {
       const x = 1910, z = -175;
       return [id, { id, name: "猎魂草场", detail: "地形实验场", x, z, route, ...chartLocation(x, z) }];
+    }
+    if (id === "shrek-wolf-trial") {
+      const { x, z } = shrekTrainingGround;
+      return [id, { id, atlasId: "shrek", name: "疾风狼演武", detail: "史莱克露天训练场 · 主擂台",
+        x: x + 17, z, route, ...chartLocation(x + 17, z) }];
     }
     if (id === "haotian-falls") {
       const { x, z } = cascadeArrival;

@@ -39,7 +39,7 @@ function requireJoint(root: Object3D, name: string) {
   return joint;
 }
 
-export function retargetElaina(valley: GLTF, animations: readonly AnimationClip[]) {
+export function retargetElaina(valley: GLTF, animations: readonly AnimationClip[], names = Object.keys(elainaPreviewClipLabels)) {
   const tPose = valley.animations.find(({ name }) => name === "TPose");
   if (!tPose) throw new Error("Painted Valley 缺少 T 字参考姿势");
   const reference = valley.scene.clone(true);
@@ -67,7 +67,7 @@ export function retargetElaina(valley: GLTF, animations: readonly AnimationClip[
   const rotation = new Quaternion();
   const position = new Vector3();
   const clips = new Map<string, AnimationClip>();
-  for (const name of Object.keys(elainaPreviewClipLabels)) {
+  for (const name of names) {
     const original = animations.find((clip) => clip.name === name);
     if (!original) throw new Error(`伊蕾娜动作缺失：${name}`);
     const tracks = original.tracks.flatMap((track) => {
