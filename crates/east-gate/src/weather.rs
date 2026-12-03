@@ -55,8 +55,15 @@ pub(crate) fn sample(x: f64, z: f64, elevation: f64, unix_seconds: u64) -> Weath
     let flow_x = sphere_x * cos - sphere_z * sin;
     let flow_z = sphere_z * cos + sphere_x * sin;
     let drift = (time / 3450.0).sin() * 0.85;
-    let front = 0.67 * noise(9.0 * flow_x + 6.0 * sphere_y + drift, 16.0 * flow_z - 9.0 * sphere_y)
-        + 0.33 * noise(12.0 * flow_z - 5.0 * flow_x, 10.0 * sphere_y - 7.0 * flow_z + 4.3 - drift);
+    let front =
+        0.67 * noise(
+            9.0 * flow_x + 6.0 * sphere_y + drift,
+            16.0 * flow_z - 9.0 * sphere_y,
+        ) + 0.33
+            * noise(
+                12.0 * flow_z - 5.0 * flow_x,
+                10.0 * sphere_y - 7.0 * flow_z + 4.3 - drift,
+            );
     let showers = noise(
         32.0 * flow_z - 18.0 * flow_x - 8.0 * sphere_y,
         27.0 * sphere_y + 8.0 * flow_x + 17.8 + drift,
@@ -70,9 +77,9 @@ pub(crate) fn sample(x: f64, z: f64, elevation: f64, unix_seconds: u64) -> Weath
         - 310.0 * smoothstep(8_500.0, 24_600.0, north)
         - 575.0 * smoothstep(25_800.0, 34_100.0, north);
     let cold = smoothstep(snow_line - 240.0, snow_line + 5.0, elevation);
-    let moisture =
-        (0.42 + 0.43 * front + 0.16 * showers + 0.15 * forest + 0.07 * cold - 0.25 * arid)
-            .clamp(0.0, 1.0);
+    let moisture = (0.42 + 0.43 * front + 0.16 * showers + 0.15 * forest + 0.07 * cold
+        - 0.25 * arid)
+        .clamp(0.0, 1.0);
     let precipitation = smoothstep(0.54, 0.77, moisture) * (1.0 - 0.94 * arid);
     let gust = smoothstep(0.27, 0.86, front.abs() * 0.68 + (showers + 1.0) * 0.19);
     let wind_speed = 2.2 + 8.5 * gust + 3.0 * precipitation + 1.8 * arid;
