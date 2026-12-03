@@ -23,7 +23,7 @@ import { BELL } from '../../data/bellcrown.js';
 import { createSlipstream } from './slipstream.js';
 import { plantWake, plantWakeGLSL } from './wake-field.js';
 import { meadowPattern } from './meadowPattern.js';
-import { BIOME_GLSL } from '../../../../world/planet/biome.js';
+import { BIOME_GLSL, desertWeight } from '../../../../world/planet/biome.js';
 
 const lin = (hex, k = 1) => { const c = new THREE.Color().setHex(hex); return `vec3(${(c.r * k).toFixed(4)}, ${(c.g * k).toFixed(4)}, ${(c.b * k).toFixed(4)})`; };
 const MAXC = 24;      // grass-free discs: transient clears (≤ MAXT) + the persistent scars nearest the camera
@@ -168,6 +168,10 @@ GG gGround(vec2 root, bool flower) {
   amt *= 1.0 - smoothstep(snowL - 14.0, snowL, h) * smoothstep(0.12, 0.3, mm);
   float line = worldSnowLine(root);
   float alpine = worldAlpine(h, line);
+  float arid = worldDesert(root) * smoothstep(5.0, 35.0, h);
+  float woodland = worldForest(root) * (1.0 - arid) * (1.0 - alpine);
+  amt *= (1.0 - smoothstep(0.12, 0.70, arid)) * (1.0 - 0.60 * woodland);
+  col = mix(col, col * vec3(0.66, 0.81, 0.73), woodland * 0.75);
   float worldSnow = line + (n1 - 0.5) * 72.0 + (n3 - 0.5) * 14.0;
   amt *= 1.0 - smoothstep(worldSnow - 65.0, worldSnow + 15.0, h);
   col = worldAlpineTint(col, alpine, n2);
@@ -233,6 +237,7 @@ GG gGround(vec2 root, bool flower) {
   vec2 homeEdge=abs(root-vec2(2220.,48.))-vec2(9.,9.);
   vec2 cabinEdge=abs(root-vec2(2055.,-35.))-vec2(9.,9.);
   amt*=smoothstep(0.,1.,max(homeEdge.x,homeEdge.y))*smoothstep(0.,1.,max(cabinEdge.x,cabinEdge.y));
+  amt *= 1.0 - smoothstep(0.02, 0.53, -D.a);
   o.col = col; o.amt = amt; o.h = h; o.hgt = hgt; o.land = vec3(wSun, wDusk, wNight); o.hill = hillW;
   o.crop = crop; o.cropK = cropK; o.tn = tn; o.sc = sc; o.n = vec4(n1, n2, n3, n4); o.litter = litter;
   return o;
@@ -764,9 +769,12 @@ export function createGrass(G) {
       const a0 = Math.atan2(_f.z, _f.x);
       const hf = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect);
       const half = hf + 0.35 + 1.3 * Math.max(0, -_f2.y - 0.2);
-      const agl = cam.position.y - G.world.heightAt(cam.position.x, cam.position.z);
+      const ground = G.world.heightAt(cam.position.x, cam.position.z);
+      const agl = cam.position.y - ground;
       shared.gAerial.value = 1 - THREE.MathUtils.smoothstep(agl, 130, 220);
-      const show = shared.gAerial.value > 0.001;
+      // Well inside the sand sea, the entire grass ring would be discarded by the biome mask.
+      const barren = ground > 150 && desertWeight(cam.position.x, cam.position.z) > 0.85;
+      const show = shared.gAerial.value > 0.001 && !barren;
       for (const m of meshes) {
         const R = m.userData.ring;
         m.visible = show && R.rOut <= visibleRadius;
@@ -802,7 +810,9 @@ export function createGrass(G) {
         for (let j = 0; j < scars.length && ci < MAXC; j++, ci++) { const c = scars[j]; setDisc(cv[ci], c.x, c.z, c.r, c.k ?? 1); }
       }
       for (; ci < MAXC; ci++) if (cv[ci].w || cv[ci].z) setDisc(cv[ci], 0, 0, 0, 0);
-      try { renderField(cam.position.x, cam.position.z, dt); } catch (e) { G.reportError?.('grass:field', e); }
+      if (!barren) {
+        try { renderField(cam.position.x, cam.position.z, dt); } catch (e) { G.reportError?.('grass:field', e); }
+      }
       const bv = shared.gBlast.value;
       for (let i = 0; i < MAXB; i++) if (bv[i].w > 0 && shared.gTime.value - bv[i].z > 3.5) bv[i].w = 0;
     },

@@ -151,6 +151,19 @@
 
 .atlas-place h2 { margin: 0; font: 600 clamp(17px, 3.6vmin, 23px)/1.2 var(--atlas-font); }
 .atlas-place-name p { margin: 3px 0 0; color: var(--game-surface-muted); font-size: 13px; line-height: 1.4; }
+.atlas-place-name p:empty { display: none; }
+#exploration-clue { color: var(--game-surface-accent); }
+#atlas-settlement {
+  width: 100%;
+  margin-block-start: 8px;
+  padding: 3px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: var(--game-surface-selected);
+  color: var(--game-surface-accent);
+  font: inherit;
+  font-size: 12px;
+}
 
 .atlas-destinations { display: grid; gap: 4px; }
 .atlas-destinations:has(> :not([hidden])) { margin-block-start: 8px; }
@@ -218,6 +231,10 @@
 }
 
 .atlas-marker[aria-current]::before { background: #d1f2f8; }
+.atlas-marker[data-kind="town"]::before { background: #d0af68; transform: none; }
+.atlas-marker[data-kind="village"]::before { background: #b7c799; border-radius: 50%; transform: none; }
+.atlas-marker[data-kind="discovery"]::before { background: #b4a4d1; }
+.atlas-marker[data-kind="biome"]::before { background: #90c8a2; }
 .atlas-marker:hover { color: #ddf5ff; }
 #atlas :is(button, a):focus-visible { outline: 2px solid var(--hud-text); outline-offset: 2px; }
 #atlas .atlas-dock :is(button, a):focus-visible { outline-color: var(--game-surface-accent); outline-offset: -2px; }

@@ -1,5 +1,11 @@
 import { shrekArchitectureExhibit } from "./shrek-architecture-exhibit";
 import { shrekDecorationExhibit } from "./shrek-decoration-exhibit";
+import { roadsideLandmarkExhibit } from "./roadside-landmark-exhibit";
+import { districtSquareExhibit } from "./district-square-exhibit";
+import { starDouRainforestExhibit } from "./star-dou-rainforest-exhibit";
+import { starDouWaterExhibit } from "./star-dou-water-exhibit";
+import { explorationExhibit } from "./exploration-exhibit";
+import { desertSceneryExhibit } from "./desert-scenery-exhibit";
 import { shrekLifeTreeExhibit } from "./shrek-life-tree-exhibit";
 import { shrekPavilionExhibit } from "./shrek-pavilion-exhibit";
 import { shrekStatuesExhibit } from "./shrek-statues-exhibit";
@@ -322,4 +328,10 @@ export const catalog: readonly Exhibit<DouluoShared>[] = [
   shrekTrainingGroundExhibit,
   shrekArchitectureExhibit,
   shrekDecorationExhibit,
+  roadsideLandmarkExhibit,
+  districtSquareExhibit,
+  starDouRainforestExhibit,
+  starDouWaterExhibit,
+  explorationExhibit,
+  desertSceneryExhibit,
 ];

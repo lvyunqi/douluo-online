@@ -7,7 +7,7 @@ import { baseHeightAt } from "../../reference/majo-world/world/ground.js";
 import { floodedTrialHeight, trialViewHeight } from "../../reference/majo-world/world/trial-lake.js";
 import { CONTINENT_QUERY_ANGLE, MAP_ORIGIN_EAST, MAP_ORIGIN_NORTH, RADIUS, TILE_LEVEL,
   chartEast, chartNorth, chartPosition, surfacePoint, toContinent, toSphere } from "./coordinates.js";
-import { snowLine } from "./biome.js";
+import { desertWeight, forestWeight, snowLine } from "./biome.js";
 import { createAtlasSurfaceMaterial } from "./surface-material.js";
 
 const N = 16;
@@ -39,6 +39,9 @@ const emptyIndex = new T.BufferAttribute(new Uint16Array(0), 1);
 const shore = new T.Color("#d9c392");
 const meadow = new T.Color("#a8b36f");
 const woodland = new T.Color("#627d48");
+const denseWood = new T.Color("#365a3a");
+const aridSand = new T.Color("#d7af72");
+const aridRock = new T.Color("#aa7656");
 const stone = new T.Color("#a49a85");
 const snow = new T.Color("#e7eff2");
 const paint = new T.Color();
@@ -74,6 +77,7 @@ function makeMesh(tile, material) {
   const samples = new Float32Array(sampleRow * sampleRow * 3);
   const lowland = new Float32Array(INNER);
   const frost = new Float32Array(INNER);
+  const forest = new Float32Array(INNER), desert = new Float32Array(INNER);
   const count = 2 ** level;
   const skirt = 0.18 / count + 0.0002;
   let hasLand = false, hasWater = false;
@@ -93,6 +97,8 @@ function makeMesh(tile, material) {
         const snowSpan = lerp(55, 125, blend(line, 380, 1050));
         frost[vertex] = blend(metres, line - 55, line + snowSpan);
         lowland[vertex] = 1 - blend(Math.max(Math.abs(worldX), Math.abs(worldZ)), 1700, 3500);
+        forest[vertex] = forestWeight(worldX, worldZ) * blend(metres, 8, 80);
+        desert[vertex] = desertWeight(worldX, worldZ) * blend(metres, 5, 35);
       }
     }
     const radius = atlasRadius(metres);
@@ -132,7 +138,10 @@ function makeMesh(tile, material) {
       0.78 * blend(incline, 0.1, 0.48) * blend(metres, 18, 125));
     paint.copy(shore).lerp(meadow, blend(metres, 3, lerp(135, 23, local)))
       .lerp(woodland, 0.86 * blend(metres, lerp(82, 19, local), lerp(415, 95, local)))
+      .lerp(denseWood, forest[vertex] * (1 - rock * 0.72))
       .lerp(stone, rock)
+      .lerp(aridSand, desert[vertex] * (1 - rock * 0.77))
+      .lerp(aridRock, desert[vertex] * rock * 0.71)
       .lerp(snow, frost[vertex] * (1 - 0.47 * blend(incline, 0.15, 0.55)))
       .toArray(colors, p);
   }

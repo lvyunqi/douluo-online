@@ -17,6 +17,17 @@ const gardens = {
   lakeside: [0xb5b2a3, 0x866248, 0x807bc0, 0xf1dcb3],
   shore: [0xb5b2a3, 0x866248, 0x807bc0, 0xf1dcb3],
   plaza: [0xd9cdb3, 0x8a6445, 0xb75d8e, 0xf1db9c],
+  tiandou: [0xc4b5a1, 0x80543c, 0xbd5545, 0xefbf67],
+  lingdou: [0xa4ae9b, 0x6c634c, 0xd38fae, 0xcae6d3],
+  xingluo: [0xbebac0, 0x655646, 0x9176b0, 0xf0c66f],
+  mingdu: [0xaeb6b7, 0x736449, 0x7bbdb0, 0xe4aa63],
+};
+
+const townLeaves = {
+  tiandou: [0x985f38, 0xb67c3b, 0xce9f46, 0xe1b767],
+  lingdou: [0x52735f, 0x668b6e, 0x80a77c, 0xa4b984],
+  xingluo: [0x536d60, 0x678879, 0x7f9c91, 0x8faf9e],
+  mingdu: [0x526d4b, 0x70874c, 0x93a361, 0xb1b874],
 };
 
 function primitives() {
@@ -166,7 +177,7 @@ function bed({ piece, link }, [stone, , flower, accent], grass, near) {
 
 function tree({ piece, link }, theme, near) {
   const pink = theme === "market" || theme === "plaza";
-  const leaves = pink ? [0xa56879, 0xc18697, 0xe2acb6, 0xc995a2] : [0x426b3d, 0x5d8247, 0x789857, 0x89a55a];
+  const leaves = townLeaves[theme] ?? (pink ? [0xa56879, 0xc18697, 0xe2acb6, 0xc995a2] : [0x426b3d, 0x5d8247, 0x789857, 0x89a55a]);
   const bark = 0x66503e;
   link("shaft", bark, [-0.065, -0.34, 0], [0.12, 3.85, 0.03], 0.52);
   const random = mulberry32(pink ? 4471 : 401);

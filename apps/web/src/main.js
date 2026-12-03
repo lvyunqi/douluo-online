@@ -36,6 +36,8 @@ export async function startGame({
   const combatLab = lab && params.get("combat") === "1";
   const wolfLab = combatLab && params.get("asset") === "shrek-wolf-trial";
   const ambienceLab = lab && params.get("ambience") === "1";
+  const explorationLab = lab && params.get("exploration") === "1";
+  let explorationJournal;
   const ambience = (!lab || ambienceLab) ? createWorldAmbience() : null;
   const actionWheel = el("action-wheel");
   const keyBindings = createKeyBindings();
@@ -393,7 +395,8 @@ export async function startGame({
       Math.round((map.ORIGIN_X - actor.body.position.x) * 100));
     actor.body.rotation.y = yaw + Math.PI;
     focus.copy(actor.body.position).y += 1.25;
-    const overview = id === "shrek-city" || id === "shrek-plaza" || id === "shrek-avenue" || id === "shrek-training-ground";
+    const overview = id === "shrek-city" || id === "shrek-plaza" || id === "shrek-avenue" ||
+      id === "shrek-training-ground" || map.overviewSurveys.has(id);
     Object.assign(controls, { yaw, distance, pitch, overview });
     cameraDistance = 0;
     mapHud.place(map.surveyNames[id], "地图展台");
@@ -425,12 +428,17 @@ export async function startGame({
         aim.z += Math.sin(flying.course) * lookAhead;
       }
       focus.lerp(aim, 1 - Math.exp(-dt * 18));
-      if (!lab) {
+      if (!lab || explorationLab) {
         const place = map.placeAt(feet.x, feet.z);
         if (place !== lastPlace) {
           lastPlace = place;
           mapHud.place(place.name, place.detail);
           atlasLink.href = place.id ? `${atlasPath}?place=${place.atlasId ?? place.id}` : atlasPath;
+        }
+        if (place.kind && gameStarted && !flying.mode && !explorationJournal.has(place.id) &&
+            (feet.x - place.x) ** 2 + (feet.z - place.z) ** 2 < (map.isSettlement(place) ? 24 : 17) ** 2 &&
+            explorationJournal.add(place.id)) {
+          showHint(`已发现 ${place.name} · ${place.description}`);
         }
       }
     }
@@ -741,6 +749,7 @@ export async function startGame({
   void avatar.catch(() => {});
   progress("正在读取地貌与素材");
   map = await import("./world/majo-region.js");
+  explorationJournal = map.createExplorationJournal();
   const initialSurvey = lab ? params.get("asset") || (combatLab ? "battle-meadow" : "gate") : "gate";
   const view = Object.hasOwn(map.surveys, initialSurvey) ? map.surveys[initialSurvey] : map.surveys.gate;
   let start = view, bufferedFrame, bufferedCrater;
@@ -806,7 +815,11 @@ export async function startGame({
     navigation,
   ]);
   region = loaded[0];
-  mapHud.terrain(region.mapSample, map.destinations.values());
+  mapHud.terrain(region.mapSample, [
+    ...[...map.destinations.values()].filter((place) => !place.kind || place.kind === "biome"),
+    ...map.explorationPlaces.map((place) => map.isSettlement(place) ? place
+      : { ...place, kind: "discovery", visible: () => explorationJournal.has(place.id) }),
+  ]);
   applyQualityProfile();
   prediction = new GuestPrediction(loaded[2]);
   prediction.moveSpeedBps = moveSpeedBps;
