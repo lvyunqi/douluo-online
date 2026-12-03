@@ -11,7 +11,39 @@ export const FLIGHT_MOVE_CLEAR = 0;
 export const FLIGHT_MOVE_SLID = 1;
 export const FLIGHT_MOVE_BLOCKED = 2;
 
-export async function loadFlightSpace() {
+let loading;
+
+export function loadFlightSpace() {
+  if (!loading) {
+    loading = loadInWorker().catch((error) => {
+      loading = undefined;
+      throw error;
+    });
+  }
+  return loading;
+}
+
+function loadInWorker() {
+  if (typeof Worker === "undefined") return readFlightSpace();
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./flight-space.worker.js", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (data.error) reject(new Error(data.error));
+      else resolve(Object.assign(Object.create(FlightSpace.prototype), data.space));
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(event.message || "飞行地图准备失败"));
+    };
+    worker.onmessageerror = () => {
+      worker.terminate();
+      reject(new Error("飞行地图数据传输失败"));
+    };
+  });
+}
+
+export async function readFlightSpace() {
   const response = await fetch(new URL("../../../../crates/east-gate/map/flight.bin", import.meta.url));
   if (!response.ok) throw Error(`飞行地图 HTTP ${response.status}`);
   return new FlightSpace(await response.arrayBuffer());

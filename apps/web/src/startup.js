@@ -95,6 +95,10 @@ function update() {
       fail("账号界面加载失败，请重新加载");
       playMusic();
     });
+    // Prepare flight after essential startup files finish, while the player signs in.
+    void import("./world/flight-space.js")
+      .then(({ loadFlightSpace }) => loadFlightSpace())
+      .catch((error) => console.error("飞行数据后台准备失败", error));
     accountShown = true;
   }
   journey.dataset.state = failure ? "failed" : ready ? "ready" : "loading";
