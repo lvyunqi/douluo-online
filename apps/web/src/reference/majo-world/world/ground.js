@@ -8,18 +8,27 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep, noise2, fbm, ridged, distToPolyline } from '../core/util.js';
 import { WORLD, VEIL, POI, MOUNTAIN, MOAT, RIVERS, ROADS, FLATTEN, ANCHORS, SKY_ISLES, BRIDGES, ROUTE_RELIEF, STONE_LANTERNS, GREAT_LANTERNS } from '../data/world.js';
 import { veilAt, veilDist, moonDirAt, daylightAt, SUN_DIR } from './veil.js';
-import { AUTHORED_CORE, causeway, causewayDistance, causewayHeight, extensionWeight, outerGround } from '../../../world/planet/ground-chart.js';
+import { AUTHORED_CORE, causeway, causewayDistance, causewayHeight, destinations, extensionWeight, outerGround } from '../../../world/planet/ground-chart.js';
 import { districtRoad } from '../../../world/planet/district-layout.js';
 import { trunkRoadDistance, shapeRoadBed } from '../../../world/planet/roads.js';
 import { createPolylineField } from '../../../world/polyline-field.js';
 import { cascadeDistance, cascadeGround } from '../../../world/planet/cascade-layout.js';
 import { shrekContains, shrekGround, shrekRoadDistance } from '../../../world/planet/shrek-layout.js';
+import { starDouCreekView, starDouLakeView, starDouWaterDistance, starDouWaterGround, starDouWaterLevelAt } from '../../../world/planet/star-dou-hydrology.js';
+import { explorationPathDistance, explorationSiteAt } from '../../../world/planet/exploration-paths.js';
+import { desertRelief } from '../../../world/planet/biome.js';
 
 export const SEA_LEVEL = WORLD.seaLevel;
 
 const gauss = (x, z, cx, cz, s) => Math.exp(-(((x - cx) ** 2 + (z - cz) ** 2) / (s * s)));
 const riverField = createPolylineField(RIVERS, 120);
 const roadField = createPolylineField(ROADS, 30);
+const forestEntrance = destinations.get('forest');
+const starDouTrail = createPolylineField([{ pts: [
+  [forestEntrance.x, forestEntrance.z], [46786, 5724], [46811, 5750], [46803, 5785],
+  [46817, 5810], [46805, 5841], [46818, 5869], [46823, 5900], [starDouCreekView.x, starDouCreekView.z],
+  [46821, 5955], [46822, 5981], [46810, 6002], [46808, 6031], [starDouLakeView.x, starDouLakeView.z],
+] }], 30);
 
 // Height sampling is also used by collision, foliage, fields and terrain deformation.
 const ridgeBins = new Map();
@@ -53,7 +62,11 @@ function routeHeight(x,z) {
 
 /** Distance to the nearest river centreline (metres). */
 export function riverDist(x, z, cap = Infinity) {
-  if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return cascadeDistance(x, z, cap);
+  if (Math.max(Math.abs(x), Math.abs(z)) > 2700) {
+    const reach = Math.min(cap, 120);
+    const wet = starDouWaterDistance(x, z, reach);
+    return cascadeDistance(x, z, wet < reach ? Math.min(cap, wet * 1.7 + 3) : cap);
+  }
   if (cap <= 120) return riverField(x, z, cap);
   let d = cap;
   for (const r of RIVERS) d = Math.min(d, distToPolyline(x, z, r.pts));
@@ -62,6 +75,12 @@ export function riverDist(x, z, cap = Infinity) {
 /** Distance to the nearest footpath centreline (metres). Paths are ~3 m wide. */
 export function roadDist(x, z, cap = Infinity) {
   let d = Math.min(cap, causewayDistance(x, z));
+  if (Math.abs(x - 46805) < 68 && z > 5655 && z < 6063) {
+    const trail = starDouTrail(x, z, Math.min(30, d));
+    if (trail < 30) d = trail;
+  }
+  const branch = explorationPathDistance(x, z, Math.min(28, d));
+  if (branch < 28) d = branch;
   if (Math.max(Math.abs(x), Math.abs(z)) > 2700) return Math.min(d, districtRoad(x, z), trunkRoadDistance(x, z));
   d = shrekRoadDistance(x, z, d);
   if (d <= 30) return roadField(x, z, d);
@@ -321,13 +340,15 @@ export function baseHeightAt(x, z) {
     return shrekGround(x, z, lerp(h, Math.max(h, 17), causeway(x, z)));
   }
   const weight = extensionWeight(x, z);
-  const outer = shapeRoadBed(x, z, outerGround(x, z));
-  const joined = weight >= 1 ? cascadeGround(x, z, outer) : lerp(poolBed(x, z, naturalHeightAt(x, z)), outer, weight);
+  const continental = outerGround(x, z);
+  const outer = shapeRoadBed(x, z, continental + desertRelief(x, z, continental));
+  const joined = weight >= 1 ? starDouWaterGround(x, z, cascadeGround(x, z, outer)) : lerp(poolBed(x, z, naturalHeightAt(x, z)), outer, weight);
+  const land = shrekGround(x, z, joined);
   const approach = causeway(x, z);
-  if (!approach) return joined;
+  if (!approach) return land;
   const grade = causewayHeight(x);
   const cut = smoothstep(AUTHORED_CORE, 2770, x);
-  return lerp(joined, lerp(Math.max(joined, grade), grade, cut), approach);
+  return lerp(land, lerp(Math.max(land, grade), grade, cut), approach);
 }
 
 // Rock-held pools (landforms/pools.js) lie on a hillside with their water at the lowest point of their rim. The slope
@@ -513,7 +534,8 @@ export function addCollider(c) {
  * Terrain, or the highest platform top that is not more than `step` above y. Call with y = Infinity for "topmost".
  */
 export function groundAt(x, z, y = Infinity, step = 0.7) {
-  let g = heightAt(x, z);
+  // Keep the existing walking rig visible while wading through an elevated channel.
+  let g = Math.max(heightAt(x, z), starDouWaterLevelAt(x, z) - 0.55);
   const a = platGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
   if (a) {
     for (let i = 0; i < a.length; i++) {
@@ -641,18 +663,27 @@ export function raycastGround(origin, dir, maxDist, step = 0.75) {
   return maxDist;
 }
 
+/** Surface elevation for seawater or inland water above the sampled ground. */
+export function waterLevelAt(x, z, ground = heightAt(x, z)) {
+  const level = Math.max(SEA_LEVEL, starDouWaterLevelAt(x, z));
+  return ground < level ? level : -Infinity;
+}
+
 /** True if (x,z) is open water deep enough to swim in. */
-export function isWater(x, z) { return heightAt(x, z) < SEA_LEVEL - 0.9; }
+export function isWater(x, z) {
+  const ground = heightAt(x, z);
+  return ground < waterLevelAt(x, z, ground) - 0.9;
+}
 
 /** One-stop sample for scatterers: { h, veil, slope, road, river, region, water } */
 export function sample(x, z) {
   const h = heightAt(x, z);
-  return { h, veil: veilAt(x, z), slope: slopeAt(x, z), road: roadDist(x, z), river: riverDist(x, z), region: regionAt(x, z), water: h < SEA_LEVEL };
+  return { h, veil: veilAt(x, z), slope: slopeAt(x, z), road: roadDist(x, z), river: riverDist(x, z), region: regionAt(x, z), water: Number.isFinite(waterLevelAt(x, z, h)) };
 }
 
 /** True if nothing may be scattered here (settlements, anchors, roads, bridges, lantern spots). pad widens the zones. */
 export function isReserved(x,z,pad=0) {
-  if(bellPaving(x,z,2+pad)||journeyIndoor(x,z,2+pad)||roadDist(x,z)<3.2+pad)return true;
+  if(bellPaving(x,z,2+pad)||journeyIndoor(x,z,2+pad)||explorationSiteAt(x,z)||roadDist(x,z)<3.2+pad)return true;
   for(const key of ['hometown','trial','practice']){
     const p=JOURNEY_POI[key];
     if(Math.hypot(x-p.x,z-p.z)<p.r+pad)return true;
@@ -665,7 +696,7 @@ export function isReserved(x,z,pad=0) {
 export const world = {
   WORLD, VEIL, POI, ANCHORS, ROADS, RIVERS, BRIDGES, SKY_ISLES, STONE_LANTERNS, GREAT_LANTERNS, MOUNTAIN, MOAT,
   seaLevel: SEA_LEVEL, SUN_DIR,
-  heightAt, baseHeightAt, naturalHeightAt, normalAt, slopeAt, groundPlane, groundAt, ceilingAt, slabAt, raycastGround, isWater, sample, isReserved,
+  heightAt, baseHeightAt, naturalHeightAt, normalAt, slopeAt, groundPlane, groundAt, ceilingAt, slabAt, raycastGround, isWater, waterLevelAt, sample, isReserved,
   deform, onDeform, deformOffsetAt, protectionAt, carveGuard, saveSpellScars, restoreSpellScars, spellScarList,
   trialLake:TRIAL_LAKE, setTrialLake, trialLakeActive, trialLakeContains,
   /** True where the land is fully warded (no ground fire, no craters). */

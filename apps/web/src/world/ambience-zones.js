@@ -9,8 +9,10 @@ import {
   seaGodIsland, seaGodLake, shrekBounds, shrekIslandDistance, shrekLakeDistance,
 } from "./planet/shrek-layout.js";
 import { shrekProcessionEdge } from "./planet/shrek-plaza-layout.js";
+import { starDouWaterDistance } from "./planet/star-dou-hydrology.js";
+import { starDouForestWeight } from "./planet/star-dou-vegetation.js";
+import { desertWeight, forestWeight } from "./planet/biome.js";
 
-const forest = destinations.get("forest");
 const eastGateWoods = { x: 2077, z: -20 };
 const meadow = destinations.get("meadow");
 const farNorth = destinations.get("far-north");
@@ -64,17 +66,19 @@ export function ambienceMix(x, z, height, night, out) {
   const island = (1 - lake) * around(x, z, seaGodIsland, 65, 111);
   const shore = Math.max(lake, westWindShore(x, z),
     0.75 * (1 - shrek) * smoothstep(31, 7, riverDist(x, z, 31)),
+    0.70 * smoothstep(52, 5, starDouWaterDistance(x, z, 52)),
     around(x, z, haotianCascade, 24, 65),
     0.83 * around(x, z, harbor, 32, 108));
 
   const built = Math.max(shrek * (1 - island), town) * (1 - lake);
-  const woods = Math.max(around(x, z, forest, 220, 800), around(x, z, meadow, 108, 245),
+  const woods = Math.max(0.87 * forestWeight(x, z), starDouForestWeight(x, z), around(x, z, meadow, 108, 245),
     around(x, z, eastGateWoods, 80, 275), island);
   const day = 1 - smoothstep(0.14, 0.84, night);
   const snow = around(x, z, farNorth, 1400, 6000);
-  const wilder = (1 - 0.77 * built) * (1 - 0.44 * shore) * (1 - 0.90 * snow);
+  const arid = desertWeight(x, z);
+  const wilder = (1 - 0.77 * built) * (1 - 0.44 * shore) * (1 - 0.90 * snow) * (1 - 0.88 * arid);
   const shelter = Math.max(built, 0.85 * woods, 0.56 * shore);
-  const groundWind = Math.max(0.25 + 0.40 * (1 - shelter), 0.79 * snow);
+  const groundWind = Math.max(0.25 + 0.40 * (1 - shelter), 0.79 * snow, 0.78 * arid);
 
   out.wind = audible * groundWind + (1 - audible) * 0.95;
   out.forest = audible * day * wilder * (0.18 + 0.82 * woods);

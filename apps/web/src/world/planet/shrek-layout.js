@@ -16,6 +16,8 @@ const se = east + south - 66, sw = south - west - 96;
 const { x: lx, z: lz, rx, rz } = seaGodLake;
 const processionNorth = shrekBoulevard.north;
 const processionSouth = shrekPlaza.z + shrekPlaza.halfLength;
+const southFoothillEnd = south + 350;
+const eastFoothillEnd = 2640;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const random = mulberry32(41230);
 const avenues = [], lanes = [], buildings = [], wallSegments = [];
@@ -47,10 +49,24 @@ export function shrekContains(x, z) {
 }
 
 export function shrekGround(x, z, natural) {
-  if (x < west - 75 || x > ORIGIN_X + 20 || z < ORIGIN_Z - 12 || z > south + 65) return natural;
+  if (x < west - 114 || x > eastFoothillEnd || z < ORIGIN_Z - 12 || z > southFoothillEnd) return natural;
   const outside = Math.max(west - x, x - east, north - z, z - south, nw - x - z,
     x - z - ne, x + z - se, z - x - sw);
   let weight = 1 - smoothstep(2, 65, outside);
+  // The southern shore curves around low hills, and the eastern plain joins the inland terrain.
+  if (outside > 2) {
+    if (z > south - 100 && x < 2320) {
+      const coast = south + 223 + 73 * Math.sin(x * 0.0061 + 0.25) + 48 * Math.sin(x * 0.0117 - 0.4);
+      const southern = smoothstep(west - 114, west + 205, x) * smoothstep(south - 100, south - 30, z) *
+        (1 - smoothstep(south + 9, coast, z)) * (1 - smoothstep(2050, 2320, x));
+      weight = Math.max(weight, southern);
+    }
+    if (x > 2070 && z > 118) {
+      const eastern = smoothstep(2070, 2180, x) * (1 - smoothstep(2410, eastFoothillEnd, x)) *
+        smoothstep(118, 235, z) * (1 - smoothstep(815, 1205, z));
+      weight = Math.max(weight, eastern);
+    }
+  }
   // Preserve the spawn lane and ease the new paved approach into it.
   const lead = z - ORIGIN_Z;
   const approachX = 2224 - 0.65 * clamp(lead, 0, 155);
@@ -59,7 +75,9 @@ export function shrekGround(x, z, natural) {
   weight = Math.max(weight, approach);
   if (weight <= 0) return natural;
 
-  const shelf = 17.2 + 9.5 * (1 - smoothstep(950, 1780, x)) + 8.2 * smoothstep(602, 805, z) +
+  const rolling = smoothstep(2, 85, outside) * (2.8 * Math.sin(x * 0.009 - z * 0.013) +
+    1.7 * Math.cos(x * 0.021 + z * 0.017));
+  const shelf = 17.2 + 9.5 * (1 - smoothstep(950, 1780, x)) + 8.2 * smoothstep(602, 805, z) + rolling +
     1.1 * Math.sin(x * 0.016 + z * 0.011) + 0.72 * Math.cos(z * 0.025 - x * 0.006);
   let grade = lerp(shelf, 17.5, approach);
   if (Math.abs(x - lx) < rx * 1.52 && Math.abs(z - lz) < rz * 1.52) {
@@ -73,8 +91,11 @@ export function shrekGround(x, z, natural) {
       grade = Math.max(grade, pavilionTerrace(x - seaGodIsland.x, z - seaGodIsland.z, bank + rise));
     }
   }
-  if (Math.abs(x - shrekPlaza.x) < shrekPlaza.halfWidth + 12 && z > processionNorth - 12 && z < processionSouth + 12) {
-    const terrace = 1 - smoothstep(0.5, 12, shrekProcessionEdge(x, z));
+  const lakeBank = 52, cityBank = 18;
+  if (x > shrekPlaza.x - shrekPlaza.halfWidth - lakeBank && x < shrekPlaza.x + shrekPlaza.halfWidth + cityBank &&
+      z > processionNorth - lakeBank && z < processionSouth + lakeBank) {
+    const shoulder = lerp(lakeBank, cityBank, smoothstep(shrekPlaza.x - shrekPlaza.halfWidth, shrekPlaza.x, x));
+    const terrace = 1 - smoothstep(0.5, shoulder, shrekProcessionEdge(x, z));
     grade = lerp(grade, 18.6 + 0.014 * (z - processionNorth), terrace);
   }
   if (Math.abs(x - shrekTrainingGround.x) < shrekTrainingGround.halfWidth + 18 &&

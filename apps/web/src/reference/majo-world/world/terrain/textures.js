@@ -1,7 +1,7 @@
 // Terrain data textures shared by the terrain and water shaders.
 //  * data   : RGBA half-float, 1024² over [-1024, 1024]² (2 m texels).  R = ground height (with craters),
 //             G = distance to the nearest footpath, B = distance to the nearest river centreline,
-//             A = wall shade 0..1 (near the walls / footprints of buildings; baked in terrain.start by bakeWallMask).
+//             A = wall shade 0..1 or negative grass exclusion in crop beds (baked by bakeWallMask).
 //  * noise  : 256² RGBA8 tileable value-noise (R/G/B = fbm at three base periods, A = ridged "vein" noise).
 //  * scorch : RGBA8 1024² over the same square: R = burn, G = wet, B = frost, A = organic forest floor under established crowns. Painted on 'terrain:scorch',
 //             fades back by itself (see ScorchLayer.tick).
@@ -11,6 +11,7 @@ import { heightAt, roadDist, riverDist } from '../ground.js';
 import { bakeGet, bakePut } from '../../core/bakecache.js';
 import { slice } from '../../core/boottime.js';
 import { G } from '../../core/game.js';
+import { explorationFarmBounds, explorationFarmMask } from '../../../../world/planet/exploration-paths.js';
 
 export const DATA_N = ATLAS_SAMPLES;
 export const DATA_HALF = ATLAS_HALF;               // world half-extent covered by the data / scorch textures
@@ -142,6 +143,17 @@ export function bakeWallMask(tex, colliders, platforms, heightFn, reach = 4) {
     const h = heightFn(p.x, p.z);
     if (p.top - h > 2.5 || p.top - h < 0.15) continue;                        // floors / plinths only (not bridges, isles)
     paint(p);
+  }
+  // Survey only the beds near the east gate. The other villages use the exterior texture.
+  for (const [left, minZ, right, maxZ] of explorationFarmBounds) {
+    const i0 = Math.max(0, Math.floor((left + DATA_HALF) / DATA_CELL));
+    const i1 = Math.min(N - 1, Math.ceil((right + DATA_HALF) / DATA_CELL));
+    const j0 = Math.max(0, Math.floor((minZ + DATA_HALF) / DATA_CELL));
+    const j1 = Math.min(N - 1, Math.ceil((maxZ + DATA_HALF) / DATA_CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const mask = explorationFarmMask(wx(i), wx(j));
+      if (mask > 0) arr[(j * N + i) * 4 + 3] = toHalf(-mask);
+    }
   }
   tex.clearUpdateRanges?.();                                                   // whole texture (a pending partial range would cut it)
   tex.needsUpdate = true;

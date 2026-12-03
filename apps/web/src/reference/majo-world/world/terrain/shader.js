@@ -65,6 +65,7 @@ uniform sampler2D trData;
 uniform sampler2D trExterior;
 uniform vec4 trExteriorBounds;
 uniform vec4 trTown;
+uniform vec3 trRainforest;
 uniform sampler2D trScorch;
 uniform sampler2D trNoise;
 uniform float trTime;
@@ -185,6 +186,7 @@ if (any(lessThan(trUV, vec2(0.0))) || any(greaterThan(trUV, vec2(1.0)))) {
   trD = vec4(trH, lane, river, 0.0);
   trS = vec4(0.0);
 }
+trD.a = max(trD.a, 0.0);
 float trRoad = trD.g, trRiver = trD.b;
 float n0 = texture2D(trNoise, trP.xz / 1300.0).r;
 float n1 = texture2D(trNoise, trP.xz / 270.0 + 0.31).g;
@@ -234,10 +236,20 @@ trCol = trGroundTint(trCol, trH, trCurv, n0, n1, n2, n3, vec3(wSun, wDusk, wNigh
 float trSnowLine = worldSnowLine(trP.xz);
 float trAlpine = worldAlpine(trH, trSnowLine);
 trCol = worldAlpineTint(trCol, trAlpine, n2);
+float desertZone = worldDesert(trP.xz) * smoothstep(5.0, 35.0, trH);
+float forestBelt = worldForest(trP.xz) * (1.0 - desertZone) * (1.0 - trAlpine);
 // painted grass material: blade strokes, clover patches in the meadow, combed dry grass at dusk, leaf litter in the woods
-float woodFloor = smoothstep(.24,.86,trS.a) * smoothstep(2.4,5.,trRoad);
+float woodFloor = max(smoothstep(.24,.86,trS.a), forestBelt * mix(0.32, 0.83, n1)) *
+  smoothstep(2.4,5.,trRoad);
+float rainforest = 0.0;
+if (trRainforest.z > 0.0) {
+  vec2 delta = (trP.xz - trRainforest.xy) * vec2(0.9, 1.0);
+  rainforest = (1.0 - smoothstep(530.0, 1660.0, length(delta))) * smoothstep(3.2, 7.0, trRoad);
+  woodFloor = max(woodFloor, rainforest * mix(0.56, 0.97, smoothstep(0.22, 0.75, n4)));
+}
 float litter = max(woodFloor,smoothstep(0.56, 0.7, n2 + (n4 - 0.5) * 0.5) * wDusk);
 vec3 humus=mix(${lin(0x72634c)},${lin(0x78825c)},smoothstep(.35,.73,n3));
+humus = mix(humus, mix(${lin(0x4d493b)}, ${lin(0x526747)}, n3), rainforest);
 trCol=mix(trCol,humus*(.88+.18*n4),woodFloor*.82);
 vec3 gFlowerC = vec3(0.0);
 if (trNear) {
@@ -380,6 +392,20 @@ sandC = mix(sandC, trLand(${lin(0xb9b47c)}, wDusk, wNight) * (0.9 + 0.2 * n3), d
 float wrk = (1.0 - smoothstep(0.05, 0.16, abs(trH - (0.92 + (n2 - 0.5) * 0.35)))) * smoothstep(0.42, 0.62, texture2D(trNoise, trP.xz / 2.7 + 0.11).r);
 sandC = mix(sandC, trLand(${lin(0x6a6040)}, wDusk, wNight) * (0.8 + 0.4 * n3), wrk * 0.7);
 trCol = mix(trCol, sandC, sand);
+float duneSand = desertZone * smoothstep(.12, .85, desertZone + (n1 - .5) * .3);
+if (duneSand > .002) {
+  float windward = smoothstep(-0.18, .17, dot(trN.xz, vec2(.87, .49)));
+  float drift = mix(n1, n4, .20);
+  vec3 duneColor = mix(${lin(0xb48148)}, ${lin(0xe9c681)}, drift * .65 + .35 * windward);
+  if (trNear) {
+    TrS ripples = trSamp(trP.xz, 4.3, 4.0, kq);
+    float ridge = sin(dot(trP.xz, vec2(.87, .49)) * 5.8 + n3 * 1.4);
+    duneColor *= mix(vec3(1.0), ripples.a.rgb * 2.0, trDetK * .48);
+    duneColor *= 1.0 + ridge * .11 * (1.0 - smoothstep(9.0, 45.0, trDist));
+    dAcc = mix(dAcc, ripples.n, duneSand);
+  }
+  trCol = mix(trCol, trLand(duneColor, wDusk, wNight), duneSand);
+}
 
 // ---- snow line of the frost peak (rock needs it for ledge snow)
 float snowL = 104.0 + (n1 - 0.5) * 36.0 + (n3 - 0.5) * 5.0;
@@ -710,7 +736,7 @@ trCol = mix(trCol, ${C.frost} * (1.0 - 0.5 * wNight), smoothstep(0.0, 0.6, trS.b
 trCol *= mix(1.0, 0.55 + 0.45 * dAcc.b, 0.5 * trDetK * (1.0 - uw));
 // open grass: near the camera the ground is the deep, cool shade between the blades' roots; from ~8 m on it turns
 // into the colour of the blade tops (GRASS_TOP) carrying the same travelling wind sheen as the blades
-float grassy = (1.0 - pathM) * (1.0 - bank) * (1.0 - sand) * (1.0 - rock) * (1.0 - snow) * (1.0 - farm) * (1.0 - uw) * (1.0 - earth) * (1.0 - plaza);
+float grassy = (1.0 - pathM) * (1.0 - bank) * (1.0 - max(sand, duneSand)) * (1.0 - rock) * (1.0 - snow) * (1.0 - farm) * (1.0 - uw) * (1.0 - earth) * (1.0 - plaza);
 {
   vec2 gp = trP.xz * 0.014 - trGust.xy * trGust.w * (0.05 + 0.03 * trGust.z);
   float gg = texture2D(trNoise, gp).g * 0.7 + texture2D(trNoise, gp * 2.3 + 0.37).b * 0.3;
@@ -730,7 +756,7 @@ float vline = smoothstep(0.955, 0.992, va) * smoothstep(0.35, 0.8, va2);
 vline *= 1.0 - smoothstep(90.0, 320.0, trDist);
 float pulse = 0.6 + 0.4 * sin(trTime * 0.7 + trP.x * 0.021 + trP.z * 0.017);
 vec3 veinC = mix(${C.glowTeal}, ${C.glowViolet}, smoothstep(0.3, 0.7, n1));
-float noVein = (1.0 - rock) * (1.0 - path) * (1.0 - sand) * (1.0 - uw) * (1.0 - plaza) * (1.0 - burnK);
+float noVein = (1.0 - rock) * (1.0 - path) * (1.0 - max(sand, duneSand)) * (1.0 - uw) * (1.0 - plaza) * (1.0 - burnK);
 totalEmissiveRadiance += veinC * vline * wNight * noVein * pulse * 0.26;
 // embers: small flickering specks inside the freshest char, not glowing blotches (those read as cream paint on the burn)
 float trEmb = smoothstep(0.82, 1.0, trS.r) * smoothstep(0.55, 0.9, n3) * smoothstep(0.7, 0.93, texture2D(trNoise, trP.xz / 2.3 + 0.21).g);
@@ -762,6 +788,7 @@ export function createTerrainMaterial({ data, noise, scorch, detail, exterior })
     trData: { value: data }, trScorch: { value: scorch }, trNoise: { value: noise }, trTime: { value: 0 },
     trExterior: { value: exterior.texture }, trExteriorBounds: { value: exterior.bounds },
     trTown: { value: new THREE.Vector4() },
+    trRainforest: { value: new THREE.Vector3() },
     trVeil: { value: new THREE.Vector4(VEIL.x, VEIL.z, VEIL.inner, VEIL.outer) },
     trMount: { value: new THREE.Vector4(MOUNTAIN.x, MOUNTAIN.z, MOUNTAIN.rx, MOUNTAIN.rz) },
     trSettle: { value: settle },

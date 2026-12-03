@@ -1,6 +1,7 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector4 } from "three";
 import { ATLAS_HALF } from "../reference/majo-world/data/atlas.js";
 import { heightAt, riverDist, roadDist } from "../reference/majo-world/world/ground.js";
+import { explorationFarmMask } from "./planet/exploration-paths.js";
 
 // 576 m of source height for the existing 448 m GPU grass field. The origin
 // moves on a 64 m lattice and overlapping rows are reused. Heights are relative
@@ -59,6 +60,8 @@ export function createLocalGroundField() {
           scratch[at] = toHalf(heightAt(px, pz) - datum);
           scratch[at + 1] = toHalf(roadDist(px, pz, 30));
           scratch[at + 2] = toHalf(riverDist(px, pz, 120));
+          // Negative alpha reserves crop beds for grass; the authored wall-mask alpha is positive.
+          scratch[at + 3] = toHalf(-explorationFarmMask(px, pz));
         }
       }
       const prev = pixels;

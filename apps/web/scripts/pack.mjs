@@ -37,10 +37,11 @@ for (const file of await readdir("dist", { recursive: true, withFileTypes: true 
     total += data.length;
     continue;
   }
-  // Spend extra compression time on large scripts and the generated map tables.
+  // Spend extra compression time on large scripts, generated maps and large meshes.
   const largeScript = file.name.endsWith(".js") && data.length >= 192 * 1024;
   const mapTable = /^(flight|majo-walls)-.+\.bin$/.test(file.name);
-  const quality = largeScript || mapTable ? 11 : 8;
+  const largeModel = file.name.endsWith(".glb") && data.length >= 1024 * 1024;
+  const quality = largeScript || mapTable ? 11 : largeModel ? 10 : 8;
   const encoded = await br(data, { params: { [constants.BROTLI_PARAM_QUALITY]: quality } });
   total += Math.min(data.length, encoded.length);
   if (encoded.length >= data.length) continue;

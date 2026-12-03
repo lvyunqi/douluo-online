@@ -59,16 +59,22 @@ export function createLocalMinimap(canvas) {
     ctx.strokeStyle = "#233239cc";
     ctx.lineWidth = 2;
     for (const marker of markers) {
+      if (marker.visible && !marker.visible()) continue;
       const dx = marker.x - x, dz = marker.z - z;
       const distance = dx * dx + dz * dz;
       if (distance < 100 || distance > (VIEW_RADIUS - 5) ** 2) continue;
       const mx = CENTER + dx * SCALE, mz = CENTER + dz * SCALE;
+      ctx.fillStyle = marker.kind === "town" ? "#ffdc8b" : marker.kind === "discovery" ? "#ddc9f4" : "#fff4cd";
       ctx.beginPath();
-      ctx.moveTo(mx, mz - 5);
-      ctx.lineTo(mx + 4, mz);
-      ctx.lineTo(mx, mz + 5);
-      ctx.lineTo(mx - 4, mz);
-      ctx.closePath();
+      if (marker.kind === "town") ctx.rect(mx - 4, mz - 4, 8, 8);
+      else if (marker.kind) ctx.arc(mx, mz, 4, 0, Math.PI * 2);
+      else {
+        ctx.moveTo(mx, mz - 5);
+        ctx.lineTo(mx + 4, mz);
+        ctx.lineTo(mx, mz + 5);
+        ctx.lineTo(mx - 4, mz);
+        ctx.closePath();
+      }
       ctx.stroke();
       ctx.fill();
     }

@@ -7,8 +7,9 @@ import { mulberry32 } from "../../reference/majo-world/core/util.js";
 import { CIRCUMFERENCE, CONTINENT_SCALE, RADIUS, chartEast, chartNorth, places, toContinent, toSphere, tileAddress } from "./coordinates.js";
 import { PlanetTerrain, RELIEF_BOUND, atlasRadius, sampleAtlasHeight } from "./terrain.js";
 import { createAtlasClouds } from "./clouds.js";
-import { destinations } from "./ground-chart.js";
+import { createExplorationJournal, explorationDestinations as destinations, explorationPlaces, isSettlement } from "./exploration-map.js";
 import { roads } from "./roads.js";
+import { biomePlaces } from "./biome-places.js";
 
 const el = (id) => document.getElementById(id);
 const root = el("atlas"), canvas = el("planet");
@@ -23,6 +24,7 @@ const presenter = embedded && (matchMedia("(pointer: coarse)").matches || naviga
   ? canvas.getContext("2d") : null;
 const renderCanvas = presenter ? document.createElement("canvas") : canvas;
 const travelStatus = el("travel-status");
+const settlementPicker = el("atlas-settlement");
 const globeButton = el("globe"), continentButton = el("continent");
 const entry = travelControl("enter-region");
 const harborEntry = travelControl("enter-harbor", "dongyang-harbor");
@@ -151,11 +153,28 @@ controls.minDistance = 1.013;
 controls.maxDistance = 7;
 controls.zoomSpeed = 1.05;
 
-const markers = places.map((place) => {
+const journal = createExplorationJournal();
+const visiblePlaces = [...places, ...biomePlaces, ...explorationPlaces.filter((place) => isSettlement(place) || journal.has(place.id))];
+const regions = new Map();
+for (const place of visiblePlaces) {
+  if (!place.kind) continue;
+  let group = regions.get(place.region);
+  if (!group) {
+    group = document.createElement("optgroup");
+    group.label = place.region;
+    regions.set(place.region, group);
+    settlementPicker.append(group);
+  }
+  group.append(new Option(place.name, place.id));
+}
+settlementPicker.addEventListener("change", () => select(settlementPicker.value));
+const markers = visiblePlaces.map((place) => {
   const unit = new T.Vector3(...toSphere(place.east, place.north));
   const altitude = Math.max(0, sampleAtlasHeight(place.east, place.north));
   const node = document.createElement("button");
   node.className = "atlas-marker";
+  if (place.kind) node.dataset.kind = place.kind === "town" || place.kind === "biome" ? place.kind :
+    isSettlement(place) ? "village" : "discovery";
   node.type = "button";
   node.textContent = place.name;
   node.addEventListener("click", () => select(place.id));
@@ -198,6 +217,7 @@ function select(id, animate = true, initialCenter) {
   if (!marker && id !== "continent" && id !== "globe") throw new RangeError("Unknown planet location");
   selected = id;
   viewDirty = true;
+  settlementPicker.value = marker?.kind ? id : "";
   globeButton.setAttribute("aria-pressed", String(id === "globe"));
   continentButton.setAttribute("aria-pressed", String(id === "continent"));
   for (const place of markers) {
@@ -206,6 +226,12 @@ function select(id, animate = true, initialCenter) {
   }
   el("city-name").textContent = marker?.name ?? (id === "globe" ? "斗罗星" : "斗罗大陆");
   el("city-area").textContent = marker?.detail ?? (id === "globe" ? "周长 1,048.576 千米" : "天魂、斗灵、星罗、日月");
+  const hiddenSites = explorationPlaces.filter((place) => !isSettlement(place));
+  const rumor = hiddenSites.find((place) => place.near === id && !journal.has(place.id));
+  el("exploration-note").textContent = marker?.kind && (isSettlement(marker) || journal.has(id)) ? marker.description : "";
+  el("exploration-clue").textContent = rumor ? `附近线索 · ${rumor.hint}`
+    : id === "continent" ? `踏查地点 ${hiddenSites.filter((place) => journal.has(place.id)).length} / ${hiddenSites.length}`
+    : marker && isSettlement(marker) ? marker.hint : "";
   const destination = destinations.get(id);
   if (embedded) {
     entry.dataset.destination = destination?.id ?? "";
@@ -214,7 +240,7 @@ function select(id, animate = true, initialCenter) {
     entry.href = destination ? `/?account=1&region=${id}` : "/?account=1";
   }
   entry.textContent = destination ? `前往${destination.name}` : "继续旅程";
-  entry.hidden = embedded && !destination;
+  entry.hidden = !destination && (embedded || Boolean(marker?.kind));
   harborEntry.hidden = id !== "dongyang";
   fallsEntry.hidden = id !== "haotian";
   meadowEntry.hidden = wolfEntry.hidden = id !== "shrek";
@@ -355,7 +381,11 @@ function updateView(distance, zoom) {
   const selectedIndex = ordered.findIndex(({ id }) => id === selected);
   if (selectedIndex > 0) ordered.unshift(...ordered.splice(selectedIndex, 1));
   const placed = [];
-  for (const { node, point, unit, name } of ordered) {
+  for (const { id, node, point, unit, name, kind } of ordered) {
+    if (kind && kind !== "town" && distance > 1.48 && id !== selected) {
+      node.hidden = true;
+      continue;
+    }
     projected.copy(point).project(viewCamera);
     const x = (projected.x + 1) * width * 0.5;
     const y = (1 - projected.y) * height * 0.5;
@@ -416,7 +446,7 @@ document.addEventListener("visibilitychange", () => {
 new ResizeObserver(resize).observe(root);
 const initialPlace = params.get("place");
 resize();
-select(places.some(({ id }) => id === initialPlace) ? initialPlace : "continent", false, localPlayer?.unit);
+select(visiblePlaces.some(({ id }) => id === initialPlace) ? initialPlace : "continent", false, localPlayer?.unit);
 
 function snapshot() {
   return { ready, selected, player, radius: RADIUS, circumference: CIRCUMFERENCE, continentScale: CONTINENT_SCALE,
@@ -424,7 +454,7 @@ function snapshot() {
 }
 
 window.planetLab = {
-  list: () => places.map(({ id, name, east, north }) => ({ id, name, east, north })),
+  list: () => visiblePlaces.map(({ id, name, east, north, kind }) => ({ id, name, east, north, kind })),
   select: (id) => select(id, false),
   sample(east, north) {
     if (!Number.isFinite(east) || !Number.isFinite(north) || Math.hypot(east, north) > CIRCUMFERENCE / (2 * CONTINENT_SCALE))

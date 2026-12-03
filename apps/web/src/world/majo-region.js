@@ -11,15 +11,26 @@ import { prepareTerrainField } from "./terrain-bake.js";
 import { createCraterEvents } from "./crater-events.js";
 import { createEastGateAmbient } from "./east-gate-ambient.js";
 import { createAmbientWildlife } from "./ambient-wildlife.js";
+import { createStarDouWildlife } from "./star-dou-wildlife.js";
 import { ambienceMix } from "./ambience-zones.js";
 import { chartLocation, destinations, ORIGIN_X, ORIGIN_Z } from "./planet/ground-chart.js";
 import { createWoodland } from "./planet/woodland.js";
 import { createDistricts } from "./planet/districts.js";
+import { createRoadsideLandmarks } from "./planet/roadside-landmarks.js";
+import { createExplorationLayer } from "./planet/exploration.js";
+import { biomePlaces } from "./planet/biome-places.js";
+import { createDesertScenery } from "./planet/desert-scenery.js";
+import { explorationDestinations, explorationPlaces, isSettlement } from "./planet/exploration-map.js";
+import { explorationSiteAt, explorationYaw, sitePoint } from "./planet/exploration-paths.js";
+import { districtSquareNames } from "./planet/district-square.js";
 import { settlements } from "./planet/district-layout.js";
 import { harborFooting } from "./planet/harbor-layout.js";
 import { roads } from "./planet/roads.js";
 import { cascadeArrival, haotianCascade } from "./planet/cascade-layout.js";
 import { createCascadeLayer } from "./planet/cascade.js";
+import { starDouCreekView, starDouLake, starDouLakeView } from "./planet/star-dou-hydrology.js";
+import { starDouForestDistance } from "./planet/star-dou-vegetation.js";
+import { createStarDouWaterLayer } from "./planet/star-dou-water.js";
 import { loadMapAssets } from "./majo-map-assets.js";
 import { createFlightEffects } from "./flight-effects.js";
 import { createSoulRingWorldLight } from "./soul-ring-world-light.js";
@@ -31,7 +42,9 @@ import { shrekTrainingEdge, shrekTrainingGround } from "./planet/shrek-training-
 
 // Keep persisted centimetre coordinates and the existing packet layout. The
 // authored map uses a different origin and points west along its main route.
-export { ORIGIN_X, ORIGIN_Z, chartLocation, destinations };
+export { ORIGIN_X, ORIGIN_Z, chartLocation, explorationDestinations as destinations };
+export { createExplorationJournal, explorationPlaces, isSettlement } from "./planet/exploration-map.js";
+export const overviewSurveys = new Set(["sunsea-dunes", ...explorationPlaces.filter(isSettlement).map((place) => place.id)]);
 const dongyang = destinations.get("dongyang");
 const dock = destinations.get("dongyang-harbor");
 const meadowArrival = destinations.get("meadow");
@@ -49,7 +62,8 @@ export function combatGround(x, z) {
 }
 
 function flightGround(x, z, y) {
-  return Math.max(world.seaLevel, world.groundAt(x, z, y, 0.15));
+  const ground = world.groundAt(x, z, y, 0.15);
+  return Math.max(world.seaLevel, world.waterLevelAt(x, z, ground), ground);
 }
 
 const gate = { id: "shrek", name: "史莱克东门", detail: "学院东门 · 猎魂路" };
@@ -60,6 +74,9 @@ const avenue = { id: "shrek-avenue", atlasId: "shrek", name: "史莱克主干道
 const training = { id: "shrek-training-ground", atlasId: "shrek", name: "史莱克露天训练场", detail: "外院演武场 · 环形看台" };
 const lake = { id: "sea-god-lake", atlasId: "shrek", name: "海神湖", detail: "史莱克学院" };
 const island = { id: "sea-god-island", atlasId: "shrek", name: "海神岛", detail: "内院 · 海神阁 · 黄金古树" };
+const forest = destinations.get("forest");
+const forestLake = { id: "star-dou-life-lake", atlasId: forest.id, name: "生命之湖", detail: "星斗大森林 · 核心区" };
+const forestInterior = { ...forest, detail: "密林 · 魂兽栖息地" };
 const wilderness = { name: "斗罗大陆", detail: "野外" };
 export function placeAt(x, z) {
   if (Math.abs(x - 1910) < 70 && Math.abs(z + 187) < 62) return destinations.get("meadow");
@@ -75,11 +92,17 @@ export function placeAt(x, z) {
     }
     return x > 1925 && x < 2078 && z < 757 ? academy : city;
   }
-  if (Math.max(Math.abs(x), Math.abs(z)) < 3000) return gate;
   if (Math.abs(x - haotianCascade.x) < 66 && Math.abs(z - haotianCascade.z) < 55) return destinations.get("haotian-falls");
+  if (Math.abs(x - starDouLake.x) < 88 && Math.abs(z - starDouLake.z) < 70) return forestLake;
+  const site = explorationSiteAt(x, z);
+  if (site) return explorationPlaces.find((place) => place.id === site.id);
+  if (Math.max(Math.abs(x), Math.abs(z)) < 3000) return gate;
+  if (starDouForestDistance(x, z) < 1520) return forestInterior;
   for (const place of destinations.values()) {
     if (place.route && !place.atlasId && Math.abs(x - place.x) < 480 && Math.abs(z - place.z) < 480) return place;
   }
+  const biome = biomePlaces.find((place) => Math.abs(x - place.x) < 1500 && Math.abs(z - place.z) < 1500);
+  if (biome) return biome;
   return wilderness;
 }
 
@@ -133,15 +156,27 @@ export const surveyNames = {
 const [[roadX, roadZ], [nextX, nextZ]] = roads[0].points.slice(5, 7);
 surveys["east-trunk-road"] = [roadX, roadZ, Math.atan2(roadX - nextX, roadZ - nextZ), 10, 0.26];
 surveyNames["east-trunk-road"] = "史莱克至星斗驿道";
+surveys["forest-waystation"] = [13699, 253, 0.18, 12, 0.18];
+surveyNames["forest-waystation"] = "星斗驿道 · 歇脚亭";
+surveys["star-dou-life-lake"] = [starDouLakeView.x, starDouLakeView.z, -Math.PI / 2, 13, 0.35];
+surveyNames["star-dou-life-lake"] = "生命之湖 · 星斗核心区";
+surveys["star-dou-creek"] = [starDouCreekView.x, starDouCreekView.z, -Math.PI / 2 - 0.18, 9, 0.34];
+surveyNames["star-dou-creek"] = "星斗大森林 · 林间溪谷";
+surveys["star-dou-deep-grove"] = [46890, 5950, -Math.PI / 2, 9, 0.22];
+surveyNames["star-dou-deep-grove"] = "星斗大森林 · 古树深处";
+surveys["north-road-cairn"] = [-27901, -131504, -1.38, 10, 0.21];
+surveyNames["north-road-cairn"] = "极北驿道 · 引路石";
 for (const { route, id, name, x, z } of destinations.values()) {
   if (route === 0 || id === "meadow" || id === "haotian-falls") continue;
   const wood = id === "forest";
-  surveys[`world-${id}`] = [x, z, wood ? 0.22 : 1.53, wood ? 9 : 7.4, 0.25];
+  surveys[`world-${id}`] = [x, z, wood ? -Math.PI + 0.33 : 1.53, wood ? 9 : 7.4, 0.25];
   surveyNames[`world-${id}`] = name;
 }
 for (const { id, name, x, z, square } of settlements) {
   if (square === undefined) continue;
-  surveys[`world-${id}-square`] = [x + square, z - 1.5, 1.53, 8.5, 0.42];
+  surveys[`world-${id}-square`] = districtSquareNames[id]
+    ? [x + square + 1.5, z + 1.5, 2.90, 15.5, 0.28]
+    : [x + square, z - 1.5, 1.53, 8.5, 0.42];
   surveyNames[`world-${id}-square`] = `${name}广场`;
 }
 surveys["world-dongyang-harbor"] = [dock.x, dock.z, -1.13, 12.8, 0.29];
@@ -153,11 +188,24 @@ surveys["haotian-pass"] = [passX, passZ, 0.36, 12, 0.14];
 surveyNames["haotian-pass"] = "昊天山道";
 surveys["haotian-falls"] = [cascadeArrival.x, cascadeArrival.z, cascadeArrival.yaw, cascadeArrival.distance, cascadeArrival.pitch];
 surveyNames["haotian-falls"] = "昊天飞瀑";
+for (const site of explorationPlaces) {
+  const settlement = isSettlement(site);
+  const [x, z] = sitePoint(site, 0, settlement ? 24 : 14);
+  const yaw = explorationYaw(site) + (settlement ? 0.64 : 0.13);
+  surveys[site.id] = [x, z, yaw, site.kind === "town" ? 65 : settlement ? 46 : 10, settlement ? 0.58 : 0.20];
+  surveyNames[site.id] = site.name;
+}
+for (const { id, name, x, z, yaw, distance, pitch } of biomePlaces) {
+  surveys[id] = [x, z, yaw, distance, pitch];
+  surveyNames[id] = name;
+}
 
 export function arrivalView(x, z, id = placeAt(x, z).id) {
   if (id === "shrek-wolf-trial") return [x, z, Math.PI / 2, 7.6, 0.23];
   if (id === "shrek-city") return [x, z, 1.53, 9, 0.22];
   if (id === "shrek-plaza" || id === "shrek-avenue") return [x, z, Math.PI, 9, 0.22];
+  const site = explorationDestinations.get(id);
+  if (site && isSettlement(site)) return [x, z, explorationYaw(site), 9, 0.22];
   const view = surveys[id] ?? surveys[`world-${id}`] ?? surveys.gate;
   const [, , yaw, distance, pitch] = view;
   return [x, z, yaw, distance * 0.85, pitch];
@@ -251,13 +299,23 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   terrainSystem.start();
   const woodland = createWoodland(G);
   const districts = createDistricts(G);
+  const roadside = createRoadsideLandmarks(scene, world.baseHeightAt, { mobile });
+  const exploration = createExplorationLayer(scene, world, mobile);
+  const desert = createDesertScenery(scene, world, mobile);
   const shrek = createShrekCity(G);
   const cascades = createCascadeLayer(scene, mobile);
+  const starDouWater = createStarDouWaterLayer(scene, { mobile });
   const craters = createCraterEvents(world);
   const flightEffects = createFlightEffects(scene, world, mobile);
   const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile);
   const soulRingLight = createSoulRingWorldLight(scene, world);
   const wildlife = createAmbientWildlife(scene, world, G.flora, woodland, mobile);
+  const starDouWildlife = createStarDouWildlife(scene, world, mobile, [
+    { kind: "soft-boned-rabbit", x: 46876, z: 5932, yaw: 1.78, scale: 1.9 },
+    { kind: "titan-giant-ape", x: 46901, z: 5950, yaw: 1.42, scale: 4.6 },
+    { kind: "azure-bull-python", x: 46877, z: 6033, y: starDouLake.level - 2.35, yaw: 1.49, scale: 5.7 },
+  ]);
+  G.terrain.uniforms.trRainforest.value.set((forest.x + starDouLake.x) / 2, (forest.z + starDouLake.z) / 2, 0);
   return {
     get worldMinute() { return worldTime.minute; },
     setWorldTime(options) {
@@ -281,7 +339,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     },
     mapSample(x, z) {
       const h = world.heightAt(x, z);
-      return { h, road: world.roadDist(x, z), water: h < world.seaLevel };
+      return { h, road: world.roadDist(x, z), water: Number.isFinite(world.waterLevelAt(x, z, h)) };
     },
     resize(width, height) {
       G.events.emit("resize", { w: width, h: height });
@@ -303,17 +361,23 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.time.frame++;
       craters.advance(lab ? seconds : performance.now() / 1000);
       G.player.pos.copy(feet);
+      G.terrain.uniforms.trRainforest.value.z = starDouForestDistance(feet.x, feet.z) < 2350 ? 1 : 0;
       flightEffects.update(dt, seconds, G.player, feet, flight);
       G.env.focus.copy(feet);
       for (const [system] of loads) system.update?.(dt, dt);
       camera.updateMatrixWorld();
       for (const [system] of loads) system.lateUpdate?.(dt, dt);
       woodland.update(camera);
-      districts.update(camera);
+      districts.update(camera, G.journeyWeather.state.night);
+      roadside.update(camera);
+      exploration.update(camera, feet);
+      desert.update(camera);
       shrek.update(camera, seconds);
       cascades.update(camera);
+      starDouWater.update(camera, seconds, G.journeyWeather.state.night);
       eastGateAmbient.update(camera, seconds, G.journeyWeather.state.night);
       wildlife.update(feet, seconds, camera);
+      starDouWildlife.update(feet, camera, seconds);
       G.renderFrame();
     },
     inspect(x, z) { return world.sample(x, z); },
@@ -321,13 +385,17 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     // Flight predicts from a global height field. Near the ground, put the
     // feet at the same clearance over the terrain that is actually drawn.
     flightHeight(x, z, y, netX, netZ, space) {
-      if (!space?.contains(netX, netZ)) return Math.max(y, world.seaLevel, world.heightAt(x, z));
+      if (!space?.contains(netX, netZ)) {
+        const terrain = world.heightAt(x, z);
+        return Math.max(y, world.seaLevel, world.waterLevelAt(x, z, terrain), terrain);
+      }
       const raw = space.terrain(netX, netZ);
       const ground = Math.max(space.sea, raw);
       const surface = space.surface(netX, netZ, Math.round(y * 100), raw);
       if (surface > ground) return y;
       const clearance = Math.max(0, y - ground / 100);
-      const local = Math.max(world.seaLevel, world.heightAt(x, z));
+      const terrain = world.heightAt(x, z);
+      const local = Math.max(world.seaLevel, world.waterLevelAt(x, z, terrain), terrain);
       const delta = local - ground / 100;
       const near = 1 - T.MathUtils.smoothstep(clearance, 4, 30 + 2 * Math.abs(delta));
       return Math.max(local, y + delta * near);
@@ -348,7 +416,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       for (const shapes of [world.colliders, world.platforms]) {
         for (const shape of shapes) {
           const { x, z, box, hw, hd, r, rot, y0, y1, top, thick } = shape;
-          if (shape.dead) continue;
+          if (shape.dead || shape.tag === "exploration") continue;
           if (shape.tag === "flora" && !shape.prop) continue;
           const nx = Math.round((z - ORIGIN_Z) * 100), nz = Math.round((ORIGIN_X - x) * 100);
           const slab = shapes === world.platforms;
@@ -367,7 +435,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     cameraClearance,
     navigationWalls() {
       return world.colliders.filter((wall) => {
-        if (wall.dead || wall.tag === "district" || (wall.tag === "flora" && !wall.prop)) return false;
+        if (wall.dead || wall.tag === "district" || wall.tag === "exploration" || (wall.tag === "flora" && !wall.prop)) return false;
         const ground = world.heightAt(wall.x, wall.z);
         const low = wall.prop || lowScenery.has(wall.tag);
         return wall.y1 > ground + (low ? 0.2 : 0.65) && wall.y0 < ground + 1.74;
@@ -392,10 +460,15 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         water: G.water.stats?.(),
         woodland: woodland.stats(),
         district: districts.stats(),
+        roadside: roadside.stats(),
+        exploration: exploration.stats(),
+        desert: desert.stats(),
         shrek: shrek.stats(),
         cascade: cascades.stats(),
+        starDouWater: starDouWater.stats(),
         eastGateAmbience: eastGateAmbient.stats(),
         wildlife: wildlife.stats(),
+        starDouWildlife: starDouWildlife.stats(),
         ...(lab && { butterflies: wildlife.butterflyStats() }),
         fantasyWildlife: wildlife.fantasyStats(),
         renderDistance: camera.far,
