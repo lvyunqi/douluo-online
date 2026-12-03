@@ -30,7 +30,7 @@ export function startupFiles() {
           const walk = (name) => {
             if (files.has(base + name) || loadOnDemand(name)) return;
             const output = bundle[name];
-            // Flight downloads on the first takeoff request.
+            // Flight prepares in the background after essential startup files finish.
             if (output.type === "chunk" && output.facadeModuleId?.replaceAll("\\", "/").endsWith("/src/world/flight-space.js")) return;
             files.add(base + name);
             if (output.type !== "chunk") return;
