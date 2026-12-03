@@ -81,9 +81,9 @@ export function createSlipstream(G) {
   const q=G.quality||{};
   const mobile=!!q.mobile;
   const tier=mobile?0:q.name==='low'?1:q.name==='med'?2:3;
-  // Enough flakes that speed reads at a glance: a low cruise sheds a clear stream, a boost a dense one.
+  // Keep emission proportional to the phone pool so a fast pass does not recycle its wake early.
   const capacity=[140,380,640,800][tier];
-  const rate=[.48,.6,.8,1][tier];
+  const rate=[.22,.6,.8,1][tier];
   const canopyCount=mobile?4:7;
   const fallingLeaves=createFallingLeaves(G,canopyCount);
   let showFallingLeaves=false;
@@ -180,16 +180,12 @@ export function createSlipstream(G) {
     p.life=petal?2.8+1.4*Math.random()+.6*drive:1.7+1.1*Math.random();
     const rs=Math.random();
     p.size=petal?.10+.21*rs*rs+.03*drive:.14+.25*rs*rs;
-    if(mobile) {
-      p.life*=.78;
-      p.size+=petal?.12:.15;
-    }
     p.rx=Math.random()*6.283; p.ry=Math.random()*6.283; p.rz=Math.random()*6.283;
     p.sx=(Math.random()-.5)*9; p.sy=(Math.random()-.5)*7; p.sz=(Math.random()-.5)*9;
     // even a slow pass flicks them up above the grass tips, where they can be seen
     p.nx=-stamp.dz*side; p.nz=stamp.dx*side; p.lift=Math.max(.6,power);
     // born around the height of the vortex cores, so the pair winds them up at once
-    p.pos.set(x+(Math.random()-.5)*2*j,bed.height+(mobile?.68:.30)+.75*Math.random(),z+(Math.random()-.5)*2*j);
+    p.pos.set(x+(Math.random()-.5)*2*j,bed.height+.30+.75*Math.random(),z+(Math.random()-.5)*2*j);
     p.floor=bed.height+.025;
     p.nextGroundCheck=.15+.12*Math.random();
     // Torn loose with little speed of their own: the vortices take them from here.
@@ -197,7 +193,7 @@ export function createSlipstream(G) {
     const carry=stamp.speed*(.12+.30*drive)*(.4+.6*r), flick=Math.random()<.14?2+3*Math.random():0;
     const out=(.6+2.6*power)*Math.random()+flick;
     p.vel.set(stamp.dx*carry+p.nx*out+(Math.random()-.5)*1.6,
-      (mobile?2.4:1.6)+3.2*Math.max(.5,power)*Math.random()+flick,stamp.dz*carry+p.nz*out+(Math.random()-.5)*1.6);
+      1.6+3.2*Math.max(.5,power)*Math.random()+flick,stamp.dz*carry+p.nz*out+(Math.random()-.5)*1.6);
     if(petal) {
       p.color.copy(bed.color).multiplyScalar(.96+.14*Math.random());
       stats.petals++;
@@ -254,7 +250,7 @@ export function createSlipstream(G) {
     field.refresh(p.pos.x,p.pos.z,time);
     swath.update(time);
     flutter.value=time;
-    glow.value=(mobile?.54:.42)*(1-.65*smooth(G.env?.veil??0,.45,.85));
+    glow.value=.42*(1-.65*smooth(G.env?.veil??0,.45,.85));
     let visible=0;
     const rv=p.state==='broom'?p.vel:null;
     // the camera's own motion: flakes rushing past the lens are drawn out along their flight
@@ -279,7 +275,7 @@ export function createSlipstream(G) {
         const fan=envelope*Math.cos(angle)*3.6, lift=envelope*Math.sin(angle+.6)*7;
         // The pocket of air riding behind the rider drags fresh flakes along with her for
         // half a second, so the swirl stays in front of the chase camera before it falls behind.
-        const pocket=(q.petal?.82:.7)*(mobile?1.18:1)*Math.exp(-(q.age*q.age)/.3);
+        const pocket=(q.petal?.82:.7)*Math.exp(-(q.age*q.age)/.3);
         const ax=wind.x*.40+air.x*grip+q.nx*fan+Math.sin(s+l*f1)*tb+(rv?rv.x:0)*pocket;
         const az=wind.z*.40+air.z*grip+q.nz*fan+Math.cos(s*1.3+l*f1*.81)*tb+(rv?rv.z:0)*pocket;
         const ay=air.y*grip+lift+Math.sin(s*.7+l*f1*1.38)*tb*.6;
@@ -311,7 +307,7 @@ export function createSlipstream(G) {
       pose.rotation.set(q.rx,q.ry,q.rz);
       const size=q.size*(.4+.6*Math.min(1,q.age*9))*(1-smooth(q.age,q.life-.35,q.life));
       if(q.petal) pose.scale.set(size,size,size);
-      else pose.scale.set(size*(mobile?.40:.26),size*.5,size);
+      else pose.scale.set(size*.26,size*.5,size);
       pose.updateMatrix();
       if(!q.settled) {
         // stretch along the flake's speed relative to the camera (a motion-blur streak)

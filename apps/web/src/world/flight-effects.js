@@ -8,7 +8,8 @@ const SIDES = [-1, 1];
 
 export function createFlightEffects(scene, world, mobile) {
   const capacity = mobile ? 24 : 48;
-  const wake = new WakeTrail(capacity, 2.5, 7, 42);
+  // Keep the same vortex history and spread on mobile; the flora renderer limits its particle count.
+  const wake = new WakeTrail(48, 2.5, 7, 42);
   const sections = Array.from({ length: capacity }, () => ({}));
   const holder = new Object3D();
   const tangent = new Vector3();
