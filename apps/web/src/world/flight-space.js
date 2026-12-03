@@ -4,6 +4,12 @@ const BUCKET = 1600;
 const RADIUS = 34;
 const HEIGHT = 172;
 const NO_SOLIDS = [];
+const COLLISION_SEARCH_STEPS = 8;
+const COLLISION_SKIN = 1;
+
+export const FLIGHT_MOVE_CLEAR = 0;
+export const FLIGHT_MOVE_SLID = 1;
+export const FLIGHT_MOVE_BLOCKED = 2;
 
 export async function loadFlightSpace() {
   const response = await fetch(new URL("../../../../crates/east-gate/map/flight.bin", import.meta.url));
@@ -101,6 +107,51 @@ export class FlightSpace {
     }
     return true;
   }
+
+  resolveMove(out, x, z, dx, dz, y0, y1) {
+    let px = x, pz = z, py = y0;
+    let rx = dx, rz = dz, ry = y1 - y0;
+    let slid = false;
+    out[2] = out[3] = 0;
+
+    for (let collision = 0; collision < 3; collision++) {
+      if (clearSegment(this, px, pz, py, rx, rz, ry, 1)) {
+        out[0] = px + rx;
+        out[1] = pz + rz;
+        return slid ? FLIGHT_MOVE_SLID : FLIGHT_MOVE_CLEAR;
+      }
+
+      let safe = 0, blocked = 1;
+      for (let i = 0; i < COLLISION_SEARCH_STEPS; i++) {
+        const middle = (safe + blocked) * 0.5;
+        if (clearSegment(this, px, pz, py, rx, rz, ry, middle)) safe = middle;
+        else blocked = middle;
+      }
+
+      const startX = px, startZ = pz, startY = py;
+      const segmentX = rx, segmentZ = rz, segmentY = ry;
+      const length = Math.hypot(rx, rz);
+      const travel = Math.max(0, safe - COLLISION_SKIN / Math.max(length, 1));
+      px += rx * travel;
+      pz += rz * travel;
+      py += ry * travel;
+      rx *= 1 - travel;
+      rz *= 1 - travel;
+      ry = y1 - py;
+
+      if (!collisionNormal(this, startX, startZ, startY, segmentX, segmentZ, blocked, segmentY, out)) break;
+      const into = rx * out[2] + rz * out[3];
+      if (into >= -1e-6) break;
+      rx -= into * out[2];
+      rz -= into * out[3];
+      if (rx * rx + rz * rz < 0.01) break;
+      slid = true;
+    }
+
+    out[0] = px;
+    out[1] = pz;
+    return slid ? FLIGHT_MOVE_SLID : FLIGHT_MOVE_BLOCKED;
+  }
 }
 
 function heightAt({ cols, width, depth, step, unit, samples: h }, u, v) {
@@ -112,6 +163,72 @@ function heightAt({ cols, width, depth, step, unit, samples: h }, u, v) {
 }
 
 const cell = (x) => Math.floor(x / BUCKET);
+
+function clearSegment(space, x, z, y, dx, dz, dy, fraction) {
+  const middle = fraction * 0.5;
+  const mx = x + dx * middle, mz = z + dz * middle;
+  const ex = x + dx * fraction, ez = z + dz * fraction;
+  return space.contains(mx, mz) && space.contains(ex, ez) &&
+    space.clear(mx, mz, y + dy * middle) && space.clear(ex, ez, y + dy * fraction);
+}
+
+function collisionNormal(space, x, z, y, dx, dz, fraction, dy, out) {
+  const middle = fraction * 0.5;
+  const mx = x + dx * middle, mz = z + dz * middle;
+  if (!space.clear(mx, mz, y + dy * middle) &&
+      normalAt(space, mx, mz, y + dy * middle, dx, dz, out)) return true;
+  const ex = x + dx * fraction, ez = z + dz * fraction;
+  return !space.clear(ex, ez, y + dy * fraction) &&
+    normalAt(space, ex, ez, y + dy * fraction, dx, dz, out);
+}
+
+function normalAt(space, x, z, y, dx, dz, out) {
+  let found = false, best = Infinity;
+  const solids = space.cells.get(cell(x) * 65536 + cell(z)) ?? NO_SOLIDS;
+  for (const s of solids) {
+    if (!(y < s.high && y + HEIGHT > s.low) || !inside(s, x, z, RADIUS)) continue;
+    const ox = x - s.x, oz = z - s.z;
+    let nx, nz;
+    if (!s.hz) {
+      const length = Math.hypot(ox, oz);
+      if (length < 1e-6) continue;
+      nx = ox / length;
+      nz = oz / length;
+    } else {
+      const a = ox * s.cos - oz * s.sin;
+      const b = ox * s.sin + oz * s.cos;
+      const qx = Math.max(-s.hx, Math.min(s.hx, a));
+      const qz = Math.max(-s.hz, Math.min(s.hz, b));
+      nx = a - qx;
+      nz = b - qz;
+      const length = Math.hypot(nx, nz);
+      if (length < 1e-6) {
+        if (s.hx - Math.abs(a) <= s.hz - Math.abs(b)) {
+          nx = Math.sign(a) || Math.sign(-(dx * s.cos - dz * s.sin)) || 1;
+          nz = 0;
+        } else {
+          nx = 0;
+          nz = Math.sign(b) || Math.sign(-(dx * s.sin + dz * s.cos)) || 1;
+        }
+      } else {
+        nx /= length;
+        nz /= length;
+      }
+      const localX = nx;
+      nx = localX * s.cos + nz * s.sin;
+      nz = -localX * s.sin + nz * s.cos;
+    }
+    const into = dx * nx + dz * nz;
+    if (into < best) {
+      best = into;
+      out[2] = nx;
+      out[3] = nz;
+      found = true;
+    }
+  }
+  return found;
+}
+
 function inside(s, x, z, radius) {
   const dx = x - s.x, dz = z - s.z;
   if (!s.hz) return dx * dx + dz * dz < (s.hx + radius) ** 2;

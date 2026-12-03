@@ -3,11 +3,60 @@ import { readFileSync } from "node:fs";
 import { brotliCompressSync } from "node:zlib";
 import { WORLD_X, WORLD_Z } from "../src/world/guest-navigation.js";
 import { advanceFlight, BOOST, canLand, LAND, TAKEOFF } from "../src/world/flight-motion.js";
-import { FlightSpace } from "../src/world/flight-space.js";
+import { FLIGHT_MOVE_BLOCKED, FLIGHT_MOVE_SLID, FlightSpace } from "../src/world/flight-space.js";
 import { GuestPrediction, GuestTrail } from "../src/world/guest-motion.js";
 
 const map = readFileSync(new URL("../../../crates/east-gate/map/flight.bin", import.meta.url));
 const space = new FlightSpace(map.buffer.slice(map.byteOffset, map.byteOffset + map.byteLength));
+
+function wallSpace() {
+  const testSpace = Object.create(FlightSpace.prototype);
+  const wall = { x: 0, z: 1000, hx: 300, hz: 80, cos: 1, sin: 0, low: -1000, high: 40000 };
+  testSpace.cells = new Map();
+  testSpace.contains = () => true;
+  const extent = Math.hypot(wall.hx, wall.hz) + 34 + 50;
+  for (let i = Math.floor((wall.x - extent) / 1600); i <= Math.floor((wall.x + extent) / 1600); i++) {
+    for (let j = Math.floor((wall.z - extent) / 1600); j <= Math.floor((wall.z + extent) / 1600); j++) {
+      testSpace.cells.set(i * 65536 + j, [wall]);
+    }
+  }
+  testSpace.clear = (x, z, y) => {
+    if (y >= wall.high || y + 172 <= wall.low) return true;
+    const ox = x - wall.x, oz = z - wall.z;
+    const u = Math.max(0, Math.abs(ox * wall.cos - oz * wall.sin) - wall.hx);
+    const v = Math.max(0, Math.abs(ox * wall.sin + oz * wall.cos) - wall.hz);
+    return u * u + v * v >= 34 * 34;
+  };
+  testSpace.surface = () => 0;
+  testSpace.launch = () => 0;
+  testSpace.sea = 0;
+  return testSpace;
+}
+
+{
+  const testSpace = wallSpace();
+  const out = new Float64Array(4);
+  const result = testSpace.resolveMove(out, 0, 780, 70, 220, 2000, 2000);
+  assert.equal(result, FLIGHT_MOVE_SLID, "a glancing flight collision should slide along the wall");
+  assert.ok(out[0] > 60 && out[1] > 880 && out[1] < 930);
+  assert.ok(testSpace.clear(out[0], out[1], 2000));
+  const headOn = testSpace.resolveMove(out, out[0], out[1], 0, 200, 2000, 2000);
+  assert.equal(headOn, FLIGHT_MOVE_BLOCKED, "a head-on impact should stop at the wall");
+  assert.ok(out[1] > 800 && out[1] < 930);
+
+  const aircraft = {
+    x: 0,
+    z: 0,
+    flight: { mode: 1, y: 2000, heading: 0, course: 0, bank: 0, speed: 2900, vy: 0, gust: 0 },
+  };
+  for (let i = 0; i < 20; i++) advanceFlight(aircraft, testSpace, 0, 127, 0, 0, 0);
+  assert.ok(aircraft.z > 850 && aircraft.z < 930, "the head-on approach should stop safely at the wall");
+  assert.ok(aircraft.flight.speed > 1000, "a brief impact should preserve enough speed to steer away");
+  for (let i = 0; i < 80; i++) advanceFlight(aircraft, testSpace, -127, 127, 0, 0, 0);
+  assert.ok(aircraft.x > 500, "steering should carry the aircraft around a short wall after impact");
+  assert.ok(testSpace.clear(aircraft.x, aircraft.z, aircraft.flight.y));
+}
+
 const point = { x: -23700, z: 31400 };
 const route = [
   [1, 0, 0, 0, TAKEOFF, 14000],

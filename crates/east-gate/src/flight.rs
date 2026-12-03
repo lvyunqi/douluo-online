@@ -11,6 +11,15 @@ const STEP: f64 = 1.0 / 60.0;
 const TAKEOFF: u8 = 1;
 const LAND: u8 = 2;
 const BOOST: u8 = 4;
+const COLLISION_SEARCH_STEPS: usize = 8;
+const COLLISION_SKIN: f64 = 1.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MoveResult {
+    Clear,
+    Slid,
+    Blocked,
+}
 
 #[derive(Clone, Copy)]
 struct Solid {
@@ -38,6 +47,49 @@ impl Solid {
         } else {
             u * u + v * v < radius * radius
         }
+    }
+
+    fn normal(self, x: f64, z: f64, dx: f64, dz: f64) -> Option<(f64, f64)> {
+        let ox = x - self.x;
+        let oz = z - self.z;
+        if self.hz == 0.0 {
+            let length = ox.hypot(oz);
+            return (length >= 1e-6).then_some((ox / length, oz / length));
+        }
+
+        let a = ox * self.cos - oz * self.sin;
+        let b = ox * self.sin + oz * self.cos;
+        let qx = a.clamp(-self.hx, self.hx);
+        let qz = b.clamp(-self.hz, self.hz);
+        let mut nx = a - qx;
+        let mut nz = b - qz;
+        let length = nx.hypot(nz);
+        if length < 1e-6 {
+            if self.hx - a.abs() <= self.hz - b.abs() {
+                nx = sign_or(a, -(dx * self.cos - dz * self.sin));
+                nz = 0.0;
+            } else {
+                nx = 0.0;
+                nz = sign_or(b, -(dx * self.sin + dz * self.cos));
+            }
+        } else {
+            nx /= length;
+            nz /= length;
+        }
+        Some((
+            nx * self.cos + nz * self.sin,
+            -nx * self.sin + nz * self.cos,
+        ))
+    }
+}
+
+fn sign_or(value: f64, fallback: f64) -> f64 {
+    if value != 0.0 {
+        value.signum()
+    } else if fallback != 0.0 {
+        fallback.signum()
+    } else {
+        1.0
     }
 }
 
@@ -237,6 +289,138 @@ impl Space {
             })
         })
     }
+
+    fn clear_segment(
+        &self,
+        x: f64,
+        z: f64,
+        y: f64,
+        dx: f64,
+        dz: f64,
+        dy: f64,
+        fraction: f64,
+    ) -> bool {
+        let middle = fraction * 0.5;
+        let mx = x + dx * middle;
+        let mz = z + dz * middle;
+        let ex = x + dx * fraction;
+        let ez = z + dz * fraction;
+        self.contains(mx, mz)
+            && self.contains(ex, ez)
+            && self.clear(mx, mz, y + dy * middle)
+            && self.clear(ex, ez, y + dy * fraction)
+    }
+
+    fn collision_normal(
+        &self,
+        x: f64,
+        z: f64,
+        y: f64,
+        dx: f64,
+        dz: f64,
+        fraction: f64,
+        dy: f64,
+    ) -> Option<(f64, f64)> {
+        let middle = fraction * 0.5;
+        let mx = x + dx * middle;
+        let mz = z + dz * middle;
+        if !self.clear(mx, mz, y + dy * middle) {
+            if let Some(normal) = self.normal_at(mx, mz, y + dy * middle, dx, dz) {
+                return Some(normal);
+            }
+        }
+        let ex = x + dx * fraction;
+        let ez = z + dz * fraction;
+        if !self.clear(ex, ez, y + dy * fraction) {
+            return self.normal_at(ex, ez, y + dy * fraction, dx, dz);
+        }
+        None
+    }
+
+    fn normal_at(&self, x: f64, z: f64, y: f64, dx: f64, dz: f64) -> Option<(f64, f64)> {
+        let solids = self.cells.get(&(cell(x), cell(z)))?;
+        solids
+            .iter()
+            .filter(|solid| y < f64::from(solid.high) && y + HEIGHT > f64::from(solid.low))
+            .filter(|solid| solid.inside(x, z, RADIUS))
+            .filter_map(|solid| solid.normal(x, z, dx, dz))
+            .filter(|(nx, nz)| *nx * dx + *nz * dz < 0.0)
+            .min_by(|(ax, az), (bx, bz)| (ax * dx + az * dz).total_cmp(&(bx * dx + bz * dz)))
+    }
+
+    fn resolve_move(
+        &self,
+        x: f64,
+        z: f64,
+        dx: f64,
+        dz: f64,
+        y0: f64,
+        y1: f64,
+    ) -> (f64, f64, MoveResult, (f64, f64)) {
+        let (mut px, mut pz, mut py) = (x, z, y0);
+        let (mut rx, mut rz, mut ry) = (dx, dz, y1 - y0);
+        let mut slid = false;
+        let mut last_normal = (0.0, 0.0);
+
+        for _ in 0..3 {
+            if self.clear_segment(px, pz, py, rx, rz, ry, 1.0) {
+                let result = if slid {
+                    MoveResult::Slid
+                } else {
+                    MoveResult::Clear
+                };
+                return (px + rx, pz + rz, result, last_normal);
+            }
+
+            let (mut safe, mut blocked) = (0.0, 1.0);
+            for _ in 0..COLLISION_SEARCH_STEPS {
+                let middle = (safe + blocked) * 0.5;
+                if self.clear_segment(px, pz, py, rx, rz, ry, middle) {
+                    safe = middle;
+                } else {
+                    blocked = middle;
+                }
+            }
+
+            let (start_x, start_z, start_y) = (px, pz, py);
+            let (segment_x, segment_z, segment_y) = (rx, rz, ry);
+            let travel = (safe - COLLISION_SKIN / rx.hypot(rz).max(1.0)).max(0.0);
+            px += rx * travel;
+            pz += rz * travel;
+            py += ry * travel;
+            rx *= 1.0 - travel;
+            rz *= 1.0 - travel;
+            ry = y1 - py;
+
+            let Some((nx, nz)) = self.collision_normal(
+                start_x, start_z, start_y, segment_x, segment_z, blocked, segment_y,
+            ) else {
+                break;
+            };
+            last_normal = (nx, nz);
+            let into = rx * nx + rz * nz;
+            if into >= -1e-6 {
+                break;
+            }
+            rx -= into * nx;
+            rz -= into * nz;
+            if rx * rx + rz * rz < 0.01 {
+                break;
+            }
+            slid = true;
+        }
+
+        (
+            px,
+            pz,
+            if slid {
+                MoveResult::Slid
+            } else {
+                MoveResult::Blocked
+            },
+            last_normal,
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -400,7 +584,7 @@ fn fly(
     let yaw_rate = -((1.0 - moving) * turn * 1.65 + moving * bank.tan() * 21.0 / speed.max(11.7));
     let heading = wrap(f64::from(f.heading) / 10000.0 + yaw_rate * STEP);
     let old_course = f64::from(f.course) / 10000.0;
-    let course =
+    let mut course =
         wrap(old_course + wrap(heading - old_course) * (1.0 - (-(10.0 - 6.5 * fast) * STEP).exp()));
     let (dx, dz) = course.sin_cos();
     let mut target_vy = rise * 9.0;
@@ -425,18 +609,37 @@ fn fly(
     if space.contains(nx, nz) {
         let minimum = space.surface(nx, nz, f.y) + clearance;
         let lifted = ny.max(minimum);
-        if minimum <= ny + 30
-            && space.clear(
-                (x + nx) * 0.5,
-                (z + nz) * 0.5,
-                f64::from(f.y + lifted) * 0.5,
-            )
-            && space.clear(nx, nz, f64::from(lifted))
-        {
-            blocked = false;
-            if ny < minimum {
-                ny = minimum;
-                vy = vy.max(0.0);
+        if minimum <= ny + 30 {
+            let (resolved_x, resolved_z, result, normal) =
+                space.resolve_move(x, z, nx - x, nz - z, f64::from(f.y), f64::from(lifted));
+            nx = resolved_x.round();
+            nz = resolved_z.round();
+            let resolved_minimum = if result == MoveResult::Clear {
+                minimum
+            } else {
+                space.surface(nx, nz, f.y) + clearance
+            };
+            if resolved_minimum <= lifted + 30 {
+                ny = lifted.max(resolved_minimum);
+                if ny > f.y + (vy * 100.0 * STEP).round() as i32 {
+                    vy = vy.max(0.0);
+                }
+                match result {
+                    MoveResult::Clear => {}
+                    MoveResult::Slid => {
+                        let into = dx * normal.0 + dz * normal.1;
+                        if into < 0.0 {
+                            let slide_x = dx - into * normal.0;
+                            let slide_z = dz - into * normal.1;
+                            if slide_x * slide_x + slide_z * slide_z > 1e-6 {
+                                course = wrap(slide_x.atan2(slide_z));
+                            }
+                        }
+                        speed *= 0.995;
+                    }
+                    MoveResult::Blocked => speed *= 0.98,
+                }
+                blocked = false;
             }
         }
     }
@@ -472,7 +675,91 @@ fn fly(
 
 #[cfg(test)]
 mod tests {
-    use super::{advance, Input, Space, BOOST, LAND, TAKEOFF};
+    use std::collections::HashMap;
+
+    use super::{
+        advance, cell, Input, MoveResult, Solid, Space, State, BOOST, LAND, RADIUS, TAKEOFF,
+    };
+
+    fn wall_space() -> Space {
+        let wall = Solid {
+            x: 0.0,
+            z: 1000.0,
+            hx: 300.0,
+            hz: 80.0,
+            sin: 0.0,
+            cos: 1.0,
+            low: -1000,
+            high: 40_000,
+        };
+        let (extent_x, extent_z) = (wall.hx + RADIUS, wall.hz + RADIUS);
+        let mut cells = HashMap::new();
+        for i in cell(wall.x - extent_x)..=cell(wall.x + extent_x) {
+            for j in cell(wall.z - extent_z)..=cell(wall.z + extent_z) {
+                cells.insert((i, j), vec![wall]);
+            }
+        }
+        Space {
+            sea: 0,
+            layers: Vec::new(),
+            cells,
+            slabs: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn slides_along_a_wall_and_can_steer_around_it_after_impact() {
+        let space = wall_space();
+        let (x, z, result, _) = space.resolve_move(0.0, 780.0, 70.0, 220.0, 2000.0, 2000.0);
+        assert_eq!(result, MoveResult::Slid);
+        assert!(x > 60.0 && z > 880.0 && z < 930.0);
+        assert!(space.clear(x, z, 2000.0));
+
+        let mut pos = (0, 0);
+        let mut state = Some(State {
+            mode: 1,
+            y: 2000,
+            heading: 0,
+            course: 0,
+            bank: 0,
+            speed: 2900,
+            vy: 0,
+            gust: 0,
+        });
+        for _ in 0..20 {
+            advance(
+                &mut pos,
+                &mut state,
+                &space,
+                Input {
+                    turn: 0,
+                    throttle: 127,
+                    rise: 0,
+                    flags: 0,
+                    yaw: 0,
+                },
+                0,
+            );
+        }
+        assert!(pos.1 > 850 && pos.1 < 930);
+        for _ in 0..80 {
+            advance(
+                &mut pos,
+                &mut state,
+                &space,
+                Input {
+                    turn: -127,
+                    throttle: 127,
+                    rise: 0,
+                    flags: 0,
+                    yaw: 0,
+                },
+                0,
+            );
+        }
+        assert!(pos.0 > 500);
+        assert!(space.clear(f64::from(pos.0), f64::from(pos.1), 2000.0));
+    }
 
     #[test]
     fn matches_the_web_replay_from_meadow_takeoff_to_landing() {
