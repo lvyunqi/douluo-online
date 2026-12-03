@@ -11,17 +11,17 @@ import { VEIL, SUN_DIR, SUN_ANGULAR_RADIUS, MOON_ANGULAR_RADIUS } from '../world
 // v:            sunlit       early dusk    deep dusk     night
 const KEYS = [0, 0.38, 0.72, 1];
 const ROWS = {
-  skyZen:   { c: [0x288bc9, 0x546bad, 0x2e2a6c, 0x060a26], k: [1.05, 0.95, 0.7, 0.62] },
-  skyHor:   { c: [0x7bcde7, 0xf4c79f, 0xe58a84, 0x1a2452], k: [1.15, 1.1, 0.85, 0.62] },
-  fog:      { c: [0x77abc1, 0xf3c39a, 0xb07a96, 0x17204a], k: [1.05, 1.0, 0.75, 0.6] },
+  skyZen:   { c: [0x428dcb, 0x6378b6, 0x3b3677, 0x060a26], k: [1.05, 0.95, 0.7, 0.62] },
+  skyHor:   { c: [0xa1d5e7, 0xf8d6b6, 0xe89a9b, 0x1a2452], k: [1.15, 1.1, 0.85, 0.62] },
+  fog:      { c: [0x98b9cc, 0xeecab8, 0xb58aab, 0x17204a], k: [1.05, 1.0, 0.75, 0.6] },
   // look round: a warmer key, and a much weaker sky fill (was k 1.25 / 1.3 / 1.9 / 3.2): the Sun (by day) and the Moon
   // key + lanterns (at night) shape the forms, the sky only fills the shade
-  sunTint:  { c: [0xfff5eb, 0xffdfb7, 0xffc397, 0xff9a58], k: [1, 1, 1, 1] },
+  sunTint:  { c: [0xfff0dd, 0xffe2c3, 0xffc9a9, 0xff9a58], k: [1, 1, 1, 1] },
   // Sky and ground fill are less saturated than the painted horizon; the moon and lanterns still set the direction by night.
-  hemiSky:  { c: [0xe0e9fa, 0xcbbddc, 0xa69ac5, 0x9caad5], k: [0.92, 0.94, 0.96, 0.41] },
+  hemiSky:  { c: [0xe3edfc, 0xd0c9e3, 0xaba1cc, 0x9caad5], k: [1.0, 0.99, 0.96, 0.41] },
   hemiGnd:  { c: [0xa79b8c, 0x947464, 0x66566f, 0x414964], k: [1.0, 1.0, 1.2, 1.0] },
-  cloudLit: { c: [0xffffff, 0xffd6a8, 0xffa08e, 0x34447e], k: [1.25, 1.2, 0.95, 0.5] },
-  cloudSh:  { c: [0x8faed1, 0x9d8cb5, 0x5e4682, 0x0e1430], k: [1.0, 0.95, 0.8, 0.5] },
+  cloudLit: { c: [0xfff6e9, 0xffdfc4, 0xffb0a8, 0x34447e], k: [1.25, 1.2, 0.95, 0.5] },
+  cloudSh:  { c: [0x91a7cb, 0x9d94bf, 0x70528c, 0x0e1430], k: [1.0, 0.95, 0.8, 0.5] },
   // look (v-look): multiplier on the ambient where the Sun does not reach -> coloured shadows (linear RGB, ~unit luminance):
   // clear blue in the meadow, violet-rose at dusk, deep indigo with a hint of teal at night
   shadowTint: { lin: [[0.80, 0.98, 1.16], [0.94, 0.87, 1.10], [1.0, 0.86, 1.15], [0.82, 0.94, 1.19]] },
@@ -37,8 +37,8 @@ const ROWS = {
 // stays at its authored value; the camera exposure keeps only a gentle 1.15 at night.
 // Bloom thresholds are soft-knee thresholds now (post.js), so strengths are higher than with the old hard cut.
 const SCALARS = [
-  [1.0, 0.37, 2.05, 0.32],
-  [1.0, 0.55, 1.6, 0.48],
+  [1.0, 0.44, 2.05, 0.32],
+  [1.0, 0.60, 1.6, 0.48],
   [1.0, 0.7, 1.1, 0.55],
   [1.15, 0.62, 1.0, 0.6],
 ];
