@@ -3,29 +3,34 @@ import { readFileSync } from "node:fs";
 import { brotliCompressSync } from "node:zlib";
 import { WORLD_X, WORLD_Z } from "../src/world/guest-navigation.js";
 import { advanceFlight, BOOST, canLand, LAND, TAKEOFF } from "../src/world/flight-motion.js";
-import { FLIGHT_MOVE_BLOCKED, FLIGHT_MOVE_SLID, FlightSpace } from "../src/world/flight-space.js";
+import { FLIGHT_BODY_HEIGHT, FLIGHT_BODY_RADIUS, FLIGHT_MOVE_BLOCKED, FLIGHT_MOVE_CLEAR, FLIGHT_MOVE_SLID, FlightSpace } from "../src/world/flight-space.js";
 import { GuestPrediction, GuestTrail } from "../src/world/guest-motion.js";
 
 const map = readFileSync(new URL("../../../crates/east-gate/map/flight.bin", import.meta.url));
 const space = new FlightSpace(map.buffer.slice(map.byteOffset, map.byteOffset + map.byteLength));
+const tiandouHouse = space.cells.get(Math.floor(-5289400 / 1600) * 65536 + Math.floor(5447750 / 1600))
+  ?.find((shape) => shape.x === -5289400 && shape.z === 5447750);
+assert.ok(tiandouHouse, "the representative Tiandou house collider should be present");
+assert.deepEqual([tiandouHouse.hx, tiandouHouse.hz], [315, 340],
+  "flight collision must use the house footprint without the decorative roof-eave margin");
 
 function wallSpace() {
   const testSpace = Object.create(FlightSpace.prototype);
   const wall = { x: 0, z: 1000, hx: 300, hz: 80, cos: 1, sin: 0, low: -1000, high: 40000 };
   testSpace.cells = new Map();
   testSpace.contains = () => true;
-  const extent = Math.hypot(wall.hx, wall.hz) + 34 + 50;
+  const extent = Math.hypot(wall.hx, wall.hz) + FLIGHT_BODY_RADIUS + 50;
   for (let i = Math.floor((wall.x - extent) / 1600); i <= Math.floor((wall.x + extent) / 1600); i++) {
     for (let j = Math.floor((wall.z - extent) / 1600); j <= Math.floor((wall.z + extent) / 1600); j++) {
       testSpace.cells.set(i * 65536 + j, [wall]);
     }
   }
   testSpace.clear = (x, z, y) => {
-    if (y >= wall.high || y + 172 <= wall.low) return true;
+    if (y >= wall.high || y + FLIGHT_BODY_HEIGHT <= wall.low) return true;
     const ox = x - wall.x, oz = z - wall.z;
     const u = Math.max(0, Math.abs(ox * wall.cos - oz * wall.sin) - wall.hx);
     const v = Math.max(0, Math.abs(ox * wall.sin + oz * wall.cos) - wall.hz);
-    return u * u + v * v >= 34 * 34;
+    return u * u + v * v >= FLIGHT_BODY_RADIUS * FLIGHT_BODY_RADIUS;
   };
   testSpace.surface = () => 0;
   testSpace.launch = () => 0;
@@ -133,6 +138,15 @@ for (const [name, x, z, low, over] of [
   assert.ok(!space.clear(x, z, low), `Low flight through ${name}`);
   assert.ok(space.clear(x, z, over), `Flight above ${name}`);
 }
+assert.ok(space.clear(724 + 65, 6812, 1772), "flight should pass close to the tree trunk without an oversized body margin");
+assert.ok(!space.clear(724 + 63, 6812, 1772), "the body still retains a narrow safety clearance around the trunk");
+const trunkSkim = new Float64Array(4);
+assert.equal(space.resolveMove(trunkSkim, 724 + 66, 6812 - 50, 0, 100, 1772, 1772), FLIGHT_MOVE_CLEAR,
+  "a glancing route beside a trunk should remain open");
+const trunkApproach = new Float64Array(4);
+assert.equal(space.resolveMove(trunkApproach, 724 + 100, 6812, -50, 0, 1772, 1772), FLIGHT_MOVE_BLOCKED,
+  "a direct approach should stop only at the body clearance");
+assert.ok(space.clear(trunkApproach[0], trunkApproach[1], 1772), "the resolved position should remain outside the trunk collider");
 
 const high = { x: 3262500, z: 18495000 };
 advanceFlight(high, space, 0, 0, 0, TAKEOFF, 0);

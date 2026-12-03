@@ -354,9 +354,9 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
           const slab = shapes === world.platforms;
           const low = slab ? top - thick : y0;
           const high = slab ? top : y1;
-          const terrain = staticHeight(x, z), eaves = shape.eaves || 0;
-          solids.push([nx, nz, Math.min(65535, Math.ceil((box ? hw + eaves : r) * 100)),
-            box ? Math.min(65535, Math.ceil((hd + eaves) * 100)) : 0,
+          const terrain = staticHeight(x, z);
+          solids.push([nx, nz, Math.min(65535, Math.ceil((box ? hw : r) * 100)),
+            box ? Math.min(65535, Math.ceil(hd * 100)) : 0,
             box ? Math.fround((rot || 0) + Math.PI / 2) : 0,
             Math.floor((Number.isFinite(low) ? low : terrain - 10) * 100),
             Math.ceil((Number.isFinite(high) ? high : terrain + 30) * 100), Number(slab)]);
