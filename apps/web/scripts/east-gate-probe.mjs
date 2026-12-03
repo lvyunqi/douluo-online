@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { combatPacket, decodeNameplates, NAMEPLATES } from "../src/guests.js";
+import { decodeWeather, WEATHER } from "../src/world/planet/weather-frame.js";
 
 export const sockets = [];
 const timeout = 10_000;
@@ -34,12 +35,23 @@ export async function connect(url, route, credential = randomBytes(32), opcode =
   sockets.push(socket);
   socket.binaryType = "arraybuffer";
   const state = { socket, credential, id: 0, seq: 0, ack: 0, rows: [], flights: [], bytes: 0,
-    frames: 0, pendingPing: new Map(), rtt: [], travel: null, error: null, names: new Map() };
+    frames: 0, pendingPing: new Map(), rtt: [], travel: null, error: null, names: new Map(),
+    weatherFrames: new Map() };
   socket.addEventListener("open", () => socket.send(packet));
   socket.addEventListener("close", () => { state.closed = true; });
   socket.addEventListener("message", ({ data }) => {
     const v = new DataView(data), type = v.getUint8(0);
     if (type === 1) state.id = v.getUint32(1, true);
+    if (type === WEATHER) {
+      const weather = decodeWeather(v);
+      assert.ok(weather, "malformed weather frame");
+      assert.ok(!state.weather || weather.sampledAt >= state.weather.sampledAt, "weather time reversed");
+      state.firstWeather ??= weather;
+      state.weather = weather;
+      state.weatherFrames.set(weather.sampledAt, weather);
+      if (state.weatherFrames.size > 12) state.weatherFrames.delete(state.weatherFrames.keys().next().value);
+      if (weather.snap && state.travel?.status === 0 && !state.travel.nextRows) state.travel.weather = weather;
+    }
     if (type === NAMEPLATES) {
       const names = decodeNameplates(v);
       assert.ok(names, "malformed nameplate table");

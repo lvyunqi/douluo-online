@@ -2,6 +2,7 @@ import * as T from "three";
 import { G } from "../reference/majo-world/core/game.js";
 import { world } from "../reference/majo-world/world/ground.js";
 import { skySystem } from "../reference/majo-world/world/sky.js";
+import { cloudBase, CLOUD_THICKNESS } from "../reference/majo-world/render/cloud-layer.js";
 import { terrainSystem } from "../reference/majo-world/world/terrain.js";
 import { floraSystem } from "../reference/majo-world/world/flora.js";
 import { landformsSystem } from "../reference/majo-world/world/landforms.js";
@@ -35,6 +36,8 @@ import { loadMapAssets } from "./majo-map-assets.js";
 import { createFlightEffects } from "./flight-effects.js";
 import { createSoulRingWorldLight } from "./soul-ring-world-light.js";
 import { createWorldTime } from "./world-time.js";
+import { weatherFields } from "./planet/weather-frame.js";
+import { createWeatherPrecipitation } from "./planet/weather-precipitation.js";
 import { createShrekCity } from "./planet/shrek-city.js";
 import { seaGodIsland, seaGodLake, shrekContains, shrekIslandDistance, shrekLakeDistance } from "./planet/shrek-layout.js";
 import { shrekBoulevardEdge, shrekPlaza, shrekSquareEdge } from "./planet/shrek-plaza-layout.js";
@@ -255,8 +258,15 @@ function cameraClearance(origin, direction, distance) {
 const desktop = { name: "med", shadowSize: 1536, density: 0.75, viewDist: 1600 };
 const handheld = { name: "low", mobile: true, shadowSize: 1024, density: 0.35, viewDist: 850, bloom: false };
 const renderDistance = { low: 1600, medium: 2400, high: 3600 };
+const previewWeather = {
+  clear: { cover: .24 },
+  rain: { cover: .93, rain: .95, wind: 1.4, windX: 6, windZ: -1 },
+  snow: { cover: .87, snow: .88, windX: 2, windZ: -1 },
+  mist: { cover: .5, mist: .76 },
+  dust: { cover: .27, dust: .72, wind: 1.6, windX: 7, windZ: 2 },
+};
 
-export async function createMajoRegion({ scene, camera, renderer, mobile, progress, workerFinished, lab, start }) {
+export async function createMajoRegion({ scene, camera, renderer, mobile, progress, workerFinished, lab, weatherLab, start }) {
   changeTrialLake(true);
   const worldTime = createWorldTime(lab);
   const unixOrigin = performance.timeOrigin / 1000;
@@ -306,6 +316,11 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const shrek = createShrekCity(G);
   const cascades = createCascadeLayer(scene, mobile);
   const starDouWater = createStarDouWaterLayer(scene, { mobile });
+  const precipitation = !lab || weatherLab ? createWeatherPrecipitation(scene, { mobile }) : null;
+  const precipitationView = {};
+  let preset = previewWeather.rain, previewTransition = 0;
+  let sampledAt, appliedTransition, weatherDetail = 0;
+  let sheltered = false;
   const craters = createCraterEvents(world);
   const flightEffects = createFlightEffects(scene, world, mobile);
   const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile);
@@ -317,10 +332,47 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     { kind: "azure-bull-python", x: 46877, z: 6033, y: starDouLake.level - 2.35, yaw: 1.49, scale: 5.7 },
   ]);
   G.terrain.uniforms.trRainforest.value.set((forest.x + starDouLake.x) / 2, (forest.z + starDouLake.z) / 2, 0);
+
+  function advanceWeather(dt, target, feet) {
+    const transition = weatherLab ? previewTransition : target.transition;
+    const snap = appliedTransition !== transition;
+    const state = G.journeyWeather.state;
+    const blend = -Math.expm1(-dt * 2);
+    for (const field of weatherFields) {
+      const value = target[field] ?? (field === "elevation" ? Math.max(0, world.heightAt(feet.x, feet.z))
+        : field === "wind" ? 1 : 0);
+      state[field] = snap ? value : T.MathUtils.lerp(state[field], value, blend);
+    }
+    appliedTransition = transition;
+    sampledAt = target.sampledAt;
+  }
+
+  function drawPrecipitation(seconds, mapOverview) {
+    const state = G.journeyWeather.state, eye = camera.position;
+    sheltered = mapOverview || (state.rain + state.snow > 0.015 &&
+      world.ceilingAt(eye.x, eye.z, eye.y) < eye.y + 25);
+    const overcast = Math.max(state.rain, state.snow, T.MathUtils.smoothstep(state.cover, 0.4, 0.9));
+    const cloudTop = cloudBase(overcast, state.elevation) + CLOUD_THICKNESS;
+    const belowCloud = 1 - T.MathUtils.smoothstep(eye.y, cloudTop - 20, cloudTop);
+    precipitationView.rain = state.rain * belowCloud;
+    precipitationView.snow = state.snow * belowCloud;
+    precipitationView.windX = state.windX;
+    precipitationView.windZ = state.windZ;
+    precipitationView.night = state.night;
+    precipitationView.sheltered = sheltered;
+    precipitation.update(seconds, camera, precipitationView, weatherDetail);
+  }
+
   return {
     get worldMinute() { return worldTime.minute; },
     setWorldTime(options) {
       worldTime.setTime(options);
+      skySystem.state.dome.invalidateLighting();
+    },
+    setWeather(kind) {
+      if (!weatherLab || !Object.hasOwn(previewWeather, kind)) throw new RangeError("未知的天气预览类型");
+      preset = previewWeather[kind];
+      previewTransition++;
       skySystem.state.dome.invalidateLighting();
     },
     setEastGateLighting: eastGateAmbient.setLighting,
@@ -328,11 +380,16 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     soulRingLighting: soulRingLight.inspect,
     ambienceAt({ x, y, z }, out) {
       ambienceMix(x, z, Math.max(0, y - flightGround(x, z, y)), G.journeyWeather.state.night, out);
+      out.wind = Math.min(1, out.wind * G.journeyWeather.state.wind);
     },
     weather() {
+      if (!lab && appliedTransition === undefined) return "pending";
       const weather = G.journeyWeather.state;
       const sky = skySystem.state;
-      if (sky.rain > 0.48) return "showers";
+      if (weather.snow > 0.1 && weather.snow >= weather.rain) return "snow";
+      if (Math.max(sky.rain, weather.rain) > 0.1) return "showers";
+      if (weather.dust > 0.18) return "dust";
+      if (weather.mist > 0.22) return "mist";
       const cover = sky.cloud ?? weather.cover;
       if (cover > 0.62) return "overcast";
       if (cover > 0.41) return "cloudy";
@@ -346,6 +403,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.events.emit("resize", { w: width, h: height });
     },
     setRenderQuality(profile) {
+      weatherDetail = profile.detail;
       const far = renderDistance[profile.distance];
       if (camera.far !== far) {
         camera.far = far;
@@ -353,9 +411,10 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       }
       G.events.emit("video:quality", profile);
     },
-    draw(dt, seconds, now, feet, flight, mapOverview = false) {
+    draw(dt, seconds, now, feet, flight, mapOverview, serverWeather) {
       assets.startDecorations();
-      worldTime.sample(seconds, unixOrigin + now / 1000);
+      const unixSeconds = unixOrigin + now / 1000;
+      worldTime.sample(seconds, unixSeconds);
       G.params.mapOverview = mapOverview;
       G.time.t = G.state.playTime = seconds;
       G.time.dt = G.time.rdt = dt;
@@ -365,7 +424,10 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.terrain.uniforms.trRainforest.value.z = starDouForestDistance(feet.x, feet.z) < 2350 ? 1 : 0;
       flightEffects.update(dt, seconds, G.player, feet, flight);
       G.env.focus.copy(feet);
+      const target = weatherLab ? preset : serverWeather;
+      if (target) advanceWeather(dt, target, feet);
       for (const [system] of loads) system.update?.(dt, dt);
+      if (appliedTransition !== undefined) drawPrecipitation(seconds, mapOverview);
       camera.updateMatrixWorld();
       for (const [system] of loads) system.lateUpdate?.(dt, dt);
       woodland.update(camera);
@@ -455,6 +517,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       }));
     },
     stats() {
+      const weather = G.journeyWeather.state;
       return {
         initialTerrainFocus,
         flightEffects: { ...flightEffects.stats(), water: G.water?.flightWakeStats(),
@@ -485,6 +548,10 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
         skyCaptures: skySystem.state.dome.lowCaptures,
         worldTime: { ...worldTime.snapshot(), night: G.journeyWeather.state.night,
           sunlight: G.journeyWeather.state.sunlight, elevation: G.journeyWeather.state.sunElevation },
+        ...(precipitation && { weather: {
+          ...Object.fromEntries(weatherFields.map((field) => [field, weather[field]])),
+          ...precipitation.stats(), sampledAt, sheltered,
+        } }),
         renderFeatures: G.post.features(),
         videoEffects: G.post.videoEffects(),
         structures: Object.keys(G.structures.places),

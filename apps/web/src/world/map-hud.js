@@ -5,11 +5,15 @@ import { createLocalMinimap } from "./local-minimap.js";
 const cloud = '<path d="M6.4 16.5a4.2 4.2 0 0 1-.6-8.4A5.3 5.3 0 0 1 16 7.6a4.5 4.5 0 0 1 .7 8.9Z"/>';
 const outline = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const weather = {
+  pending: ["天气同步中", outline(cloud)],
   clear: ["晴朗", iconSvg("sun")],
   night: ["晴夜", iconSvg("moon")],
   cloudy: ["多云", outline(cloud)],
   overcast: ["阴天", outline(cloud + '<path d="M7.5 20h9"/>')],
   showers: ["阵雨", outline(cloud + '<path d="m9 19-1 2m5-2-1 2m5-2-1 2"/>')],
+  snow: ["降雪", outline(cloud + '<path d="M8 20h.1m4 1h.1m4-1h.1"/>')],
+  mist: ["薄雾", outline('<path d="M4 8h12m-8 4h12M4 16h12m-7 4h9"/>')],
+  dust: ["扬沙", outline('<path d="M3 9h13c4 0 4-5 1-5m-9 9h12M3 17h12c4 0 4 4 1 4"/>')],
 };
 
 export function createMapHud(root, navigation) {

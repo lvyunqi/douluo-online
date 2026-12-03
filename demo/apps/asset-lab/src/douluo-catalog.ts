@@ -4,6 +4,7 @@ import { roadsideLandmarkExhibit } from "./roadside-landmark-exhibit";
 import { districtSquareExhibit } from "./district-square-exhibit";
 import { starDouRainforestExhibit } from "./star-dou-rainforest-exhibit";
 import { starDouWaterExhibit } from "./star-dou-water-exhibit";
+import { weatherPrecipitationExhibit } from "./weather-precipitation-exhibit";
 import { explorationExhibit } from "./exploration-exhibit";
 import { desertSceneryExhibit } from "./desert-scenery-exhibit";
 import { shrekLifeTreeExhibit } from "./shrek-life-tree-exhibit";
@@ -334,6 +335,7 @@ export const catalog: readonly Exhibit<DouluoShared>[] = [
   districtSquareExhibit,
   starDouRainforestExhibit,
   starDouWaterExhibit,
+  weatherPrecipitationExhibit,
   explorationExhibit,
   desertSceneryExhibit,
 ];

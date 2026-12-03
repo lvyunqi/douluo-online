@@ -36,6 +36,7 @@ export async function startGame({
   const combatLab = lab && params.get("combat") === "1";
   const wolfLab = combatLab && params.get("asset") === "shrek-wolf-trial";
   const ambienceLab = lab && params.get("ambience") === "1";
+  const weatherLab = lab && params.get("weather") === "1";
   const explorationLab = lab && params.get("exploration") === "1";
   let explorationJournal;
   const ambience = (!lab || ambienceLab) ? createWorldAmbience() : null;
@@ -493,7 +494,7 @@ export async function startGame({
     }
     combat.drawEffects(camera);
     geometryResidency?.beginFrame(now);
-    region.draw(dt, elapsed, now, own?.body.position ?? focus, flying, mapOverview);
+    region.draw(dt, elapsed, now, own?.body.position ?? focus, flying, mapOverview, transport?.weather);
     updateAmbience(now, own);
     mapHud.time(region.worldMinute);
     geometryResidency?.sweep();
@@ -808,7 +809,7 @@ export async function startGame({
   }
   const loaded = await Promise.all([
     map.createMajoRegion({
-      scene, camera, renderer, mobile: touchDevice, lab, start,
+      scene, camera, renderer, mobile: touchDevice, lab, weatherLab, start,
       progress, workerFinished,
     }),
     avatar,
@@ -852,6 +853,12 @@ export async function startGame({
           own.body.position.set(x, region.flightGround(x, z, Infinity) + height, z);
         },
       }),
+      ...(weatherLab && { setWeather(kind) {
+        region.setWeather(kind);
+        draw(0, performance.now());
+        mapHud.weather(region.weather());
+        return region.stats().weather;
+      } }),
       ...(combatLab && { async wolf(skill = 5, age = 0) {
         const arrival = map.destinations.get("shrek-wolf-trial");
         const x = Math.round((arrival.z - map.ORIGIN_Z) * 100);

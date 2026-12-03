@@ -68,6 +68,13 @@ try {
   const direct = await play("a", 6);
   const forwarded = await play("b", 6);
   await until(() => sharesWorld(direct, forwarded), "A and B expose the same game world");
+  const sharedSecond = await until(
+    () => [...direct.weatherFrames.keys()].find((second) => forwarded.weatherFrames.has(second)),
+    "both ingress nodes relay the same weather epoch",
+  );
+  const localWeather = direct.weatherFrames.get(sharedSecond);
+  const relayedWeather = forwarded.weatherFrames.get(sharedSecond);
+  assert.deepEqual({ ...relayedWeather, snap: localWeather.snap }, localWeather);
   forwarded.socket.send(Uint8Array.of(9, 42, 0, 2));
   await until(() => forwarded.travel?.status === 0 && find(forwarded)?.x === forwarded.travel.x &&
     find(forwarded)?.z === forwarded.travel.z, "B relays commands and authoritative snapshots");

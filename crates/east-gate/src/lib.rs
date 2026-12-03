@@ -12,6 +12,8 @@ mod store;
 mod terrain;
 mod test_guest;
 mod video;
+mod weather;
+mod weather_atlas;
 
 use axum::{
     body::Bytes,
@@ -29,7 +31,7 @@ use metrics::Metrics;
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
     sync::{Arc, Mutex, Weak},
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::{broadcast, mpsc, oneshot, watch, Mutex as AsyncMutex, Semaphore};
 use tokio::task::JoinSet;
@@ -47,6 +49,8 @@ const ACCOUNT_ADMISSION: u8 = 14;
 const TEST_GUEST_ADMISSION: u8 = 15;
 const TEST_GUEST_LEGACY_ADMISSION: u8 = 16;
 const NAMEPLATES: u8 = 18;
+const WEATHER: u8 = 19;
+const WEATHER_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_NAME_BYTES: usize = 16 * 4;
 const MAX_NAMEPLATE_PACKET: usize = 1 + LIMIT * (5 + MAX_NAME_BYTES);
 // The shortest flight is 520 ms. Leave room for arrival jitter between two
@@ -396,9 +400,11 @@ struct Realm {
     room: Arc<Mutex<Room>>,
     db: Arc<store::Store>,
     frames: watch::Receiver<Arc<Frame>>,
+    weather: watch::Receiver<u32>,
     jumps: broadcast::Sender<Bytes>,
     combat_changes: watch::Sender<()>,
     navigation: Arc<Navigation>,
+    flight: Arc<flight::Space>,
     terrain: Arc<terrain::TerrainEvents>,
     slots: Arc<Semaphore>,
     // Serialize admission with final saving so a refresh sees the last position.
@@ -410,7 +416,7 @@ struct Realm {
 
 struct WorldMap {
     navigation: Arc<Navigation>,
-    flight: flight::Space,
+    flight: Arc<flight::Space>,
     test_guests: test_guest::TestGuests,
 }
 
@@ -418,7 +424,7 @@ impl WorldMap {
     fn load() -> Self {
         Self {
             navigation: Arc::new(Navigation::load()),
-            flight: flight::Space::load(),
+            flight: Arc::new(flight::Space::load()),
             test_guests: test_guest::TestGuests::from_env(),
         }
     }
@@ -433,6 +439,7 @@ pub fn routers() -> (Router, Router) {
     let map = Arc::new(WorldMap::load());
     let db = Arc::new(store::Store::default());
     let accounts = auth::router(Arc::clone(&db), map.test_guests);
+    let clouds = weather_atlas::router(Arc::clone(&map));
     let (public, internal) =
         match cluster::Config::from_env().expect("invalid Douluo cluster configuration") {
             Some(config) => cluster::routers(config, map, db),
@@ -444,16 +451,18 @@ pub fn routers() -> (Router, Router) {
                 Router::new(),
             ),
         };
-    let public = public.merge(accounts);
+    let public = public.merge(accounts).merge(clouds);
     (public.clone().merge(internal), public)
 }
 
 fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster::Lease>) -> Realm {
     let navigation = Arc::clone(&map.navigation);
+    let flight = Arc::clone(&map.flight);
     let test_guests = map.test_guests;
     let epoch = lease.as_ref().map(cluster::Lease::epoch);
     let room = Arc::new(Mutex::new(Room::default()));
     let (publish, frames) = watch::channel(Arc::new(Frame::default()));
+    let (publish_weather, weather) = watch::channel(weather_second());
     let (jumps, _) = broadcast::channel(LIMIT * 2);
     let (combat_changes, _) = watch::channel(());
     let combat_updates = combat_changes.clone();
@@ -466,6 +475,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
         let mut clock = interval(Duration::from_nanos(1_000_000_000 / 30));
         clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut phase = 0;
+        let mut weather_at = Instant::now() + WEATHER_INTERVAL;
         let mut report_at = Instant::now() + Duration::from_secs(60);
         let expired = async {
             if let Some(lease) = lease {
@@ -568,6 +578,17 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                 publish.send_replace(frame);
             }
             drop(room);
+            if start >= weather_at {
+                let now = weather_second();
+                publish_weather.send_if_modified(|second| {
+                    if now <= *second {
+                        return false;
+                    }
+                    *second = now;
+                    true
+                });
+                weather_at = start + WEATHER_INTERVAL;
+            }
             for (player_id, revision, vitals) in resource_saves {
                 let db = Arc::clone(&growth_db);
                 let world = Arc::clone(&growth_world);
@@ -626,9 +647,11 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
         room,
         db,
         frames,
+        weather,
         jumps,
         combat_changes,
         navigation,
+        flight,
         terrain: Arc::default(),
         slots: Arc::new(Semaphore::new(LIMIT)),
         admission: Arc::default(),
@@ -682,6 +705,43 @@ fn travel_reply(request: [u8; 2], arrival: Option<((i32, i32), u16)>) -> Bytes {
     bytes.into()
 }
 
+fn weather_second() -> u32 {
+    u32::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs(),
+    )
+    .unwrap_or(u32::MAX)
+}
+
+fn weather_packet(space: &flight::Space, (x, z): (i32, i32), second: u32, snap: bool) -> Bytes {
+    let elevation = space.weather_elevation(x, z);
+    // Ground chart metres, matching mapPosition in the browser.
+    let chart_x = 2224.0 - f64::from(z) / 100.0;
+    let chart_z = 62.0 + f64::from(x) / 100.0;
+    let state = weather::sample(chart_x, chart_z, elevation, u64::from(second));
+    let mut packet = [0; 42];
+    packet[0] = WEATHER;
+    packet[1] = u8::from(snap);
+    packet[2..6].copy_from_slice(&second.to_le_bytes());
+    let fields = [
+        state.cover,
+        state.rain,
+        state.snow,
+        state.mist,
+        state.dust,
+        state.wind,
+        state.wind_x,
+        state.wind_z,
+        elevation.max(0.0) as f32,
+    ];
+    for (field, bytes) in fields.into_iter().zip(packet[6..].chunks_exact_mut(4)) {
+        bytes.copy_from_slice(&field.to_le_bytes());
+    }
+    Bytes::copy_from_slice(&packet)
+}
+
 async fn save_position(db: &store::Store, id: i32, pos: (i32, i32), epoch: Option<i64>) -> bool {
     matches!(
         timeout(Duration::from_secs(3), db.save(id, pos, epoch)).await,
@@ -722,6 +782,7 @@ async fn write_client(
     let mut last_combat = None;
     loop {
         let mut names = None;
+        let mut arrival_weather = None;
         let (packet, snapshot) = tokio::select! {
             biased;
             control = controls.recv() => match control {
@@ -756,6 +817,10 @@ async fn write_client(
                         }
                         result
                     };
+                    if let Some((position, _)) = arrival {
+                        let second = *realm.weather.borrow_and_update();
+                        arrival_weather = Some(weather_packet(&realm.flight, position, second, true));
+                    }
                     let _ = applied.send(());
                     (travel_reply(request, arrival), false)
                 }
@@ -788,6 +853,16 @@ async fn write_client(
                 last_combat = current;
                 (current.map_or_else(combat::leave, |view| view.packet(now)), false)
             }
+            result = realm.weather.changed(), if sequenced => {
+                if result.is_err() { break; }
+                let second = *realm.weather.borrow_and_update();
+                let position = {
+                    let room = realm.room.lock().unwrap();
+                    room.players.get(&id).map(|p| (p.x, p.z))
+                };
+                let Some(position) = position else { break; };
+                (weather_packet(&realm.flight, position, second, false), false)
+            }
             result = realm.frames.changed() => {
                 if result.is_err() { break; }
                 let frame = realm.frames.borrow_and_update().clone();
@@ -813,7 +888,12 @@ async fn write_client(
             Some(names) => send(&mut socket, names).await,
             None => true,
         };
-        let written = names_written && send(&mut socket, packet).await;
+        let written = names_written
+            && send(&mut socket, packet).await
+            && match arrival_weather {
+                Some(weather) => send(&mut socket, weather).await,
+                None => true,
+            };
         realm.metrics.write.record(started.elapsed());
         if snapshot && written {
             realm.metrics.snapshot(len);
@@ -918,13 +998,13 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             });
             room.dirty = true;
             realm.frames.borrow_and_update();
-            Some(room.snapshot())
+            Some((room.snapshot(), (x, z)))
         } else {
             None
         }
     };
     drop(admission);
-    let Some(first) = first else {
+    let Some((first, position)) = first else {
         let _ = send(&mut socket, Bytes::from_static(&[4, 2])).await;
         return;
     };
@@ -935,6 +1015,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
     let mut video_saves = JoinSet::new();
     let mut nearby = Vec::with_capacity(LIMIT);
     let initial = first.packet(id, sequenced, false, &mut nearby);
+    let initial_weather = sequenced.then(|| {
+        let second = *realm.weather.borrow_and_update();
+        weather_packet(&realm.flight, position, second, true)
+    });
     let mut known_names = Vec::new();
     let names = first.nameplates(&nearby, &mut known_names);
     let epoch = realm.epoch;
@@ -949,6 +1033,10 @@ async fn play(mut socket: WebSocket, mut realm: Realm) {
             None => true,
         })
         && send(&mut socket, initial.clone()).await
+        && match initial_weather {
+            Some(weather) => send(&mut socket, weather).await,
+            None => true,
+        }
         && (!guest.first_entry_pending
             || matches!(
                 timeout(

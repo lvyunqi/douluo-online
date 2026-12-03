@@ -47,11 +47,17 @@ const browser = await chromium.launch({ channel: "chrome", args: [
 try {
   const page = await browser.newPage({ viewport: { width: 1120, height: 630 }, reducedMotion: "reduce" });
   page.setDefaultTimeout(60_000);
+  const weatherTime = 1_800_000_040;
+  await page.route(`${url.origin}/api/v1/world/weather`, (route) => route.fulfill({
+    contentType: "application/octet-stream",
+    headers: { "x-weather-time": String(weatherTime) },
+    body: Buffer.alloc(128 * 64, 90),
+  }));
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", (r) => { if (r.status() >= 400) errors.push(r.url()); });
   await page.goto(url.href);
-  await page.waitForFunction(() => window.planetLab?.snapshot().ready);
+  await page.waitForFunction((stamp) => window.planetLab?.snapshot().cloudTime === stamp, weatherTime);
   await page.evaluate(() => window.planetLab.setPlaying(false));
   const settleTerrain = async () => {
     const settled = await page.waitForFunction(() => {

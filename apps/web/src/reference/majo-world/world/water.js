@@ -313,7 +313,8 @@ export function createWater(G, { data, noise, exterior }) {
         rainTick = 15;
         try { rainTarget = G.elements?.isRainingAt?.(c.x, c.z) ? 1 : 0; } catch (e) { rainTarget = 0; }
       }
-      uniforms.wRain.value += (rainTarget - uniforms.wRain.value) * Math.min(1, dt * 0.8);
+      const waterRain = Math.max(rainTarget, WQ > 0 ? skyWeather?.rain ?? 0 : 0);
+      uniforms.wRain.value += (waterRain - uniforms.wRain.value) * Math.min(1, dt * 0.8);
       // wading / swimming / low broom: rings and wakes
       const P = G.player, p = P?.pos;
       if (p && dt > 0) {

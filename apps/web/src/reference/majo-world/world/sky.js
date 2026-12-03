@@ -439,7 +439,8 @@ export const skySystem = {
       const p = G.camera.position;
       try { st.autoRain = G.elements.isSpellRainAt(p.x, p.z) ? 1 : 0; } catch (e) { st.autoRain = 0; }
     }
-    st.rain = damp(st.rain, Math.max(st.rainTarget, st.autoRain, G.journeyWeather.state.rain), 0.8, rdt);
+    const weather = G.journeyWeather.state;
+    st.rain = damp(st.rain, Math.max(st.rainTarget, st.autoRain, weather.elevation === undefined ? weather.rain : 0), 0.8, rdt);
   },
 
   updateContacts(cam) {
@@ -486,15 +487,18 @@ export const skySystem = {
     du.uCover.value = st.cover; du.uSunVis.value = st.sunVis;
     du.uCam.value.copy(cam.position);
     const ringK = smoothstep(0.86, 0.995, st.cover);
-    const rain = st.rain;
     const weather = G.journeyWeather.state;
+    const rain = weather.elevation === undefined ? st.rain : Math.max(st.rain, weather.rain);
+    const snow = weather.snow ?? 0;
+    const mist = G.params?.mapOverview ? 0 : weather.mist ?? 0;
+    const dust = weather.dust ?? 0;
     const { night, warmth, sunlight } = weather;
-    const overcast = Math.max(rain, smoothstep(.40,.90,weather.cover));
+    const overcast = Math.max(rain, snow, smoothstep(.40,.90,weather.cover));
     du.uWeather.value.set(overcast,warmth);
     du.uSkyNight.value=night;
     const dark=Math.max(night,weather.eclipse*.88);
-    du.uCloudH.value = G.params?.mapOverview ? cam.position.y + 90 : cloudBase(overcast);
-    const cloudShape=updateCloudField(G.state?.playTime ?? G.time.t,weather.cover,rain,st.cloud);
+    du.uCloudH.value = G.params?.mapOverview ? cam.position.y + 90 : cloudBase(overcast, weather.elevation);
+    const cloudShape=updateCloudField(G.state?.playTime ?? G.time.t,weather.cover,Math.max(rain,snow),st.cloud);
     du.uCloudCover.value=cloudShape.x;
     U.mvCloud.value.set(du.uCloudCover.value, du.uCloudH.value, .84 * st.sunVis, 0);
 
@@ -525,7 +529,10 @@ export const skySystem = {
     U.mvFogCam.value.lerp(_c2.setRGB(.095,.144,.205),dark*.89);
     // the chosen look (settings): soft = a paler, thicker daylight haze so distant land falls back into the air
     U.mvFogCam.value.lerp(_c2.setRGB(.62,.75,.86),look.haze*(1-dark)*(1-overcast*.6));
-    const fogD = _sc.fogDensity * (.74 + overcast*1.04 + rain*1.45) * (1 + (look.fog - 1) * (1 - dark));
+    U.mvFogCam.value.lerp(_c2.setRGB(.56,.37,.20),dust*.66*(1-dark));
+    const fogD = _sc.fogDensity * (.74 + overcast*1.04 + rain*1.45 + snow*.9)
+      * (1 + (look.fog - 1) * (1 - dark)) + .0022 * mist + .0015 * dust;
+    U.mvFogBase.value = (weather.elevation ?? 0) * smoothstep(0, .45, mist + dust + .65 * (rain + snow));
     U.mvFogDensity.value = fogD;
     G.scene.fog.color.copy(U.mvFogCam.value);
     G.scene.fog.density = Math.sqrt(fogD * 600) / 600;

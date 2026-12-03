@@ -76,7 +76,7 @@ const viewCamera = camera.clone();
 const renderer = new T.WebGLRenderer({ canvas: renderCanvas, alpha: true, antialias: true, powerPreference: "high-performance" });
 const scene = new T.Scene();
 const terrain = new PlanetTerrain(scene);
-const clouds = createAtlasClouds();
+const clouds = createAtlasClouds(requestDraw);
 clouds.mesh.renderOrder = 3;
 scene.add(clouds.mesh);
 const sea = new T.Mesh(new T.SphereGeometry(1, 192, 96), new T.MeshPhongMaterial({
@@ -183,7 +183,7 @@ const markers = visiblePlaces.map((place) => {
 });
 
 let selected = "continent", width = 0, height = 0, pixelRatio = 0, motion = null;
-let ready = false, playing = true, frameId = 0, cloudTimer = 0, cloudSeconds = 0, cloudClock;
+let ready = false, playing = true, frameId = 0, cloudTimer = 0;
 let viewDirty = true, viewZoom = 1;
 const renderedPosition = new T.Vector3();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -333,14 +333,11 @@ function draw(now) {
     renderedPosition.copy(camera.position);
   }
   if (viewMoved || terrain.pending) terrain.update(viewCamera, height, distance);
-  if (playing && !reduceMotion.matches) {
-    cloudSeconds += Math.min(0.15, (now - (cloudClock ?? now)) / 1000);
-    cloudClock = now;
-  }
-  clouds.update(cloudSeconds, viewCamera, distance);
+  const cloudDelay = clouds.update(now, viewCamera, distance, playing && !document.hidden);
   renderer.render(scene, viewCamera);
   presenter?.drawImage(renderCanvas, 0, 0);
   ready = true;
+  return cloudDelay;
 }
 
 function updateView(distance, zoom) {
@@ -417,7 +414,6 @@ function cancelDraw() {
   cancelAnimationFrame(frameId);
   clearTimeout(cloudTimer);
   frameId = cloudTimer = 0;
-  cloudClock = undefined;
 }
 
 function requestDraw() {
@@ -427,9 +423,9 @@ function requestDraw() {
   frameId = requestAnimationFrame((now) => {
     frameId = 0;
     if (!playing || document.hidden) return;
-    draw(now);
+    const cloudDelay = draw(now);
     if (motion || terrain.pending) requestDraw();
-    else if (!frameId && clouds.mesh.visible && !reduceMotion.matches) cloudTimer = setTimeout(requestDraw, 65);
+    else if (!frameId && cloudDelay !== undefined) cloudTimer = setTimeout(requestDraw, cloudDelay);
   });
 }
 
@@ -449,7 +445,7 @@ resize();
 select(visiblePlaces.some(({ id }) => id === initialPlace) ? initialPlace : "continent", false, localPlayer?.unit);
 
 function snapshot() {
-  return { ready, selected, player, radius: RADIUS, circumference: CIRCUMFERENCE, continentScale: CONTINENT_SCALE,
+  return { ready, selected, player, cloudTime: clouds.serverTime, radius: RADIUS, circumference: CIRCUMFERENCE, continentScale: CONTINENT_SCALE,
     camera: camera.position.toArray(), zoom: camera.zoom, refining: terrain.pending, tiles: terrain.stats(), roads: roads.length };
 }
 
