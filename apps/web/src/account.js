@@ -75,7 +75,7 @@ function showLogin(signUp = false) {
   $("show-reset").hidden = register;
   const password = field(credentials, "password");
   password.autocomplete = register ? "new-password" : "current-password";
-  password.minLength = register ? 15 : 0;
+  password.minLength = register ? 6 : 0;
 }
 
 function leaveCreator() {
