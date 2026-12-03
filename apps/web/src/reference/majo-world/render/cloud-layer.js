@@ -2,7 +2,7 @@
 // opaque depth composite, rain cutoff and the shadow on high terrain.
 export const CLEAR_CLOUD_BASE=112;
 export const CLOUD_THICKNESS=66;
-export function cloudBase(overcast){return CLEAR_CLOUD_BASE-34*overcast;}
+export function cloudBase(overcast,elevation=0){return Math.max(0,elevation-42)+CLEAR_CLOUD_BASE-34*overcast;}
 
 // Concentrate depth readback around the rider inside the volume, especially
 // when a nearly horizontal ray travels kilometres before leaving the cloud.

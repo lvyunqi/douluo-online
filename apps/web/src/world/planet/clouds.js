@@ -1,57 +1,21 @@
 import * as T from "three";
 
-const WIDTH = 512;
-const HEIGHT = 256;
+const WIDTH = 128;
+const HEIGHT = 64;
 const RADIUS = 1.023;
-const { lerp, smoothstep } = T.MathUtils;
+const { smoothstep } = T.MathUtils;
+const REFRESH_MS = 20_000;
 
-function hash(x, y, z) {
-  let seed = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 144664877);
-  seed = Math.imul(seed ^ (seed >>> 13), 1274126177);
-  return ((seed ^ (seed >>> 16)) >>> 0) / 4294967296;
-}
-
-function noise(x, y, z) {
-  const a = Math.floor(x), b = Math.floor(y), c = Math.floor(z);
-  const u = smoothstep(x - a, 0, 1), v = smoothstep(y - b, 0, 1), w = smoothstep(z - c, 0, 1);
-  return lerp(
-    lerp(lerp(hash(a, b, c), hash(a + 1, b, c), u), lerp(hash(a, b + 1, c), hash(a + 1, b + 1, c), u), v),
-    lerp(lerp(hash(a, b, c + 1), hash(a + 1, b, c + 1), u), lerp(hash(a, b + 1, c + 1), hash(a + 1, b + 1, c + 1), u), v),
-    w,
-  );
-}
-
-function cloudTexture() {
-  const pixels = new Uint8Array(WIDTH * HEIGHT);
-  for (let row = 0; row < HEIGHT; row++) {
-    const latitude = Math.PI * ((row + 0.5) / HEIGHT - 0.5);
-    const radial = Math.cos(latitude), y = Math.sin(latitude);
-    for (let column = 0; column < WIDTH; column++) {
-      const longitude = 2 * Math.PI * (column + 0.5) / WIDTH;
-      const x = radial * Math.cos(longitude), z = radial * Math.sin(longitude);
-      const warpedY = y * 17 + 3 * noise(x * 6 + 5, y * 9, z * 6);
-      const front = noise(x * 8 + 4, warpedY, z * 8);
-      const folds = noise(x * 18, warpedY * 1.85 + 5, z * 18 + 11);
-      const detail = noise(x * 49 + 6, warpedY * 4.4, z * 49);
-      const density = smoothstep(front * 0.62 + folds * 0.29 + detail * 0.09, 0.52, 0.75);
-      pixels[row * WIDTH + column] = Math.round(density * 255);
-    }
-  }
-  const texture = new T.DataTexture(pixels, WIDTH, HEIGHT, T.RedFormat);
+export function createAtlasClouds(requestDraw) {
+  const texture = new T.DataTexture(null, WIDTH, HEIGHT, T.RedFormat);
   texture.wrapS = T.RepeatWrapping;
-  texture.generateMipmaps = true;
-  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.minFilter = T.LinearFilter;
   texture.magFilter = T.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-export function createAtlasClouds() {
   const opacity = { value: 0 };
   const material = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { densityMap: { value: null }, opacity },
+    uniforms: { densityMap: { value: texture }, opacity },
     vertexShader: `
       varying vec2 cloudUv;
       varying vec3 cloudNormal;
@@ -77,14 +41,52 @@ export function createAtlasClouds() {
   });
   const mesh = new T.Mesh(new T.SphereGeometry(RADIUS, 80, 48), material);
   mesh.visible = false;
-  return { mesh, update(seconds, camera, orbitDistance) {
-    const distance = orbitDistance - 1;
-    const span = distance / camera.zoom;
-    const clearPeaks = smoothstep(distance, 0.029, 0.072);
-    opacity.value = clearPeaks * (0.17 + 0.33 * smoothstep(span, 0.10, 0.70));
-    mesh.visible = opacity.value > 0.01;
-    if (!mesh.visible) return;
-    material.uniforms.densityMap.value ??= cloudTexture();
-    mesh.rotation.y = seconds * 0.018;
-  } };
+  let nextFetch = 0, pending = false, serverTime = null;
+
+  async function refresh() {
+    pending = true;
+    let delay = REFRESH_MS;
+    try {
+      const response = await fetch("/api/v1/world/weather", {
+        signal: AbortSignal.timeout(5000),
+      });
+      const stamp = Number(response.headers.get("x-weather-time"));
+      if (!response.ok || !Number.isSafeInteger(stamp) || stamp <= 0) return;
+      const data = new Uint8Array(await response.arrayBuffer());
+      if (data.length !== WIDTH * HEIGHT) return;
+      if (stamp !== serverTime) {
+        texture.image.data = data;
+        texture.needsUpdate = true;
+        serverTime = stamp;
+      }
+      const maxAge = response.headers.get("cache-control")?.match(/(?:^|,\s*)max-age=(\d+)/);
+      const age = Number(response.headers.get("age")) || 0;
+      if (maxAge) delay = Math.min(REFRESH_MS, Math.max(1000, (Number(maxAge[1]) - age) * 1000));
+    } catch {
+      // Keep the last valid cloud map until the next refresh.
+    } finally {
+      nextFetch = performance.now() + delay;
+      pending = false;
+      requestDraw();
+    }
+  }
+
+  return {
+    mesh,
+    get serverTime() { return serverTime; },
+    update(now, camera, orbitDistance, playing) {
+      const distance = orbitDistance - 1;
+      const span = distance / camera.zoom;
+      const clearPeaks = smoothstep(distance, 0.029, 0.072);
+      opacity.value = clearPeaks * (0.17 + 0.33 * smoothstep(span, 0.10, 0.70));
+      const inView = opacity.value > 0.01;
+      mesh.visible = inView && serverTime !== null;
+      if (!inView || !playing || pending) return;
+      if (now >= nextFetch) {
+        void refresh();
+      } else {
+        return nextFetch - now;
+      }
+    },
+  };
 }

@@ -36,6 +36,7 @@ export async function startGame({
   const combatLab = lab && params.get("combat") === "1";
   const wolfLab = combatLab && params.get("asset") === "shrek-wolf-trial";
   const ambienceLab = lab && params.get("ambience") === "1";
+  const weatherLab = lab && params.get("weather") === "1";
   const explorationLab = lab && params.get("exploration") === "1";
   let explorationJournal;
   const ambience = (!lab || ambienceLab) ? createWorldAmbience() : null;
@@ -69,6 +70,10 @@ export async function startGame({
     hintTimer = setTimeout(() => { hint.hidden = true; }, 6200);
   }
 
+  function updateWeatherHud() {
+    mapHud.weather(region.weather(), region.temperature);
+  }
+
   function enterWorld() {
     gameStarted = true;
     if (navigator.userActivation?.isActive) ambience?.activate();
@@ -80,7 +85,7 @@ export async function startGame({
     navigationHud.hidden = false;
     if (!lab || ambienceLab) settings.show();
     if (!lab || combatLab) combat.show();
-    mapHud.weather(region.weather());
+    updateWeatherHud();
     el("terrain-tool").hidden = !surfaceTools;
     if (!desktopPointer.matches && touchDevice) showHint("左侧摇杆移动 · 动作键下滑飞行 / 上滑魂环");
     else if (lab) showHint(`${directionKeys()} 移动 · ${key("jump")} 跳跃 · ${key("flight")} 起飞 · ${key("soulRings")} 开关魂环`);
@@ -493,7 +498,7 @@ export async function startGame({
     }
     combat.drawEffects(camera);
     geometryResidency?.beginFrame(now);
-    region.draw(dt, elapsed, now, own?.body.position ?? focus, flying, mapOverview);
+    region.draw(dt, elapsed, now, own?.body.position ?? focus, flying, mapOverview, transport?.weather);
     updateAmbience(now, own);
     mapHud.time(region.worldMinute);
     geometryResidency?.sweep();
@@ -501,7 +506,7 @@ export async function startGame({
     if (now - meter >= 650) {
       const rate = frameCount * 1000 / Math.max(1, now - meter);
       fps = rate < 5 ? Math.round(rate * 10) / 10 : Math.round(rate);
-      mapHud.weather(region.weather());
+      updateWeatherHud();
       if (!lab) mapHud.metrics(fps, transport?.rtt, transport?.ready);
       frameCount = 0;
       meter = now;
@@ -808,7 +813,7 @@ export async function startGame({
   }
   const loaded = await Promise.all([
     map.createMajoRegion({
-      scene, camera, renderer, mobile: touchDevice, lab, start,
+      scene, camera, renderer, mobile: touchDevice, lab, weatherLab, start,
       progress, workerFinished,
     }),
     avatar,
@@ -852,6 +857,12 @@ export async function startGame({
           own.body.position.set(x, region.flightGround(x, z, Infinity) + height, z);
         },
       }),
+      ...(weatherLab && { setWeather(kind) {
+        region.setWeather(kind);
+        draw(0, performance.now());
+        updateWeatherHud();
+        return region.stats().weather;
+      } }),
       ...(combatLab && { async wolf(skill = 5, age = 0) {
         const arrival = map.destinations.get("shrek-wolf-trial");
         const x = Math.round((arrival.z - map.ORIGIN_Z) * 100);
@@ -904,7 +915,7 @@ export async function startGame({
       setTime(options) {
         region.setWorldTime(options);
         draw(0, performance.now());
-        mapHud.weather(region.weather());
+        updateWeatherHud();
         return snapshot().worldTime;
       },
       profileQuality: (intervals) => {

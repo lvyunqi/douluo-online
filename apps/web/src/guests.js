@@ -1,5 +1,6 @@
 import { decodeVideoSettings, encodeVideoSettings, videoSettingsCount } from "./video-settings.js";
 import { accountRequest } from "./account-api.js";
+import { decodeWeather, WEATHER } from "./world/planet/weather-frame.js";
 
 const VIDEO_SETTINGS = 12;
 const FLIGHT = 13;
@@ -73,6 +74,7 @@ export class Guests {
   id = 0;
   rtt = 0;
   ready = false;
+  weatherTransition = 0;
   constructor(onFrame, onStatus, arrival, onTerrain, onJump, video, initialTicket, onAuthenticationRequired, onCombat) {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
@@ -178,6 +180,15 @@ export class Guests {
       if (!(data instanceof ArrayBuffer) || !data.byteLength) return;
       const view = new DataView(data);
       const type = view.getUint8(0);
+      if (type === WEATHER) {
+        const weather = decodeWeather(view);
+        if (weather && this.id) {
+          if (weather.snap) this.weatherTransition++;
+          weather.transition = this.weatherTransition;
+          this.weather = weather;
+        }
+        return;
+      }
       if (type === NAMEPLATES) {
         names = decodeNameplates(view) ?? names;
         return;
@@ -295,6 +306,7 @@ export class Guests {
       if (socket !== this.socket) return;
       this.socket = undefined;
       this.ready = false;
+      this.weather = undefined;
       clearTimeout(this.videoRequest?.deadline);
       clearTimeout(this.videoRetry);
       this.videoRequest = this.videoRetry = undefined;

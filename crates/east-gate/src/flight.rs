@@ -256,6 +256,10 @@ impl Space {
         (height + 0.5).floor() as i32
     }
 
+    pub(crate) fn weather_elevation(&self, x: i32, z: i32) -> f64 {
+        f64::from(self.terrain(f64::from(x), f64::from(z)).max(self.sea)) / 100.0
+    }
+
     fn launch(&self, x: f64, z: f64) -> i32 {
         let ground = self.terrain(x, z);
         let floor = self.surface_with_terrain(x, z, (ground + 55).max(self.sea + 250), ground);
