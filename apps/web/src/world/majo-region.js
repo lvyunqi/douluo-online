@@ -298,6 +298,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   progress("正在准备场景");
   terrainSystem.start();
   const woodland = createWoodland(G);
+  G.flora.grass?.meadowWake.setExteriorTrees(woodland.canopiesNear);
   const districts = createDistricts(G);
   const roadside = createRoadsideLandmarks(scene, world.baseHeightAt, { mobile });
   const exploration = createExplorationLayer(scene, world, mobile);
@@ -404,6 +405,14 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     craters,
     resetFlightEffects: flightEffects.clear,
     meadowWake(x, z) { return G.flora.grass?.meadowWake?.field.at(x, z, G.time.t); },
+    withoutAirborneFlora(capture) {
+      const layers = G.flora.grass?.meadowWake.mesh.layers;
+      if (!layers) return capture();
+      const mask = layers.mask;
+      layers.disableAll();
+      try { return capture(); }
+      finally { layers.mask = mask; }
+    },
     peerSkim(x, z, y, speed) {
       const clearance = y - world.seaLevel;
       if (clearance > 1.45 || clearance < 0 || speed < 5) return false;

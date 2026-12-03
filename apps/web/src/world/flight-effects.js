@@ -67,7 +67,7 @@ export function createFlightEffects(scene, world, mobile) {
       const clearance = y - Math.max(floor, world.seaLevel);
       if (clearance >= -.3 && clearance < 6.5) {
         const s = sections[airTrail.next];
-        Object.assign(s, { x, y, z, time, dx: tangent.x, dz: tangent.z, clearance, drive,
+        Object.assign(s, { x, y, z, time, dx: tangent.x, dz: tangent.z, clearance, drive, speed: pose.speed,
           turn: wakeTurn(broom), gust: 1 + .15 * pose.gust, wet: floor < world.seaLevel - .04,
           bare: world.roadDist(x, z, 3.2) < 3.2, half: Math.max(.12, pose.speed * .023) });
         airTrail.next = (airTrail.next + 1) % capacity;
