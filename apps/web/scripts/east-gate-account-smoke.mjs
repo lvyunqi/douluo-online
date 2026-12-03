@@ -5,7 +5,7 @@ import { connect, find, sockets, testGuestPacket, until } from "./east-gate-prob
 const origin = process.env.DOULUO_TEST_ORIGIN ?? "http://127.0.0.1:7788";
 const wsUrl = origin.replace(/^http/, "ws") + "/alpha/play";
 const login = "test_" + randomBytes(6).toString("hex");
-const password = randomBytes(18).toString("hex");
+const password = randomBytes(3).toString("hex");
 const newPassword = password + "new";
 const credentials = { login, password };
 const sessionTtl = 30 * 24 * 60 * 60;
@@ -50,6 +50,7 @@ const token = (setCookie) => setCookie.split(";")[0];
 const age = (setCookie) => Number(/(?:^|; )Max-Age=(\d+)/.exec(setCookie)?.[1]);
 
 try {
+  await api("auth/register", 400, { login, password: password.slice(0, 5) });
   await api("auth/register", 403, credentials, undefined, "https://unrelated.example");
   await api("auth/me", 401);
   await denied(Uint8Array.of(7, ...randomBytes(32)), 5);
@@ -107,6 +108,7 @@ try {
 
   const staleTicket = await playTicket(session);
   const { data: { secret: code } } = await api("auth/recovery-code", 200, { password }, session);
+  await api("auth/reset-password", 400, { login, code, password: newPassword.slice(0, 5) });
   const reset = [1, 2].map(() => fetch(origin + "/api/v1/auth/reset-password", {
     method: "POST",
     headers: { Origin: origin, "X-Douluo-Request": "1", "Content-Type": "application/json" },

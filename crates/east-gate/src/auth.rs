@@ -230,7 +230,7 @@ fn login_key(input: &str) -> Result<String, Failure> {
 }
 
 fn password_valid(password: &str) -> Result<(), Failure> {
-    (15..=128)
+    (6..=128)
         .contains(&password.chars().count())
         .then_some(())
         .ok_or(BAD_INPUT)

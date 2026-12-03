@@ -26,7 +26,7 @@
           </div>
           <label>账号 <input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="4" maxlength="32" pattern="[A-Za-z0-9_]+" required /></label>
           <label>密码 <input name="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
-          <p id="register-hint" class="account-note" hidden>账号由 4–32 位字母、数字或下划线组成。密码至少 15 个字符。登录后可生成恢复码。</p>
+          <p id="register-hint" class="account-note" hidden>账号由 4–32 位字母、数字或下划线组成。密码至少 6 个字符。登录后可生成恢复码。</p>
           <button class="account-primary" id="credentials-submit" type="submit">登录</button>
           <button class="account-text" id="show-reset" type="button">用恢复码重设密码</button>
         </form>
@@ -34,7 +34,7 @@
           <h2>重设密码</h2>
           <label>账号 <input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="4" maxlength="32" pattern="[A-Za-z0-9_]+" required /></label>
           <label>恢复码 <input name="code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" pattern="[A-Fa-f0-9]{64}" required /></label>
-          <label>新密码 <input name="password" type="password" autocomplete="new-password" minlength="15" maxlength="256" required /></label>
+          <label>新密码 <input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="256" required /></label>
           <button class="account-primary" type="submit">重设密码</button>
           <button class="account-text" id="cancel-reset" type="button">返回登录</button>
         </form>

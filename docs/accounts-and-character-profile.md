@@ -23,7 +23,7 @@
 | `POST /api/v1/characters/appearance` | 提交 `character_id` 和完整的 `appearance`，更新当前账号下该角色的外观。沿用建角参数校验，成功返回 204，当前账号下查无此角色时返回 404。 |
 | `POST /api/v1/characters/play-ticket` | 签发绑定角色和会话的一次性 256 位随机票据，有效 30 秒。重连重新申请。 |
 
-账号名使用 4–32 位 ASCII 字母、数字和下划线，小写后唯一。角色名按 Unicode NFC 规范化，长度为 1–16 个字符。密码为 15–128 个 Unicode 字符，使用带独立随机盐的 Argon2id PHC 字符串存储。哈希在节点内的有界阻塞任务中运行，跨节点额度记录在 PostgreSQL。恢复码在库中只存摘要。
+账号名使用 4–32 位 ASCII 字母、数字和下划线，小写后唯一。角色名按 Unicode NFC 规范化，长度为 1–16 个字符。测试阶段密码为 6–128 个 Unicode 字符，使用带独立随机盐的 Argon2id PHC 字符串存储。哈希在节点内的有界阻塞任务中运行，跨节点额度记录在 PostgreSQL。恢复码在库中只存摘要。
 
 账号 HTTP 使用网页同源的 `/api/v1/`，浏览器凭 `__Host-douluo` Cookie 鉴权。Cookie 使用 `Secure`、`HttpOnly`、`SameSite=Lax`、`Path=/` 和 30 天期限，PG 保存摘要。写请求检查来源和专用请求头，反代需保留原始 `Host`。账号 API 返回 `Cache-Control: no-store`。WebSocket 可以走现有独立 API 入口，凭据在首个二进制包内发送。
 
