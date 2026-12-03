@@ -74,6 +74,7 @@ try {
   );
   const localWeather = direct.weatherFrames.get(sharedSecond);
   const relayedWeather = forwarded.weatherFrames.get(sharedSecond);
+  assert.ok(Number.isFinite(relayedWeather.temperature));
   assert.deepEqual({ ...relayedWeather, snap: localWeather.snap }, localWeather);
   forwarded.socket.send(Uint8Array.of(9, 42, 0, 2));
   await until(() => forwarded.travel?.status === 0 && find(forwarded)?.x === forwarded.travel.x &&
@@ -89,6 +90,7 @@ try {
   const recovered = await play("b", undefined, forwarded.credential);
   assert.equal(recovered.id, forwarded.id);
   assert.deepEqual(find(recovered), { id: forwarded.id, x, z });
+  assert.ok(Number.isFinite(recovered.firstWeather?.temperature), "temperature resumes after authority failover");
 
   start("a");
   await until(async () => await status("a") === 200, "A rejoins and forwards to B");

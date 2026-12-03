@@ -35,11 +35,12 @@ pub(crate) struct Weather {
     pub(crate) wind: f32,
     pub(crate) wind_x: f32,
     pub(crate) wind_z: f32,
+    pub(crate) temperature: f32,
 }
 
 /// Sample the continuous weather field. Coordinates and elevation are in world-chart
-/// metres. Weather intensities are normalized, with wind speed in m/s and a separate
-/// multiplier for the wind effects that are already authored in the game.
+/// metres. Weather intensities are normalized, wind speed is in m/s, and air
+/// temperature is in degrees Celsius.
 pub(crate) fn sample(x: f64, z: f64, elevation: f64, unix_seconds: u64) -> Weather {
     let east = 14_100.0 + (x - 2_224.0) / CONTINENT_SCALE;
     let north = 2_250.0 + (62.0 - z) / CONTINENT_SCALE;
@@ -73,9 +74,9 @@ pub(crate) fn sample(x: f64, z: f64, elevation: f64, unix_seconds: u64) -> Weath
     let dz = (z - 48_000.0) / 43_000.0 + dx * 0.20;
     let arid = 1.0 - smoothstep(0.24, 1.0, dx * dx + dz * dz);
     let forest = forest_weight(x, z);
-    let snow_line = 1_170.0
-        - 310.0 * smoothstep(8_500.0, 24_600.0, north)
-        - 575.0 * smoothstep(25_800.0, 34_100.0, north);
+    let northern = smoothstep(8_500.0, 24_600.0, north);
+    let polar = smoothstep(25_800.0, 34_100.0, north);
+    let snow_line = 1_170.0 - 310.0 * northern - 575.0 * polar;
     let cold = smoothstep(snow_line - 240.0, snow_line + 5.0, elevation);
     let moisture = (0.42 + 0.43 * front + 0.16 * showers + 0.15 * forest + 0.07 * cold
         - 0.25 * arid)
@@ -85,6 +86,16 @@ pub(crate) fn sample(x: f64, z: f64, elevation: f64, unix_seconds: u64) -> Weath
     let wind_speed = 2.2 + 8.5 * gust + 3.0 * precipitation + 1.8 * arid;
     let (wind_z, wind_x) = (front * 0.72 - sphere_y * 0.47 - 0.28).sin_cos();
     let day_phase = (unix_seconds % DAY_SECONDS) as f64 / DAY_SECONDS as f64;
+    let cover = 0.11 + 0.85 * smoothstep(0.18, 0.72, moisture);
+    // Ground-level air warms into the afternoon. Clouds and forests soften the
+    // day-night swing, while dry terrain heats and cools more quickly.
+    let afternoon_warmth = (TAU * (day_phase - 0.625)).cos();
+    let daily_range = (5.0 + 9.0 * arid - 2.0 * forest) * (1.0 - 0.45 * cover);
+    let climate = 23.0 - 7.0 * northern - 26.0 * polar + 12.0 * arid - 1.5 * forest;
+    let base_temperature = climate - 0.017 * elevation.max(0.0);
+    let weather_cooling = 2.0 * front + 3.0 * precipitation;
+    let temperature = base_temperature + daily_range * afternoon_warmth - weather_cooling;
+    let snow_share = 1.0 - smoothstep(-0.5, 3.0, temperature);
     let dawn = (1.0 + (TAU * (day_phase - 0.23)).cos()) * 0.5;
     let lowland = smoothstep(180.0, 0.0, elevation);
     let mist = (0.27 * lowland + 0.73 * forest)
@@ -95,14 +106,15 @@ pub(crate) fn sample(x: f64, z: f64, elevation: f64, unix_seconds: u64) -> Weath
         * (1.0 - arid);
 
     Weather {
-        cover: (0.11 + 0.85 * smoothstep(0.18, 0.72, moisture)) as f32,
-        rain: (precipitation * (1.0 - cold)) as f32,
-        snow: (precipitation * cold) as f32,
+        cover: cover as f32,
+        rain: (precipitation * (1.0 - snow_share)) as f32,
+        snow: (precipitation * snow_share) as f32,
         mist: mist as f32,
         dust: (arid * smoothstep(0.24, 0.76, gust) * (1.0 - precipitation)) as f32,
         wind: (0.7 + 0.085 * wind_speed) as f32,
         wind_x: (wind_speed * wind_x) as f32,
         wind_z: (wind_speed * wind_z) as f32,
+        temperature: temperature as f32,
     }
 }
 
@@ -203,5 +215,25 @@ mod tests {
 
         let desert = sample(-143_000.0, 55_000.0, 707.0, 1_800_000_320);
         assert_eq!((desert.rain, desert.snow, desert.dust), (0.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn temperature_follows_daylight_elevation_and_climate() {
+        let start_of_day = 1_800_000_000;
+        let afternoon = start_of_day + 563;
+        let shrek = sample(-476.0, 62.0, 35.0, afternoon);
+        let pre_dawn = sample(-476.0, 62.0, 35.0, start_of_day + 113);
+        let highland = sample(-476.0, 62.0, 735.0, afternoon);
+        let far_north = sample(-33_101.0, -136_513.0, 359.0, afternoon);
+        let desert = sample(-143_000.0, 55_000.0, 707.0, afternoon);
+
+        assert!(shrek.temperature > pre_dawn.temperature + 4.0);
+        assert!(highland.temperature < shrek.temperature - 10.0);
+        assert!(far_north.temperature < 0.0);
+        assert!(desert.temperature > shrek.temperature);
+
+        let before_midnight = sample(-476.0, 62.0, 35.0, start_of_day + DAY_SECONDS - 1);
+        let midnight = sample(-476.0, 62.0, 35.0, start_of_day + DAY_SECONDS);
+        assert!((before_midnight.temperature - midnight.temperature).abs() < 0.1);
     }
 }

@@ -14,13 +14,14 @@ class TestSocket {
 
 const tick = () => new Promise(setImmediate);
 
-function weatherFrame(snap, cover, sampledAt = 1_800_000_000) {
-  const frame = new Uint8Array(42);
+function weatherFrame(snap, cover, temperature) {
+  const frame = new Uint8Array(temperature === undefined ? 42 : 46);
   const view = new DataView(frame.buffer);
   frame.set([WEATHER, Number(snap)]);
-  view.setUint32(2, sampledAt, true);
+  view.setUint32(2, 1_800_000_000, true);
   view.setFloat32(6, cover, true);
   view.setFloat32(26, 1, true); // wind multiplier
+  if (temperature !== undefined) view.setFloat32(42, temperature, true);
   return frame;
 }
 
@@ -48,12 +49,18 @@ test("a slow pong succeeds and a blackholed socket triggers a new connection", a
   stale.receive(weatherFrame(true, .5));
   assert.equal(client.weather.cover, .5);
   assert.equal(client.weather.transition, 1);
+  assert.equal(client.weather.temperature, undefined, "legacy weather retains the other fields");
   stale.receive(weatherFrame(false, NaN));
   assert.equal(client.weather.cover, .5, "malformed weather must leave the last valid state intact");
-  stale.receive(weatherFrame(true, .75));
-  stale.receive(weatherFrame(false, .875));
+  stale.receive(weatherFrame(true, .75, -9.5));
+  assert.equal(client.weather.temperature, -9.5);
+  stale.receive(weatherFrame(false, .875, -9.25));
   assert.equal(client.weather.cover, .875);
+  assert.equal(client.weather.temperature, -9.25);
   assert.equal(client.weather.transition, 2, "the newest regular sample retains the travel transition");
+  stale.receive(weatherFrame(false, .625, NaN));
+  assert.equal(client.weather.cover, .875, "non-finite temperature invalidates the frame");
+  assert.equal(client.weather.temperature, -9.25);
 
   client.ping();
   t.mock.timers.tick(2500);
@@ -73,10 +80,11 @@ test("a slow pong succeeds and a blackholed socket triggers a new connection", a
   client.socket.receive(Uint8Array.of(1, 42, 0, 0, 0));
   client.socket.receive(frame);
   assert.equal(players[0].name, undefined, "name tables belong to the connection");
-  stale.receive(weatherFrame(true, 1));
+  stale.receive(weatherFrame(true, 1, 15));
   assert.equal(client.weather, undefined);
-  client.socket.receive(weatherFrame(true, .25));
+  client.socket.receive(weatherFrame(true, .25, 18.5));
   assert.equal(client.weather.cover, .25);
+  assert.equal(client.weather.temperature, 18.5);
   assert.equal(client.weather.transition, 3);
   stale.onclose();
   assert.ok(client.socket);

@@ -22,6 +22,7 @@ export function createMapHud(root, navigation) {
   const subtitle = navigation.querySelector(".ob");
   const weatherIcon = root.querySelector(".weather-icon");
   const weatherLabel = get("weather-label");
+  const weatherTemperature = get("weather-temperature");
   const timeLabel = get("world-time");
   const fpsValue = get("fps-value"), rttValue = get("rtt-value"), speedValue = get("speed-value");
   const metrics = get("metrics");
@@ -34,12 +35,14 @@ export function createMapHud(root, navigation) {
       setText(title, name);
       setText(subtitle, detail);
     },
-    weather(next) {
-      if (next === condition) return;
-      condition = next;
-      const [label, symbol] = weather[next];
-      weatherIcon.innerHTML = symbol;
-      setText(weatherLabel, label);
+    weather(next, temperature) {
+      if (next !== condition) {
+        condition = next;
+        const [label, symbol] = weather[next];
+        weatherIcon.innerHTML = symbol;
+        setText(weatherLabel, label);
+      }
+      setText(weatherTemperature, Number.isFinite(temperature) ? `${Math.round(temperature)}°C` : "—");
     },
     time(minute) {
       if (minute === displayedMinute) return;

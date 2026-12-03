@@ -721,7 +721,7 @@ fn weather_packet(space: &flight::Space, (x, z): (i32, i32), second: u32, snap: 
     let chart_x = 2224.0 - f64::from(z) / 100.0;
     let chart_z = 62.0 + f64::from(x) / 100.0;
     let state = weather::sample(chart_x, chart_z, elevation, u64::from(second));
-    let mut packet = [0; 42];
+    let mut packet = [0; 46];
     packet[0] = WEATHER;
     packet[1] = u8::from(snap);
     packet[2..6].copy_from_slice(&second.to_le_bytes());
@@ -735,6 +735,7 @@ fn weather_packet(space: &flight::Space, (x, z): (i32, i32), second: u32, snap: 
         state.wind_x,
         state.wind_z,
         elevation.max(0.0) as f32,
+        state.temperature,
     ];
     for (field, bytes) in fields.into_iter().zip(packet[6..].chunks_exact_mut(4)) {
         bytes.copy_from_slice(&field.to_le_bytes());

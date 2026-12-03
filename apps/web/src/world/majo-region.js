@@ -259,11 +259,11 @@ const desktop = { name: "med", shadowSize: 1536, density: 0.75, viewDist: 1600 }
 const handheld = { name: "low", mobile: true, shadowSize: 1024, density: 0.35, viewDist: 850, bloom: false };
 const renderDistance = { low: 1600, medium: 2400, high: 3600 };
 const previewWeather = {
-  clear: { cover: .24 },
-  rain: { cover: .93, rain: .95, wind: 1.4, windX: 6, windZ: -1 },
-  snow: { cover: .87, snow: .88, windX: 2, windZ: -1 },
-  mist: { cover: .5, mist: .76 },
-  dust: { cover: .27, dust: .72, wind: 1.6, windX: 7, windZ: 2 },
+  clear: { cover: .24, temperature: 26 },
+  rain: { cover: .93, rain: .95, wind: 1.4, windX: 6, windZ: -1, temperature: 18 },
+  snow: { cover: .87, snow: .88, windX: 2, windZ: -1, temperature: -6 },
+  mist: { cover: .5, mist: .76, temperature: 13 },
+  dust: { cover: .27, dust: .72, wind: 1.6, windX: 7, windZ: 2, temperature: 39 },
 };
 
 export async function createMajoRegion({ scene, camera, renderer, mobile, progress, workerFinished, lab, weatherLab, start }) {
@@ -319,7 +319,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   const precipitation = !lab || weatherLab ? createWeatherPrecipitation(scene, { mobile }) : null;
   const precipitationView = {};
   let preset = previewWeather.rain, previewTransition = 0;
-  let sampledAt, appliedTransition, weatherDetail = 0;
+  let sampledAt, temperature, appliedTransition, weatherDetail = 0;
   let sheltered = false;
   const craters = createCraterEvents(world);
   const flightEffects = createFlightEffects(scene, world, mobile);
@@ -365,6 +365,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
 
   return {
     get worldMinute() { return worldTime.minute; },
+    get temperature() { return temperature; },
     setWorldTime(options) {
       worldTime.setTime(options);
       skySystem.state.dome.invalidateLighting();
@@ -425,6 +426,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       flightEffects.update(dt, seconds, G.player, feet, flight);
       G.env.focus.copy(feet);
       const target = weatherLab ? preset : serverWeather;
+      temperature = target?.temperature;
       if (target) advanceWeather(dt, target, feet);
       for (const [system] of loads) system.update?.(dt, dt);
       if (appliedTransition !== undefined) drawPrecipitation(seconds, mapOverview);
@@ -550,7 +552,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
           sunlight: G.journeyWeather.state.sunlight, elevation: G.journeyWeather.state.sunElevation },
         ...(precipitation && { weather: {
           ...Object.fromEntries(weatherFields.map((field) => [field, weather[field]])),
-          ...precipitation.stats(), sampledAt, sheltered,
+          ...precipitation.stats(), sampledAt, temperature, sheltered,
         } }),
         renderFeatures: G.post.features(),
         videoEffects: G.post.videoEffects(),
