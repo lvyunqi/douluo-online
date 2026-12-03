@@ -87,7 +87,7 @@ export class AvatarMesh {
     this.indices.push(a, b, c);
   }
 
-  rings(rows: number, columns: number, vertexAt: (row: number, theta: number) => number) {
+  rings(rows: number, columns: number, vertexAt: (row: number, theta: number) => number, reverseWinding = false) {
     const start = this.positions.length / 3;
     for (let row = 0; row < rows; row++) {
       for (let column = 0; column < columns; column++) vertexAt(row, Math.PI * 2 * column / columns);
@@ -96,14 +96,19 @@ export class AvatarMesh {
       for (let column = 0; column < columns; column++) {
         const a = start + (row - 1) * columns + column;
         const b = start + (row - 1) * columns + (column + 1) % columns;
-        this.triangle(a, a + columns, b);
-        this.triangle(b, a + columns, b + columns);
+        if (reverseWinding) {
+          this.triangle(a, b, a + columns);
+          this.triangle(b, b + columns, a + columns);
+        } else {
+          this.triangle(a, a + columns, b);
+          this.triangle(b, a + columns, b + columns);
+        }
       }
     }
     const last = start + (rows - 1) * columns;
     for (let column = 1; column + 1 < columns; column++) {
-      this.triangle(start, start + column, start + column + 1);
-      this.triangle(last, last + column + 1, last + column);
+      this.triangle(start, start + column + (reverseWinding ? 1 : 0), start + column + (reverseWinding ? 0 : 1));
+      this.triangle(last, last + column + (reverseWinding ? 0 : 1), last + column + (reverseWinding ? 1 : 0));
     }
   }
 

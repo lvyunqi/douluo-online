@@ -48,6 +48,25 @@ h2 { font-size: 1.05rem; font-weight: 700; }
   font-size: 11px; white-space: nowrap;
 }
 .labels span.current { color: var(--gold); border-color: #c6aa75; }
+.studio-toolbar { position: absolute; z-index: 2; inset: max(12px, env(safe-area-inset-top)) 12px auto; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.studio-views, .studio-actions { display: flex; gap: 6px; pointer-events: auto; }
+.studio-views { position: static; }
+.studio-views button { min-height: 38px; padding-inline: 12px; background: #f1f0ec; color: #26332e; border: 1px solid #777b74; }
+.studio-actions button { min-height: 38px; padding-inline: 12px; }
+.studio-toolbar[hidden] { display: none; }
+.workspace-link { justify-self: start; color: var(--gold); font-size: .9rem; }
+.isolated-avatar .masthead, .isolated-avatar .view-tools, .isolated-avatar .library,
+.isolated-avatar .gesture, .isolated-avatar .diagnostics, .isolated-avatar .labels { display: none; }
+.isolated-avatar .workbench { position: relative; display: block; width: 100%; height: 100dvh; }
+.isolated-avatar .stage { width: 100%; height: 100%; min-height: 100dvh; }
+.isolated-avatar .inspector { position: absolute; z-index: 3; inset: 0; display: block; overflow: visible; border: 0; background: transparent; pointer-events: none; }
+.isolated-avatar:not(.adjustments-open) .properties { display: none; }
+.isolated-avatar.adjustments-open .properties { position: absolute; top: 60px; right: 12px; bottom: 12px; width: min(360px, calc(100vw - 24px)); max-height: none; overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: #202d28f2; box-shadow: 0 12px 36px #0008; pointer-events: auto; }
+.isolated-avatar #kind, .isolated-avatar #summary, .isolated-avatar #details { display: none; }
+.isolated-avatar.adjustments-open .properties .section-head { margin-bottom: 12px; }
+.isolated-avatar.adjustments-open .properties #controls { gap: 12px; }
+.isolated-avatar .studio-views button, .isolated-avatar .studio-actions button { min-height: 44px; }
+.isolated-avatar .notice { z-index: 4; }
 .view-tools { position: absolute; display: flex; gap: 6px; top: 12px; left: 12px; }
 .timeline { display: flex; align-items: center; gap: 4px; padding: 0 6px 0 0; color: #dbe5dc; background: #202d28; border-radius: 5px; }
 .timeline input { width: 62px; padding-inline: 7px; appearance: textfield; font-variant-numeric: tabular-nums; }
@@ -147,6 +166,9 @@ h2 { font-size: 1.05rem; font-weight: 700; }
   .soul-ring-actions button, .soul-ring-seed :is(input[type="number"], button, .property span) { min-height: 44px; }
   .labels span:not(.current) { display: none; }
   .flight-readout { top: 64px; font-size: .79rem; }
+  .isolated-avatar .workbench { min-height: 100dvh; height: 100dvh; }
+  .isolated-avatar .stage { height: 100%; min-height: 100dvh; }
+  .isolated-avatar.adjustments-open .properties { top: 64px; right: 8px; bottom: 8px; width: min(340px, calc(100vw - 16px)); }
 }
 @media (max-width: 405px) {
   .brand svg { display: none; }
