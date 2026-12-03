@@ -11,9 +11,10 @@ export default defineConfig(({ mode }) => ({
   server: { fs: { allow: [searchForWorkspaceRoot(labRoot), gameWorld, gameAssets, gameReferenceCore] } },
   experimental: {
     renderBuiltUrl(filename, { type }) {
-      // The combined release serves the game's copy of both motion libraries.
+      // The combined release serves the game's copy of these shared assets.
       if (mode === "world-release" && type === "asset" &&
-          /^assets\/(?:majo-elaina-actions|elaina-motion-room-walk)-[^/]+\.glb$/.test(filename)) return `/${filename}`;
+          (/^assets\/(?:majo-elaina-actions|elaina-motion-room-walk)-[^/]+\.glb$/.test(filename) ||
+           /^assets\/avatar-(?:academy|eyes|ginkgo|hanfu)-[^/]+\.png$/.test(filename))) return `/${filename}`;
     },
   },
 }));

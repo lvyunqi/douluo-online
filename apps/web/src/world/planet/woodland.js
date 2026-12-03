@@ -220,6 +220,22 @@ export function createWoodland(G) {
       }
       return ferns;
     },
+    canopiesNear({ x, z }, radius) {
+      const trees = [];
+      if (Math.max(Math.abs(x), Math.abs(z)) + radius <= WOODLAND_EDGE) return trees;
+      for (let i = Math.floor((x - radius) / PITCH); i <= Math.floor((x + radius) / PITCH); i++) {
+        for (let j = Math.floor((z - radius) / PITCH); j <= Math.floor((z + radius) / PITCH); j++) {
+          const point = sample(i, j);
+          if (!point || point.species === 3 || point.species > 4 ||
+              (point.x - x) ** 2 + (point.z - z) ** 2 > radius ** 2) continue;
+          const crown = modelAt(point.species)?.crown;
+          if (!crown) continue;
+          trees.push({ key: grove[point.species][0], pos: point, crownY: crown.cy * point.size,
+            crownRY: crown.ry * point.size, radius: Math.max(crown.rx, crown.rz) * point.size });
+        }
+      }
+      return trees;
+    },
     resolveCollisions(position, radius, height) {
       const reach = radius + MAX_TRUNK_OR_ROCK_RADIUS;
       if (Math.max(Math.abs(position.x), Math.abs(position.z)) + reach <= WOODLAND_EDGE) return false;

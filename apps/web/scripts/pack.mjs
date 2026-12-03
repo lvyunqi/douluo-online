@@ -18,13 +18,18 @@ if (startup.files.some((file) => /\/assets\/wolf-training-view-[^/]+\.js$/.test(
 
 // The world-release lab build links to these same hashed files at /assets/.
 const labAssets = "dist/asset-lab/assets";
-for (const prefix of ["majo-elaina-actions", "elaina-motion-room-walk"]) {
-  const matches = (await readdir(labAssets)).filter((name) => name.startsWith(`${prefix}-`) && name.endsWith(".glb"));
-  if (matches.length !== 1) throw new Error(`Expected one staged lab motion file for ${prefix}.`);
+const staged = await readdir(labAssets);
+const sharedAssets = {
+  "majo-elaina-actions": ".glb", "elaina-motion-room-walk": ".glb",
+  "avatar-academy": ".png", "avatar-eyes": ".png", "avatar-ginkgo": ".png", "avatar-hanfu": ".png",
+};
+for (const [prefix, extension] of Object.entries(sharedAssets)) {
+  const matches = staged.filter((name) => name.startsWith(`${prefix}-`) && name.endsWith(extension));
+  if (matches.length !== 1) throw new Error(`Expected one staged lab asset for ${prefix}.`);
   const [name] = matches;
   const labAsset = join(labAssets, name);
   if (!(await readFile(labAsset)).equals(await readFile(join("dist/assets", name))))
-    throw new Error(`Game and lab motion files differ: ${name}`);
+    throw new Error(`Game and lab assets differ: ${name}`);
   await unlink(labAsset);
 }
 

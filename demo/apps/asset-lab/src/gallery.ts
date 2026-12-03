@@ -19,7 +19,7 @@ type Stall<Shared> = {
   index: number;
 };
 
-const pitch = 48, columns = 5, slab = 42;
+const pitch = 48, galleryColumns = 5, gallerySlab = 42;
 const neutral = new Color("#536b62"), active = new Color("#877450");
 const perspective = new Vector3(0.35, 0.83, 1).normalize();
 const right = new Vector3(0, 1, 0).cross(perspective).normalize();
@@ -62,7 +62,10 @@ export class Gallery<Shared> {
   private labelsDirty = true;
   private width = 1;
   private height = 1;
+  private readonly columns: number;
+  private readonly slab: number;
   private overviewActive = true;
+  private readonly studio: boolean;
   private spanX = 1;
   private spanZ = 1;
   private selected?: Stall<Shared>;
@@ -74,10 +77,14 @@ export class Gallery<Shared> {
     makeShared: (scope: ResourceScope) => Shared,
     finalize: (context: MountContext<Shared>) => (seconds: number) => void,
     onTap: (id: string) => void,
+    background = "#293c35",
   ) {
     const scope = this.scope;
+    this.studio = definitions.length === 1;
+    this.columns = this.studio ? 1 : galleryColumns;
+    this.slab = definitions.length === 1 ? 18 : gallerySlab;
     this.gl = scope.own(new WebGLRenderer({ canvas, context, antialias: true }));
-    this.scene.background = new Color("#293c35");
+    this.scene.background = new Color(background);
     this.scene.add(new AmbientLight("#c9dacc", 0.36), new HemisphereLight("#f2f9ee", "#3a5c58", 1.1));
     const key = new DirectionalLight("#ffe2ab", 2.15);
     key.position.set(-75, 130, 53);
@@ -90,21 +97,24 @@ export class Gallery<Shared> {
       studio.dispose();
     }
 
-    const rows = Math.ceil(definitions.length / columns);
-    this.spanX = (columns - 1) * pitch + slab;
-    this.spanZ = (rows - 1) * pitch + slab;
+    const rows = Math.ceil(definitions.length / this.columns);
+    this.spanX = (this.columns - 1) * pitch + this.slab;
+    this.spanZ = (rows - 1) * pitch + this.slab;
     const floor = new Mesh(
       scope.own(new PlaneGeometry(2400, 2400)),
-      scope.own(new MeshStandardMaterial({ color: "#263c34", roughness: 0.98, envMapIntensity: 0.16 })),
+      scope.own(this.studio
+        ? new MeshBasicMaterial({ color: background })
+        : new MeshStandardMaterial({ color: "#263c34", roughness: 0.98, envMapIntensity: 0.16 })),
     );
     floor.position.y = -1.65;
     floor.rotation.x = -Math.PI / 2;
     const grid = new GridHelper(pitch * 16, 16, "#4d6358", "#3a544a");
     grid.position.y = -1.6;
     scope.own(grid);
-    this.scene.add(floor, grid);
+    this.scene.add(floor);
+    if (!this.studio) this.scene.add(grid);
     this.platforms = scope.own(new InstancedMesh(
-      scope.own(new BoxGeometry(slab, 1.6, slab)),
+      scope.own(new BoxGeometry(this.slab, 1.6, this.slab)),
       scope.own(new MeshStandardMaterial({ color: "#b4c1b3", roughness: 0.84, envMapIntensity: 0.35 })),
       definitions.length,
     ));
@@ -114,7 +124,7 @@ export class Gallery<Shared> {
       definitions.length,
     ));
     contacts.renderOrder = 1;
-    this.scene.add(this.platforms, contacts);
+    if (!this.studio) this.scene.add(this.platforms, contacts);
 
     const common: MountContext<Shared> = {
       shared: makeShared(scope), scope, scene: this.scene,
@@ -125,8 +135,8 @@ export class Gallery<Shared> {
     const labelList = document.createDocumentFragment();
     for (const [index, definition] of definitions.entries()) {
       if (this.registry.has(definition.id)) throw new Error(`Duplicate exhibit: ${definition.id}`);
-      const x = (index % columns - (columns - 1) / 2) * pitch;
-      const z = ((rows - 1) / 2 - Math.floor(index / columns)) * pitch;
+      const x = (index % this.columns - (this.columns - 1) / 2) * pitch;
+      const z = ((rows - 1) / 2 - Math.floor(index / this.columns)) * pitch;
       const label = document.createElement("span");
       label.textContent = definition.name;
       labelList.append(label);
@@ -231,7 +241,7 @@ export class Gallery<Shared> {
     const ray = this.ray.ray;
     if (ray.direction.y >= 0) return;
     ray.at(-ray.origin.y / ray.direction.y, this.projected);
-    return this.samples.find(({ x, z }) => Math.abs(x - this.projected.x) < slab * 0.5 && Math.abs(z - this.projected.z) < slab * 0.5);
+    return this.samples.find(({ x, z }) => Math.abs(x - this.projected.x) < this.slab * 0.5 && Math.abs(z - this.projected.z) < this.slab * 0.5);
   }
 
   private item(id: string) {
@@ -251,6 +261,7 @@ export class Gallery<Shared> {
     this.selected = item;
     item.instance?.select?.();
     item.label.classList.add("current");
+    this.labelsDirty = true;
     this.platforms.setColorAt(item.index, active);
     this.platforms.instanceColor!.needsUpdate = true;
     this.needsDraw = true;
@@ -279,11 +290,22 @@ export class Gallery<Shared> {
       return;
     }
     const bounds = definition.viewFraming?.(values);
-    const subject = Math.max(height * 1.17, (bounds?.width ?? definition.viewWidth ?? definition.width ?? 25) * 1.02);
+    const subject = Math.max(height * (this.studio ? 1.06 : 1.17), (bounds?.width ?? definition.viewWidth ?? definition.width ?? 25) * 1.02);
     const elevation = definition.viewElevation;
-    const direction = elevation === undefined ? perspective : this.viewDirection.set(0.27, Math.hypot(0.27, 1) * Math.tan(elevation * Math.PI / 180), 1).normalize();
-    this.point(x + (bounds?.offsetX ?? 0), height * (elevation === undefined ? 0.43 : 0.46), z + (bounds?.offsetZ ?? 0),
-      Math.max(34, subject * 1.7 / Math.min(1, this.camera.aspect)), direction);
+    const direction = this.studio ? this.viewDirection.set(0, 0.035, 1).normalize()
+      : elevation === undefined ? perspective : this.viewDirection.set(0.27, Math.hypot(0.27, 1) * Math.tan(elevation * Math.PI / 180), 1).normalize();
+    this.point(x + (bounds?.offsetX ?? 0), height * (this.studio ? 0.36 : elevation === undefined ? 0.43 : 0.46), z + (bounds?.offsetZ ?? 0),
+      Math.max(this.studio ? 20 : 34, subject * (this.studio ? 1.35 : 1.7) / Math.min(1, this.camera.aspect)), direction);
+  }
+
+  viewFrom(id: string, view: "front" | "side" | "back") {
+    if (!this.studio) throw new Error("Fixed views are available in the isolated modeling workspace.");
+    const { x, z, definition } = this.item(id);
+    const subject = Math.max(definition.height * 1.06, (definition.viewWidth ?? definition.width ?? 25) * 1.02);
+    const angle = view === "front" ? 0 : view === "side" ? Math.PI / 2 : Math.PI;
+    const direction = this.viewDirection.set(Math.sin(angle), 0.035, Math.cos(angle)).normalize();
+    this.point(x, definition.height * 0.36, z,
+      Math.max(20, subject * 1.35 / Math.min(1, this.camera.aspect)), direction);
   }
 
   private point(x: number, y: number, z: number, radius: number, direction = perspective) {
@@ -365,9 +387,9 @@ export class Gallery<Shared> {
 
   private positionLabels() {
     for (const { x, z, label } of this.samples) {
-      const p = this.projected.set(x, 0.2, z + slab * 0.41).project(this.camera);
+      const p = this.projected.set(x, 0.2, z + this.slab * 0.41).project(this.camera);
       const visible = Math.abs(p.z) < 1 && Math.abs(p.x) < 1.03 && Math.abs(p.y) < 1;
-      label.hidden = !visible;
+      label.hidden = !visible || (!this.overviewActive && label !== this.selected?.label);
       if (visible) label.style.transform = `translate(${Math.round((p.x + 1) * this.width / 2)}px,${Math.round((1 - p.y) * this.height / 2)}px) translate(-50%,-50%)`;
     }
   }

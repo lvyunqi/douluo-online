@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, Group, InstancedBufferAttribute, Mesh, ShaderMaterial, Vector2, Vector3, type Texture } from "three";
+import { Box3, BufferGeometry, Color, Group, InstancedBufferAttribute, Mesh, ShaderMaterial, Sphere, Vector2, Vector3, type Texture } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { gaussianMaterial, instancedQuad, orientedFootprint } from "@worldforge/render-gaussian";
 import { RigidSkinPalette, createRigidSkinningShader } from "@worldforge/web";
@@ -136,8 +136,7 @@ export class AvatarSurface {
     });
     this.shell = new Mesh(this.empty, material(false));
     this.face = new Mesh(face, material(true));
-    this.accents = new Mesh(instancedQuad(), gaussianMaterial("surface", {
-      depthWrite: false,
+    this.accents = new Mesh(instancedQuad(), gaussianMaterial("alpha", {
       uniforms: { skinDual, ...cloth.uniforms, ...paint },
       vertexShader: `#define BYTE_WEIGHTS\n` + skinning + clothVertex + orientedFootprint + atlasFragment + `
       attribute vec3 center;
@@ -193,9 +192,15 @@ export class AvatarSurface {
     const colors = new Uint8Array(tips.length * 3);
     const clothPins = new Uint8Array(tips.length * 3);
     const color = new Color();
+    const bounds = new Box3().makeEmpty();
+    const center = new Vector3();
+    let maxSplatRadius = 0;
     for (const [i, tip] of tips.entries()) {
-      centers.set(tip.at.map((value) => value * this.units), i * 3);
+      center.fromArray(tip.at).multiplyScalar(this.units);
+      centers.set(center.toArray(), i * 3);
       sizes.set([tip.width * this.units, tip.length * this.units, tip.opacity ?? 0.29], i * 3);
+      bounds.expandByPoint(center);
+      maxSplatRadius = Math.max(maxSplatRadius, Math.max(tip.width, tip.length) * this.units);
       const axis = tip.axis ?? [0, 1, 0];
       const length = Math.hypot(...axis) || 1;
       axes.set(axis.map(value => Math.round(value * 127 / length)), i * 3);
@@ -214,7 +219,9 @@ export class AvatarSurface {
     geometry.setAttribute("pigment", new InstancedBufferAttribute(colors, 3, true));
     geometry.setAttribute("clothPin", new InstancedBufferAttribute(clothPins, 3, true));
     geometry.instanceCount = tips.length;
-    geometry.boundingSphere = shell.boundingSphere;
+    bounds.expandByScalar(maxSplatRadius);
+    geometry.boundingSphere = new Sphere();
+    bounds.getBoundingSphere(geometry.boundingSphere);
     this.accents.geometry.dispose();
     this.accents.geometry = geometry;
   }

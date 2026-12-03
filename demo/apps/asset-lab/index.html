@@ -11,7 +11,7 @@
     <header class="masthead">
       <div class="brand">
         <svg aria-hidden="true" viewBox="0 0 32 32" fill="none"><path d="m16 3 12 7v12l-12 7-12-7V10l12-7Z M4 10l12 7 12-7 M16 17v12 M10 6.5l12 7" /></svg>
-        <h1>资产实验室</h1>
+        <h1 id="workspace-title">资产实验室</h1>
       </div>
       <nav aria-label="实验室视图">
         <button id="gallery-tab" type="button" aria-pressed="true">资产展台</button>
@@ -26,6 +26,17 @@
         <div id="runtime" hidden></div>
         <div id="flight" hidden></div>
         <div id="labels" class="labels" aria-hidden="true"></div>
+        <div id="studio-toolbar" class="studio-toolbar" hidden>
+          <div id="studio-views" class="studio-views" aria-label="模型视角">
+            <button type="button" data-view="front">正面</button>
+            <button type="button" data-view="side">侧面</button>
+            <button type="button" data-view="back">背面</button>
+          </div>
+          <div class="studio-actions">
+            <button id="studio-surface" type="button" aria-label="切换模型表面">高斯</button>
+            <button id="studio-adjustments" type="button" aria-expanded="false">调整</button>
+          </div>
+        </div>
         <div class="view-tools">
           <button id="overview" type="button">全景</button>
           <button id="focus" type="button">聚焦</button>
@@ -46,6 +57,7 @@
         <section class="properties" id="properties">
           <div class="section-head"><h2 id="selection">检查器</h2><output id="kind"></output></div>
           <p id="summary"></p>
+          <a id="workspace-link" class="workspace-link" href="?workspace=turnaround" hidden>打开独立建模空间</a>
           <div id="controls"></div>
           <details id="details"><summary>运行指标</summary><dl id="metrics"></dl></details>
         </section>

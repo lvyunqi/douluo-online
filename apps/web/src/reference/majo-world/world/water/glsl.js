@@ -270,13 +270,13 @@ if (trailFresh > 0.012 && wDist < 260.0) {
 vec3 wNrm = normalize(vec3(-wG.x, 1.0, -wG.y));
 
 // ---- body colour by depth and land
-vec3 wShallow = ${lin(0x62e8d4)} * wSun + ${lin(0xf4b890)} * wDusk + ${lin(0x164a62)} * wNight;
-vec3 wMid     = ${lin(0x1aaccc)} * wSun + ${lin(0xbc7490)} * wDusk + ${lin(0x0c2c46)} * wNight;
-vec3 wDeep    = ${lin(0x10528e)} * wSun + ${lin(0x553874)} * wDusk + ${lin(0x040e22)} * wNight;
+vec3 wShallow = ${lin(0x84dfc9)} * wSun + ${lin(0xf0c6a8)} * wDusk + ${lin(0x164a62)} * wNight;
+vec3 wMid     = ${lin(0x299eaa)} * wSun + ${lin(0xb2829e)} * wDusk + ${lin(0x0c2c46)} * wNight;
+vec3 wDeep    = ${lin(0x204f78)} * wSun + ${lin(0x514376)} * wDusk + ${lin(0x040e22)} * wNight;
 float wb1 = wNoiseAt(wP.xz / 83.0 + vec2(wt * 0.003, wt * 0.002)).b;
-wShallow=mix(wShallow,${lin(0x4cc69e)},basin*.86);
-wMid=mix(wMid,${lin(0x138f93)},basin*.79);
-wDeep=mix(wDeep,${lin(0x125674)},basin*.88);
+wShallow=mix(wShallow,${lin(0x70cbb5)},basin*.86);
+wMid=mix(wMid,${lin(0x218b90)},basin*.79);
+wDeep=mix(wDeep,${lin(0x185577)},basin*.88);
 vec3 wBase = mix(wShallow, wMid, smoothstep(0.3, 3.5, wDepth));
 wBase = mix(wBase, wDeep, smoothstep(3.0, 14.0, wDepth + (wb1 - 0.5) * 3.0));
 wBase *= (0.9 + 0.2 * wb1)*mix(vec3(1.),vec3(.36,.48,.66),wAtmosphere.y);
@@ -284,8 +284,9 @@ wBase *= 0.94 + 0.12 * wMa * wSeaK; // choppy patches a touch lighter
 wBase *= 1.0 + .36*flightFacet - .20*smoothstep(.035,.49,-vPressure.x);
 wBase += vec3(.030,.105,.12)*smoothstep(.045,.36,vPressure.x)*(1.-.78*wNight);
 // optical path: see-through shallows, opaque at grazing angles and in the deep
+float wAbsorption = mix(0.36, 0.62, wNight);
 float wPath = wDepth / max(0.12, -wView.y);
-float wA0 = 1.0 - exp(-wPath * mix(0.42, 0.62, wNight)) * (1.0 - smoothstep(0.0, 1.0, wDist / 700.0));
+float wA0 = 1.0 - exp(-wPath * wAbsorption) * (1.0 - smoothstep(0.0, 1.0, wDist / 700.0));
 wA0 = clamp(wA0 + 0.06, 0.0, 1.0);
 
 // ---- foam: shore lip, swash lines rolling in, river streaks, whitecaps, rings
@@ -416,7 +417,7 @@ export function fragReflect(ringR) {
     float c1 = wPaint(cu / 6.3 + vec2(wt * 0.021, wt * 0.013)).a;
     float c2 = wPaint(mat2(0.6, 0.8, -0.8, 0.6) * cu / 4.9 - vec2(wt * 0.016, -wt * 0.011)).a;
     float c = pow(clamp(c1 * c2 * 1.6 + max(c1, c2) * 0.25, 0.0, 2.0), 1.3);
-    X += wSunCol * c * cK * 0.75 * (1.0 - wA0) * (1.0 - wF) * (1.0 - smoothstep(60.0, 120.0, wDist));
+    X += wSunCol * c * cK * 0.82 * (1.0 - wA0) * (1.0 - wF) * (1.0 - smoothstep(60.0, 120.0, wDist));
   }
   // night: glowing motes drifting at two depths (parallax), faint glowing ripple lines
   if (wNight > 0.01) {
@@ -455,7 +456,7 @@ export function fragReflect(ringR) {
     if (zB < zS + 0.02) { su2 = su; zB = zB0; }
     // real optical path along the ray (pier posts, her legs and the bed all count)
     float pathR = max(zB - zS, 0.0) * wDist / max(zS, 1e-3);
-    float aR = 1.0 - exp(-pathR * mix(0.42, 0.62, wNight)) * (1.0 - smoothstep(0.0, 1.0, wDist / 700.0));
+    float aR = 1.0 - exp(-pathR * wAbsorption) * (1.0 - smoothstep(0.0, 1.0, wDist / 700.0));
     aR = max(clamp(aR + 0.04 * smoothstep(0.0, 0.6, pathR), 0.0, 1.0), wFoamA);
     vec3 bed = texture2D(wRefrTex, su2).rgb;
     float tm = max(max(wShallow.r, wShallow.g), max(wShallow.b, 1e-3));

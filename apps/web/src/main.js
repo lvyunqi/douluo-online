@@ -927,7 +927,10 @@ export async function startGame({
         draw(dt, performance.now());
         return snapshot();
       },
-      capture: () => { draw(0, performance.now()); return canvas.toDataURL(); },
+      capture({ airborneFlora = true } = {}) {
+        const render = () => { draw(0, performance.now()); return canvas.toDataURL(); };
+        return airborneFlora ? render() : region.withoutAirborneFlora(render);
+      },
     };
   } else {
     const [x, z, yaw, distance, pitch] = await start;

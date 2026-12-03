@@ -1,8 +1,8 @@
 import { FrameSamples, type FlightInput } from "@worldforge/web";
 import { checked, choice, metadata, range, toggle, type Control, type Sample, type Values } from "./contracts";
-import { catalog, douluoShared, finishCatalog, prepareCatalog, type DouluoShared } from "./douluo-catalog";
+import { catalog as allCatalog, douluoShared, finishCatalog, prepareCatalog, type DouluoShared } from "./douluo-catalog";
 import { Gallery } from "./gallery";
-import { isWardrobeExhibit } from "./avatar";
+import { isWardrobeExhibit, prepareAvatar } from "./avatar";
 import { elainaReference } from "./reference-motion";
 import { createSoulRingSeed, createSoulRingSeeds, readSoulRingSeeds, soulRingId, soulRingSeedFields } from "./soul-ring-exhibit";
 import { soulSkillId } from "./soul-skills";
@@ -16,19 +16,33 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getEl
 const query = byId<HTMLInputElement>("query"), categories = byId<HTMLSelectElement>("category");
 const library = byId("library"), list = byId("assets"), count = byId("count");
 const canvas = byId<HTMLCanvasElement>("view"), runtimeHost = byId("runtime"), labels = byId("labels");
+const studioViews = byId<HTMLDivElement>("studio-views");
+const studioToolbar = byId<HTMLDivElement>("studio-toolbar");
+const studioSurface = byId<HTMLButtonElement>("studio-surface");
+const studioAdjustments = byId<HTMLButtonElement>("studio-adjustments");
 const flightHost = byId("flight");
 const title = byId("selection"), kind = byId("kind"), summary = byId("summary"), controls = byId("controls");
+const workspaceLink = byId<HTMLAnchorElement>("workspace-link");
 const galleryTab = byId<HTMLButtonElement>("gallery-tab"), sceneTab = byId<HTMLButtonElement>("runtime-tab");
 const flightTab = byId<HTMLButtonElement>("flight-tab");
 const playButton = byId<HTMLButtonElement>("play"), focusButton = byId<HTMLButtonElement>("focus");
 const notice = byId("notice"), diagnostics = byId("performance");
 const timeline = byId<HTMLInputElement>("timeline");
 const details = byId<HTMLDetailsElement>("details"), metrics = byId("metrics");
-const assets = new Map(catalog.map((asset) => [asset.id, asset]));
 const galeWolfId = "soul-beast-gale-wolf";
 const frames = new FrameSamples();
 const parameters = new URLSearchParams(location.search);
-const initial = parameters.get("asset") ?? "";
+const isolatedWorkspace = parameters.get("workspace") === "turnaround";
+const catalog = isolatedWorkspace
+  ? allCatalog.filter(({ id }) => id === "avatar-turnaround-gaussian")
+  : allCatalog;
+const assets = new Map(catalog.map((asset) => [asset.id, asset]));
+if (isolatedWorkspace) {
+  document.body.classList.add("isolated-avatar");
+  document.title = "三视图素体建模空间 · 斗罗";
+  studioToolbar.hidden = false;
+}
+const initial = isolatedWorkspace ? "avatar-turnaround-gaussian" : parameters.get("asset") ?? "";
 const first = assets.has(initial) ? initial : catalog[0].id;
 type View = "gallery" | "scene" | "flight";
 let gallery: Gallery<DouluoShared>, runtime: RuntimeLab | undefined;
@@ -262,6 +276,7 @@ function renderInspector() {
   bindings.clear();
   if (view === "gallery") {
     const item = assets.get(selected)!;
+    workspaceLink.hidden = isolatedWorkspace || item.id !== "avatar-turnaround-gaussian";
     title.textContent = item.name;
     kind.textContent = item.id;
     summary.textContent = item.description;
@@ -285,6 +300,7 @@ function renderInspector() {
     renderMetrics();
     return;
   }
+  workspaceLink.hidden = true;
   if (view === "flight") {
     title.textContent = "风谷飞行";
     kind.textContent = "Engine SDK";
@@ -423,6 +439,8 @@ function configure(id: string, patch: Values, materialOnly = false) {
   if (wolfSkillChanged) gallery.focus(id);
   if (restart) seek(0);
   const result = gallery.info(id);
+  if (isolatedWorkspace && id === selected && Object.hasOwn(patch, "surface"))
+    studioSurface.textContent = ({ gaussian: "高斯", hybrid: "混合", mesh: "网格" } as Record<string, string>)[String(result.values.surface)] ?? "高斯";
   if (view === "gallery" && id === selected)
     for (const [key, value] of Object.entries(result.values)) bindings.get(key)?.(value);
   renderMetrics();
@@ -499,7 +517,8 @@ function updateView() {
   galleryTab.setAttribute("aria-pressed", String(view === "gallery"));
   sceneTab.setAttribute("aria-pressed", String(scene));
   flightTab.setAttribute("aria-pressed", String(flying));
-  canvas.hidden = labels.hidden = library.hidden = view !== "gallery";
+  canvas.hidden = labels.hidden = view !== "gallery";
+  library.hidden = isolatedWorkspace || view !== "gallery";
   runtimeHost.hidden = !scene;
   flightHost.hidden = !flying;
   byId("stage").classList.toggle("scene-active", view !== "gallery");
@@ -704,8 +723,10 @@ declare global { interface Window { readonly assetLab: typeof api; } }
 async function init() {
   const context = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "high-performance" });
   if (!context) throw Error("资产展台需要支持 WebGL2 的浏览器或显卡");
-  await prepareCatalog();
-  gallery = new Gallery(canvas, context, labels, catalog, douluoShared, finishCatalog, onTap);
+  await (isolatedWorkspace ? prepareAvatar() : prepareCatalog());
+  const finish = isolatedWorkspace ? () => (_seconds: number) => {} : finishCatalog;
+  gallery = new Gallery(canvas, context, labels, catalog, douluoShared, finish, onTap,
+    isolatedWorkspace ? "#b8b8b5" : undefined);
   if (isWardrobeExhibit(selected)) {
     const look: Values = {};
     for (const field of assets.get(selected)!.controls ?? []) {
@@ -716,6 +737,7 @@ async function init() {
     if (Object.keys(look).length) gallery.configure(selected, look, 0, false);
   }
   gallery.select(selected);
+  if (isolatedWorkspace) studioSurface.textContent = "高斯";
   if (initial && assets.has(initial)) gallery.focus(initial,
     isWardrobeExhibit(initial) && parameters.get("view") === "portrait" ? "portrait" : "full");
   categories.add(new Option("全部类别", ""));
@@ -728,6 +750,19 @@ async function init() {
   });
   byId("overview").onclick = () => view === "gallery" ? gallery.overview() : view === "flight" ? flight().home() : scene().home();
   focusButton.onclick = () => gallery.focus(selected);
+  studioViews.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-view]");
+    if (button) gallery.viewFrom(selected, button.dataset.view as "front" | "side" | "back");
+  });
+  studioSurface.onclick = () => {
+    const current = String(gallery.info(selected).values.surface ?? "gaussian");
+    const next = current === "gaussian" ? "hybrid" : current === "hybrid" ? "mesh" : "gaussian";
+    configure(selected, { surface: next });
+  };
+  studioAdjustments.onclick = () => {
+    const open = document.body.classList.toggle("adjustments-open");
+    studioAdjustments.setAttribute("aria-expanded", String(open));
+  };
   galleryTab.onclick = () => { void setView("gallery"); };
   sceneTab.onclick = () => { void setView("scene").catch(() => {}); };
   flightTab.onclick = () => { void setView("flight").catch(() => {}); };

@@ -34,6 +34,7 @@ import { waterDropMesh } from "../../web/src/waterfall";
 import { WorldClock } from "../../web/src/world-clock";
 import { atlasSprite, fireSprite, hero, heroSprite, mistDeer, prepareCharacters } from "./characters";
 import { modularAvatar, prepareAvatar, valleyAvatar, valleyGait } from "./avatar";
+import { turnaroundAvatar } from "./turnaround-avatar";
 import { eastGateAmbient } from "./east-gate-ambient";
 import { fantasyCreatureExhibits, soulBeastExhibits } from "./fantasy-creatures";
 import { wildlifeExhibits } from "./wildlife";
@@ -309,6 +310,7 @@ const physics: Exhibit<DouluoShared> = {
 export const catalog: readonly Exhibit<DouluoShared>[] = [
   materialBall("material-celadon", "青瓷釉材质球", "glaze"),
   modularAvatar,
+  turnaroundAvatar,
   hero("female", "潮蓝 · 女角色"),
   hero("male", "松岚 · 男角色"),
   hero("female", "主角骨骼", true),

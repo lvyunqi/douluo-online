@@ -140,8 +140,8 @@ vec3 trLand(vec3 c, float wd, float wn) {
 
 // Both the actual blades and their distant terrain colour use these reflectances.
 export const MEADOW = {
-  sun: lin(0x8cc351), sunDark: lin(0x70a75b), sunLight: lin(0xb6ce69),
-  sunDeep: lin(0x55a475), sunTeal: lin(0x68ad7d), hill: lin(0xbac85b)
+  sun: lin(0x92b96d), sunDark: lin(0x79a16c), sunLight: lin(0xbccd82),
+  sunDeep: lin(0x69a282), sunTeal: lin(0x75ac8c), hill: lin(0xbdc77b)
 };
 
 const C = {

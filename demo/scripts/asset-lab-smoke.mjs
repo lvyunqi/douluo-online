@@ -44,11 +44,11 @@ try {
   })), false);
   assert.ok(initial.state.gallery.triangles > 100);
   assert.equal(new Set(initial.catalog.map(({ id }) => id)).size, initial.catalog.length);
-  for (const id of ["avatar-modular", "hero-female", "hero-male", "hero-rig", "sprite-flame", "sprite-atlas", "tree-oak", "terrain-waterfall", "fx-gaussian", "physics-jump"])
+  for (const id of ["avatar-modular", "avatar-turnaround-gaussian", "hero-female", "hero-male", "hero-rig", "sprite-flame", "sprite-atlas", "tree-oak", "terrain-waterfall", "fx-gaussian", "physics-jump"])
     assert.ok(initial.catalog.some((item) => item.id === id), id);
   await shot(page, "asset-lab-gallery");
   await page.getByRole("searchbox").fill("骨骼");
-  assert.equal(await page.locator("#assets button").count(), 4);
+  assert.equal(await page.locator("#assets button").count(), 5);
   await page.locator("#category").selectOption("精灵");
   assert.equal(await page.getByText("没有匹配的资产").count(), 1);
   await page.getByRole("searchbox").fill("");
@@ -937,6 +937,43 @@ try {
   assert.equal(await elaina.evaluate(() => performance.getEntriesByType("resource").some(({ name }) => name.endsWith(".glb"))), false);
   await elaina.close();
 
+  const isolatedUrl = new URL(url);
+  isolatedUrl.searchParams.set("workspace", "turnaround");
+  const turnaround = await ready({ viewport: { width: 1440, height: 960 } }, isolatedUrl);
+  assert.deepEqual(await turnaround.evaluate(() => assetLab.catalog().map(({ id }) => id)), ["avatar-turnaround-gaussian"]);
+  assert.equal(await turnaround.locator("#assets button").count(), 1);
+  assert.equal(await turnaround.locator(".masthead").isVisible(), false);
+  assert.equal(await turnaround.locator(".gesture").isVisible(), false);
+  assert.equal(await turnaround.locator("#properties").isVisible(), false);
+  assert.equal(await turnaround.locator("#studio-surface").textContent(), "高斯");
+  await turnaround.waitForFunction(() => assetLab.inspect().metrics.status === "就绪", undefined, { timeout: 25_000 });
+  await turnaround.locator("#studio-surface").click();
+  assert.equal(await turnaround.locator("#studio-surface").textContent(), "混合");
+  await turnaround.locator("#studio-surface").click();
+  assert.equal(await turnaround.locator("#studio-surface").textContent(), "网格");
+  await turnaround.locator("#studio-surface").click();
+  assert.equal(await turnaround.locator("#studio-surface").textContent(), "高斯");
+  await turnaround.locator("#studio-adjustments").click();
+  assert.equal(await turnaround.locator("#properties").isVisible(), true);
+  await turnaround.locator('#controls select[data-key="surface"]').selectOption("gaussian");
+  const turnaroundSplats = await turnaround.evaluate(() => assetLab.inspect().metrics.splats);
+  assert.ok(turnaroundSplats > 50_000);
+  await turnaround.locator("#studio-adjustments").click();
+  assert.equal(await turnaround.locator("#properties").isVisible(), false);
+  const views = [];
+  for (const view of ["front", "side", "back"]) {
+    await turnaround.locator(`[data-view="${view}"]`).click();
+    views.push(await turnaround.evaluate(() => assetLab.capture()));
+    await shot(turnaround, `asset-lab-turnaround-${view}`);
+  }
+  assert.equal(new Set(views).size, 3);
+  await turnaround.locator("#studio-adjustments").click();
+  assert.equal(await turnaround.locator("#properties").isVisible(), true);
+  await turnaround.locator('#controls select[data-key="surface"]').selectOption("mesh");
+  assert.ok(await turnaround.evaluate(() => assetLab.inspect().metrics.triangles > 10_000));
+  await turnaround.locator("#studio-adjustments").click();
+  await turnaround.close();
+
   const phoneUrl = new URL(url);
   phoneUrl.searchParams.set("asset", "material-celadon");
   const phone = await ready({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, phoneUrl);
@@ -979,7 +1016,7 @@ try {
   assert.equal(mobileAmbient.windows, 2);
   assert.equal(mobileAmbient.smoke, 3);
   assert.deepEqual(errors, []);
-  console.log(`Asset lab: ${initial.catalog.length} exhibits, WebGL2, rigs/wardrobe/sprites, material transactions, East Gate ambience, wildlife, fantasy creatures, HD scene, capture and mobile touch passed.`);
+  console.log(`Asset lab: ${initial.catalog.length} exhibits, isolated turnaround views, WebGL2, rigs/wardrobe/sprites, material transactions, East Gate ambience, wildlife, fantasy creatures, HD scene, capture and mobile touch passed.`);
 } finally {
   await browser.close();
 }
