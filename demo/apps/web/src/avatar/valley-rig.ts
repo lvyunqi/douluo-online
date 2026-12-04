@@ -16,6 +16,12 @@ const one = new Vector3(1, 1, 1);
 const skinMatrix = new Matrix4();
 const cyclesByClip = new WeakMap<AnimationClip, number>();
 
+export interface ValleyBindProfile {
+  points: ReadonlyMap<string, Vector3>;
+  soleY: number;
+  soleCenter: number;
+}
+
 function rootTravel(clip: AnimationClip) {
   const cached = cyclesByClip.get(clip);
   if (cached !== undefined) return cached;
@@ -100,8 +106,10 @@ export class ValleyAvatarRig {
   private procedural = false;
   private readonly leftSole: number;
   private readonly rightSole: number;
+  private readonly soleY: number;
 
-  constructor(scene: Object3D, clips: readonly AnimationClip[], readonly matrices = new Float32Array(avatarBoneCount * 16)) {
+  constructor(scene: Object3D, clips: readonly AnimationClip[], readonly matrices = new Float32Array(avatarBoneCount * 16),
+    private readonly bindProfile?: ValleyBindProfile) {
     this.source = scene.clone(true);
     this.mixer = new AnimationMixer(this.source);
     for (const clip of clips) this.actions.set(clip.name, clip);
@@ -127,9 +135,11 @@ export class ValleyAvatarRig {
     const { pelvis, chest, head, neck, arms, legs, hair, hem, extra } = avatarJoints;
     this.leftSole = legs[0][2];
     this.rightSole = legs[1][2];
-    this.scale = restPoint(legs[0][0]).distanceTo(restPoint(this.leftSole)) / sourceLeg;
+    this.soleY = bindProfile?.soleY ?? femaleSoleY * unit;
+    const pointFor = (id: number, name: string) => bindProfile?.points.get(name) ?? restPoint(id);
+    this.scale = pointFor(legs[0][0], "thigh_r").distanceTo(pointFor(this.leftSole, "foot_r")) / sourceLeg;
     for (const joint of this.joints.values()) joint.authored.multiplyScalar(this.scale);
-    const bind = (id: number, name: string, point = restPoint(id)) => {
+    const bind = (id: number, name: string, point = pointFor(id, name)) => {
       const joint = this.joint(name);
       joint.authored.copy(point);
       this.palette[id] = joint;
@@ -148,13 +158,13 @@ export class ValleyAvatarRig {
       const upper = this.joint(`upperarm_${side}`);
       const lower = this.joint(`lowerarm_${side}`);
       const sourceArm = lower.authored.clone().sub(upper.authored).normalize();
-      const down = restPoint(elbow).sub(restPoint(shoulder)).normalize();
+      const down = pointFor(elbow, lower.source.name).clone().sub(pointFor(shoulder, upper.source.name)).normalize();
       const lowerArm = new Quaternion().setFromUnitVectors(sourceArm, down);
       bind(26 + i, `clavicle_${side}`);
       bind(shoulder, upper.source.name).orientation.premultiply(lowerArm);
       bind(elbow, lower.source.name).orientation.premultiply(lowerArm);
       const palm = this.joint(`hand_${side}`);
-      const wrist = restPoint(hand);
+      const wrist = pointFor(hand, palm.source.name);
       const original = palm.authored.clone();
       bind(hand, palm.source.name, wrist).orientation.premultiply(lowerArm);
       palm.source.traverse(node => {
@@ -168,13 +178,16 @@ export class ValleyAvatarRig {
       bind(thigh, `thigh_${side}`);
       bind(shin, `calf_${side}`);
       bind(ankle, `foot_${side}`);
-      const toe = bind(extra.toes[i], `ball_${side}`, restPoint(ankle).add(new Vector3(0, -3.8 * unit, 3 * unit)));
+      const toeName = `ball_${side}`;
+      const toe = bind(extra.toes[i], toeName, bindProfile?.points.get(toeName)
+        ?? restPoint(ankle).add(new Vector3(0, -3.8 * unit, 3 * unit)));
       this.joint(`ball_leaf_${side}`).authored.copy(toe.authored).z += 1.8 * unit;
     }
     for (const chain of hair) for (const id of chain) this.palette[id] = this.joint("Head");
     for (const chain of hem) for (const id of chain) this.palette[id] = this.hips;
     for (const id of [...extra.fringe, extra.tail]) this.palette[id] = this.joint("Head");
     for (const id of extra.hems) this.palette[id] = this.hips;
+    if (bindProfile) for (const [name, point] of bindProfile.points) this.joint(name).authored.copy(point);
     for (let i = 0; i < avatarBoneCount; i++) {
       if (!this.palette[i]) throw new Error(`Missing avatar skin matrix: ${i}`);
     }
@@ -201,7 +214,7 @@ export class ValleyAvatarRig {
     const arm = (side: string) => [this.joint(`upperarm_${side}`), this.joint(`lowerarm_${side}`), this.joint(`hand_${side}`)] as const;
     this.footLayer = new ValleyGaitRig(this.root, this.hips,
       ["spine_01", "spine_02", "spine_03", "neck_01", "Head"].map(name => this.joint(name)),
-      sideJoints("clavicle"), [leg("r"), leg("l")], [arm("r"), arm("l")], sideJoints("ball"), femaleSoleY * unit, 1.75 * unit);
+      sideJoints("clavicle"), [leg("r"), leg("l")], [arm("r"), arm("l")], sideJoints("ball"), this.soleY, bindProfile?.soleCenter ?? 1.75 * unit);
     tPose.stop();
   }
 
@@ -285,7 +298,7 @@ export class ValleyAvatarRig {
     const angle = Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading));
     this.heading = reset || !previous ? heading : this.heading + angle * -Math.expm1(-14 * dt);
     if (pose) {
-      this.root.node.position.set(0, -femaleSoleY * unit, 0);
+      this.root.node.position.set(0, -this.soleY, 0);
       this.root.node.quaternion.copy(this.root.orientation);
       this.root.node.updateWorldMatrix(false, false);
       const authoredWeight = this.authoredGait ? (this.outgoingAuthoredGait ? 1 : fade)
@@ -293,7 +306,10 @@ export class ValleyAvatarRig {
       const authoredHeight = this.authoredGait
         ? this.p.copy(this.hips.source.position).sub(this.hips.local).applyQuaternion(this.root.orientation).y * this.scale * pose.scale
         : 0;
-      this.footLayer.apply(pose, dt, reset, authoredWeight, authoredHeight);
+      // On the wider MB-Lab bind stance, keep the procedural arm target in
+      // the blend when the jump clip spreads both arms at takeoff.
+      const poseWeight = this.bindProfile && pose.jump ? authoredWeight * .45 : authoredWeight;
+      this.footLayer.apply(pose, dt, reset, poseWeight, authoredHeight);
       this.root.node.updateMatrixWorld(true);
       this.height = 0;
     } else {
@@ -328,6 +344,11 @@ export class ValleyAvatarRig {
   get yaw() { return this.heading; }
   get floorCorrection() { return this.height; }
   locomotionState() { return this.procedural ? this.footLayer.inspect() : undefined; }
+
+  jointSkinMatrix(name: string, out: Matrix4) {
+    const joint = this.joints.get(name);
+    return joint && out.multiplyMatrices(joint.node.matrixWorld, joint.inverseBind);
+  }
 
   writeBoneSegments(out: Float32Array) {
     let at = 0;

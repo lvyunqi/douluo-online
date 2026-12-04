@@ -3,6 +3,7 @@ import { checked, choice, metadata, range, toggle, type Control, type Sample, ty
 import { catalog as allCatalog, douluoShared, finishCatalog, prepareCatalog, type DouluoShared } from "./douluo-catalog";
 import { Gallery } from "./gallery";
 import { isWardrobeExhibit, prepareAvatar } from "./avatar";
+import { mblabTravelerExhibit } from "./mblab-traveler-exhibit";
 import { elainaReference } from "./reference-motion";
 import { createSoulRingSeed, createSoulRingSeeds, readSoulRingSeeds, soulRingId, soulRingSeedFields } from "./soul-ring-exhibit";
 import { soulSkillId } from "./soul-skills";
@@ -727,10 +728,10 @@ async function init() {
   const finish = isolatedWorkspace ? () => (_seconds: number) => {} : finishCatalog;
   gallery = new Gallery(canvas, context, labels, catalog, douluoShared, finish, onTap,
     isolatedWorkspace ? "#b8b8b5" : undefined);
-  if (isWardrobeExhibit(selected)) {
+  if (isWardrobeExhibit(selected) || selected === mblabTravelerExhibit.id) {
     const look: Values = {};
     for (const field of assets.get(selected)!.controls ?? []) {
-      if (field.type !== "select" || !["outfit", "hair", "face", "motionSet", "elainaClip", "walkClip", "movement"].includes(field.key)) continue;
+      if (field.type !== "select" || !["outfit", "hair", "face", "motionSet", "elainaClip", "walkClip", "movement", "skin", "shoes"].includes(field.key)) continue;
       const id = parameters.get(field.key);
       if (id && Object.hasOwn(field.options, id)) look[field.key] = id;
     }
@@ -739,7 +740,7 @@ async function init() {
   gallery.select(selected);
   if (isolatedWorkspace) studioSurface.textContent = "高斯";
   if (initial && assets.has(initial)) gallery.focus(initial,
-    isWardrobeExhibit(initial) && parameters.get("view") === "portrait" ? "portrait" : "full");
+    (isWardrobeExhibit(initial) || initial === mblabTravelerExhibit.id) && parameters.get("view") === "portrait" ? "portrait" : "full");
   categories.add(new Option("全部类别", ""));
   for (const category of new Set(catalog.map((asset) => asset.category))) categories.add(new Option(category, category));
   query.addEventListener("input", renderList);

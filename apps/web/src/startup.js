@@ -231,13 +231,12 @@ const firstPaint = new Promise((resolve) => {
 });
 const gameModule = import("./main.js");
 
-async function prepareGame(initialTicket, appearance) {
+async function prepareGame(initialTicket) {
   const [{ startGame }] = await Promise.all([gameModule, firstPaint]);
   return startGame({
     lab,
     touchDevice,
     initialTicket,
-    appearance,
     authenticationRequired(resume) {
       resumeAdmission = resume;
       admitting = false;
@@ -288,7 +287,7 @@ function gameFailed(error) {
 if (lab) {
   void prepareGame().catch(gameFailed);
 } else {
-  account.addEventListener("account-enter", async ({ detail }) => {
+  account.addEventListener("account-enter", async () => {
     if (admitting) return;
     admitting = true;
     entryRequested = false;
@@ -297,7 +296,6 @@ if (lab) {
     phase = "正在连接并准备游戏";
     update();
     playMusic();
-    const appearance = detail?.appearance;
     let secret;
     try {
       ({ secret } = await accountRequest("characters/play-ticket", {}));
@@ -316,14 +314,14 @@ if (lab) {
     if (resumeAdmission) {
       const resume = resumeAdmission;
       resumeAdmission = undefined;
-      resume(secret, appearance);
+      resume(secret);
       if (started) {
         stopMusic();
         loading.hidden = true;
         game.inert = false;
       }
     } else {
-      void prepareGame(secret, appearance).catch(gameFailed);
+      void prepareGame(secret).catch(gameFailed);
     }
   });
   Promise.all([gameModule, firstPaint, presentation, files.preload()]).then(() => {

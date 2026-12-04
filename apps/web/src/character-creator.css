@@ -49,6 +49,14 @@
   text-shadow: 0 2px 18px #fbfff4;
 }
 
+#character-create {
+  grid-column: 1 / -1;
+  width: min(100%, 480px);
+  justify-self: center;
+  align-self: center;
+  grid-template-rows: auto;
+}
+
 .creator-stage {
   position: relative;
   display: grid;

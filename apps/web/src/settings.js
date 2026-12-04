@@ -178,7 +178,7 @@ function createKeyboardSettings(root, status, bindings) {
   };
 }
 
-export function createGameSettings(game, resetInput, onVideoChange, onPlayerPanel, onAmbienceChange, keyBindings) {
+export function createGameSettings(game, resetInput, onVideoChange, onPlayerPanel, onAmbienceChange, keyBindings, onAppearance) {
   const menu = game.querySelector("#game-menu");
   const toggle = menu.querySelector("#game-menu-toggle");
   const actions = menu.querySelector("#game-menu-actions");
@@ -265,6 +265,11 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
       onPlayerPanel?.(tab);
     });
   }
+  menu.querySelector("#open-appearance").addEventListener("click", () => {
+    setExpanded(false);
+    toggle.focus({ preventScroll: true });
+    onAppearance();
+  });
   menu.querySelector("#open-settings").addEventListener("click", () => {
     setExpanded(false);
     selectTab(tabs[0]);

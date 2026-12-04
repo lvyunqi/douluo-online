@@ -1,3 +1,4 @@
+import { mblabTravelerExhibit } from "./mblab-traveler-exhibit";
 import { shrekArchitectureExhibit } from "./shrek-architecture-exhibit";
 import { shrekDecorationExhibit } from "./shrek-decoration-exhibit";
 import { roadsideLandmarkExhibit } from "./roadside-landmark-exhibit";
@@ -310,6 +311,7 @@ const physics: Exhibit<DouluoShared> = {
 
 export const catalog: readonly Exhibit<DouluoShared>[] = [
   materialBall("material-celadon", "青瓷釉材质球", "glaze"),
+  mblabTravelerExhibit,
   modularAvatar,
   turnaroundAvatar,
   hero("female", "潮蓝 · 女角色"),

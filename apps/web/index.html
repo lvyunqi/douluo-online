@@ -12,6 +12,7 @@
     <title>斗罗大陆Online</title>
     <link rel="stylesheet" href="./src/style.css" />
     <link rel="stylesheet" href="./src/startup.css" />
+    <link rel="stylesheet" href="./src/character/editor.css" />
     <link rel="stylesheet" href="./src/settings.css" />
     <link rel="stylesheet" href="./src/flight.css" />
     <link rel="stylesheet" href="./src/combat.css" />
@@ -140,6 +141,11 @@
             </button>
           </div>
           <div class="game-menu-wing game-menu-wing-end">
+            <button id="open-appearance" class="game-menu-action" type="button" aria-label="捏脸与外观" aria-haspopup="dialog" aria-controls="character-editor" title="捏脸与外观">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M5 20c.8-3.3 3.3-5 7-5s6.2 1.7 7 5M12 13a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Z" />
+              </svg>
+            </button>
             <button id="open-settings" class="game-menu-action" type="button" aria-label="设置" aria-haspopup="dialog" aria-controls="game-settings">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
                 <path d="m10 3-.6 2.4a7 7 0 0 0-1.5.9l-2.4-.7-2 3.4 1.8 1.7a7 7 0 0 0 0 1.8L3.5 14l2 3.5 2.4-.7a7 7 0 0 0 1.5.9l.6 2.3h4l.6-2.3a7 7 0 0 0 1.5-.9l2.4.7 2-3.5-1.8-1.5a7 7 0 0 0 0-1.8L20.5 9l-2-3.4-2.4.7a7 7 0 0 0-1.5-.9L14 3Z" />
@@ -433,6 +439,7 @@
           <h2 id="character-title">角色档案</h2>
           <div id="character-profile" hidden>
             <p id="character-summary" class="account-note"></p>
+            <button id="account-edit-appearance" class="account-appearance" type="button" aria-haspopup="dialog" aria-controls="character-editor">捏脸与外观</button>
             <a id="character-enter-game" class="account-enter" href="/?account=1"><span class="account-enter-key">任意键进入</span><span class="account-enter-touch">点击进入</span></a>
             <section class="character-growth" aria-label="角色成长" hidden></section>
             <dl id="character-stats" hidden></dl>
@@ -471,7 +478,7 @@
           <div class="creator-footer">
             <label class="creator-name">角色名 <input name="name" autocomplete="off" maxlength="32" placeholder="输入角色名" required /></label>
             <div class="creator-actions">
-              <button id="creator-reset" class="creator-text" type="button">重置外观</button>
+              <button id="creator-appearance" class="creator-text" type="button" aria-haspopup="dialog" aria-controls="character-editor">捏脸与外观</button>
               <button id="creator-submit" class="creator-confirm" type="submit" disabled>创建并觉醒 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
             </div>
             <p id="creator-status" role="status" hidden></p>
@@ -503,6 +510,43 @@
         </div>
         <button id="awakening-logout" class="awakening-logout" type="button">切换账号</button>
       </section>
+    <dialog id="character-editor" aria-labelledby="appearance-title">
+      <div class="character-shell">
+        <header class="character-header">
+          <h1 id="appearance-title" tabindex="-1">捏脸与外观</h1>
+          <button class="character-close" type="button" data-character-close aria-label="关闭捏脸">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </header>
+        <div class="character-layout">
+          <section class="character-stage" aria-label="角色预览">
+            <canvas id="character-preview" aria-label="角色预览，使用左右方向键旋转" tabindex="0"></canvas>
+            <div class="character-camera" role="group" aria-label="取景">
+              <button type="button" data-character-view="portrait" aria-pressed="true">面部</button>
+              <button type="button" data-character-view="full" aria-pressed="false">全身</button>
+            </div>
+            <p class="character-drag">拖动旋转</p>
+            <div class="character-preview-state" role="status" hidden></div>
+          </section>
+          <div class="character-form">
+            <fieldset class="character-tabs">
+              <legend class="character-sr-only">编辑分类</legend>
+              <label><input type="radio" name="character-tab" value="style" checked /><span>外观</span></label>
+              <label><input type="radio" name="character-tab" value="face" /><span>捏脸</span></label>
+              <label><input type="radio" name="character-tab" value="body" /><span>身形</span></label>
+            </fieldset>
+            <div class="character-fields"></div>
+          </div>
+        </div>
+        <footer class="character-footer">
+          <div class="character-footer-start">
+            <button class="character-reset" type="button">重置本页</button>
+            <span class="character-save-state" role="status"></span>
+          </div>
+          <button class="character-submit" type="button" disabled>保存外观</button>
+        </footer>
+      </div>
+    </dialog>
     <script type="module" src="./src/game-entry.js"></script>
   </body>
 </html>

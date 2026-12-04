@@ -1,0 +1,2641 @@
+{
+  "deltaScale": 10000,
+  "bodies": {
+    "female": {
+      "vertexCount": 13995,
+      "groups": {
+        "Armpit_PosZ": {
+          "max": [
+            0,
+            270
+          ],
+          "min": [
+            270,
+            150
+          ]
+        },
+        "Arms_ForearmLength": {
+          "max": [
+            420,
+            2698
+          ],
+          "min": [
+            3118,
+            2694
+          ]
+        },
+        "Arms_ForearmMass-ForearmTone": {
+          "max-max": [
+            5812,
+            388
+          ],
+          "max-min": [
+            6200,
+            1070
+          ],
+          "min-max": [
+            7270,
+            408
+          ],
+          "min-min": [
+            7678,
+            492
+          ]
+        },
+        "Arms_ForearmSize": {
+          "max": [
+            8170,
+            942
+          ],
+          "min": [
+            9112,
+            768
+          ]
+        },
+        "Arms_UpperarmLength": {
+          "max": [
+            9880,
+            3076
+          ],
+          "min": [
+            12956,
+            3070
+          ]
+        },
+        "Arms_UpperarmMass-UpperarmTone": {
+          "max-max": [
+            16026,
+            398
+          ],
+          "max-min": [
+            16424,
+            748
+          ],
+          "min-max": [
+            17172,
+            190
+          ],
+          "min-min": [
+            17362,
+            324
+          ]
+        },
+        "Arms_UpperarmSize": {
+          "max": [
+            17686,
+            600
+          ]
+        },
+        "Body_Size": {
+          "max": [
+            18286,
+            13995
+          ],
+          "min": [
+            32281,
+            13995
+          ]
+        },
+        "Cheeks_Mass-Tone": {
+          "max-max": [
+            46276,
+            66
+          ],
+          "max-min": [
+            46342,
+            426
+          ],
+          "min-max": [
+            46768,
+            26
+          ],
+          "min-min": [
+            46794,
+            84
+          ]
+        },
+        "Cheeks_SideCrease": {
+          "max": [
+            46878,
+            22
+          ],
+          "min": [
+            46900,
+            58
+          ]
+        },
+        "Cheeks_Zygom": {
+          "max": [
+            46958,
+            76
+          ],
+          "min": [
+            47034,
+            98
+          ]
+        },
+        "Chin_Prominence": {
+          "max": [
+            47132,
+            33
+          ],
+          "min": [
+            47165,
+            65
+          ]
+        },
+        "Chin_SizeX": {
+          "max": [
+            47230,
+            104
+          ],
+          "min": [
+            47334,
+            83
+          ]
+        },
+        "Chin_SizeZ": {
+          "max": [
+            47417,
+            82
+          ],
+          "min": [
+            47499,
+            69
+          ]
+        },
+        "Chin_Tone": {
+          "max": [
+            47568,
+            26
+          ],
+          "min": [
+            47594,
+            168
+          ]
+        },
+        "Collarbone_Prominence": {
+          "max": [
+            47762,
+            56
+          ],
+          "min": [
+            47818,
+            111
+          ]
+        },
+        "Eyebrows_Angle": {
+          "max": [
+            47929,
+            123
+          ],
+          "min": [
+            48052,
+            153
+          ]
+        },
+        "Eyebrows_PosZ": {
+          "max": [
+            48205,
+            185
+          ],
+          "min": [
+            48390,
+            196
+          ]
+        },
+        "Eyebrows_Size01": {
+          "max": [
+            48586,
+            12
+          ],
+          "min": [
+            48598,
+            12
+          ]
+        },
+        "Eyebrows_Size02": {
+          "max": [
+            48610,
+            12
+          ],
+          "min": [
+            48622,
+            10
+          ]
+        },
+        "Eyebrows_SizeY": {
+          "max": [
+            48632,
+            144
+          ],
+          "min": [
+            48776,
+            73
+          ]
+        },
+        "Eyebrows_Tone": {
+          "min": [
+            48849,
+            92
+          ]
+        },
+        "Eyelashes_Length": {
+          "max": [
+            48941,
+            26
+          ],
+          "min": [
+            48967,
+            24
+          ]
+        },
+        "Eyelids_Angle": {
+          "max": [
+            48991,
+            543
+          ],
+          "min": [
+            49534,
+            406
+          ]
+        },
+        "Eyelids_Crease": {
+          "max": [
+            49940,
+            28
+          ],
+          "min": [
+            49968,
+            24
+          ]
+        },
+        "Eyelids_InnerPosZ": {
+          "max": [
+            49992,
+            234
+          ],
+          "min": [
+            50226,
+            140
+          ]
+        },
+        "Eyelids_LowerCurve": {
+          "max": [
+            50366,
+            236
+          ],
+          "min": [
+            50602,
+            166
+          ]
+        },
+        "Eyelids_MiddlePosZ": {
+          "max": [
+            50768,
+            192
+          ],
+          "min": [
+            50960,
+            196
+          ]
+        },
+        "Eyelids_OuterPosZ": {
+          "max": [
+            51156,
+            104
+          ],
+          "min": [
+            51260,
+            72
+          ]
+        },
+        "Eyelids_SizeZ": {
+          "max": [
+            51332,
+            82
+          ],
+          "min": [
+            51414,
+            52
+          ]
+        },
+        "Eyes_BagSize": {
+          "max": [
+            51466,
+            26
+          ],
+          "min": [
+            51492,
+            34
+          ]
+        },
+        "Eyes_InnerPosX": {
+          "max": [
+            51526,
+            136
+          ],
+          "min": [
+            51662,
+            156
+          ]
+        },
+        "Eyes_InnerPosZ": {
+          "max": [
+            51818,
+            162
+          ],
+          "min": [
+            51980,
+            212
+          ]
+        },
+        "Eyes_OuterPosX": {
+          "max": [
+            52192,
+            316
+          ],
+          "min": [
+            52508,
+            408
+          ]
+        },
+        "Eyes_OuterPosZ": {
+          "max": [
+            52916,
+            334
+          ],
+          "min": [
+            53250,
+            238
+          ]
+        },
+        "Eyes_PosX": {
+          "max": [
+            53488,
+            1376
+          ],
+          "min": [
+            54864,
+            1314
+          ]
+        },
+        "Eyes_PosZ": {
+          "max": [
+            56178,
+            1428
+          ],
+          "min": [
+            57606,
+            1334
+          ]
+        },
+        "Eyes_PupilSize2": {
+          "max": [
+            58940,
+            82
+          ],
+          "min": [
+            59022,
+            82
+          ]
+        },
+        "Eyes_PupilSize": {
+          "max": [
+            59104,
+            96
+          ],
+          "min": [
+            59200,
+            231
+          ]
+        },
+        "Eyes_SizeZ": {
+          "max": [
+            59431,
+            422
+          ],
+          "min": [
+            59853,
+            514
+          ]
+        },
+        "Feet_Size": {
+          "max": [
+            60367,
+            2784
+          ],
+          "min": [
+            63151,
+            2664
+          ]
+        },
+        "Feet_mass": {
+          "max": [
+            65815,
+            978
+          ],
+          "min": [
+            66793,
+            534
+          ]
+        },
+        "Forehead_Angle": {
+          "max": [
+            67327,
+            178
+          ],
+          "min": [
+            67505,
+            58
+          ]
+        },
+        "Forehead_PosZ": {
+          "max": [
+            67563,
+            181
+          ],
+          "min": [
+            67744,
+            279
+          ]
+        },
+        "Forehead_SizeX": {
+          "max": [
+            68023,
+            1170
+          ],
+          "min": [
+            69193,
+            422
+          ]
+        },
+        "Forehead_SizeY": {
+          "max": [
+            69615,
+            1225
+          ],
+          "min": [
+            70840,
+            1173
+          ]
+        },
+        "Forehead_SizeZ": {
+          "max": [
+            72013,
+            421
+          ],
+          "min": [
+            72434,
+            386
+          ]
+        },
+        "Forehead_Temple": {
+          "max": [
+            72820,
+            462
+          ],
+          "min": [
+            73282,
+            186
+          ]
+        },
+        "Forehead_sharpness": {
+          "max": [
+            73468,
+            164
+          ]
+        },
+        "Hands_FingersDiam": {
+          "max": [
+            73632,
+            1942
+          ],
+          "min": [
+            75574,
+            2350
+          ]
+        },
+        "Hands_FingersInterDist": {
+          "max": [
+            77924,
+            1848
+          ],
+          "min": [
+            79772,
+            1772
+          ]
+        },
+        "Hands_FingersLength": {
+          "max": [
+            81544,
+            1740
+          ],
+          "min": [
+            83284,
+            1746
+          ]
+        },
+        "Hands_FingersTipSize": {
+          "max": [
+            85030,
+            1054
+          ],
+          "min": [
+            86084,
+            842
+          ]
+        },
+        "Hands_Mass": {
+          "max": [
+            86926,
+            2000
+          ],
+          "min": [
+            88926,
+            1954
+          ]
+        },
+        "Hands_NailsLength": {
+          "max": [
+            90880,
+            158
+          ],
+          "min": [
+            91038,
+            100
+          ]
+        },
+        "Hands_PalmLength": {
+          "max": [
+            91138,
+            1914
+          ],
+          "min": [
+            93052,
+            1914
+          ]
+        },
+        "Hands_Size": {
+          "max": [
+            94966,
+            2696
+          ],
+          "min": [
+            97662,
+            2694
+          ]
+        },
+        "Head_Edges": {
+          "max": [
+            100356,
+            426
+          ],
+          "min": [
+            100782,
+            1443
+          ]
+        },
+        "Head_Flat": {
+          "max": [
+            102225,
+            4082
+          ],
+          "min": [
+            106307,
+            4232
+          ]
+        },
+        "Head_Round": {
+          "max": [
+            110539,
+            1324
+          ],
+          "min": [
+            111863,
+            1244
+          ]
+        },
+        "Head_SizeX": {
+          "max": [
+            113107,
+            4782
+          ],
+          "min": [
+            117889,
+            4742
+          ]
+        },
+        "Head_SizeZ": {
+          "max": [
+            122631,
+            4948
+          ],
+          "min": [
+            127579,
+            4938
+          ]
+        },
+        "Head_Size": {
+          "max": [
+            132517,
+            5048
+          ],
+          "min": [
+            137565,
+            5128
+          ]
+        },
+        "Jaw_Prominence": {
+          "max": [
+            142693,
+            438
+          ],
+          "min": [
+            143131,
+            54
+          ]
+        },
+        "Legs_LowerlegLength": {
+          "max": [
+            143185,
+            11219
+          ],
+          "min": [
+            154404,
+            11349
+          ]
+        },
+        "Legs_LowerlegSize": {
+          "max": [
+            165753,
+            654
+          ],
+          "min": [
+            166407,
+            834
+          ]
+        },
+        "Legs_LowerlegsMass-LowerlegsTone": {
+          "max-max": [
+            167241,
+            580
+          ],
+          "max-min": [
+            167821,
+            1472
+          ],
+          "min-max": [
+            169293,
+            374
+          ],
+          "min-min": [
+            169667,
+            400
+          ]
+        },
+        "Legs_UpperlegLength": {
+          "max": [
+            170067,
+            11063
+          ],
+          "min": [
+            181130,
+            10539
+          ]
+        },
+        "Legs_UpperlegSize": {
+          "max": [
+            191669,
+            1420
+          ],
+          "min": [
+            193089,
+            1093
+          ]
+        },
+        "Legs_UpperlegsMass-UpperlegsTone": {
+          "max-max": [
+            194182,
+            981
+          ],
+          "max-min": [
+            195163,
+            1471
+          ],
+          "min-max": [
+            196634,
+            918
+          ],
+          "min-min": [
+            197552,
+            1112
+          ]
+        },
+        "Mouth_CornersPosZ": {
+          "max": [
+            198664,
+            164
+          ],
+          "min": [
+            198828,
+            170
+          ]
+        },
+        "Mouth_LowerlipExt": {
+          "max": [
+            198998,
+            82
+          ],
+          "min": [
+            199080,
+            44
+          ]
+        },
+        "Mouth_LowerlipSizeZ": {
+          "max": [
+            199124,
+            58
+          ],
+          "min": [
+            199182,
+            39
+          ]
+        },
+        "Mouth_LowerlipVolume": {
+          "max": [
+            199221,
+            66
+          ],
+          "min": [
+            199287,
+            43
+          ]
+        },
+        "Mouth_PhiltrumProminence": {
+          "max": [
+            199330,
+            15
+          ],
+          "min": [
+            199345,
+            9
+          ]
+        },
+        "Mouth_PhiltrumSizeX": {
+          "max": [
+            199354,
+            32
+          ],
+          "min": [
+            199386,
+            28
+          ]
+        },
+        "Mouth_PhiltrumSizeY": {
+          "max": [
+            199414,
+            12
+          ]
+        },
+        "Mouth_PosY": {
+          "max": [
+            199426,
+            292
+          ],
+          "min": [
+            199718,
+            338
+          ]
+        },
+        "Mouth_PosZ": {
+          "max": [
+            200056,
+            302
+          ],
+          "min": [
+            200358,
+            322
+          ]
+        },
+        "Mouth_Protusion": {
+          "max": [
+            200680,
+            18
+          ],
+          "min": [
+            200698,
+            16
+          ]
+        },
+        "Mouth_SizeX": {
+          "max": [
+            200714,
+            354
+          ],
+          "min": [
+            201068,
+            184
+          ]
+        },
+        "Mouth_UpperlipExt": {
+          "max": [
+            201252,
+            52
+          ],
+          "min": [
+            201304,
+            50
+          ]
+        },
+        "Mouth_UpperlipSizeZ": {
+          "max": [
+            201354,
+            48
+          ],
+          "min": [
+            201402,
+            48
+          ]
+        },
+        "Mouth_UpperlipVolume": {
+          "max": [
+            201450,
+            58
+          ],
+          "min": [
+            201508,
+            51
+          ]
+        },
+        "Neck_Angle": {
+          "max": [
+            201559,
+            5273
+          ],
+          "min": [
+            206832,
+            5204
+          ]
+        },
+        "Neck_Length": {
+          "max": [
+            212036,
+            5206
+          ],
+          "min": [
+            217242,
+            5202
+          ]
+        },
+        "Neck_Mass-Tone": {
+          "max-max": [
+            222444,
+            306
+          ],
+          "max-min": [
+            222750,
+            1557
+          ],
+          "min-max": [
+            224307,
+            194
+          ],
+          "min-min": [
+            224501,
+            351
+          ]
+        },
+        "Neck_Size": {
+          "max": [
+            224852,
+            620
+          ],
+          "min": [
+            225472,
+            437
+          ]
+        },
+        "Nose_BasePosZ": {
+          "max": [
+            225909,
+            89
+          ],
+          "min": [
+            225998,
+            94
+          ]
+        },
+        "Nose_BaseSizeX": {
+          "max": [
+            226092,
+            84
+          ],
+          "min": [
+            226176,
+            60
+          ]
+        },
+        "Nose_BaseSizeZ": {
+          "max": [
+            226236,
+            51
+          ],
+          "min": [
+            226287,
+            66
+          ]
+        },
+        "Nose_CenterSizeX": {
+          "max": [
+            226353,
+            24
+          ],
+          "min": [
+            226377,
+            19
+          ]
+        },
+        "Nose_Curve": {
+          "max": [
+            226396,
+            46
+          ],
+          "min": [
+            226442,
+            38
+          ]
+        },
+        "Nose_PosY": {
+          "max": [
+            226480,
+            127
+          ],
+          "min": [
+            226607,
+            116
+          ]
+        },
+        "Nose_RootPosZ": {
+          "max": [
+            226723,
+            23
+          ],
+          "min": [
+            226746,
+            28
+          ]
+        },
+        "Nose_SizeY": {
+          "max": [
+            226774,
+            90
+          ],
+          "min": [
+            226864,
+            88
+          ]
+        },
+        "Nose_TipAngle": {
+          "max": [
+            226952,
+            75
+          ],
+          "min": [
+            227027,
+            54
+          ]
+        },
+        "Nose_TipPosZ": {
+          "max": [
+            227081,
+            57
+          ],
+          "min": [
+            227138,
+            132
+          ]
+        },
+        "Nose_TipRound": {
+          "max": [
+            227270,
+            52
+          ],
+          "min": [
+            227322,
+            48
+          ]
+        },
+        "Pelvis_Angle": {
+          "max": [
+            227370,
+            1012
+          ],
+          "min": [
+            228382,
+            828
+          ]
+        },
+        "Pelvis_CrotchDist": {
+          "max": [
+            229210,
+            133
+          ],
+          "min": [
+            229343,
+            53
+          ]
+        },
+        "Pelvis_CrotchVolume": {
+          "max": [
+            229396,
+            23
+          ],
+          "min": [
+            229419,
+            26
+          ]
+        },
+        "Pelvis_GluteusMass-GluteusTone": {
+          "max-max": [
+            229445,
+            134
+          ],
+          "max-min": [
+            229579,
+            928
+          ],
+          "min-max": [
+            230507,
+            252
+          ],
+          "min-min": [
+            230759,
+            384
+          ]
+        },
+        "Pelvis_Length": {
+          "max": [
+            231143,
+            9852
+          ],
+          "min": [
+            240995,
+            9874
+          ]
+        },
+        "Pelvis_Shapely": {
+          "max": [
+            250869,
+            783
+          ],
+          "min": [
+            251652,
+            581
+          ]
+        },
+        "Pelvis_SizeX": {
+          "max": [
+            252233,
+            4484
+          ],
+          "min": [
+            256717,
+            4376
+          ]
+        },
+        "Pelvis_SizeY": {
+          "max": [
+            261093,
+            407
+          ],
+          "min": [
+            261500,
+            294
+          ]
+        },
+        "Pelvis_Size": {
+          "max": [
+            261794,
+            13995
+          ],
+          "min": [
+            275789,
+            4500
+          ]
+        },
+        "Pelvis_StomachVolume": {
+          "max": [
+            280289,
+            391
+          ],
+          "min": [
+            280680,
+            159
+          ]
+        },
+        "Shoulders_Mass-Tone": {
+          "max-max": [
+            280839,
+            230
+          ],
+          "max-min": [
+            281069,
+            981
+          ],
+          "min-max": [
+            282050,
+            204
+          ],
+          "min-min": [
+            282254,
+            346
+          ]
+        },
+        "Shoulders_PosX": {
+          "max": [
+            282600,
+            340
+          ],
+          "min": [
+            282940,
+            354
+          ]
+        },
+        "Shoulders_PosZ": {
+          "max": [
+            283294,
+            3546
+          ],
+          "min": [
+            286840,
+            3474
+          ]
+        },
+        "Shoulders_SizeX": {
+          "max": [
+            290314,
+            3630
+          ],
+          "min": [
+            293944,
+            3610
+          ]
+        },
+        "Shoulders_Size": {
+          "max": [
+            297554,
+            442
+          ],
+          "min": [
+            297996,
+            456
+          ]
+        },
+        "Torso_BreastMass-AureolaSize": {
+          "max-max": [
+            298452,
+            96
+          ],
+          "max-min": [
+            298548,
+            64
+          ],
+          "min-max": [
+            298612,
+            72
+          ],
+          "min-min": [
+            298684,
+            64
+          ]
+        },
+        "Torso_BreastMass-BreastTone-Mass-Tone": {
+          "max-max-max-max": [
+            298748,
+            448
+          ],
+          "max-max-max-min": [
+            299196,
+            472
+          ],
+          "max-max-min-max": [
+            299668,
+            448
+          ],
+          "max-max-min-min": [
+            300116,
+            448
+          ],
+          "max-min-max-max": [
+            300564,
+            494
+          ],
+          "max-min-max-min": [
+            301058,
+            472
+          ],
+          "max-min-min-max": [
+            301530,
+            494
+          ],
+          "max-min-min-min": [
+            302024,
+            494
+          ],
+          "min-max-max-max": [
+            302518,
+            422
+          ],
+          "min-max-max-min": [
+            302940,
+            390
+          ],
+          "min-max-min-max": [
+            303330,
+            422
+          ],
+          "min-max-min-min": [
+            303752,
+            422
+          ],
+          "min-min-max-max": [
+            304174,
+            422
+          ],
+          "min-min-max-min": [
+            304596,
+            390
+          ],
+          "min-min-min-max": [
+            304986,
+            422
+          ],
+          "min-min-min-min": [
+            305408,
+            422
+          ]
+        },
+        "Torso_BreastNipple": {
+          "max": [
+            305830,
+            44
+          ],
+          "min": [
+            305874,
+            96
+          ]
+        },
+        "Torso_BreastPosX": {
+          "max": [
+            305970,
+            360
+          ],
+          "min": [
+            306330,
+            360
+          ]
+        },
+        "Torso_BreastPosZ": {
+          "max": [
+            306690,
+            473
+          ],
+          "min": [
+            307163,
+            483
+          ]
+        },
+        "Torso_Dorsi": {
+          "max": [
+            307646,
+            464
+          ],
+          "min": [
+            308110,
+            308
+          ]
+        },
+        "Torso_Length": {
+          "max": [
+            308418,
+            9537
+          ],
+          "min": [
+            317955,
+            9610
+          ]
+        },
+        "Torso_Mass-Tone": {
+          "max-max": [
+            327565,
+            782
+          ],
+          "max-min": [
+            328347,
+            2432
+          ],
+          "min-max": [
+            330779,
+            496
+          ],
+          "min-min": [
+            331275,
+            852
+          ]
+        },
+        "Torso_SizeX": {
+          "max": [
+            332127,
+            4324
+          ],
+          "min": [
+            336451,
+            4340
+          ]
+        },
+        "Torso_SizeY": {
+          "max": [
+            340791,
+            1678
+          ],
+          "min": [
+            342469,
+            1674
+          ]
+        },
+        "Torso_Vshape": {
+          "max": [
+            344143,
+            3706
+          ],
+          "min": [
+            347849,
+            3698
+          ]
+        },
+        "Waist_Size": {
+          "max": [
+            351547,
+            460
+          ],
+          "min": [
+            352007,
+            768
+          ]
+        }
+      }
+    },
+    "male": {
+      "vertexCount": 13687,
+      "groups": {
+        "Armpit_PosZ": {
+          "max": [
+            0,
+            150
+          ],
+          "min": [
+            150,
+            98
+          ]
+        },
+        "Arms_ForearmLength": {
+          "max": [
+            248,
+            2698
+          ],
+          "min": [
+            2946,
+            2694
+          ]
+        },
+        "Arms_ForearmMass-ForearmTone": {
+          "max-max": [
+            5640,
+            402
+          ],
+          "max-min": [
+            6042,
+            1080
+          ],
+          "min-max": [
+            7122,
+            390
+          ],
+          "min-min": [
+            7512,
+            492
+          ]
+        },
+        "Arms_ForearmSize": {
+          "max": [
+            8004,
+            942
+          ],
+          "min": [
+            8946,
+            768
+          ]
+        },
+        "Arms_UpperarmLength": {
+          "max": [
+            9714,
+            3076
+          ],
+          "min": [
+            12790,
+            3070
+          ]
+        },
+        "Arms_UpperarmMass-UpperarmTone": {
+          "max-max": [
+            15860,
+            412
+          ],
+          "max-min": [
+            16272,
+            912
+          ],
+          "min-max": [
+            17184,
+            176
+          ],
+          "min-min": [
+            17360,
+            324
+          ]
+        },
+        "Arms_UpperarmSize": {
+          "max": [
+            17684,
+            596
+          ]
+        },
+        "Back_SizeX": {
+          "max": [
+            18280,
+            174
+          ],
+          "min": [
+            18454,
+            174
+          ]
+        },
+        "Body_Size": {
+          "max": [
+            18628,
+            13687
+          ],
+          "min": [
+            32315,
+            13687
+          ]
+        },
+        "Cheeks_Mass-Tone": {
+          "max-max": [
+            46002,
+            4
+          ],
+          "max-min": [
+            46006,
+            404
+          ],
+          "min-max": [
+            46410,
+            26
+          ],
+          "min-min": [
+            46436,
+            84
+          ]
+        },
+        "Cheeks_SideCrease": {
+          "max": [
+            46520,
+            22
+          ],
+          "min": [
+            46542,
+            58
+          ]
+        },
+        "Cheeks_Zygom": {
+          "max": [
+            46600,
+            76
+          ],
+          "min": [
+            46676,
+            98
+          ]
+        },
+        "Chin_Prominence": {
+          "max": [
+            46774,
+            33
+          ],
+          "min": [
+            46807,
+            65
+          ]
+        },
+        "Chin_SizeX": {
+          "max": [
+            46872,
+            105
+          ],
+          "min": [
+            46977,
+            87
+          ]
+        },
+        "Chin_SizeZ": {
+          "max": [
+            47064,
+            82
+          ],
+          "min": [
+            47146,
+            69
+          ]
+        },
+        "Chin_Tone": {
+          "max": [
+            47215,
+            26
+          ],
+          "min": [
+            47241,
+            36
+          ]
+        },
+        "Collarbone_Prominence": {
+          "max": [
+            47277,
+            56
+          ],
+          "min": [
+            47333,
+            108
+          ]
+        },
+        "Eyebrows_Angle": {
+          "max": [
+            47441,
+            123
+          ],
+          "min": [
+            47564,
+            153
+          ]
+        },
+        "Eyebrows_PosZ": {
+          "max": [
+            47717,
+            185
+          ],
+          "min": [
+            47902,
+            190
+          ]
+        },
+        "Eyebrows_Size01": {
+          "max": [
+            48092,
+            12
+          ],
+          "min": [
+            48104,
+            12
+          ]
+        },
+        "Eyebrows_Size02": {
+          "max": [
+            48116,
+            12
+          ],
+          "min": [
+            48128,
+            10
+          ]
+        },
+        "Eyebrows_SizeY": {
+          "max": [
+            48138,
+            144
+          ],
+          "min": [
+            48282,
+            73
+          ]
+        },
+        "Eyebrows_Tone": {
+          "min": [
+            48355,
+            92
+          ]
+        },
+        "Eyelashes_Length": {
+          "max": [
+            48447,
+            26
+          ],
+          "min": [
+            48473,
+            26
+          ]
+        },
+        "Eyelids_Angle": {
+          "max": [
+            48499,
+            539
+          ],
+          "min": [
+            49038,
+            388
+          ]
+        },
+        "Eyelids_Crease": {
+          "max": [
+            49426,
+            28
+          ],
+          "min": [
+            49454,
+            24
+          ]
+        },
+        "Eyelids_InnerPosZ": {
+          "max": [
+            49478,
+            234
+          ],
+          "min": [
+            49712,
+            140
+          ]
+        },
+        "Eyelids_LowerCurve": {
+          "max": [
+            49852,
+            216
+          ],
+          "min": [
+            50068,
+            160
+          ]
+        },
+        "Eyelids_MiddlePosZ": {
+          "max": [
+            50228,
+            198
+          ],
+          "min": [
+            50426,
+            194
+          ]
+        },
+        "Eyelids_OuterPosZ": {
+          "max": [
+            50620,
+            104
+          ],
+          "min": [
+            50724,
+            72
+          ]
+        },
+        "Eyelids_SizeZ": {
+          "max": [
+            50796,
+            82
+          ],
+          "min": [
+            50878,
+            52
+          ]
+        },
+        "Eyes_BagSize": {
+          "max": [
+            50930,
+            26
+          ],
+          "min": [
+            50956,
+            30
+          ]
+        },
+        "Eyes_InnerPosX": {
+          "max": [
+            50986,
+            136
+          ],
+          "min": [
+            51122,
+            156
+          ]
+        },
+        "Eyes_InnerPosZ": {
+          "max": [
+            51278,
+            162
+          ],
+          "min": [
+            51440,
+            212
+          ]
+        },
+        "Eyes_OuterPosX": {
+          "max": [
+            51652,
+            284
+          ],
+          "min": [
+            51936,
+            396
+          ]
+        },
+        "Eyes_OuterPosZ": {
+          "max": [
+            52332,
+            376
+          ],
+          "min": [
+            52708,
+            224
+          ]
+        },
+        "Eyes_PosX": {
+          "max": [
+            52932,
+            1388
+          ],
+          "min": [
+            54320,
+            1346
+          ]
+        },
+        "Eyes_PosZ": {
+          "max": [
+            55666,
+            1412
+          ],
+          "min": [
+            57078,
+            1352
+          ]
+        },
+        "Eyes_PupilSize2": {
+          "max": [
+            58430,
+            82
+          ],
+          "min": [
+            58512,
+            82
+          ]
+        },
+        "Eyes_PupilSize": {
+          "max": [
+            58594,
+            96
+          ],
+          "min": [
+            58690,
+            231
+          ]
+        },
+        "Eyes_SizeZ": {
+          "max": [
+            58921,
+            412
+          ],
+          "min": [
+            59333,
+            546
+          ]
+        },
+        "Feet_Size": {
+          "max": [
+            59879,
+            2784
+          ],
+          "min": [
+            62663,
+            2664
+          ]
+        },
+        "Feet_mass": {
+          "max": [
+            65327,
+            978
+          ],
+          "min": [
+            66305,
+            534
+          ]
+        },
+        "Forehead_Angle": {
+          "max": [
+            66839,
+            178
+          ],
+          "min": [
+            67017,
+            58
+          ]
+        },
+        "Forehead_PosZ": {
+          "max": [
+            67075,
+            181
+          ],
+          "min": [
+            67256,
+            267
+          ]
+        },
+        "Forehead_SizeX": {
+          "max": [
+            67523,
+            1222
+          ],
+          "min": [
+            68745,
+            380
+          ]
+        },
+        "Forehead_SizeY": {
+          "max": [
+            69125,
+            1241
+          ],
+          "min": [
+            70366,
+            1211
+          ]
+        },
+        "Forehead_SizeZ": {
+          "max": [
+            71577,
+            421
+          ],
+          "min": [
+            71998,
+            386
+          ]
+        },
+        "Forehead_Temple": {
+          "max": [
+            72384,
+            482
+          ],
+          "min": [
+            72866,
+            186
+          ]
+        },
+        "Forehead_sharpness": {
+          "max": [
+            73052,
+            164
+          ]
+        },
+        "Hands_FingersDiam": {
+          "max": [
+            73216,
+            1942
+          ],
+          "min": [
+            75158,
+            2350
+          ]
+        },
+        "Hands_FingersInterDist": {
+          "max": [
+            77508,
+            1848
+          ],
+          "min": [
+            79356,
+            1772
+          ]
+        },
+        "Hands_FingersLength": {
+          "max": [
+            81128,
+            1740
+          ],
+          "min": [
+            82868,
+            1746
+          ]
+        },
+        "Hands_FingersTipSize": {
+          "max": [
+            84614,
+            1062
+          ],
+          "min": [
+            85676,
+            850
+          ]
+        },
+        "Hands_Mass": {
+          "max": [
+            86526,
+            2000
+          ],
+          "min": [
+            88526,
+            1954
+          ]
+        },
+        "Hands_PalmLength": {
+          "max": [
+            90480,
+            1914
+          ],
+          "min": [
+            92394,
+            1914
+          ]
+        },
+        "Hands_Size": {
+          "max": [
+            94308,
+            2696
+          ],
+          "min": [
+            97004,
+            2694
+          ]
+        },
+        "Head_Edges": {
+          "max": [
+            99698,
+            472
+          ],
+          "min": [
+            100170,
+            1443
+          ]
+        },
+        "Head_Flat": {
+          "max": [
+            101613,
+            4098
+          ],
+          "min": [
+            105711,
+            4250
+          ]
+        },
+        "Head_Round": {
+          "max": [
+            109961,
+            1336
+          ],
+          "min": [
+            111297,
+            1442
+          ]
+        },
+        "Head_SizeX": {
+          "max": [
+            112739,
+            4918
+          ],
+          "min": [
+            117657,
+            4910
+          ]
+        },
+        "Head_SizeZ": {
+          "max": [
+            122567,
+            5102
+          ],
+          "min": [
+            127669,
+            5074
+          ]
+        },
+        "Head_Size": {
+          "max": [
+            132743,
+            5153
+          ],
+          "min": [
+            137896,
+            5130
+          ]
+        },
+        "Jaw_Prominence": {
+          "max": [
+            143026,
+            438
+          ],
+          "min": [
+            143464,
+            54
+          ]
+        },
+        "Legs_LowerlegLength": {
+          "max": [
+            143518,
+            11015
+          ],
+          "min": [
+            154533,
+            11015
+          ]
+        },
+        "Legs_LowerlegSize": {
+          "max": [
+            165548,
+            654
+          ],
+          "min": [
+            166202,
+            850
+          ]
+        },
+        "Legs_LowerlegsMass-LowerlegsTone": {
+          "max-max": [
+            167052,
+            724
+          ],
+          "max-min": [
+            167776,
+            1956
+          ],
+          "min-max": [
+            169732,
+            374
+          ],
+          "min-min": [
+            170106,
+            400
+          ]
+        },
+        "Legs_UpperlegLength": {
+          "max": [
+            170506,
+            10157
+          ],
+          "min": [
+            180663,
+            10149
+          ]
+        },
+        "Legs_UpperlegSize": {
+          "max": [
+            190812,
+            1412
+          ],
+          "min": [
+            192224,
+            1085
+          ]
+        },
+        "Legs_UpperlegsMass-UpperlegsTone": {
+          "max-max": [
+            193309,
+            976
+          ],
+          "max-min": [
+            194285,
+            1493
+          ],
+          "min-max": [
+            195778,
+            912
+          ],
+          "min-min": [
+            196690,
+            1104
+          ]
+        },
+        "Mouth_CornersPosZ": {
+          "max": [
+            197794,
+            164
+          ],
+          "min": [
+            197958,
+            170
+          ]
+        },
+        "Mouth_LowerlipExt": {
+          "max": [
+            198128,
+            82
+          ],
+          "min": [
+            198210,
+            44
+          ]
+        },
+        "Mouth_LowerlipSizeZ": {
+          "max": [
+            198254,
+            58
+          ],
+          "min": [
+            198312,
+            39
+          ]
+        },
+        "Mouth_LowerlipVolume": {
+          "max": [
+            198351,
+            66
+          ],
+          "min": [
+            198417,
+            43
+          ]
+        },
+        "Mouth_PhiltrumProminence": {
+          "max": [
+            198460,
+            15
+          ],
+          "min": [
+            198475,
+            9
+          ]
+        },
+        "Mouth_PhiltrumSizeX": {
+          "max": [
+            198484,
+            32
+          ],
+          "min": [
+            198516,
+            28
+          ]
+        },
+        "Mouth_PhiltrumSizeY": {
+          "max": [
+            198544,
+            12
+          ]
+        },
+        "Mouth_PosY": {
+          "max": [
+            198556,
+            292
+          ],
+          "min": [
+            198848,
+            338
+          ]
+        },
+        "Mouth_PosZ": {
+          "max": [
+            199186,
+            302
+          ],
+          "min": [
+            199488,
+            322
+          ]
+        },
+        "Mouth_Protusion": {
+          "max": [
+            199810,
+            18
+          ],
+          "min": [
+            199828,
+            16
+          ]
+        },
+        "Mouth_SizeX": {
+          "max": [
+            199844,
+            354
+          ],
+          "min": [
+            200198,
+            182
+          ]
+        },
+        "Mouth_UpperlipExt": {
+          "max": [
+            200380,
+            52
+          ],
+          "min": [
+            200432,
+            50
+          ]
+        },
+        "Mouth_UpperlipSizeZ": {
+          "max": [
+            200482,
+            48
+          ],
+          "min": [
+            200530,
+            48
+          ]
+        },
+        "Mouth_UpperlipVolume": {
+          "max": [
+            200578,
+            58
+          ],
+          "min": [
+            200636,
+            51
+          ]
+        },
+        "Neck_Angle": {
+          "max": [
+            200687,
+            5169
+          ],
+          "min": [
+            205856,
+            5204
+          ]
+        },
+        "Neck_Length": {
+          "max": [
+            211060,
+            5206
+          ],
+          "min": [
+            216266,
+            5202
+          ]
+        },
+        "Neck_Mass-Tone": {
+          "max-max": [
+            221468,
+            432
+          ],
+          "max-min": [
+            221900,
+            2189
+          ],
+          "min-max": [
+            224089,
+            194
+          ],
+          "min-min": [
+            224283,
+            351
+          ]
+        },
+        "Neck_Size": {
+          "max": [
+            224634,
+            620
+          ],
+          "min": [
+            225254,
+            437
+          ]
+        },
+        "Nose_BasePosZ": {
+          "max": [
+            225691,
+            89
+          ],
+          "min": [
+            225780,
+            94
+          ]
+        },
+        "Nose_BaseSizeX": {
+          "max": [
+            225874,
+            84
+          ],
+          "min": [
+            225958,
+            60
+          ]
+        },
+        "Nose_BaseSizeZ": {
+          "max": [
+            226018,
+            51
+          ],
+          "min": [
+            226069,
+            66
+          ]
+        },
+        "Nose_CenterSizeX": {
+          "max": [
+            226135,
+            24
+          ],
+          "min": [
+            226159,
+            19
+          ]
+        },
+        "Nose_Curve": {
+          "max": [
+            226178,
+            46
+          ],
+          "min": [
+            226224,
+            38
+          ]
+        },
+        "Nose_PosY": {
+          "max": [
+            226262,
+            127
+          ],
+          "min": [
+            226389,
+            116
+          ]
+        },
+        "Nose_RootPosZ": {
+          "max": [
+            226505,
+            23
+          ],
+          "min": [
+            226528,
+            28
+          ]
+        },
+        "Nose_SizeY": {
+          "max": [
+            226556,
+            90
+          ],
+          "min": [
+            226646,
+            88
+          ]
+        },
+        "Nose_TipAngle": {
+          "max": [
+            226734,
+            75
+          ],
+          "min": [
+            226809,
+            54
+          ]
+        },
+        "Nose_TipPosZ": {
+          "max": [
+            226863,
+            57
+          ],
+          "min": [
+            226920,
+            132
+          ]
+        },
+        "Nose_TipRound": {
+          "max": [
+            227052,
+            52
+          ],
+          "min": [
+            227104,
+            48
+          ]
+        },
+        "Pelvis_CrotchDist": {
+          "max": [
+            227152,
+            125
+          ],
+          "min": [
+            227277,
+            49
+          ]
+        },
+        "Pelvis_CrotchVolume": {
+          "max": [
+            227326,
+            18
+          ],
+          "min": [
+            227344,
+            18
+          ]
+        },
+        "Pelvis_GluteusMass-GluteusTone": {
+          "max-max": [
+            227362,
+            134
+          ],
+          "max-min": [
+            227496,
+            762
+          ],
+          "min-max": [
+            228258,
+            252
+          ],
+          "min-min": [
+            228510,
+            388
+          ]
+        },
+        "Pelvis_Length": {
+          "max": [
+            228898,
+            9609
+          ],
+          "min": [
+            238507,
+            9565
+          ]
+        },
+        "Pelvis_SizeX": {
+          "max": [
+            248072,
+            4478
+          ],
+          "min": [
+            252550,
+            4372
+          ]
+        },
+        "Pelvis_SizeY": {
+          "max": [
+            256922,
+            395
+          ],
+          "min": [
+            257317,
+            291
+          ]
+        },
+        "Pelvis_Size": {
+          "max": [
+            257608,
+            935
+          ],
+          "min": [
+            258543,
+            956
+          ]
+        },
+        "Pelvis_StomachVolume": {
+          "max": [
+            259499,
+            390
+          ],
+          "min": [
+            259889,
+            156
+          ]
+        },
+        "Shoulders_Mass-Tone": {
+          "max-max": [
+            260045,
+            224
+          ],
+          "max-min": [
+            260269,
+            872
+          ],
+          "min-max": [
+            261141,
+            204
+          ],
+          "min-min": [
+            261345,
+            338
+          ]
+        },
+        "Shoulders_PosX": {
+          "max": [
+            261683,
+            124
+          ],
+          "min": [
+            261807,
+            274
+          ]
+        },
+        "Shoulders_PosZ": {
+          "max": [
+            262081,
+            3484
+          ],
+          "min": [
+            265565,
+            3434
+          ]
+        },
+        "Shoulders_SizeX": {
+          "max": [
+            268999,
+            3786
+          ],
+          "min": [
+            272785,
+            3676
+          ]
+        },
+        "Shoulders_Size": {
+          "max": [
+            276461,
+            374
+          ],
+          "min": [
+            276835,
+            392
+          ]
+        },
+        "Torso_Dorsi": {
+          "max": [
+            277227,
+            386
+          ],
+          "min": [
+            277613,
+            274
+          ]
+        },
+        "Torso_Length": {
+          "max": [
+            277887,
+            9284
+          ],
+          "min": [
+            287171,
+            9318
+          ]
+        },
+        "Torso_Mass-Tone": {
+          "max-max": [
+            296489,
+            970
+          ],
+          "max-min": [
+            297459,
+            1939
+          ],
+          "min-max": [
+            299398,
+            509
+          ],
+          "min-min": [
+            299907,
+            760
+          ]
+        },
+        "Torso_SizeX": {
+          "max": [
+            300667,
+            4580
+          ],
+          "min": [
+            305247,
+            4042
+          ]
+        },
+        "Torso_SizeY": {
+          "max": [
+            309289,
+            2146
+          ],
+          "min": [
+            311435,
+            1901
+          ]
+        },
+        "Torso_Vshape": {
+          "max": [
+            313336,
+            3686
+          ],
+          "min": [
+            317022,
+            3696
+          ]
+        },
+        "Waist_Size": {
+          "max": [
+            320718,
+            637
+          ],
+          "min": [
+            321355,
+            590
+          ]
+        }
+      }
+    }
+  }
+}

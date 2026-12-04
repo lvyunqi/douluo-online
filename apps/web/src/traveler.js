@@ -11,7 +11,6 @@ import { elainaWalkMotion } from "../../../demo/apps/asset-lab/src/elaina-walk-a
 import { loadValleyClips } from "../../../demo/apps/asset-lab/src/valley-assets";
 import { ValleyLocomotion } from "../../../demo/apps/web/src/avatar/valley-gait";
 import { ValleyFlightStance } from "../../../demo/apps/web/src/avatar/valley-flight";
-import { characterAppearance } from "./character-appearance.js";
 import { downloadAsset } from "./world/asset-download.js";
 
 export function prepareAvatar(onRetry) {
@@ -20,7 +19,13 @@ export function prepareAvatar(onRetry) {
   return Promise.all([
     prepareFace(), prepareAvatarPaint(assetScope), valley,
     import("../../../demo/apps/web/src/avatar/valley-rig"),
+    prepareLocalAvatar(url => downloadAsset(url, onRetry)),
   ]);
+}
+
+async function prepareLocalAvatar(readBytes) {
+  const { createCharacter, prepareCharacter } = await import("./character/avatar.js");
+  return { createCharacter, asset: await prepareCharacter(readBytes) };
 }
 
 // The gallery owns the mesh factory and the decoded wardrobe atlases. Sharing
@@ -38,7 +43,7 @@ const looks = [
   ["ginkgo", "braid"],
 ];
 
-function modelSettings(id, look) {
+function modelSettings(id) {
   const settings = defaults(valleyAvatar.controls);
   [settings.outfit, settings.hair] = looks[id % looks.length];
   settings.face = "cel";
@@ -46,11 +51,7 @@ function modelSettings(id, look) {
   settings.expression = "auto";
   settings.gaussian = true;
   settings.motionSet = elainaWalkSet;
-  return Object.assign(settings, look);
-}
-
-export function travelerAppearance(id, value) {
-  return characterAppearance(modelSettings(id, characterAppearance(value)));
+  return settings;
 }
 
 export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
@@ -58,21 +59,25 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
   const body = new Group();
   const fittedAvatar = new Group();
   const avatarScale = 1.94 / valleyAvatar.height;
-  fittedAvatar.scale.setScalar(avatarScale);
+  if (peer) fittedAvatar.scale.setScalar(avatarScale);
   body.add(fittedAvatar);
 
   const gait = new ValleyLocomotion();
   const airStance = new ValleyFlightStance(id % 2);
   let wasFlying = false;
   const sample = { seconds: (id % 41) * 0.1, dt: 0, reset: true, locomotionPose: gait.pose };
-  let specimen, ready;
-  let look = characterAppearance(appearance);
+  let specimen, ready, disposed = false;
   function loadModel() {
+    if (!peer) return ready ??= prepareLocalAvatar(downloadAsset).then(({ asset, createCharacter }) => {
+      if (disposed) return;
+      specimen = createCharacter(asset, scope, appearance);
+      fittedAvatar.add(specimen.model);
+    });
     if (!specimen) {
       specimen = valleyAvatar.mount(
         { scene: fittedAvatar, scope, assetScope, clothProfile: peer ? "peer" : "player", redraw() {} }, 0, 0,
       );
-      specimen.apply(modelSettings(id, look));
+      specimen.apply(modelSettings(id));
       specimen.sample(sample);
       ready = specimen.select();
     }
@@ -82,6 +87,7 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
   const advancePose = (dt, distance, reset = false, strength, groundAt, jumpDt) => {
     reset ||= wasFlying;
     wasFlying = false;
+    sample.flying = false;
     shadow.visible = true;
     fittedAvatar.rotation.x *= Math.exp(-dt * 10);
     fittedAvatar.rotation.z *= Math.exp(-dt * 10);
@@ -99,7 +105,7 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
   const drawPose = () => {
     loadModel();
     gait.pose.reset = sample.reset;
-    specimen.sample(sample);
+    specimen?.sample(sample);
     sample.reset = false;
     sample.dt = 0;
   };
@@ -110,6 +116,7 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
   function flightPose(dt, flight, immediate = false) {
     const entering = !wasFlying;
     wasFlying = true;
+    sample.flying = true;
     shadow.visible = false;
     const motion = gait.update(0, 0, 0, entering);
     airStance.update(dt, sample.seconds + dt, flight, entering);
@@ -150,8 +157,9 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
       name.textContent = value ?? idLabel;
     },
     setAppearance(value) {
-      look = characterAppearance(value);
-      specimen?.apply(modelSettings(id, look));
+      if (peer) return;
+      appearance = value;
+      specimen?.apply(appearance);
     },
     get ready() { return loadModel(); },
     get hasModel() { return !!specimen; },
@@ -159,6 +167,14 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
     flightPose,
     advancePose,
     drawPose,
+    turnInPlace(target, dt, allowed) {
+      const yaw = body.rotation.y;
+      const { mode, speed, jump } = gait.pose;
+      const angle = specimen?.turnInPlace?.(yaw, target, dt, allowed && !jump, mode === "idle" && speed < .18);
+      if (angle === undefined) return false;
+      body.rotation.y = angle;
+      return true;
+    },
     get canJump() { return gait.canJump; },
     get lift() { return gait.pose.lift; },
     movementPace: (strength) => gait.movementPace(strength),
@@ -172,6 +188,7 @@ export function traveler(id, { labelLayer, peer = false, appearance } = {}) {
     },
     inspect: () => specimen?.inspect(),
     dispose() {
+      disposed = true;
       name.remove();
       scope.dispose();
     },
