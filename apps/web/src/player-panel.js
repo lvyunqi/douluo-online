@@ -30,7 +30,7 @@ function radarPolygon(values) {
   return values.map((radius, index) => radarPoint(index, radius).join(",")).join(" ");
 }
 
-export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentAppearance) {
+export function createPlayerPanel(game, resetInput, editAppearance) {
   const panel = document.createElement("section");
   panel.id = "player-panel";
   panel.hidden = true;
@@ -58,7 +58,7 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
       </header>
       <div class="player-layout">
         <aside class="player-identity" aria-label="角色身份">
-          <button id="player-edit-appearance" class="player-portrait" type="button" aria-label="编辑角色外观，捏脸" aria-controls="player-appearance" disabled>
+          <button id="player-edit-appearance" class="player-portrait" type="button" aria-label="编辑角色外观，捏脸" aria-haspopup="dialog" aria-controls="character-editor" disabled>
             <img src="${avatarUrl}" alt="默认魂师头像" width="192" height="192" draggable="false" />
             <span class="player-portrait-edit"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 12 8-8 3 3-8 8-4 1 1-4Zm6-6 3 3"/></svg>捏脸</span>
           </button>
@@ -128,7 +128,6 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
           </section>
         </div>
       </div>
-      <div id="player-appearance" hidden></div>
       <footer class="player-footer">
         <span id="player-profile-status" role="status" aria-live="polite"></span>
         <span class="player-close-hint" aria-hidden="true">Esc 关闭</span>
@@ -138,7 +137,6 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
   const find = (selector) => panel.querySelector(selector);
   const refreshButton = find("#player-refresh");
   const editButton = find("#player-edit-appearance");
-  const editHost = find("#player-appearance");
   const closeButton = find("#player-close");
   const profileStatus = find("#player-profile-status");
   const tabs = [...panel.querySelectorAll("[role=tab]")];
@@ -148,8 +146,6 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
   const radarValues = [];
   const radarVertices = [...panel.querySelectorAll(".player-radar-shape circle")];
   let character;
-  let editor;
-  let editSession;
   let request;
   let statusRevision = 0;
   let suspended = [];
@@ -296,87 +292,17 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
     }
   }
 
-  function showAppearance(open) {
-    editHost.hidden = !open;
-    find(".player-layout").hidden = open;
-    find(".player-tabs").hidden = open;
-    find(".player-footer").hidden = open;
-    refreshButton.hidden = open;
-    find("#player-panel-title").textContent = open ? "捏脸" : "角色";
-  }
-
-  function leaveAppearance(restoreFocus = true) {
-    if (!editSession) return;
-    editSession = undefined;
-    editor?.close();
-    showAppearance(false);
-    closeButton.disabled = false;
-    editButton.disabled = !character;
-    refreshButton.disabled = false;
-    if (restoreFocus) (character ? editButton : refreshButton).focus({ preventScroll: true });
-  }
-
-  async function openAppearance() {
-    if (!character || request || editSession) return;
-    const currentLook = getCurrentAppearance(character.id);
-    if (!currentLook) {
-      profileStatus.textContent = "当前登录角色已变更，请重新进入游戏。";
-      return;
-    }
-    const session = editSession = { characterId: character.id, saving: false };
-    statusRevision++;
-    editButton.disabled = true;
-    refreshButton.disabled = true;
-    try {
-      const { createAppearanceEditor } = await import("./character-creator.js");
-      if (editSession !== session) return;
-      editor ??= createAppearanceEditor(editHost, { onSave: saveAppearance, onCancel: () => leaveAppearance() });
-      showAppearance(true);
-      editor.open({ ...currentLook, ...character.appearance });
-    } catch {
-      if (editSession !== session) return;
-      leaveAppearance();
-      profileStatus.dataset.state = "error";
-      profileStatus.textContent = "捏脸界面加载失败，请重试。";
-    }
-  }
-
-  async function saveAppearance(draft) {
-    const session = editSession;
-    if (!session || session.saving) return;
-    session.saving = true;
-    editor.setError("");
-    editor.setSaving(true);
-    closeButton.disabled = true;
-    try {
-      await accountRequest("characters/appearance", { character_id: session.characterId, appearance: draft },
-        AbortSignal.timeout(15000));
-    } catch (error) {
-      if (editSession !== session) return;
-      session.saving = false;
-      editor.setSaving(false);
-      closeButton.disabled = false;
-      if (error.status === 401 || error.status === 404) {
-        renderProfile(null);
-        leaveAppearance();
-        profileStatus.dataset.state = "error";
-        profileStatus.textContent = error.status === 401 ? "登录已过期，请重新登录。" : "角色档案已变更，请刷新。";
-      } else {
-        editor.setError("外观未能确认保存，请重试。");
-      }
-      return;
-    }
-    if (editSession !== session) return;
-    character.appearance = draft;
-    applyAppearance(draft, session.characterId);
-    leaveAppearance();
-    profileStatus.dataset.state = "ready";
-    profileStatus.textContent = "角色外观已保存";
+  function openAppearance() {
+    if (!character || request) return;
+    const opened = editAppearance(character.id, () => {
+      profileStatus.dataset.state = "ready";
+      profileStatus.textContent = "角色外观已保存在当前浏览器";
+    });
+    if (!opened) profileStatus.textContent = "当前登录角色已变更，请重新进入游戏。";
   }
 
   function close() {
     if (panel.hidden) return;
-    leaveAppearance(false);
     request?.abort();
     request = undefined;
     character = undefined;
@@ -405,7 +331,7 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
   editButton.addEventListener("click", openAppearance);
   closeButton.addEventListener("click", close);
   refreshButton.addEventListener("click", refreshProfile);
-  panel.addEventListener("pointerdown", (event) => { if (event.target === panel && !editSession?.saving) close(); });
+  panel.addEventListener("pointerdown", (event) => { if (event.target === panel) close(); });
   find("#player-copy-id").addEventListener("click", async () => {
     if (!character || request) return;
     const revision = ++statusRevision;
@@ -419,12 +345,10 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
     if (revision === statusRevision) profileStatus.textContent = message;
   });
   document.addEventListener("keydown", (event) => {
-    if (panel.hidden) return;
+    if (panel.hidden || document.getElementById("character-editor").open) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      if (editSession) {
-        if (!editSession.saving) leaveAppearance();
-      } else close();
+      close();
     } else if (event.key === "Tab") {
       const focusable = [...panel.querySelectorAll("button, a[href], input:checked, input[type=range], [tabindex='0']")]
         .filter((node) => !node.matches(":disabled") && !node.closest("[hidden], [inert]") && node.tabIndex >= 0);
@@ -439,7 +363,7 @@ export function createPlayerPanel(game, resetInput, applyAppearance, getCurrentA
   return {
     show(page = "attributes") {
       if (game.inert || game.querySelector("#game-settings:not([hidden]), #game-atlas:not([hidden])")) return;
-      if (!panel.hidden) { if (!editSession) selectPage(page, true); return; }
+      if (!panel.hidden) { selectPage(page, true); return; }
       previousFocus = document.activeElement;
       panel.hidden = false;
       suspended = [...game.children].filter((child) => child !== panel && !child.inert);

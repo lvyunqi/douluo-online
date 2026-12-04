@@ -1,3 +1,4 @@
+import { readAppearance, saveAppearance } from "./character/appearance.js";
 import { accountRequest } from "./account-api.js";
 import { showGrowth, attributeNames, qualityNames, formNames, mutationNames, talent } from "./growth.js";
 
@@ -41,9 +42,7 @@ let creator;
 
 function admit() {
   if (!currentCharacter?.awakened) return;
-  startupAccount.dispatchEvent(new CustomEvent("account-enter", {
-    detail: { appearance: currentCharacter?.appearance ?? null },
-  }));
+  startupAccount.dispatchEvent(new Event("account-enter"));
 }
 
 function notify(message = "", error = false) {
@@ -295,7 +294,12 @@ create?.addEventListener("submit", (event) => {
     return;
   }
   action(async () => {
-    await accountRequest("characters", { name, appearance: creator.getAppearance() });
+    const { id } = await accountRequest("characters", { name });
+    const appearance = creator.getAppearance();
+    if (appearance) {
+      try { saveAppearance(appearance, id); }
+      catch { console.warn("角色外观未能保存到浏览器"); }
+    }
     await refresh();
     return "角色已创建。";
   }, event.submitter);
@@ -352,9 +356,20 @@ function logOut(event) {
 
 $("logout").addEventListener("click", logOut);
 $("creator-logout")?.addEventListener("click", logOut);
+$("account-edit-appearance")?.addEventListener("click", async () => {
+  const id = currentCharacter?.id;
+  if (busy || !id) return;
+  try {
+    const { openAppearanceEditor } = await import("./character/editor.js");
+    if (currentCharacter?.id === id && !startupAccount.hidden)
+      openAppearanceEditor(readAppearance(id), value => saveAppearance(value, id));
+  } catch {
+    notify("无法加载捏脸与外观，请重试。", true);
+  }
+});
 
 addEventListener("keydown", (event) => {
-  if (busy || startupAccount?.hidden || content.hidden || panel.hidden || profile.hidden || event.defaultPrevented ||
+  if (busy || $("character-editor")?.open || startupAccount?.hidden || content.hidden || panel.hidden || profile.hidden || event.defaultPrevented ||
       event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
       ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"].includes(event.key) ||
       /^F\d{1,2}$/.test(event.key) ||

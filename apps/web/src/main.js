@@ -1,6 +1,6 @@
 import * as T from "three";
 import { FixedStepAccumulator } from "@worldforge/web";
-import { traveler, travelerAppearance, prepareAvatar } from "./traveler.js";
+import { traveler, prepareAvatar } from "./traveler.js";
 import { Guests } from "./guests.js";
 import { GuestPrediction, GuestTrail, SnapshotClock, TICK_MS } from "./world/guest-motion.js";
 import { loadGuestNavigation } from "./world/guest-navigation.js";
@@ -10,6 +10,8 @@ import { wolfTrialSample } from "./world/soul-beasts/wolf-training-skills.js";
 import { createGameSettings } from "./settings.js";
 import { createKeyBindings, gameplayKey, keyLabel, setShortcut } from "./key-bindings.js";
 import { createPlayerPanel } from "./player-panel.js";
+import { readAppearance, saveAppearance } from "./character/appearance.js";
+import { openAppearanceEditor } from "./character/editor.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
 import { trackGeometryResidency } from "./world/geometry-residency.js";
@@ -23,7 +25,7 @@ const el = (id) => document.getElementById(id);
 
 export async function startGame({
   lab, touchDevice, fail, progress, connection, network, workerFinished, ready, initialTicket,
-  appearance, authenticationRequired,
+  authenticationRequired,
 }) {
   const params = new URLSearchParams(location.search);
   const canvas = el("world"), labels = el("names"), status = el("status");
@@ -45,7 +47,7 @@ export async function startGame({
   const desktopPointer = matchMedia("(pointer: fine)");
   const key = (action) => keyLabel(keyBindings.codes(action)[0]);
   const directionKeys = () => ["forward", "left", "backward", "right"].map(key).join(" ");
-  const canPlay = () => gameStarted && !el("game").inert && !atlas.open && !settings.open && !playerPanel.open;
+  const canPlay = () => gameStarted && !el("game").inert && !atlas.open && !settings.open && !playerPanel.open && !appearanceDialog.open;
   const flightSoulRingToggle = el("flight-soul-ring-toggle");
   flightSoulRingToggle.addEventListener("click", toggleSoulRings);
   const flightHud = createFlightHud(el("flight-gauge"), actionWheel, el("stick"), el("flight-notice"));
@@ -111,8 +113,8 @@ export async function startGame({
   const combatTargetPosition = (id) => actors.get(id)?.body.position;
   const controls = new Controls(canvas, el("stick"), actionWheel, canPlay, toggleSoulRings, keyBindings);
   keyBindings.subscribe(controls.reset);
-  const playerPanel = createPlayerPanel(el("game"), () => controls.reset(), applyAppearance,
-    (id) => id === localId ? travelerAppearance(id, appearance) : null);
+  const appearanceDialog = el("character-editor");
+  const playerPanel = createPlayerPanel(el("game"), () => controls.reset(), editAppearance);
   let lowQualityLink = params.get("quality") === "low";
   const settings = createGameSettings(el("game"), () => controls.reset(), (preferences) => {
     lowQualityLink = false;
@@ -121,7 +123,7 @@ export async function startGame({
   }, (tab) => playerPanel.show(tab), (volume) => {
     ambience?.setVolume(volume);
     if (gameStarted && navigator.userActivation?.isActive) ambience?.activate();
-  }, keyBindings);
+  }, keyBindings, () => editAppearance(localId));
   const atlas = createGameAtlas(el("game"), () => {
     controls.reset();
     resetFrameTiming();
@@ -257,17 +259,22 @@ export async function startGame({
 
   function addTraveler(id) {
     const peer = id !== localId;
-    const a = traveler(id, { labelLayer: labels, peer, appearance: peer ? null : appearance });
+    const a = traveler(id, { labelLayer: labels, peer, appearance: peer ? null : readAppearance(id) });
     a.lastPoseAt = -Infinity;
     scene.add(a.body);
     actors.set(id, a);
     return a;
   }
 
-  function applyAppearance(nextAppearance, id) {
-    if (id !== localId) return;
-    appearance = nextAppearance;
-    actors.get(id)?.setAppearance(appearance);
+  function editAppearance(id, onSave) {
+    if (id !== localId || !actors.has(id)) return false;
+    controls.reset();
+    openAppearanceEditor(readAppearance(id), value => {
+      saveAppearance(value, id);
+      actors.get(id)?.setAppearance(value);
+      onSave?.();
+    });
+    return true;
   }
 
   function resetLocal(x, z, seq) {
@@ -565,10 +572,13 @@ export async function startGame({
     if (own) {
       controls.sample(axes, own.movementPace);
       if (combat.down) axes.x = axes.z = axes.strength = 0;
+      const targetYaw = axes.x || axes.z ? Math.atan2(axes.x, axes.z) : undefined;
+      const pivoting = own.turnInPlace(targetYaw, dt, !combat.down &&
+        !own.motionReset && !controls.flightMode && !controls.flightRequest && controls.jumpDeadline === undefined);
       const pos = own.body.position;
       for (let n = 0; n < step.steps; n++) {
         if (!combat.down && stepFlight(own, now)) continue;
-        let dx = axes.z, dz = -axes.x;
+        let dx = pivoting ? 0 : axes.z, dz = pivoting ? 0 : -axes.x;
         if (dx || dz) {
           // Keep local foliage and step-height constraints during input sampling.
           // Reconciliation reuses the already-quantized command.
@@ -609,11 +619,13 @@ export async function startGame({
         own.flightPose(dt, flying, true);
       } else {
         if (wasFlying) own.body.rotation.y += wrap(flying.heading + 1.5 * Math.PI - own.body.rotation.y) * turnBlend;
-        else if (prediction.dx || prediction.dz) turn(own, prediction.dx, prediction.dz, turnBlend);
-        else turn(own, axes.z, -axes.x, turnBlend);
+        else if (!pivoting) {
+          if (prediction.dx || prediction.dz) turn(own, prediction.dx, prediction.dz, turnBlend);
+          else turn(own, axes.z, -axes.x, turnBlend);
+        }
         const wasGrounded = own.canJump;
         if (!combat.down) controls.tryJump(now, startLocalJump);
-        own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, axes.strength, region.footGround, realDt);
+        own.pose(dt, Math.max(0, travelled - own.motionDistance), own.motionReset, pivoting ? 0 : axes.strength, region.footGround, realDt);
         if (!combat.down && !wasGrounded && own.canJump) controls.tryJump(now, startLocalJump);
         flightClearance = 0;
         flightLandable = false;
@@ -732,6 +744,7 @@ export async function startGame({
       peerAnimation: { ...peerAnimation },
       players: [...actors].map(([id, a]) => ({ id, x: a.x, z: a.z, visual: a.body.position.toArray(), lift: a.lift,
         airborne: !!a.airborne, visible: a.body.visible, lastPoseAt: Number.isFinite(a.lastPoseAt) ? a.lastPoseAt : null })),
+      avatar: actors.get(localId)?.inspect(),
       movement: prediction && { pending: prediction.pending, distance: prediction.distance,
         correction: Math.hypot(prediction.offsetX, prediction.offsetZ) / 100,
         gait: actors.get(localId)?.locomotion() },
@@ -799,10 +812,7 @@ export async function startGame({
     }, initialTicket, (resume) => {
       playerPanel.close();
       controls.reset();
-      authenticationRequired((secret, nextAppearance) => {
-        applyAppearance(nextAppearance, localId);
-        resume(secret);
-      });
+      authenticationRequired(resume);
     }, (packet) => {
       if (packet.type === "movement") {
         moveSpeedBps = packet.bps;
@@ -978,7 +988,7 @@ export async function startGame({
       return;
     }
     if (!playing) return;
-    if (atlas.open) {
+    if (atlas.open || appearanceDialog.open) {
       if (prediction.flight?.mode) tick(dt, now, realDt);
       updateAmbience(now, actors.get(localId));
       transport?.ping();

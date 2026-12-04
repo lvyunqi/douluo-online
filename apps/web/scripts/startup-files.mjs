@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isStartupMajoAsset } from "../src/world/majo-asset-policy.js";
+import { isCharacterReleaseAsset } from "./shared-release-assets.mjs";
 
 const mapManifest = JSON.parse(readFileSync(
   new URL("../src/reference/majo-world/manifest.json", import.meta.url), "utf8",
@@ -14,7 +15,8 @@ const optionalMotion = /^assets\/(?:(?:majo-elaina-actions|elaina-motion-room-wa
 // Sculpted statues are requested when the camera approaches Shrek Plaza.
 const optionalStatues = /^assets\/shrek-[^/]+\.glb$/;
 const optionalWolf = /^assets\/wolf-training-view-[^/]+\.js$/;
-const loadOnDemand = (name) => optionalMotion.test(name) || optionalStatues.test(name) || optionalWolf.test(name);
+const loadOnDemand = (name) => optionalMotion.test(name) || optionalStatues.test(name) || optionalWolf.test(name)
+  || name.startsWith("assets/") && isCharacterReleaseAsset(name.slice("assets/".length));
 
 export function startupFiles() {
   return {

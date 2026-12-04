@@ -27,8 +27,25 @@ function fieldRevision(command) {
   return `dev-${revision.digest("hex").slice(0, 20)}`;
 }
 
+function mblabAssetNotices() {
+  const source = new URL("../../demo/apps/asset-lab/public/mblab/", import.meta.url);
+  return {
+    name: "douluo-mblab-asset-notices",
+    apply: "build",
+    generateBundle() {
+      for (const file of ["NOTICE.md", "AGPL-3.0.txt", "export-mblab-anime.py"]) {
+        this.emitFile({
+          type: "asset",
+          fileName: `licenses/mblab/${file}`,
+          source: readFileSync(new URL(file, source)),
+        });
+      }
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
-  plugins: [startupFiles()],
+  plugins: [startupFiles(), mblabAssetNotices()],
   define: { __DOULUO_FIELD_REVISION__: JSON.stringify(fieldRevision(command)) },
   build: {
     rollupOptions: {
