@@ -2,6 +2,7 @@ import { readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { brotliCompress, constants, gzip } from "node:zlib";
 import { promisify } from "node:util";
+import { isCharacterReleaseAsset, matchesReleaseAsset, sharedReleaseAssets } from "./shared-release-assets.mjs";
 
 const br = promisify(brotliCompress);
 const gz = promisify(gzip);
@@ -15,16 +16,14 @@ if (startup.files.some((file) => /\/assets\/shrek-[^/]+\.glb$/.test(file)))
   throw new Error("Shrek statue meshes must stay outside the startup manifest.");
 if (startup.files.some((file) => /\/assets\/wolf-training-view-[^/]+\.js$/.test(file)))
   throw new Error("The arena wolf must stay outside the startup manifest.");
+if (startup.files.some((file) => file.startsWith("/assets/") && isCharacterReleaseAsset(file.slice("/assets/".length))))
+  throw new Error("The character models must stay outside the startup manifest.");
 
 // The world-release lab build links to these same hashed files at /assets/.
 const labAssets = "dist/asset-lab/assets";
 const staged = await readdir(labAssets);
-const sharedAssets = {
-  "majo-elaina-actions": ".glb", "elaina-motion-room-walk": ".glb",
-  "avatar-academy": ".png", "avatar-eyes": ".png", "avatar-ginkgo": ".png", "avatar-hanfu": ".png",
-};
-for (const [prefix, extension] of Object.entries(sharedAssets)) {
-  const matches = staged.filter((name) => name.startsWith(`${prefix}-`) && name.endsWith(extension));
+for (const [prefix, extension] of Object.entries(sharedReleaseAssets)) {
+  const matches = staged.filter((name) => matchesReleaseAsset(name, prefix, extension));
   if (matches.length !== 1) throw new Error(`Expected one staged lab asset for ${prefix}.`);
   const [name] = matches;
   const labAsset = join(labAssets, name);
@@ -56,4 +55,5 @@ for (const file of await readdir("dist", { recursive: true, withFileTypes: true 
 const initial = (await Promise.all(scripts.map((script) => readFile(join("dist", `${script}.br`)))))
   .reduce((size, script) => size + script.length, 0);
 console.log(`Entry JS and module preloads: ${initial} bytes Brotli. Total web payload: ${total} bytes.`);
-if (initial > 320 * 1024 || total > 12 * 1024 * 1024) throw new Error("The world package exceeds its transfer budget.");
+// The combined package includes the shared character models, loaded after the startup screen.
+if (initial > 320 * 1024 || total > 16 * 1024 * 1024) throw new Error("The world package exceeds its transfer budget.");
