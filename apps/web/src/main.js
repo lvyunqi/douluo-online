@@ -770,15 +770,27 @@ export async function startGame({
   explorationJournal = map.createExplorationJournal();
   const initialSurvey = lab ? params.get("asset") || (combatLab ? "battle-meadow" : "gate") : "gate";
   const view = Object.hasOwn(map.surveys, initialSurvey) ? map.surveys[initialSurvey] : map.surveys.gate;
-  let start = view, bufferedFrame, bufferedCrater;
+  let start = view, bufferedFrame;
+  const bufferedCraters = [];
   arrival = lab ? undefined : map.destinations.get(params.get("region"));
 
   function applyCrater(event, receivedAt) {
+    if (!event) return;
     const now = performance.now() / 1000;
-    const ttl = event && event.ttl - (now - receivedAt);
-    region.craters.synchronize(ttl > 0 ? {
-      ...event, x: map.ORIGIN_X - event.z, z: map.ORIGIN_Z + event.x, ttl,
-    } : null, now);
+    const ttl = event.ttl - (now - receivedAt);
+    if (ttl <= 0) return;
+    const x = map.ORIGIN_X - event.z, z = map.ORIGIN_Z + event.x;
+    region.craters.add({ id: event.id, x, z, at: now, ttl, kind: event.kind,
+      yaw: event.yaw + Math.PI / 2, allowProtected: true });
+    if (event.kind === 1) {
+      region.windImpact({
+        id: event.id,
+        from: { x: map.ORIGIN_X - event.fromZ, z: map.ORIGIN_Z + event.fromX },
+        to: { x, z },
+        ttl,
+        at: now,
+      });
+    }
   }
 
   if (!lab) {
@@ -801,7 +813,10 @@ export async function startGame({
     }, onConnectionStatus, arrival?.route, (event) => {
       const now = performance.now() / 1000;
       if (region) applyCrater(event, now);
-      else bufferedCrater = [event, now];
+      else if (event && !bufferedCraters.some(([buffered]) => buffered.id === event.id)) {
+        bufferedCraters.push([event, now]);
+        if (bufferedCraters.length > 24) bufferedCraters.shift();
+      }
     }, queueRemoteJump, {
       restore(preferences) {
         if (lowQualityLink) preferences = { ...preferences, preset: "low" };
@@ -918,6 +933,7 @@ export async function startGame({
         combat.clear();
         elapsed = 0;
         region.craters.reset();
+        region.resetWindImpacts();
       },
       setQuality: (level) => quality.force(level),
       setVideoSettings: (preferences) => quality.configure(preferences),
@@ -958,8 +974,9 @@ export async function startGame({
     Object.assign(controls, { yaw, distance, pitch });
     map.mapPosition(focus, z - map.ORIGIN_Z, map.ORIGIN_X - x).y += 1.25;
     if (bufferedFrame) setActors(...bufferedFrame);
-    if (bufferedCrater) applyCrater(...bufferedCrater);
-    bufferedFrame = bufferedCrater = undefined;
+    for (const buffered of bufferedCraters) applyCrater(...buffered);
+    bufferedCraters.length = 0;
+    bufferedFrame = undefined;
     if (surfaceTools) {
       const terrainTool = el("terrain-tool");
       terrainTool.onclick = () => transport.testTerrain();

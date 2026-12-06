@@ -73,7 +73,7 @@ export function createSoulSkillEffect(scope, {
   const sourceInput = new Vector3(), originInput = new Vector3(), targetInput = new Vector3();
   const defaultTarget = [0, 0.05, kind === "cyclone" ? 0 : -3];
   let rightX = 1, rightZ = 0, backX = 0, backZ = 1;
-  const palette = Array.from({ length: 4 }, () => new Color());
+  const palette = Array.from({ length: 5 }, () => new Color());
   let time = -1, intensity = 1, selectedColor, size = 1, used = 0, visibleSplats = 0;
 
   function configure(options = {}) {
@@ -92,6 +92,7 @@ export function createSoulSkillEffect(scope, {
       palette[1].copy(base).lerp(new Color("#c5f4ed"), 0.34);
       palette[2].copy(base).multiplyScalar(0.55);
       palette[3].copy(base).lerp(new Color("#effff9"), 0.72);
+      palette[4].set("#ff4e9b");
     }
     if (time >= 0 && time < timing.duration && (retint || resize)) sample();
     batch.mesh.visible = used > 0 && intensity > 0.004;
@@ -227,51 +228,62 @@ export function createSoulSkillEffect(scope, {
     const age = time - timing.release;
     if (age < 0) return;
     const travelTime = timing.impact - timing.release;
-    const travel = clamp(age / travelTime);
-    const flight = returning ? 1 - Math.abs(2 * travel - 1) : travel;
-    pivot.lerpVectors(origin, target, flight);
-    if (returning) pivot.x = -target.z * 0.23 * Math.sin(travel * tau);
-    const wakeDirection = returning && travel > 0.5 ? -1 : 1;
     const hitAge = time - timing.impact;
-    const halfHeight = 1.25;
-    const open = smooth(age / Math.min(0.075, travelTime * 0.35));
-    const span = mix(0.27, halfHeight, open);
-    // The lower tip skims the ground as the upper tip unfolds from the emitter.
-    const by = Math.max(pivot.y, target.y + span + 0.025);
-    const bow = mix(0.10, 0.51, open);
     const launch = 1 - smooth(age / 0.11);
-    const wakeReach = Math.min(-target.z * flight, 1.25);
-    const wakeGain = open * (1 - smooth(hitAge / 0.13));
-    if (hitAge < 0.34) for (let lane = 0; lane < 7; lane++) for (let i = 0; i < segments; i++) {
-      const u = i / (segments - 1), n = (i + lane * segments) * 4;
-      const angle = mix(-1.48, 1.48, u);
-      const taper = Math.sin(Math.PI * u) ** 0.65;
-      const behind = lane / 6;
-      // Contact splits the forward edge first. Neighboring splats fly off in short arcs.
-      const shardAge = Math.max(0, hitAge - Math.abs(Math.sin(angle)) * 0.045);
-      const shardNoise = noise[(Math.floor(i / 6) + lane * segments) * 4];
-      const shard = shardAge * (1.8 + shardNoise * 2.6);
-      const edgeGain = 1 - smooth(shardAge / (0.16 + shardNoise * 0.13));
-      const y = Math.sin(angle) * (span * (1 - behind * 0.12) + shard * 0.38);
-      const z = (1 - Math.cos(angle)) * bow + behind * 0.25 * taper * open - shard;
-      const alpha = lane === 0 ? 0.49 : 0.125 * (1 - behind * 0.7);
-      put(pivot.x + (noise[n + 2] - 0.5) * (0.035 + shard * 0.18), Math.max(target.y + 0.02, by + y), pivot.z + z,
-        0, Math.cos(angle) * span, Math.sin(angle) * bow - shard,
-        0.032 + behind * 0.013, 0.009 + behind * 0.023, 0.014 + behind * 0.024,
-        alpha * taper * edgeGain * (1 + launch * 0.38) * (0.70 + noise[n + 3] * 0.30), lane === 0 ? 3 : 0, 1);
-    }
-    // Directional streaks stretch behind the blade only over distance already flown.
-    if (wakeGain > 0) for (let i = 0; i < segments * 4; i++) {
-      const n = i * 4, tail = noise[n], angle = (noise[n + 1] - 0.5) * 2.7;
-      const fade = wakeGain * (1 - tail) ** 1.6;
-      put(pivot.x + (noise[n + 2] - 0.5) * (0.08 + tail * 0.26), by + Math.sin(angle) * span * 0.92,
-        pivot.z + (1 - Math.cos(angle)) * bow + wakeDirection * wakeReach * tail,
-        0.12 * Math.sin(tail * 17), 0.10 * Math.cos(tail * 9), 1,
-        0.025 + (1 - tail) * 0.10, 0.004 + tail * 0.007, 0.006,
-        fade * 0.28 * (0.3 + noise[n + 3] * 0.7), i % 5 ? 0 : 1);
+    const halfHeight = 1.48;
+    const open = smooth(age / Math.min(0.06, travelTime * 0.28));
+    const span = mix(0.30, halfHeight, open);
+    const bow = mix(0.12, 0.62, open);
+    for (let cut = 0; cut < 3; cut++) {
+      const cutAge = age - cut * 0.018;
+      const travel = clamp(cutAge / travelTime);
+      const flight = returning ? 1 - Math.abs(2 * travel - 1) : travel;
+      pivot.lerpVectors(origin, target, flight);
+      if (returning) pivot.x = -target.z * 0.23 * Math.sin(travel * tau) + (cut - 1) * 0.24;
+      else pivot.x += (cut - 1) * 0.24;
+      const wakeDirection = returning && travel > 0.5 ? -1 : 1;
+      const wakeReach = Math.min(-target.z * flight, 1.65);
+      const wakeGain = open * (1 - smooth(hitAge / 0.15));
+      const baseY = Math.max(pivot.y, target.y + span + 0.025);
+      if (hitAge < 0.36) for (let lane = 0; lane < 4; lane++) for (let i = 0; i < segments; i++) {
+        const u = i / (segments - 1), n = (i + cut * segments + lane * segments * 3) * 4;
+        const angle = mix(-1.48, 1.48, u);
+        const taper = Math.sin(Math.PI * u) ** 0.58;
+        const behind = lane / 3;
+        const shardAge = Math.max(0, hitAge - Math.abs(Math.sin(angle)) * 0.04);
+        const shardNoise = noise[(Math.floor(i / 6) + cut * segments) * 4];
+        const shard = shardAge * (2.2 + shardNoise * 3.1);
+        const edgeGain = 1 - smooth(shardAge / (0.17 + shardNoise * 0.14));
+        const y = Math.sin(angle) * (span * (1 - behind * 0.10) + shard * 0.40) + (cut - 1) * 0.08;
+        const z = (1 - Math.cos(angle)) * bow + behind * 0.28 * taper * open - shard;
+        const alpha = lane === 0 ? 0.66 : 0.17 * (1 - behind * 0.66);
+        put(pivot.x + (noise[n + 2] - 0.5) * (0.045 + shard * 0.18), Math.max(target.y + 0.02, baseY + y), pivot.z + z,
+          0, Math.cos(angle) * span, Math.sin(angle) * bow - shard,
+          0.040 + behind * 0.018, 0.012 + behind * 0.032, 0.020 + behind * 0.030,
+          alpha * taper * edgeGain * (1 + launch * 0.52) * (0.70 + noise[n + 3] * 0.30), lane === 0 ? 3 : 0, 1);
+      }
+      if (wakeGain > 0) for (let i = 0; i < segments * 2; i++) {
+        const n = i * 4, tail = noise[n], angle = (noise[n + 1] - 0.5) * 2.7;
+        const fade = wakeGain * (1 - tail) ** 1.5;
+        put(pivot.x + (noise[n + 2] - 0.5) * (0.10 + tail * 0.32), baseY + Math.sin(angle) * span * 0.92,
+          pivot.z + (1 - Math.cos(angle)) * bow + wakeDirection * wakeReach * tail,
+          0.14 * Math.sin(tail * 17), 0.12 * Math.cos(tail * 9), 1,
+          0.032 + (1 - tail) * 0.13, 0.006 + tail * 0.009, 0.008,
+          fade * 0.34 * (0.3 + noise[n + 3] * 0.7), i % 5 ? 0 : 1);
+      }
     }
     contact.copy(returning ? origin : target).y += halfHeight + 0.025;
-    impactBurst(contact, hitAge, 1.45);
+    impactBurst(contact, hitAge, 2.25);
+    const colorBreak = riseFall(hitAge, 0.12, 0.008);
+    if (colorBreak > 0) {
+      pivot.copy(target);
+      for (let cut = 0; cut < 3; cut++) {
+        const offset = (cut - 1) * 0.42;
+        put(target.x + offset, target.y + 0.18 + (cut - 1) * 0.11, target.z - 0.035,
+          1, 0.15 * (cut - 1), -0.22, 0.44, 0.034, 0.022,
+          colorBreak * (cut === 1 ? 0.76 : 0.58), 4, 1);
+      }
+    }
   }
 
   function rend() {

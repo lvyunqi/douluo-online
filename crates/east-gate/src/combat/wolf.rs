@@ -1,12 +1,16 @@
-use super::{distance_sq, profile, within, Fighter, Point};
+use super::{
+    distance_sq, profile,
+    soul_beast::{self, Attributes, GALE_WOLF_BASE},
+    within, Fighter, Point,
+};
 use crate::navigation::Navigation;
 
 pub(super) const CENTER: Point = (77_600, 38_400);
 pub(super) const RADIUS: i32 = 2_360;
-pub(super) const MAX_HP: u32 = 235_000;
 const RESPAWN: u64 = 450;
 const AGGRO: i32 = 1_250;
 const LEASH: i32 = 1_950;
+const BLADE_FLIGHT: u64 = 10;
 
 pub(super) fn contains(point: Point) -> bool {
     within(point, CENTER, RADIUS)
@@ -33,6 +37,18 @@ const SKILLS: [Skill; 10] = [
     Sprint, Rend, Dash, Pounce, Blade, Return, Roar, Guard, Hunt, Cyclone,
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+enum Motion {
+    Bite = 1,
+    SideBite,
+    Claw,
+    Pounce,
+    Shoulder,
+    TurnBite,
+    Alert,
+}
+
 #[derive(Clone, Copy)]
 struct Spec {
     impact: u64,
@@ -44,13 +60,25 @@ struct Spec {
 }
 
 impl Skill {
+    fn motion(self) -> Motion {
+        match self {
+            Sprint | Dash => Motion::Shoulder,
+            Rend => Motion::Claw,
+            Pounce => Motion::Pounce,
+            Blade | Return => Motion::SideBite,
+            Roar => Motion::Bite,
+            Guard | Hunt => Motion::Alert,
+            Cyclone => Motion::TurnBite,
+        }
+    }
+
     fn spec(self) -> Spec {
         let (impact, duration, cooldown, reach, width, power) = match self {
             Sprint => (15, 31, 142, 470, 0, 0),
             Rend => (16, 33, 57, 250, 112, 7_600),
             Dash => (24, 46, 168, 780, 90, 12_800),
             Pounce => (32, 61, 193, 730, 222, 14_500),
-            Blade => (23, 47, 107, 1_130, 78, 9_800),
+            Blade => (19, 31, 107, 5_000, 185, 9_800),
             Return => (25, 73, 230, 785, 80, 6_600),
             Roar => (27, 47, 195, 510, 120, 8_700),
             Guard => (21, 76, 286, 140, 0, 0),
@@ -71,6 +99,7 @@ impl Skill {
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Action {
     skill: Skill,
+    motion: Motion,
     start: u64,
     origin: Point,
     end: Point,
@@ -132,26 +161,41 @@ impl Frame {
         if let Some(action) = self.action {
             let spec = action.skill.spec();
             bytes[16] = action.skill as u8;
-            for (slot, ticks) in bytes[17..23].chunks_exact_mut(2).zip([
+            bytes[17] = action.motion as u8;
+            for (slot, ticks) in bytes[18..24].chunks_exact_mut(2).zip([
                 action.elapsed(now),
                 spec.impact,
                 spec.duration,
             ]) {
                 slot.copy_from_slice(&((ticks * 1000 / 30) as u16).to_le_bytes());
             }
-            for (slot, coord) in bytes[23..31]
+            for (slot, coord) in bytes[24..32]
                 .chunks_exact_mut(4)
                 .zip([action.origin.0, action.origin.1])
             {
                 slot.copy_from_slice(&coord.to_le_bytes());
             }
-            bytes[31..33].copy_from_slice(&((action.end.0 - action.origin.0) as i16).to_le_bytes());
-            bytes[33..35].copy_from_slice(&((action.end.1 - action.origin.1) as i16).to_le_bytes());
-            bytes[35..37].copy_from_slice(&(spec.width as u16).to_le_bytes());
-            37
+            bytes[32..34].copy_from_slice(&((action.end.0 - action.origin.0) as i16).to_le_bytes());
+            bytes[34..36].copy_from_slice(&((action.end.1 - action.origin.1) as i16).to_le_bytes());
+            bytes[36..38].copy_from_slice(&(spec.width as u16).to_le_bytes());
+            bytes[38..42].copy_from_slice(&(action.start as u32).to_le_bytes());
+            42
         } else {
             16
         }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Snapshot {
+    frame: Frame,
+    attributes: Attributes,
+}
+
+impl Snapshot {
+    pub(super) fn pack(self, bytes: &mut [u8], now: u64) -> usize {
+        self.attributes.pack(bytes);
+        Attributes::PACKED_SIZE + self.frame.pack(&mut bytes[Attributes::PACKED_SIZE..], now)
     }
 }
 
@@ -164,6 +208,7 @@ pub(crate) struct Target {
 #[derive(Clone, Copy)]
 pub(super) struct Strike {
     action: Action,
+    attributes: Attributes,
     from: Point,
     to: Point,
     pulse: u8,
@@ -173,6 +218,7 @@ impl Strike {
     pub(super) fn apply(self, fighter: &mut Fighter, point: Point, now: u64, nav: &Navigation) {
         let Self {
             action,
+            attributes,
             from,
             to,
             pulse,
@@ -192,7 +238,15 @@ impl Strike {
             fighter.wolf_hit = Some((action.start, bits | bit));
             let element =
                 (!matches!(action.skill, Rend | Pounce)).then_some(profile::Element::Wind);
-            fighter.take_damage(spec.power, 10_000, element, now);
+            let mut power =
+                spec.power * i64::from(attributes.attack) / i64::from(GALE_WOLF_BASE.attack);
+            if element.is_some() {
+                power = power * (10_000 + i64::from(attributes.wind_damage_bps)) / 10_000;
+            }
+            if critical(attributes, action, pulse) {
+                power = power * i64::from(attributes.critical_damage_bps) / 10_000;
+            }
+            fighter.take_damage(power, 10_000, element, now);
             if action.skill == Roar {
                 fighter.cast = None;
             }
@@ -205,6 +259,7 @@ const SHIELD_HP: u32 = 28_000;
 pub(super) struct Wolf {
     pub(super) frame: Frame,
     pub(super) hp: u32,
+    pub(super) attributes: Attributes,
     pub(super) respawn: u64,
     pub(super) hit: u16,
     target: Option<Target>,
@@ -216,10 +271,17 @@ pub(super) struct Wolf {
     sprint_ends: u64,
     last_hit: u64,
     blade_blocked: bool,
+    last_terrain_impact: Option<u64>,
 }
 
 impl Default for Wolf {
     fn default() -> Self {
+        Self::with_attributes(soul_beast::fresh(GALE_WOLF_BASE))
+    }
+}
+
+impl Wolf {
+    fn with_attributes(attributes: Attributes) -> Self {
         Self {
             frame: Frame {
                 position: CENTER,
@@ -229,7 +291,8 @@ impl Default for Wolf {
                 marked: 0,
                 shield: 0,
             },
-            hp: MAX_HP,
+            hp: attributes.max_hp,
+            attributes,
             respawn: 0,
             hit: 0,
             target: None,
@@ -241,6 +304,7 @@ impl Default for Wolf {
             sprint_ends: 0,
             last_hit: 0,
             blade_blocked: false,
+            last_terrain_impact: None,
         }
     }
 }
@@ -280,6 +344,23 @@ fn limited(origin: Point, end: Point, nav: &Navigation) -> Point {
     last
 }
 
+fn trace_projectile(origin: Point, end: Point, nav: &Navigation) -> Point {
+    let steps = (end.0 - origin.0)
+        .abs()
+        .max((end.1 - origin.1).abs())
+        .div_euclid(20)
+        + 1;
+    let mut last = origin;
+    for i in 1..=steps {
+        let point = point_on(origin, end, f64::from(i) / f64::from(steps));
+        if !nav.clear_segment(last, point) {
+            break;
+        }
+        last = point;
+    }
+    last
+}
+
 fn capsule(point: Point, from: Point, to: Point, width: i32) -> bool {
     let (dx, dz) = (f64::from(to.0 - from.0), f64::from(to.1 - from.1));
     let (px, pz) = (f64::from(point.0 - from.0), f64::from(point.1 - from.1));
@@ -293,6 +374,18 @@ fn facing(point: Point, origin: Point, aim: Point, cosine: f64) -> bool {
     dx * px + dz * pz >= dx.hypot(dz) * px.hypot(pz) * cosine
 }
 
+fn critical(attributes: Attributes, action: Action, pulse: u8) -> bool {
+    let seed = (attributes.id as u64)
+        ^ ((attributes.id >> 64) as u64)
+        ^ action.start.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+        ^ u64::from(pulse).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let roll = seed ^ (seed >> 30);
+    let roll = roll.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let roll = roll ^ (roll >> 27);
+    (roll.wrapping_mul(0x94d0_49bb_1331_11eb) ^ (roll >> 31)) % 10_000
+        < u64::from(attributes.critical_rate_bps)
+}
+
 fn heading(origin: Point, point: Point, fallback: i16) -> i16 {
     if origin == point {
         return fallback;
@@ -301,6 +394,31 @@ fn heading(origin: Point, point: Point, fallback: i16) -> i16 {
 }
 
 impl Wolf {
+    pub(super) fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            frame: self.frame,
+            attributes: self.attributes,
+        }
+    }
+
+    pub(super) fn terrain_impact(&mut self, now: u64) -> Option<(Point, Point, i16)> {
+        let action = self.frame.action?;
+        if action.skill != Blade
+            || action.elapsed(now) != action.skill.spec().impact + BLADE_FLIGHT
+            || self.last_terrain_impact == Some(action.start)
+        {
+            return None;
+        }
+        self.last_terrain_impact = Some(action.start);
+        if action.origin == action.end {
+            return None;
+        }
+        let dx = f64::from(action.end.0 - action.origin.0);
+        let dz = f64::from(action.end.1 - action.origin.1);
+        let yaw_millirad = (dz.atan2(dx) * 1000.0).round() as i16;
+        Some((action.origin, action.end, yaw_millirad))
+    }
+
     pub(super) fn warning(&self) -> u64 {
         self.frame
             .action
@@ -308,10 +426,10 @@ impl Wolf {
     }
 
     fn reset(&mut self) {
-        *self = Self {
-            hit: self.hit,
-            ..Self::default()
-        };
+        let attributes = self.attributes;
+        let hit = self.hit;
+        *self = Self::with_attributes(attributes);
+        self.hit = hit;
     }
 
     pub(super) fn advance(
@@ -356,7 +474,9 @@ impl Wolf {
         self.frame.moving = false;
         if target.is_some() {
             self.last_seen = now;
-        } else if now.saturating_sub(self.last_seen) > 90 && position == CENTER && self.hp != MAX_HP
+        } else if now.saturating_sub(self.last_seen) > 90
+            && position == CENTER
+            && self.hp != self.attributes.max_hp
         {
             self.reset();
             return;
@@ -388,7 +508,11 @@ impl Wolf {
                     }
                 }
                 if matches!(action.skill, Blade | Return) {
-                    let flight = if action.skill == Blade { 17 } else { 42 };
+                    let flight = if action.skill == Blade {
+                        BLADE_FLIGHT
+                    } else {
+                        42
+                    };
                     if (spec.impact..=spec.impact + flight).contains(&age) {
                         let age = age - spec.impact;
                         self.blade_blocked |= !nav.clear_segment(
@@ -410,7 +534,8 @@ impl Wolf {
         }
 
         let Some(target) = target else {
-            self.walk(CENTER, 12, nav);
+            let speed = i32::from(self.attributes.speed_cms);
+            self.walk(CENTER, (speed + 29) / 30, nav);
             return;
         };
         self.frame.yaw = heading(position, target.point, self.frame.yaw);
@@ -429,12 +554,13 @@ impl Wolf {
         }
         let too_close = distance < 145;
         if distance > 215 || too_close {
+            let base_speed = (i32::from(self.attributes.speed_cms) + 29) / 30;
             let speed = if now < self.sprint_ends {
-                17
+                base_speed * 17 / 10
             } else if self.frame.marked != 0 {
-                13
+                base_speed * 13 / 10
             } else {
-                10
+                base_speed
             };
             self.walk(target.point, if too_close { -speed } else { speed }, nav);
             if too_close {
@@ -444,7 +570,7 @@ impl Wolf {
     }
 
     fn choose(&self, now: u64, distance: i32, crowd: u8, retreating: bool) -> Option<Skill> {
-        let wounded = self.hp * 2 <= MAX_HP;
+        let wounded = self.hp * 2 <= self.attributes.max_hp;
         SKILLS
             .into_iter()
             .filter_map(|skill| {
@@ -457,7 +583,7 @@ impl Wolf {
                     Rend if distance <= 244 => 56,
                     Dash if (320..=875).contains(&distance) => 55 + i32::from(retreating) * 17,
                     Pounce if (255..=735).contains(&distance) => 58,
-                    Blade if (430..=1_130).contains(&distance) => 63,
+                    Blade if (430..=5_000).contains(&distance) => 63,
                     Return if (270..=835).contains(&distance) => 57 + i32::from(retreating) * 8,
                     Roar if distance <= 485 => 49 + i32::from(crowd.saturating_sub(1)) * 10,
                     Guard
@@ -514,10 +640,12 @@ impl Wolf {
             Cyclone => origin,
             Hunt => target,
             Sprint | Dash | Pounce => limited(origin, towards(origin, aim, reach), nav),
+            Blade => trace_projectile(origin, towards(origin, aim, reach), nav),
             _ => towards(origin, aim, reach),
         };
         self.frame.action = Some(Action {
             skill,
+            motion: skill.motion(),
             start: now,
             origin,
             end,
@@ -549,7 +677,11 @@ impl Wolf {
         let after = age.checked_sub(spec.impact)?;
         let (from, to, pulse) = match action.skill {
             Blade | Return => {
-                let flight = if action.skill == Blade { 17 } else { 42 };
+                let flight = if action.skill == Blade {
+                    BLADE_FLIGHT
+                } else {
+                    42
+                };
                 if after > flight || self.blade_blocked {
                     return None;
                 }
@@ -570,6 +702,7 @@ impl Wolf {
         };
         Some(Strike {
             action,
+            attributes: self.attributes,
             from,
             to,
             pulse,
@@ -577,6 +710,8 @@ impl Wolf {
     }
 
     pub(super) fn take_damage(&mut self, source: Point, mut amount: u32, slot: u8, now: u64) {
+        amount =
+            (u64::from(amount) * 10_000 / (10_000 + u64::from(self.attributes.defense) / 5)) as u32;
         if let Some(guard) = self.frame.action.filter(|action| action.skill == Guard) {
             if self.frame.shield > 0 && facing(source, guard.origin, guard.end, 0.5) {
                 let absorb = (amount * 75 / 100).min(self.frame.shield);
@@ -603,11 +738,9 @@ mod tests {
 
     #[test]
     fn all_ten_skills_are_selected_under_their_combat_conditions() {
-        let mut wolf = Wolf {
-            hp: MAX_HP / 2,
-            last_hit: 10,
-            ..Wolf::default()
-        };
+        let mut wolf = Wolf::default();
+        wolf.hp = wolf.attributes.max_hp / 2;
+        wolf.last_hit = 10;
         for skill in SKILLS {
             wolf.cooldowns = [100; SKILLS.len()];
             wolf.cooldowns[skill as usize - 1] = 0;
@@ -636,7 +769,8 @@ mod tests {
         strike.apply(&mut dodger, point, 34, &nav);
         let hit = dodger.hp;
         assert!(hit < hp);
-        wolf.take_damage(point, MAX_HP, 0, 34);
+        let max_hp = wolf.attributes.max_hp;
+        wolf.take_damage(point, max_hp, 0, 34);
         let mut teammate = Fighter::default();
         strike.apply(&mut teammate, point, 34, &nav);
         assert_eq!(teammate.hp, hit);
@@ -664,8 +798,57 @@ mod tests {
         wolf.take_damage(back, 5000, 0, 122);
         assert_eq!(wolf.frame.shield, SHIELD_HP);
         let hp = wolf.hp;
+        let mitigated =
+            (5_000_u64 * 10_000 / (10_000 + u64::from(wolf.attributes.defense) / 5)) as u32;
+        let absorbed = mitigated * 75 / 100;
         wolf.take_damage(front, 5000, 0, 123);
-        assert_eq!(hp - wolf.hp, 1250);
-        assert_eq!(wolf.frame.shield, SHIELD_HP - 3750);
+        assert_eq!(hp - wolf.hp, mitigated - absorbed);
+        assert_eq!(wolf.frame.shield, SHIELD_HP - absorbed);
+    }
+
+    #[test]
+    fn wind_blade_uses_its_own_range_flight_and_animation_fields() {
+        let spec = Blade.spec();
+        assert_eq!(spec.reach, 5_000);
+        assert_eq!(BLADE_FLIGHT, 10);
+        assert_eq!(Blade.motion() as u8, Motion::SideBite as u8);
+    }
+
+    #[test]
+    fn wind_blade_emits_one_directional_world_impact_at_fifty_metres() {
+        let mut wolf = Wolf::default();
+        let action = Action {
+            skill: Blade,
+            motion: Motion::SideBite,
+            start: 10,
+            origin: CENTER,
+            end: (CENTER.0, CENTER.1 - 5_000),
+        };
+        wolf.frame.action = Some(action);
+
+        assert!(wolf
+            .terrain_impact(action.start + Blade.spec().impact)
+            .is_none());
+        let impact = wolf
+            .terrain_impact(action.start + Blade.spec().impact + BLADE_FLIGHT)
+            .unwrap();
+        assert_eq!(impact.0, action.origin);
+        assert_eq!(impact.1, action.end);
+        assert!(impact.2 < 0);
+        assert!(wolf
+            .terrain_impact(action.start + Blade.spec().impact + BLADE_FLIGHT)
+            .is_none());
+    }
+
+    #[test]
+    fn a_respawn_keeps_the_same_soul_beast_identity_and_attributes() {
+        let mut wolf = Wolf::default();
+        let original = wolf.attributes;
+        wolf.hp = 0;
+        wolf.reset();
+
+        assert!(wolf.attributes == original);
+        assert_eq!(wolf.hp, original.max_hp);
+        assert_ne!(Wolf::default().attributes.id, original.id);
     }
 }

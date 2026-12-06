@@ -252,13 +252,14 @@ async function testCombat(first, second, firstSP, secondSP) {
     player.socket.send(Uint8Array.of(9, 51, 0, 6));
     await until(() => player.combat, "meadow enters combat");
     assert.equal(player.combat.sp, player === first ? firstSP : secondSP);
+    assert.ok(player.combat.soulBeastAttributes?.id, "meadow exposes the generated soul beast instance");
   }
   assert.deepEqual(first.combatConfig, second.combatConfig);
   first.socket.send(Uint8Array.of(17, 3, 2, 0, 1));
   await until(() => first.castReply?.id === 2 && first.combat.warning, "wind skill hits and starts a telegraph");
   assert.equal(first.castReply.status, 0);
   const remaining = first.combat.beastHP;
-  assert.ok(remaining < 43_200 && first.combat.sp < firstSP);
+  assert.ok(remaining < first.combat.beastMaxHP && first.combat.sp < firstSP);
   assert.equal(first.combat.hit & 1, 1);
   await until(() => second.combat.beastHP === remaining, "both clients see the same beast HP");
   first.socket.send(Uint8Array.of(17, 3, 2, 0, 1));

@@ -39,6 +39,7 @@ import { createWorldTime } from "./world-time.js";
 import { weatherFields } from "./planet/weather-frame.js";
 import { createWeatherPrecipitation } from "./planet/weather-precipitation.js";
 import { createShrekCity } from "./planet/shrek-city.js";
+import { createWindImpactMarks } from "./soul-beasts/wind-impact-marks.js";
 import { seaGodIsland, seaGodLake, shrekContains, shrekIslandDistance, shrekLakeDistance } from "./planet/shrek-layout.js";
 import { shrekBoulevardEdge, shrekPlaza, shrekSquareEdge } from "./planet/shrek-plaza-layout.js";
 import { shrekTrainingEdge, shrekTrainingGround } from "./planet/shrek-training-layout.js";
@@ -322,6 +323,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
   let sampledAt, temperature, appliedTransition, weatherDetail = 0;
   let sheltered = false;
   const craters = createCraterEvents(world);
+  const windImpactMarks = createWindImpactMarks(scene, world);
   const flightEffects = createFlightEffects(scene, world, mobile);
   const eastGateAmbient = createEastGateAmbient(scene, G.structures.places.peacefulCountry, mobile);
   const soulRingLight = createSoulRingWorldLight(scene, world);
@@ -421,6 +423,7 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
       G.time.dt = G.time.rdt = dt;
       G.time.frame++;
       craters.advance(lab ? seconds : performance.now() / 1000);
+      windImpactMarks.update(now / 1000);
       G.player.pos.copy(feet);
       G.terrain.uniforms.trRainforest.value.z = starDouForestDistance(feet.x, feet.z) < 2350 ? 1 : 0;
       flightEffects.update(dt, seconds, G.player, feet, flight);
@@ -467,6 +470,8 @@ export async function createMajoRegion({ scene, camera, renderer, mobile, progre
     },
     footGround(x, z, referenceY) { return world.groundAt(x, z, referenceY, .30); },
     craters,
+    windImpact(event) { return windImpactMarks.add(event, event.at ?? performance.now() / 1000); },
+    resetWindImpacts: windImpactMarks.clear,
     resetFlightEffects: flightEffects.clear,
     meadowWake(x, z) { return G.flora.grass?.meadowWake?.field.at(x, z, G.time.t); },
     withoutAirborneFlora(capture) {

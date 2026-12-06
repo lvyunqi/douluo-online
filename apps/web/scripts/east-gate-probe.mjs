@@ -70,7 +70,11 @@ export async function connect(url, route, credential = randomBytes(32), opcode =
         hp: v.getUint32(2, true), sp: v.getUint32(6, true), beastHP: v.getUint32(10, true),
         warning: v.getUint8(26), hit: v.getUint16(33, true),
       };
-      if (command === 7) {
+      if (command === 9) {
+        state.combat = combatPacket(v);
+        assert.ok(state.combat?.soulBeastAttributes, "malformed soul beast attribute state");
+      }
+      if (command === 7 || command === 8) {
         state.combat = combatPacket(v);
         assert.ok(state.combat?.wolf, "malformed gale wolf state");
         state.wolfFrames = (state.wolfFrames ?? 0) + 1;

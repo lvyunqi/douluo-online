@@ -466,6 +466,8 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
     let (jumps, _) = broadcast::channel(LIMIT * 2);
     let (combat_changes, _) = watch::channel(());
     let combat_updates = combat_changes.clone();
+    let terrain = Arc::new(terrain::TerrainEvents::default());
+    let combat_terrain = Arc::clone(&terrain);
     let world = Arc::clone(&room);
     let metrics = Arc::new(Metrics::default());
     let world_metrics = Arc::clone(&metrics);
@@ -527,6 +529,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                     })
                 }),
                 &map.navigation,
+                &combat_terrain,
             );
             for (player_id, player) in fighters.iter_mut() {
                 let grounded = player.combat_grounded();
@@ -652,7 +655,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
         combat_changes,
         navigation,
         flight,
-        terrain: Arc::default(),
+        terrain,
         slots: Arc::new(Semaphore::new(LIMIT)),
         admission: Arc::default(),
         metrics,
@@ -840,8 +843,8 @@ async fn write_client(
             },
             result = surface.changed() => {
                 if result.is_err() { break; }
-                let current = *surface.borrow_and_update();
-                let Some(packet) = current.and_then(terrain::Crater::packet) else { continue; };
+                let current = surface.borrow_and_update();
+                let Some(packet) = terrain::TerrainEvents::packet(&current) else { continue; };
                 (packet, false)
             }
             result = async { combat.as_mut().unwrap().changed().await }, if combat.is_some() => {

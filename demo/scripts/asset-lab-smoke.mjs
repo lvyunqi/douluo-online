@@ -856,6 +856,32 @@ try {
   assert.ok(wolfWalk.spineMoved && wolfWalk.skeletonVisible);
   assert.ok(wolfWalk.rearLegsMirrored);
   assert.equal(wolfWalk.alert, "alert");
+  const wolfTrial = await creatures.evaluate(() => {
+    const id = "shrek-wolf-trial";
+    assetLab.select(id, true);
+    assetLab.setPlaying(false);
+    assetLab.configure(id, { skill: "5", direction: "45", motion: "claw", loop: false });
+    assetLab.seek(0.9);
+    const first = assetLab.inspect(id).metrics;
+    assetLab.configure(id, { direction: "135" });
+    assetLab.seek(0.9);
+    const second = assetLab.inspect(id).metrics;
+    return {
+      instance: first.instance,
+      first: { skill: first.skill, shot: first.shot },
+      second: { skill: second.skill, shot: second.shot },
+    };
+  });
+  assert.match(wolfTrial.instance.id, /^wolf-[0-9a-f]{32}$/);
+  assert.ok(wolfTrial.instance.ageYears >= 10 && wolfTrial.instance.combatPower > 0);
+  assert.equal(wolfTrial.first.skill, 5);
+  assert.equal(wolfTrial.first.shot.id, 5);
+  assert.equal(wolfTrial.first.shot.motion, 3);
+  assert.equal(wolfTrial.first.shot.directionDegrees, 45);
+  assert.ok(Math.abs(wolfTrial.first.shot.rangeMeters - 50) < 0.01);
+  assert.equal(wolfTrial.second.shot.directionDegrees, 135);
+  assert.ok(Math.abs(wolfTrial.second.shot.rangeMeters - 50) < 0.01);
+  await creatures.evaluate(() => assetLab.select("soul-beast-gale-wolf", true));
   await creatures.getByLabel("动作", { exact: true }).selectOption("bite");
   await creatures.getByLabel("循环动作", { exact: true }).uncheck();
   const wolfAttacks = await creatures.evaluate(({ id, actions }) => {
