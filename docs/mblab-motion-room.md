@@ -8,7 +8,7 @@
 
 ## 本地试戴 W630 发型
 
-在 `demo/` 用装有 Blender Python API（`bpy`）和 Pillow 的解释器执行 `python scripts/fit-w630-hair.py "<W630 的 1 目录>"`。该目录包含「二次元头发发型整理」和「Bobbyx Hair Edit」。脚本把经 Draco 压缩的模型与 WebP 贴图导出到 `apps/asset-lab/public/w630-hair/`。启动 `npm run dev:lab`，打开「游戏主角 · 日漫素体」，在「发型」中切换编号，用「看头脸」和「朝向」检查发根。展台按选择加载发型文件。
+在 `demo/` 用装有 Blender Python API（`bpy`）和 Pillow 的解释器执行 `python scripts/fit-w630-hair.py "<W630 的 1 目录>"`。该目录包含「二次元头发发型整理」和「Bobbyx Hair Edit」。脚本简化过密发片网格、将模型用 Draco 压缩，并导出共用 WebP 贴图到 `apps/asset-lab/public/w630-hair/`。启动 `npm run dev:lab`，打开「游戏主角 · 日漫素体」，在「发型」中切换编号，用「看头脸」和「朝向」检查发根。展台按选择加载发型文件。
 
 ## 来源与构建
 

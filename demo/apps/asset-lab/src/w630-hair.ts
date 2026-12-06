@@ -13,7 +13,12 @@ const styles: [string, string][] = [
 const colors: Record<string, number> = {
   "02": 0x997b6f, "03": 0xb49a6e, "04": 0xb2866b, "05": 0x9d94a9, "06": 0xaaa095,
   "07": 0x9a929b, "10": 0xaea7af, "12": 0xb28fa2, "15_2": 0xb28fa4, "30": 0x7e8999,
-  "68": 0x70777e, bobbyx: 0xab6167,
+  "68": 0x70777e, bobbyx: 0x70434e,
+};
+const hairColors: Record<string, number> = {
+  "02": 0xd7b8a3, "03": 0xf0ce8e, "04": 0xe8bd97, "05": 0xd7c8eb, "06": 0xe7d9ca,
+  "07": 0xd7d0df, "10": 0xe3dbe5, "12": 0xe9c3d7, "15_2": 0xe9c3d7, "30": 0xc2ccd8,
+  "68": 0xbac1c8, bobbyx: 0xf2a9b0,
 };
 
 const options = Object.fromEntries(styles.map((_, index) => {
@@ -52,11 +57,11 @@ export async function loadW630Hair(style: string, scope: ResourceScope) {
     for (const material of materials) scope.own(material);
     triangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count) / 3;
   });
-  const map = scope.own(await new TextureLoader().loadAsync(`${base}tone-${tone}.webp`));
+  const map = scope.own(await new TextureLoader().loadAsync(`${base}tone-strands.webp`));
   map.colorSpace = SRGBColorSpace;
   map.flipY = geometry === "25";
   const material = scope.own(new MeshStandardMaterial({
-    map, color: 0xe1e1e1, alphaTest: tone === "bobbyx" ? .08 : .19,
+    map, color: hairColors[tone], alphaTest: tone === "bobbyx" ? .08 : .19,
     alphaToCoverage: true, side: DoubleSide, roughness: .9,
   }));
   const tie = pieces.some(piece => piece.isTie)

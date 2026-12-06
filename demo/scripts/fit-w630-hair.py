@@ -8,7 +8,7 @@ from math import pi
 from pathlib import Path
 
 import bpy
-from PIL import Image
+from PIL import Image, ImageOps
 from mathutils import Matrix
 
 # The numbered source takes contain reused geometry with distinct display colors.
@@ -39,6 +39,15 @@ def export_hair(objects, style, transform, output, ties=()):
         obj.matrix_world = Matrix.Identity(4)
         obj.modifiers.clear()
         obj.data.transform(matrix, shape_keys=True)
+        if obj.data.shape_keys:
+            bpy.context.view_layer.objects.active = obj
+            obj.select_set(True)
+            bpy.ops.object.shape_key_remove(all=True)
+        simplify = obj.modifiers.new("W630 triangle budget", "DECIMATE")
+        simplify.ratio = .42
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        bpy.ops.object.modifier_apply(modifier=simplify.name)
         obj.data.materials.clear()
         obj.data.materials.append(accessory if obj.name in ties else strands)
         while len(obj.data.uv_layers) > 1:
@@ -56,14 +65,18 @@ def export_hair(objects, style, transform, output, ties=()):
                               use_selection=True, export_animations=False,
                               export_draco_mesh_compression_enable=True,
                               export_draco_mesh_compression_level=6,
-                              export_draco_position_quantization=14,
-                              export_draco_normal_quantization=10,
-                              export_draco_texcoord_quantization=12)
+                              export_draco_position_quantization=10,
+                              export_draco_normal_quantization=8,
+                              export_draco_texcoord_quantization=10)
     print(style, len(objects[0].data.polygons), flush=True)
 
 
 def original_models(root, output):
     pack = root / "二次元头发发型整理"
+    for stale in (*output.glob("tone-*.png"), *output.glob("tone-*.webp")):
+        if stale.name != "tone-strands.webp":
+            stale.unlink()
+    shutil.rmtree(output / "draco", ignore_errors=True)
     decoder = Path("node_modules/three/examples/jsm/libs/draco/gltf")
     decoder_output = output / "draco"
     decoder_output.mkdir(parents=True, exist_ok=True)
@@ -93,9 +106,10 @@ def original_models(root, output):
         transform @= Matrix.Rotation(pi / 2, 4, "X")
         transform @= Matrix.Diagonal((sx, sy, sz, 1))
         export_hair(objects, style, transform @ rest, output, ties)
-    for name in ("02", "03", "04", "05", "06", "07", "10", "12", "15_2", "30", "68"):
-        with Image.open(pack / f"Hair_D_{name}.png") as texture:
-            texture.save(output / f"tone-{name}.webp", "WEBP", quality=94, method=6)
+    with Image.open(pack / "Hair_D_02.png") as texture:
+        gray = ImageOps.grayscale(texture)
+        neutral = Image.merge("RGBA", (gray, gray, gray, texture.getchannel("A")))
+        neutral.save(output / "tone-strands.webp", "WEBP", quality=94, method=6)
 
 
 def bobby_model(root, output):
@@ -107,8 +121,6 @@ def bobby_model(root, output):
     transform = Matrix.Translation((0, -.024, 1.739 - 1.109065 * .93))
     transform @= Matrix.Diagonal((1.16, 1.22, .93, 1))
     export_hair([hair], "bobbyx", transform, output)
-    with Image.open(pack / "Hair_D_01.png") as texture:
-        texture.save(output / "tone-bobbyx.webp", "WEBP", quality=94, method=6)
 
 
 def main():
