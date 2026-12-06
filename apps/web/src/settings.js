@@ -184,6 +184,8 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
   const actions = menu.querySelector("#game-menu-actions");
   const panel = game.querySelector("#game-settings");
   const video = panel.querySelector("#settings-video");
+  const diagnostics = panel.querySelector("#render-diagnostics");
+  let diagnosticsKey;
   const keyboard = panel.querySelector("#settings-keyboard");
   const tabs = [...panel.querySelectorAll('[role="tab"]')];
   const close = panel.querySelector("#close-settings");
@@ -326,6 +328,18 @@ export function createGameSettings(game, resetInput, onVideoChange, onPlayerPane
       }
     },
     setSaveStatus(message) { status.textContent = message; },
+    setDiagnostics(rows) {
+      const key = JSON.stringify(rows);
+      if (key === diagnosticsKey) return;
+      diagnosticsKey = key;
+      diagnostics.replaceChildren(...rows.flatMap(([name, value]) => {
+        const term = document.createElement("dt");
+        term.textContent = name;
+        const detail = document.createElement("dd");
+        detail.textContent = value;
+        return [term, detail];
+      }));
+    },
     get open() { return !panel.hidden; },
   };
 }

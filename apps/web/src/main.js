@@ -14,6 +14,7 @@ import { readAppearance, saveAppearance } from "./character/appearance.js";
 import { openAppearanceEditor } from "./character/editor.js";
 import { createGameAtlas, createMapHud } from "./world/map-hud.js";
 import { createRenderQuality, renderDevice } from "./world/render-quality.js";
+import { videoGroups } from "./video-settings.js";
 import { trackGeometryResidency } from "./world/geometry-residency.js";
 import { createFlightHud } from "./flight-hud.js";
 import { syncSoulRingAction } from "./touch-actions.js";
@@ -64,6 +65,14 @@ export async function startGame({
     document.addEventListener("visibilitychange", () => ambience.setVisible(!document.hidden));
   }
 
+  let noticeTimer;
+  function announce(text) {
+    clearTimeout(noticeTimer);
+    status.textContent = text;
+    status.hidden = false;
+    noticeTimer = setTimeout(() => { status.hidden = true; }, 9000);
+  }
+
   function showHint(message) {
     const hint = el("hint");
     clearTimeout(hintTimer);
@@ -93,9 +102,13 @@ export async function startGame({
     else if (lab) showHint(`${directionKeys()} 移动 · ${key("jump")} 跳跃 · ${key("flight")} 起飞 · ${key("soulRings")} 开关魂环`);
     if (wolfLab) window.assetLab.wolf(5);
     else if (combatLab) window.assetLab.combat();
+    if (softwareRendering) announce(quality.snapshot().pinned
+      ? "检测到软件渲染（未使用显卡加速），自动画质已锁定最低档。"
+      : "检测到软件渲染（未使用显卡加速），当前使用手动画质，可能非常卡顿。");
   }
 
   function onConnectionStatus(text) {
+    clearTimeout(noticeTimer);
     status.textContent = text;
     status.hidden = !text;
     connection(text);
@@ -230,13 +243,36 @@ export async function startGame({
     region?.setRenderQuality({ detail, ...profile });
   }
 
+  function softwareLabel() {
+    if (!softwareRendering) return "";
+    return quality.snapshot().pinned ? "软件渲染 · 已锁最低档" : "软件渲染 · 手动档";
+  }
+
+  function renderDiagnostics() {
+    const { level, detail, scale, preset, auto, pinned } = quality.snapshot();
+    const p95 = percentile95(intervals), mainP95 = percentile95(workTimes);
+    return [
+      ["显卡", gpu.renderer || "—"],
+      ["渲染方式", softwareRendering ? (pinned ? "软件渲染，自动档已锁定最低档" : "软件渲染，使用手动档") : "硬件加速"],
+      ["画质", `${auto ? "自动" : `手动「${presetNames[preset] ?? preset}」`} · 档位 ${level} · 细节 ${detail}`],
+      ["渲染分辨率", `${Math.round(scale * 100)}% · ${canvas.width}×${canvas.height}`],
+      ["帧率", `${fps} FPS`],
+      ["帧间隔 P95", p95 === null ? "—" : `${p95} ms`],
+      ["主线程 P95", mainP95 === null ? "—" : `${mainP95} ms`],
+    ];
+  }
+
+  // The asset lab keeps full control for inspection; the game pins the lowest
+  // automatic rung while a software rasterizer is doing the drawing.
+  const softwareRendering = gpu.software && !lab;
+  const presetNames = Object.fromEntries(videoGroups.preset[0][2]);
   const quality = createRenderQuality(touchDevice, (_detail, scale) => {
     applyQualityProfile();
     if (scale !== renderScale) {
       renderScale = scale;
       resize();
     }
-  });
+  }, { software: softwareRendering });
   renderScale = quality.snapshot().scale;
   document.addEventListener("visibilitychange", resetFrameTiming);
 
@@ -253,7 +289,7 @@ export async function startGame({
     const preferences = { preset: "low" };
     settings.setVideo(preferences);
     quality.configure(preferences);
-  } else if (gpu.software && !lab) quality.startLow();
+  }
   resize();
   new ResizeObserver(resize).observe(canvas);
 
@@ -514,7 +550,10 @@ export async function startGame({
       const rate = frameCount * 1000 / Math.max(1, now - meter);
       fps = rate < 5 ? Math.round(rate * 10) / 10 : Math.round(rate);
       updateWeatherHud();
-      if (!lab) mapHud.metrics(fps, transport?.rtt, transport?.ready);
+      if (!lab) {
+        mapHud.metrics({ fps, rtt: transport?.rtt, online: transport?.ready, software: softwareLabel() });
+        if (settings.open) settings.setDiagnostics(renderDiagnostics());
+      }
       frameCount = 0;
       meter = now;
     }

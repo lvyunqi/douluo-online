@@ -530,6 +530,7 @@ h1 {
 
 #metrics b { font-weight: inherit; }
 .hud-latency { padding-inline-start: 8px; border-inline-start: 1px solid #fffdf470; }
+.hud-software { padding-inline-start: 8px; border-inline-start: 1px solid #fffdf470; color: #ffe2a8; }
 #metrics[data-state="waiting"] .hud-latency { opacity: .72; }
 
 #status {

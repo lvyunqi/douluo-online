@@ -220,7 +220,19 @@
 
 .settings-preset,
 .settings-audio,
-.settings-display { grid-column: 1 / -1; }
+.settings-display,
+.settings-diagnostics { grid-column: 1 / -1; }
+
+.settings-diagnostics dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 8px 0 0;
+  font: 500 12px/1.4 system-ui, "Microsoft YaHei", sans-serif;
+}
+
+.settings-diagnostics dt { color: var(--settings-muted); white-space: nowrap; }
+.settings-diagnostics dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
 .settings-preset .settings-row {
   min-height: 59px;

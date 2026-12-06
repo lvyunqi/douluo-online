@@ -25,6 +25,7 @@ export function createMapHud(root, navigation) {
   const weatherTemperature = get("weather-temperature");
   const timeLabel = get("world-time");
   const fpsValue = get("fps-value"), rttValue = get("rtt-value"), speedValue = get("speed-value");
+  const softwareValue = get("software-value");
   const metrics = get("metrics");
   const minimap = createLocalMinimap(get("local-minimap"));
   let condition, displayedMinute;
@@ -54,10 +55,12 @@ export function createMapHud(root, navigation) {
     speed(metresPerSecond) {
       setText(speedValue, metresPerSecond.toFixed(1));
     },
-    metrics(fps, rtt, online) {
+    metrics({ fps, rtt, online, software }) {
       setText(fpsValue, String(fps));
       setText(rttValue, rtt ? String(rtt) : "—");
       metrics.dataset.state = online ? "online" : "waiting";
+      softwareValue.hidden = !software;
+      setText(softwareValue, software || "");
     },
   };
 }

@@ -104,13 +104,13 @@
 
 ## 展台及验收
 
-视频设置由服务器保存。流畅、均衡和高清使用固定档位，手选细项优先。触屏自动档首选基础像素比的 84%，只缩放 3D 画布。正式版识别到软件渲染器时从最低自动档起步。渲染仍跟随屏幕刷新，网络延迟在 HUD 单独显示，联机移动按 30 Hz 运行。
+视频设置由服务器保存。流畅、均衡和高清使用固定档位，手选细项优先。触屏自动档首选基础像素比的 84%，只缩放 3D 画布。正式版识别到软件渲染器时把自动档固定在最低档，手动档和手选细项仍然生效。渲染仍跟随屏幕刷新，网络延迟在 HUD 单独显示，联机移动按 30 Hz 运行。
 
-自动档按一秒窗口统计帧间隔。连续两个窗口平均超过 19 ms，或各有超过 12% 的帧间隔超过约 25 ms，可降一档。连续三个帧间隔达到 90 ms 则直接进入最低档。手机升档至少需要连续 20 个平稳窗口，且游戏主循环占用低于窗口时间的 65%。在正式游戏运行 `eastGate.snapshot().frameTiming` 可查看最近 120 帧的帧间隔 P95 和主循环耗时 P95（毫秒）。主循环耗时也计入浏览器同步等待的时间。
+自动档按一秒窗口统计帧间隔。连续两个窗口平均超过 19 ms，或各有超过 12% 的帧间隔超过约 25 ms，可降一档。连续三个帧间隔达到 90 ms 则直接进入最低档。手机升档至少需要连续 20 个平稳窗口，且游戏主循环占用低于窗口时间的 65%。在正式游戏运行 `eastGate.snapshot().frameTiming` 可查看最近 120 帧的帧间隔 P95 和主循环耗时 P95（毫秒）。主循环耗时也计入浏览器同步等待的时间。软件渲染时 HUD 的帧率旁常驻「软件渲染」标记，设置面板的「渲染诊断」列出显卡名称、渲染方式、当前档位与细节、渲染分辨率、帧率和两项 P95。
 
 固定机位下，草场复用地表采样纹理，风和贴地飞行的扰动继续按帧更新。移动超出采样范围、地形破坏或恢复时重新烘焙。水面探测记录上次检查的镜头位置和方向，干燥陆地也能复用结果。手机静止时云层采样最高 30 次/模拟秒，转动镜头或改变焦距立即重采样。展台的 `grassQuality.fieldBakes`、`water.visibilityChecks` 和 `skyCaptures` 分别记录三项累计次数。
 
-打开流畅模式（`/?quality=low`）会临时选中手动低档，直到在设置中修改。用 `eastGate.snapshot()` 查看 `gpu`、`quality`、`renderSize` 和 `renderFeatures`。浏览器隐藏 GPU 信息时，`gpu.renderer` 只会显示通用名称。
+打开流畅模式（`/?quality=low`）会临时选中手动低档，直到在设置中修改。用 `eastGate.snapshot()` 查看 `gpu`、`quality`、`renderSize` 和 `renderFeatures`，其中 `quality.software` 与 `quality.pinned` 表示软件渲染及其锁定状态。浏览器隐藏 GPU 信息时，`gpu.renderer` 只会显示通用名称。
 
 - 史莱克东驿道（`/?view=assets&asset=causeway`） · 星斗大森林（`/?view=assets&asset=world-forest`） · 星罗城（`/?view=assets&asset=world-xingluo`） · 星罗广场（`/?view=assets&asset=world-xingluo-square`）
 - 风车村（`/?view=assets&asset=exploration-millbrook`） · 风脊镇（`/?view=assets&asset=exploration-egate-market`） · 落日崖村（`/?view=assets&asset=exploration-sundown`） · 聚落与遗迹资产展台（`/asset-lab/?asset=planet-exploration`）

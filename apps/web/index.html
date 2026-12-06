@@ -252,12 +252,13 @@
       <div
         id="metrics"
         role="group"
-        aria-label="渲染帧率与网络延迟"
+        aria-label="渲染帧率、网络延迟与渲染方式"
         data-state="waiting"
         hidden
       >
         <span><b id="fps-value">—</b> FPS</span>
         <span class="hud-latency"><b id="rtt-value">—</b> ms</span>
+        <span id="software-value" class="hud-software" hidden></span>
       </div>
 
       <output id="status" role="status" aria-live="polite" aria-atomic="true">
@@ -321,6 +322,10 @@
               <section class="settings-group" aria-labelledby="video-light-title">
                 <h2 id="video-light-title">光效</h2>
                 <div id="video-light" class="settings-rows"></div>
+              </section>
+              <section class="settings-group settings-diagnostics" aria-labelledby="settings-diagnostics-title">
+                <h2 id="settings-diagnostics-title">渲染诊断</h2>
+                <dl id="render-diagnostics" class="settings-diagnostics-rows"></dl>
               </section>
             </div>
             <div id="settings-keyboard" class="settings-scroll" role="tabpanel" aria-labelledby="settings-keyboard-tab" hidden>

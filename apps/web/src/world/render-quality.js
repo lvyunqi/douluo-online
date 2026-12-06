@@ -15,7 +15,7 @@ const PROFILES = [
   { antialiasing: "off", sharpening: "off", shadows: "off", terrain: "low", vegetation: "low", distance: "low",
     reflection: "off", refraction: false, clouds: false, shafts: false, bloom: false, ao: false },
 ];
-const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver|\bwarp\b/i;
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software rasterizer|software renderer|software adapter|basic render driver|\bwarp\b/i;
 
 export function renderDevice(gl) {
   const info = gl.getExtension("WEBGL_debug_renderer_info");
@@ -27,11 +27,14 @@ export function renderDevice(gl) {
   };
 }
 
-export function createRenderQuality(mobile, apply) {
+export function createRenderQuality(mobile, apply, { software = false } = {}) {
   const levels = mobile ? HANDHELD : DESKTOP;
   const budget = 1 / 60;
   const recoveryWindows = mobile ? 20 : 8;
-  let level = 0, forced = false, changes = 0;
+  const lowest = levels.length - 1;
+  // A software rasterizer pays for every pixel on the CPU, so the automatic
+  // ladder stays on its lowest rung until a manual preset or force() wins.
+  let level = software ? lowest : 0, forced = false, changes = 0;
   let selected = defaultVideoSettings;
   let seconds = 0, frames = 0, overloaded = 0, quiet = 0, severe = 0;
   let sinceChange = Infinity, sinceRaise = Infinity, recovery = recoveryWindows;
@@ -48,6 +51,10 @@ export function createRenderQuality(mobile, apply) {
     sinceChange = 0;
     resetSamples();
     applyEffective();
+  }
+
+  function pinned() {
+    return software && !forced && selected.preset === "auto";
   }
 
   function effective() {
@@ -74,7 +81,7 @@ export function createRenderQuality(mobile, apply) {
 
   return {
     update(dt, busy = 0) {
-      if (forced || selected.preset !== "auto") return;
+      if (forced || software || selected.preset !== "auto") return;
       if (!(dt > 0) || !Number.isFinite(dt)) {
         resetSamples();
         return;
@@ -127,7 +134,8 @@ export function createRenderQuality(mobile, apply) {
       if (!forced && Object.keys(selected).every((key) => selected[key] === previous[key])) return;
       if (forced || selected.preset !== previous.preset) {
         forced = false;
-        level = selected.preset === "low" ? 3 : selected.preset === "balanced" ? 1 : 0;
+        level = selected.preset === "low" ? 3 : selected.preset === "balanced" ? 1
+          : selected.preset === "high" ? 0 : software ? lowest : 0;
         sinceChange = sinceRaise = Infinity;
         recovery = recoveryWindows;
         resetSamples();
@@ -143,12 +151,14 @@ export function createRenderQuality(mobile, apply) {
       sinceChange = sinceRaise = Infinity;
       recovery = recoveryWindows;
       resetSamples();
-      if ((next ?? 0) === level) applyEffective();
-      else set(next ?? 0);
+      const target = next ?? (software ? lowest : 0);
+      if (target === level) applyEffective();
+      else set(target);
     },
     resetSamples,
     snapshot() {
-      return { level, ...effective(), changes, recovery, preset: selected.preset, auto: !forced && selected.preset === "auto" };
+      return { level, ...effective(), changes, recovery, preset: selected.preset,
+        auto: !forced && selected.preset === "auto", software, pinned: pinned() };
     },
   };
 }
