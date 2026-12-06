@@ -297,6 +297,13 @@ function renderInspector() {
       }
     }
     if (isWardrobeExhibit(selected)) controls.append(wardrobeTools(selected));
+    if (selected === mblabTravelerExhibit.id) {
+      const actions = document.createElement("div");
+      actions.className = "action-row wardrobe-tools";
+      actions.append(button("看头脸", () => gallery.focus(item.id, "portrait")),
+        button("看全身", () => gallery.focus(item.id)));
+      controls.append(actions);
+    }
     if (selected === elainaReference.id) controls.append(elainaTools(selected));
     renderMetrics();
     return;
@@ -368,6 +375,7 @@ const metricNames: Record<string, string> = {
   packedBytes: "静态模型块 B", wakeStations: "尾流截面", interactionBytes: "交互场 B",
   cloudProgress: "云层烘焙进度", renderPixels: "渲染像素数", droppedSteps: "丢弃模拟步", scale: "渲染比例",
   motionStatus: "动作加载状态", elainaClips: "伊蕾娜原版动作数", walkClips: "步行组合动作数",
+  hairStatus: "发型加载状态", hairTriangles: "发型三角形",
 };
 
 function renderMotionStatus() {

@@ -126,7 +126,9 @@ export function createCharacter(asset, scope, selection) {
   const cover = createScalpCover(torso.geometry, scalp());
   scope.own(cover.mesh.geometry);
   scope.own(cover.mesh.material);
-  const hair = asset.hair.clone();
+  const originalHair = asset.hair.clone();
+  const hair = new Group();
+  hair.add(originalHair);
   const headwear = new Group();
   headwear.add(cover.mesh, hair);
   const followHair = attachToJoint(torso, joints.get("head"), headwear);
@@ -136,6 +138,7 @@ export function createCharacter(asset, scope, selection) {
   const restCenter = restScalp.getCenter(new Vector3());
   const motion = createCharacterMotion(model, jointSet, asset.clips, asset.flight, floor, scale, scope);
   let appearance, changedVertices = 0, resetCloth = true;
+  let activeHair = hairStyle;
   let fit;
 
   function apply(value) {
@@ -148,7 +151,7 @@ export function createCharacter(asset, scope, selection) {
       const bounds = scalp();
       bounds.getSize(hair.scale).divide(restSize);
       bounds.getCenter(hair.position).sub(hairOffset.copy(restCenter).multiply(hair.scale));
-      cover.fit(hairStyle);
+      cover.fit(activeHair);
     }
     if (fitBody) {
       fit = uniform.fit();
@@ -166,6 +169,13 @@ export function createCharacter(asset, scope, selection) {
   apply(selection);
   const avatar = {
     model, apply, turnInPlace: motion.turnInPlace,
+    setHair(style, mesh, rootColor) {
+      activeHair = mesh ? style : hairStyle;
+      hair.clear();
+      hair.add(mesh ?? originalHair);
+      cover.mesh.material.color.set(rootColor ?? 0x211d1b);
+      cover.fit(activeHair);
+    },
     get portraitHeight() { return headY * scale + model.position.y - .135; },
     sample(sample) {
       const { seconds, dt, reset, locomotionPose } = sample;
@@ -179,7 +189,7 @@ export function createCharacter(asset, scope, selection) {
     },
     inspect() {
       return { status: "就绪", appearance: "mblab-female-o7218", outfit: uniformId, outfitTriangles: uniform.triangles,
-        skirtBones: uniform.skirtBones, garmentFit: fit, hair: hairStyle, eyes: eyes.inspect(), skin: appearance.skin,
+        skirtBones: uniform.skirtBones, garmentFit: fit, hair: activeHair, eyes: eyes.inspect(), skin: appearance.skin,
         shoes: appearance.shoes, shape: { ...appearance.shape }, changedVertices, bones: jointSet.size, ...motion.inspect() };
     },
   };
