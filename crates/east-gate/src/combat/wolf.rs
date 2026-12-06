@@ -798,8 +798,8 @@ mod tests {
         wolf.take_damage(back, 5000, 0, 122);
         assert_eq!(wolf.frame.shield, SHIELD_HP);
         let hp = wolf.hp;
-        let mitigated = (5_000_u64 * 10_000
-            / (10_000 + u64::from(wolf.attributes.defense) / 5)) as u32;
+        let mitigated =
+            (5_000_u64 * 10_000 / (10_000 + u64::from(wolf.attributes.defense) / 5)) as u32;
         let absorbed = mitigated * 75 / 100;
         wolf.take_damage(front, 5000, 0, 123);
         assert_eq!(hp - wolf.hp, mitigated - absorbed);
