@@ -286,7 +286,8 @@ export class Gallery<Shared> {
     this.overviewActive = false;
     const height = definition.height;
     if (framing === "portrait") {
-      this.point(x, height * .74, z, 14.5 / Math.min(1, this.camera.aspect), this.viewDirection.set(.18,.13,1).normalize());
+      this.point(x, definition.portraitHeight ?? height * .74, z, 14.5 / Math.min(1, this.camera.aspect),
+        this.viewDirection.set(.18, .13, 1).normalize());
       return;
     }
     const bounds = definition.viewFraming?.(values);

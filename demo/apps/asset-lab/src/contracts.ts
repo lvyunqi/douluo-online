@@ -74,6 +74,7 @@ export interface Exhibit<Shared> {
   width?: number;
   viewWidth?: number;
   viewElevation?: number;
+  portraitHeight?: number;
   viewFraming?(values: Readonly<Values>): { width: number; offsetX: number; offsetZ: number } | undefined;
   liveControls?: boolean;
   controls?: readonly Control[];

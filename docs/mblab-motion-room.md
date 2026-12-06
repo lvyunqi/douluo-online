@@ -6,6 +6,10 @@
 
 在资产展台用 `?asset=mblab-traveler&movement=motionRoom&view=full` 查看同一套混合逻辑。可通过 `assetLab.inspect("mblab-traveler").metrics.clip` 检查主导片段，在 `demo/` 执行 `node scripts/character-motion-smoke.mjs` 检查十段动作及制服和鞋履状态。
 
+## 本地试戴 W630 发型
+
+在 `demo/` 用装有 Blender Python API（`bpy`）和 Pillow 的解释器执行 `python scripts/fit-w630-hair.py "<W630 的 1 目录>"`。该目录包含「二次元头发发型整理」和「Bobbyx Hair Edit」。脚本简化过密发片网格、将模型用 Draco 压缩，并导出共用 WebP 贴图到 `apps/asset-lab/public/w630-hair/`。启动 `npm run dev:lab`，打开「游戏主角 · 日漫素体」，在「发型」中切换编号，用「看头脸」和「朝向」检查发根。展台按选择加载发型文件。
+
 ## 来源与构建
 
 十段动作都来自 [Motion Room 工作台](https://0everey.github.io/motion-room/workbench.html)，起步、停步和短停再起步使用标注 Female 的原片。行走、跑步、左弧线行走和原地左右转使用指定原片。文件固定在 [motion-animation-sources 的 01e8dcab 提交](https://github.com/0everey/motion-animation-sources/tree/01e8dcab18271e1749446b2542213a4f26d87537/clips/Locomotion)。源库说明文件来自 Mixamo／Adobe，使用范围遵循其原有条款。

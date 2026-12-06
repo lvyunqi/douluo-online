@@ -55,9 +55,11 @@ const scalpProfiles = {
   highHairline: { crown: .075, hairline: .020, nape: .075 },
   openTemples: { crown: .055, hairline: .020, nape: .055 },
   rearPart: { crown: .075, hairline: .020, nape: .157 },
+  w630: { crown: .122, hairline: .049, nape: .157 },
 };
 
 function scalpProfile(style: string) {
+  if (style.startsWith("w630-")) return scalpProfiles.w630;
   if (style === "o5723-05" || style === "o5723-31") return scalpProfiles.lowHairline;
   if (style === "o5723-15") return scalpProfiles.rearPart;
   if (style === "o5723-38") return scalpProfiles.openTemples;
@@ -96,13 +98,15 @@ export function createScalpCover(body: BufferGeometry, scalp: Box3) {
     const forehead = Math.min(1, Math.max(0, (forward - .55) / .32));
     const back = 1 - Math.min(1, Math.max(0, (forward - .10) / .22));
     const center = 1 - Math.min(1, Math.max(0, (Math.abs(livePosition.getX(source)) - .02) / .02));
-    return { forehead, backCenter: back * center, drop: scalp.max.y - livePosition.getY(source) };
+    return { forehead, back, backCenter: back * center, drop: scalp.max.y - livePosition.getY(source) };
   });
   const profileIndices = new Map(Object.values(scalpProfiles).map(profile => {
-    const distance = roots.map(({ forehead, backCenter, drop }) =>
-      profile.crown + (profile.hairline - profile.crown) * forehead + (profile.nape - profile.crown) * backCenter - drop);
+    const distance = roots.map(({ forehead, back, backCenter, drop }) =>
+      profile.crown + (profile.hairline - profile.crown) * forehead
+        + (profile.nape - profile.crown) * (profile === scalpProfiles.w630 ? back : backCenter) - drop);
     // Interpolate the boundary across triangles on the two exposed front-root styles.
-    const alpha = profile === scalpProfiles.lowHairline ? distance.map(value => .5 + value / .12) : undefined;
+    const alpha = profile === scalpProfiles.lowHairline || profile === scalpProfiles.w630
+      ? distance.map(value => .5 + value / .12) : undefined;
     const faces: number[] = [];
     for (let i = 0; i < indices.length; i += 3) {
       const a = indices[i], b = indices[i + 1], c = indices[i + 2];

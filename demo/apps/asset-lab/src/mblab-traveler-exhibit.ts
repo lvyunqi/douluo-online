@@ -1,16 +1,19 @@
 import { Group, MathUtils } from "three";
+import { ResourceScope } from "@worldforge/web";
 import { AvatarGaitPreview, gaitControls } from "./avatar-gait";
 import { choice, defaults, range, type Exhibit, type Sample } from "./contracts";
 import type { DouluoShared } from "./douluo-catalog";
 import { ValleyLocomotion } from "../../web/src/avatar/valley-gait";
 import { characterHeight, createCharacter, prepareCharacter } from "../../../../apps/web/src/character/avatar.js";
 import { footwear, skinTones } from "../../../../apps/web/src/character/appearance.js";
+import { loadW630Hair, w630Options } from "./w630-hair";
 
 const height = 19;
 const units = characterHeight / height;
 const controls = [
   choice("skin", "肤色", "peach", Object.fromEntries(Object.entries(skinTones).map(([id, tone]) => [id, tone.name]))),
   choice("shoes", "鞋履", "o6106", Object.fromEntries(Object.entries(footwear).map(([id, style]) => [id, style.name]))),
+  choice("hair", "发型", "original", w630Options),
   ...gaitControls.map(control => control.key === "movement" && control.type === "select"
     ? { ...control, options: { ...control.options, motionRoom: "走跑、起停与左右转" } } : control),
   range("heading", "朝向", 12, -180, 180, 1),
@@ -34,7 +37,7 @@ const route = [
 export const mblabTravelerExhibit: Exhibit<DouluoShared> = {
   id: "mblab-traveler", name: "游戏主角 · 日漫素体", category: "角色",
   description: "东门本地主角的日漫女体与 O7218 制服。可切换肤色、鞋履并检查走跑、起停、转向和跳跃。",
-  tags: ["MB-Lab", "主角", "走跑", "跳跃"], height, width: 18, viewElevation: 8,
+  tags: ["MB-Lab", "主角", "走跑", "跳跃"], height, width: 18, viewElevation: 8, portraitHeight: height * .85,
   controls, liveControls: true,
   mount(context, x, z) {
     const { scene, scope, redraw } = context;
@@ -44,6 +47,8 @@ export const mblabTravelerExhibit: Exhibit<DouluoShared> = {
     let status = "待加载", removed = false;
     let avatar: ReturnType<typeof createCharacter> | undefined;
     let settings = defaults(controls);
+    let hairScope: ResourceScope | undefined;
+    let hairRequest = 0, hairTriangles = 0, hairStatus = "就绪";
     let frame: Sample = { seconds: 0, dt: 0, reset: true };
     const routeGait = new ValleyLocomotion();
     let routeTime = 0, routeYaw = 0, routeReset = true;
@@ -79,7 +84,37 @@ export const mblabTravelerExhibit: Exhibit<DouluoShared> = {
 
     const appearance = () => ({ skin: settings.skin, shoes: settings.shoes });
 
-    scope.defer(() => { removed = true; display.removeFromParent(); });
+    async function updateHair(style: string) {
+      if (!avatar) return;
+      const request = ++hairRequest;
+      if (style === "original") {
+        avatar.setHair("original", null, undefined);
+        hairScope?.dispose();
+        hairScope = undefined;
+        hairTriangles = 0;
+        hairStatus = "就绪";
+        redraw();
+        return;
+      }
+      hairStatus = "加载中";
+      const next = new ResourceScope();
+      try {
+        const { scene, triangles, rootColor } = await loadW630Hair(style, next);
+        if (removed || request !== hairRequest) return;
+        avatar.setHair(style, scene, rootColor);
+        hairScope?.dispose();
+        hairScope = next;
+        hairTriangles = triangles;
+        hairStatus = "就绪";
+      } catch {
+        if (!removed && request === hairRequest) hairStatus = "发型加载失败，请确认已导入 W630 文件";
+      } finally {
+        if (hairScope !== next) next.dispose();
+        if (!removed && request === hairRequest) redraw();
+      }
+    }
+
+    scope.defer(() => { removed = true; hairScope?.dispose(); display.removeFromParent(); });
     return {
       contactAnchor: display,
       async select() {
@@ -93,6 +128,7 @@ export const mblabTravelerExhibit: Exhibit<DouluoShared> = {
           display.scale.setScalar(1 / units);
           if (settings.movement !== "motionRoom") preview.apply(settings);
           sample({ ...frame, dt: 0, reset: true });
+          if (settings.hair && settings.hair !== "original") void updateHair(String(settings.hair));
         } catch (error) {
           if (!avatar) status = error instanceof Error ? error.message : "主角加载失败";
         } finally {
@@ -100,17 +136,20 @@ export const mblabTravelerExhibit: Exhibit<DouluoShared> = {
         }
       },
       apply(values) {
+        const hairChanged = values.hair !== settings.hair;
         routeReset ||= values.movement !== settings.movement || values.heading !== settings.heading;
-        settings = values;
+        settings = { ...values };
         if (values.movement !== "motionRoom") preview.apply(values);
         avatar?.apply(appearance());
+        if (hairChanged) void updateHair(String(values.hair));
       },
       sample,
       inspect() {
         const gait = settings.movement === "motionRoom"
           ? { gaitMode: routeGait.pose.mode, gaitHeading: MathUtils.radToDeg(routeYaw), gaitSeconds: routeTime }
           : preview.inspect();
-        return { status, ...gait, ...avatar?.inspect() };
+        return { status, ...gait, ...avatar?.inspect(),
+          ...(import.meta.env.DEV ? { hairStatus, hairTriangles } : {}) };
       },
     };
   },
