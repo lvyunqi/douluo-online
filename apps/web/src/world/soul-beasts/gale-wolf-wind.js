@@ -5,14 +5,15 @@ const turns = Math.PI * 2;
 const sampleCount = 256;
 const colors = ["#32d6dc", "#21b9c9", "#75ebe3", "#8af3e7"];
 
-function makeStream(upper) {
-  const controls = upper ? [
+function makeStream(kind) {
+  const upper = kind !== "lower", mirror = kind === "mirror";
+  const controls = (upper ? [
     [-0.21, 1.00, -0.30], [-0.29, 1.20, -0.06], [-0.20, 1.39, 0.26], [-0.08, 1.30, 0.60],
     [-0.18, 1.37, 0.94], [-0.14, 1.42, 1.12], [-0.23, 1.46, 1.32], [-0.28, 1.49, 1.48],
   ] : [
     [0.20, 1.00, -0.28], [0.30, 1.04, 0.02], [0.32, 0.98, 0.35], [0.20, 1.02, 0.65],
     [0.29, 0.83, 0.91], [0.20, 0.61, 1.14], [0.29, 0.47, 1.30], [0.33, 0.44, 1.49],
-  ];
+  ]).map(([x, y, z]) => [mirror ? -x : x, y, z]);
   const curve = new CatmullRomCurve3(controls.map(([x, y, z]) => new Vector3(x, y, z)));
   curve.arcLengthDivisions = 512;
   const positions = new Float32Array((sampleCount + 1) * 3);
@@ -35,7 +36,7 @@ export function createGaleWolfWind(scope, { density = 1 } = {}) {
   if (!Number.isFinite(density) || density <= 0) throw new RangeError("Wind density must be positive and finite");
   const segments = Math.max(24, Math.round(72 * density));
   const particleCount = Math.max(30, Math.round(90 * density));
-  const streams = [makeStream(true), makeStream(false)];
+  const streams = [makeStream("upper"), makeStream("lower"), makeStream("mirror")];
   const specs = [], points = [];
   function add(stream, phase, lane, layer, seed) {
     specs.push({ stream, phase, lane, layer, seed });

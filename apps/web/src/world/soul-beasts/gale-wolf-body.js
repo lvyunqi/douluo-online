@@ -108,8 +108,9 @@ export function makeGaleWolfBody(density) {
       const lock = Math.sin(13 * a + z * 24 + 1.3 * Math.sin(4 * a - z * 11));
       const length = (0.029 + 0.108 * ruff + 0.034 * haunch + 0.012 * v)
         * (0.55 + 0.49 * tuftNoise + 0.18 * lock) * (0.35 + 0.65 * sat((1 - u) * 14))
-        * (1 - 0.51 * ruff * down);
-      const lift = length * (0.12 + 0.23 * ruff + 0.06 * v);
+        * (1 - 0.75 * ruff * down);
+      const lift = length * (0.12 + 0.23 * ruff + 0.06 * v) * (1 - 0.40 * Math.abs(sin))
+        * (1 - 0.60 * ruff * down) * (1 - 0.35 * ruff * Math.abs(sin));
       const curl = (0.15 * Math.sin(6 * a + z * 18) - 0.24 * lock) * length;
       const shade = gray * light + (tuftNoise - 0.44) * 21 + lock * (7 + 6 * ruff);
       const width = (0.0018 + ruff * 0.002 + v * 0.0009) / Math.sqrt(density);
@@ -126,24 +127,27 @@ export function makeGaleWolfBody(density) {
   }
   // Overlapping, curved locks give the wind-blown ruff an actual edge in
   // profile. Each lock fans from several roots and narrows to a split tip.
-  const locks = 136;
+  const locks = Math.max(60, Math.round(400 * Math.sqrt(density)));
   const lockRoot = new Vector3(), offset = new Vector3();
-  const lanes = Math.max(4, Math.round(6 * Math.sqrt(density)));
+  const lanes = Math.max(3, Math.round(4 * Math.sqrt(density)));
   for (let i = 0; i < locks; i++) {
     const a = tau * ((i * 0.618034 + 0.06 * noise(i)) % 1);
     const z = mix(-0.50, -0.115, (i + 0.4) / locks);
     const cos = Math.cos(a), sin = Math.sin(a);
     const down = sat((0.60 - cos) * 0.83);
+    // The concept shows a dorsal crest, not a ruff around the whole neck, so
+    // locks stay inside the upper band. Flanks and bib keep the grid fur.
+    if (Math.abs(sin) > 0.55) continue;
     surface(z, a, lockRoot);
     surface(z + 0.001, a, dz).sub(lockRoot).normalize();
     surface(z, a + 0.001, da).sub(lockRoot).normalize();
     n.crossVectors(dz, da).normalize();
-    flow.copy(dz).addScaledVector(da, Math.sign(sin) * (0.34 + 1.99 * down) * Math.abs(sin)).normalize();
+    flow.copy(dz).addScaledVector(da, Math.sign(sin) * (0.05 + 0.35 * down) * Math.abs(sin)).normalize();
     bend.crossVectors(n, flow).normalize();
-    const length = (0.092 + 0.093 * noise(i + 301)) * (1 - 0.22 * down);
-    const halfWidth = 0.016 + noise(i + 456) * 0.013;
+    const length = (0.100 + 0.100 * noise(i + 301)) * (1 - 0.50 * down);
+    const halfWidth = 0.008 + noise(i + 456) * 0.007;
     const sweep = 0.018 * Math.sin(a * 5 + z * 23);
-    const lift = length * (0.21 + 0.19 * noise(i + 99));
+    const lift = length * (0.26 + 0.20 * noise(i + 99)) * (1 - 0.65 * Math.abs(sin)) * (1 - 0.50 * down);
     const flankGray = sample(flank, (448 + z * 494 - 159) / 665, 0.5 - 0.5 * cos);
     const throat = sat((-z - 0.15) * 4.1) * down;
     const value = mix(0.66 * flankGray + 38, 135, throat);

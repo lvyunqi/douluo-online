@@ -27,10 +27,10 @@ const skullSections = [
 
 // Mandible sections in the same coordinates as the skull.
 const jawSections = [
-  [-0.253, -0.175, -0.193, 0.020],
-  [-0.233, -0.174, -0.201, 0.034],
-  [-0.204, -0.168, -0.213, 0.049],
-  [-0.161, -0.150, -0.217, 0.067],
+  [-0.253, -0.175, -0.199, 0.020],
+  [-0.233, -0.174, -0.209, 0.034],
+  [-0.204, -0.168, -0.222, 0.049],
+  [-0.161, -0.150, -0.226, 0.067],
   [-0.119, -0.125, -0.204, 0.088],
   [-0.070, -0.092, -0.180, 0.113],
   [-0.027, -0.072, -0.164, 0.122],
@@ -165,8 +165,8 @@ export function makeGaleWolfHead({ sculpt, strand, density }) {
 
   // The nasal leather ends at the retained landmark [0, -0.118, -0.306].
   head.push(
-    ...sculpt([0, -0.118, -0.294], [0.034, 0.021, 0.012], 160, "#17212a"),
-    ...sculpt([0, -0.108, -0.303], [0.022, 0.004, 0.0015], 35, "#52636d"),
+    ...sculpt([0, -0.118, -0.294], [0.032, 0.026, 0.014], 160, "#17212a"),
+    ...sculpt([0, -0.108, -0.303], [0.024, 0.005, 0.002], 35, "#52636d"),
     { p: [0, -0.118, -0.306], s: [0.002, 0.002, 0.001], c: "#101b24", a: 0.99 },
   );
 
@@ -208,17 +208,17 @@ export function makeGaleWolfHead({ sculpt, strand, density }) {
       return position;
     };
     samplePatch(head, Math.ceil(22 * resolution), Math.ceil(9 * resolution),
-      (u, v) => eyePosition(u, side < 0 ? 1 - v : v, 0.014, 0.011), () => "#101b24", 0.0012);
+      (u, v) => eyePosition(u, side < 0 ? 1 - v : v, 0.009, 0.011), () => "#101b24", 0.0012);
     samplePatch(head, Math.ceil(21 * resolution), Math.ceil(7 * resolution),
-      (u, v) => eyePosition(0.07 + u * 0.86, side < 0 ? 1 - v : v, 0.0054, 0.014),
-      (u, v) => Math.abs(u - 0.46) < 0.060 ? "#123d45" : v > 0.7 ? "#55bfca" : "#90f8f1", 0.0008, false);
-    const highlight = eyePosition(0.38, 0.68, 0.0054, 0.015);
+      (u, v) => eyePosition(0.10 + u * 0.80, side < 0 ? 1 - v : v, 0.0036, 0.014),
+      (u, v) => Math.abs(u - 0.46) < 0.045 ? "#123d45" : v > 0.7 ? "#55bfca" : "#90f8f1", 0.0008, false);
+    const highlight = eyePosition(0.38, 0.68, 0.0036, 0.015);
     head.push(...sculpt(highlight.toArray(), [0.0018, 0.0018, 0.0021], 20, "#edffff"));
 
     samplePatch(head, Math.ceil(19 * resolution), 5, (u, v) => {
-      const position = eyePosition(u, 1, 0.014, 0.010);
+      const position = eyePosition(u, 1, 0.009, 0.010);
       const ridge = Math.sin(Math.PI * u);
-      position.y += ridge * (0.002 + 0.012 * v);
+      position.y += ridge * (0.004 + 0.018 * v);
       position.x += side * ridge * 0.005 * Math.sin(v * Math.PI);
       return position;
     }, (u, v) => v < 0.35 ? "#303b47" : u < 0.4 ? "#5e6c78" : "#8796a1", 0.0013);
@@ -226,9 +226,9 @@ export function makeGaleWolfHead({ sculpt, strand, density }) {
     // A low, oblique brow tucks the upper eyelid into the forehead coat.
     for (let index = 0; index < 28; index++) {
       const t = index / 27;
-      const root = eyePosition(t, 1, 0.016, 0.014);
+      const root = eyePosition(t, 1, 0.011, 0.014);
       const tip = root.clone().add(new Vector3(side * 0.005, 0.006, 0.021));
-      head.push(...strand(root.toArray(), tip.toArray(), 0.0027, t < 0.45 ? "#343d49" : "#84939e"));
+      head.push(...strand(root.toArray(), tip.toArray(), 0.0036, t < 0.45 ? "#343d49" : "#84939e"));
     }
 
     // Blend the mouth lining from the skull to the mandible so opening the jaw
@@ -243,24 +243,32 @@ export function makeGaleWolfHead({ sculpt, strand, density }) {
       head.push(...strand(lipPoint(t, side, false).toArray(), lipPoint(next, side, false).toArray(),
         0.0017, "#202930"));
       jaw.push(...strand(lipPoint(t, side, true).toArray(), lipPoint(next, side, true).toArray(),
-        0.0015, "#4d4d52"));
+        0.0022, "#4d4d52"));
     }
-    const toothStations = [0.04, 0.12, 0.26, 0.40, 0.51, 0.65, 0.77, 0.88];
+    const toothStations = [0.05, 0.14, 0.27, 0.42, 0.60, 0.80];
     for (let tooth = 0; tooth < toothStations.length; tooth++) {
       const t = toothStations[tooth];
       const root = lipPoint(t, side, false);
       root.x -= side * 0.0015;
-      const height = tooth === 2 ? 0.041 : 0.006 + 0.008 * Math.sin(tooth * 2.1) ** 2;
+      const height = tooth === 2 ? 0.048 : 0.010 + 0.008 * Math.sin(tooth * 2.1) ** 2;
       const tip = root.clone().add(new Vector3(-side * 0.003, -height, -0.004 + tooth % 3 * 0.002));
-      fineTooth(head, root.toArray(), tip.toArray(), tooth === 2 ? 0.0062 : 0.0029, "#dad8ca");
+      fineTooth(head, root.toArray(), tip.toArray(), tooth === 2 ? 0.0090 : 0.0046, "#dad8ca");
     }
     for (let tooth = 0; tooth < 6; tooth++) {
       const t = 0.12 + tooth * 0.12;
       const root = lipPoint(t, side, true);
-      const height = tooth === 1 ? 0.021 : 0.009;
+      const height = tooth === 1 ? 0.026 : 0.012;
       const tip = root.clone().add(new Vector3(-side * 0.002, height, -0.003));
-      fineTooth(jaw, root.toArray(), tip.toArray(), tooth === 1 ? 0.0038 : 0.0027, "#cbcfc5");
+      fineTooth(jaw, root.toArray(), tip.toArray(), tooth === 1 ? 0.0052 : 0.0040, "#cbcfc5");
     }
+
+    // A dark gum band under the upper lip separates the teeth from the coat.
+    samplePatch(head, Math.ceil(26 * resolution), 3, (u, v) => {
+      const position = lipPoint(0.03 + u * 0.90, side, false);
+      position.y -= 0.0012 + v * 0.0055;
+      position.x -= side * 0.0012;
+      return position;
+    }, () => "#3a2b30", 0.0011);
 
     // Curved overlapping guard hairs keep the silver cheek edge irregular.
     for (let index = 0; index < Math.round(210 * density); index++) {
