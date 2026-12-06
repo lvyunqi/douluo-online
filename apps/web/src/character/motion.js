@@ -39,9 +39,16 @@ export function createCharacterMotion(model, bones, clips, flightAsset, floor, s
   const air = scope.own(new ValleyAvatarRig(flightAsset.scene, flightAsset.animations, undefined, {
     points, soleY: floor * 10, soleCenter: 1.05,
   }));
+  const armJoints = new Map([...bones].map(bone => [bone.name, bone]));
+  // The imported idle pose lets both hands fall behind the long skirt.
+  const idleArmCorrections = [
+    ["upperarm_L", new Vector3(1, 0, 0), 0.03], ["upperarm_R", new Vector3(1, 0, 0), 0.03],
+    ["lowerarm_L", new Vector3(1, 0, 0), 0.38], ["lowerarm_R", new Vector3(1, 0, 0), 0.28],
+  ];
   const driverPose = {};
   const skin = new Matrix4(), local = new Matrix4(), parentInverse = new Matrix4();
   const position = new Vector3(), rotation = new Quaternion(), stretch = new Vector3();
+  const idleArmOffset = new Quaternion();
   let clip = "idle", clipTime = 0, airborne = false;
 
   return {
@@ -53,22 +60,33 @@ export function createCharacterMotion(model, bones, clips, flightAsset, floor, s
         for (const bone of bound.keys()) bone.matrixAutoUpdate = true;
       }
       airborne = airWeight > 0;
-      if (!airborne) return;
-      Object.assign(driverPose, pose, { scale: scale / 10 });
-      air.sample("Idle", seconds, dt, 1, pose.yaw, true, reset, 0, undefined, driverPose);
-      for (const [bone, joint] of bound) {
-        if (!air.jointSkinMatrix(joint.name, skin)) continue;
-        joint.world.multiplyMatrices(modelUnits, skin).multiply(rigUnits).multiply(joint.rest);
-        local.copy(joint.parentOffset);
-        if (joint.parent) local.multiply(parentInverse.copy(joint.parent.world).invert());
-        local.multiply(joint.world).decompose(position, rotation, stretch);
-        position.lerp(bone.position, 1 - airWeight);
-        rotation.slerp(bone.quaternion, 1 - airWeight);
-        bone.matrixAutoUpdate = false;
-        bone.matrix.compose(position, rotation, bone.scale);
-        bone.matrixWorldNeedsUpdate = true;
+      if (airborne) {
+        Object.assign(driverPose, pose, { scale: scale / 10 });
+        air.sample("Idle", seconds, dt, 1, pose.yaw, true, reset, 0, undefined, driverPose);
+        for (const [bone, joint] of bound) {
+          if (!air.jointSkinMatrix(joint.name, skin)) continue;
+          joint.world.multiplyMatrices(modelUnits, skin).multiply(rigUnits).multiply(joint.rest);
+          local.copy(joint.parentOffset);
+          if (joint.parent) local.multiply(parentInverse.copy(joint.parent.world).invert());
+          local.multiply(joint.world).decompose(position, rotation, stretch);
+          position.lerp(bone.position, 1 - airWeight);
+          rotation.slerp(bone.quaternion, 1 - airWeight);
+          bone.matrixAutoUpdate = false;
+          bone.matrix.compose(position, rotation, bone.scale);
+          bone.matrixWorldNeedsUpdate = true;
+        }
+        if (airWeight > .5) { clip = air.clip; clipTime = air.time; }
+        return;
       }
-      if (airWeight > .5) { clip = air.clip; clipTime = air.time; }
+      const idleWeight = 1 - MathUtils.smoothstep(pose?.blend ?? 0, 0, 0.2);
+      if (idleWeight > 0) {
+        for (const [name, axis, angle] of idleArmCorrections) {
+          const bone = armJoints.get(name);
+          if (!bone) continue;
+          idleArmOffset.setFromAxisAngle(axis, angle * idleWeight);
+          bone.quaternion.premultiply(idleArmOffset).normalize();
+        }
+      }
     },
     inspect: () => ({ clip, clipTime, motionSet: airborne ? "valley" : "motion-room", motionStatus: "就绪",
       footPlacement: airborne ? air.locomotionState() : undefined }),
