@@ -191,6 +191,38 @@ for (const mobile of [false, true]) {
   assert.equal(quality.snapshot().scale, .43);
 }
 
+// A software rasterizer keeps the automatic ladder on its lowest rung until a
+// manual preset or an explicit force() takes over.
+for (const mobile of [false, true]) {
+  const quality = createRenderQuality(mobile, () => {}, { software: true });
+  assert.equal(quality.snapshot().software, true);
+  assert.equal(quality.snapshot().pinned, true);
+  assert.equal(quality.snapshot().level, 4);
+  for (let n = 0; n < 5500; n++) quality.update(1 / 60);
+  assert.equal(quality.snapshot().level, 4);
+  quality.configure({ preset: "high" });
+  assert.equal(quality.snapshot().level, 0);
+  assert.equal(quality.snapshot().pinned, false);
+  for (let n = 0; n < 100; n++) quality.update(.033);
+  assert.equal(quality.snapshot().level, 0);
+  quality.configure({ preset: "auto" });
+  assert.equal(quality.snapshot().level, 4);
+  assert.equal(quality.snapshot().pinned, true);
+  quality.configure({ preset: "auto", bloom: "on" });
+  assert.equal(quality.snapshot().level, 4);
+  assert.equal(quality.snapshot().profile.bloom, true);
+  quality.force(1);
+  assert.equal(quality.snapshot().level, 1);
+  assert.equal(quality.snapshot().pinned, false);
+  quality.force(null);
+  assert.equal(quality.snapshot().level, 4);
+  assert.equal(quality.snapshot().pinned, true);
+  quality.configure({ preset: "balanced", resolution: "50" });
+  assert.equal(quality.snapshot().level, 1);
+  assert.equal(quality.snapshot().scale, .5);
+  assert.equal(quality.snapshot().pinned, false);
+}
+
 {
   const quality = createRenderQuality(true, () => {});
   // 120 Hz with every sixth frame taking 30 ms still averages below 16.7 ms.
@@ -220,4 +252,5 @@ const gl = (name) => ({ getParameter: () => name, getExtension: () => null });
 assert.equal(renderDevice(gl("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))")).software, true);
 assert.equal(renderDevice(gl("Mali-G610 MC6")).software, false);
 assert.equal(renderDevice(gl("WebKit WebGL")).software, false);
-console.log("Automatic quality, manual levels, WebGL detection and geometry residency passed.");
+assert.equal(renderDevice(gl("Apple Software Renderer")).software, true);
+console.log("Automatic quality, software pinning, manual levels, WebGL detection and geometry residency passed.");
