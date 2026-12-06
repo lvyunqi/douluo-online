@@ -844,7 +844,7 @@ mod tests {
         wolf.hp = 0;
         wolf.reset();
 
-        assert_eq!(wolf.attributes, original);
+        assert!(wolf.attributes == original);
         assert_eq!(wolf.hp, original.max_hp);
         assert_ne!(Wolf::default().attributes.id, original.id);
     }

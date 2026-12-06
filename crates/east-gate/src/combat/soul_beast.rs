@@ -183,7 +183,7 @@ mod tests {
         let replay = generate(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef, GALE_WOLF_BASE);
         let other = generate(0x1123_4567_89ab_cdef_0123_4567_89ab_cdef, GALE_WOLF_BASE);
 
-        assert_eq!(first, replay);
+        assert!(first == replay);
         assert_ne!(first.id, other.id);
         assert!((10..=900_000).contains(&first.age_years));
         assert!((10..=900_000).contains(&other.age_years));
