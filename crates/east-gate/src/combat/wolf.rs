@@ -534,11 +534,8 @@ impl Wolf {
         }
 
         let Some(target) = target else {
-            self.walk(
-                CENTER,
-                i32::from(self.attributes.speed_cms).div_ceil(30),
-                nav,
-            );
+            let speed = i32::from(self.attributes.speed_cms);
+            self.walk(CENTER, (speed + 29) / 30, nav);
             return;
         };
         self.frame.yaw = heading(position, target.point, self.frame.yaw);
@@ -557,7 +554,7 @@ impl Wolf {
         }
         let too_close = distance < 145;
         if distance > 215 || too_close {
-            let base_speed = i32::from(self.attributes.speed_cms).div_ceil(30);
+            let base_speed = (i32::from(self.attributes.speed_cms) + 29) / 30;
             let speed = if now < self.sprint_ends {
                 base_speed * 17 / 10
             } else if self.frame.marked != 0 {

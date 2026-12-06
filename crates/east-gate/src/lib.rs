@@ -466,6 +466,8 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
     let (jumps, _) = broadcast::channel(LIMIT * 2);
     let (combat_changes, _) = watch::channel(());
     let combat_updates = combat_changes.clone();
+    let terrain = Arc::new(terrain::TerrainEvents::default());
+    let combat_terrain = Arc::clone(&terrain);
     let world = Arc::clone(&room);
     let metrics = Arc::new(Metrics::default());
     let world_metrics = Arc::clone(&metrics);
@@ -527,7 +529,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                     })
                 }),
                 &map.navigation,
-                &realm.terrain,
+                &combat_terrain,
             );
             for (player_id, player) in fighters.iter_mut() {
                 let grounded = player.combat_grounded();
@@ -653,7 +655,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
         combat_changes,
         navigation,
         flight,
-        terrain: Arc::default(),
+        terrain,
         slots: Arc::new(Semaphore::new(LIMIT)),
         admission: Arc::default(),
         metrics,
