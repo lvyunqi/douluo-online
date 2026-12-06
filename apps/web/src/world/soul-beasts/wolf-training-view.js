@@ -6,7 +6,7 @@ import {
 import { createSoulSkillEffect } from "../effects/soul-skills.js";
 import { GALE_WOLF_ACTIONS } from "./gale-wolf-actions.js";
 import { createGaleWolfActor } from "./gale-wolf-actor.js";
-import { WOLF_SKILLS } from "./wolf-training-skills.js";
+import { WOLF_MOTIONS, WOLF_SKILLS } from "./wolf-training-skills.js";
 
 const TAU = Math.PI * 2;
 const BODY_SCALE = 1.42;
@@ -155,7 +155,8 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
         finalPosition.set(map.ORIGIN_X - frame.z / 100, 0, map.ORIGIN_Z + frame.x / 100);
         finalPosition.y = map.combatGround(finalPosition.x, finalPosition.z);
         // Only a newly locked cast rewrites the telegraph and effect anchors.
-        const newAction = action && (!previousAction || action.skill !== previousAction.skill ||
+        const newAction = action && (!previousAction || action.started !== previousAction.started ||
+          action.skill !== previousAction.skill || action.motion !== previousAction.motion ||
           action.elapsed < previousAction.elapsed || action.x !== previousAction.x || action.z !== previousAction.z ||
           action.toX !== previousAction.toX || action.toZ !== previousAction.toZ);
         if (!action || newAction) {
@@ -191,13 +192,15 @@ export function createWolfTrainingPresentation(scene, { mobile = false } = {}) {
       shadow.scale.set(0.58, 1, 0.96);
       shadow.rotation.y = yaw;
       const hitAge = seconds - hitAt;
-      const nextMotion = skill?.motion ?? (frame.moving ? "walk" : hitAge < 0.60 ? "hit-light" : "alert");
+      // Skill ids drive hitboxes and effects. Motion ids only select a body pose.
+      const actionMotion = action && WOLF_MOTIONS[action.motion];
+      const nextMotion = actionMotion ?? (frame.moving ? "walk" : hitAge < 0.60 ? "hit-light" : "alert");
       if (nextMotion !== motion) {
         motion = nextMotion;
         actor.setMotion(motion, { loop: motion === "walk" });
       }
       const clip = GALE_WOLF_ACTIONS[motion];
-      const contact = skill?.flight ? clip?.active[0][0] : clip?.active[0][1];
+      const contact = clip?.active[0][0];
       const length = clip?.duration ?? CLIP_DURATION[motion] ?? 1;
       motionSeconds = action && contact
         ? actionTime < impact ? contact * actionTime / impact

@@ -15,6 +15,10 @@ export function createCombatHud(scene, canPlay, cast, mobile, keyBindings) {
   const trial = document.getElementById("combat-trial-hud");
   const name = document.getElementById("combat-beast");
   const hp = document.getElementById("combat-beast-hp");
+  const beastAttributes = document.getElementById("soul-beast-attributes");
+  const attributeFields = Object.fromEntries([
+    "id", "age", "rank", "power", "health", "attack", "defense", "speed", "critical", "wind",
+  ].map((key) => [key, document.getElementById(`soul-beast-${key}`)]));
   const notice = document.getElementById("combat-notice");
   const vitals = document.getElementById("hud-vitals");
   const bars = [...vitals.querySelectorAll("progress")];
@@ -26,6 +30,23 @@ export function createCombatHud(scene, canPlay, cast, mobile, keyBindings) {
   let config, state, presentation, receivedAt, noticeEnd = 0, lastPhase, nextInput = 0;
   let trialActive = false, airborne = false;
   let wolfFactory, wolfReady;
+  const rankLabels = ["十年", "百年", "千年", "万年", "十万年", "四十万年", "五十万年", "七十万年以上"];
+  const number = new Intl.NumberFormat("zh-CN");
+
+  function updateAttributes(attributes, maxHP) {
+    beastAttributes.hidden = !attributes;
+    if (!attributes) return;
+    attributeFields.id.textContent = attributes.id;
+    attributeFields.age.textContent = `${number.format(attributes.ageYears)} 年`;
+    attributeFields.rank.textContent = rankLabels[attributes.rank] ?? "未知";
+    attributeFields.power.textContent = number.format(attributes.combatPower);
+    attributeFields.health.textContent = number.format(maxHP);
+    attributeFields.attack.textContent = number.format(attributes.attack);
+    attributeFields.defense.textContent = number.format(attributes.defense);
+    attributeFields.speed.textContent = `${(attributes.speedCms / 100).toFixed(2)} 米/秒`;
+    attributeFields.critical.textContent = `${(attributes.criticalRateBps / 100).toFixed(1)}% / ${(attributes.criticalDamageBps / 100).toFixed(0)}%`;
+    attributeFields.wind.textContent = `${(attributes.windDamageBps / 100).toFixed(1)}%`;
+  }
 
   function loadWolf() {
     if (wolfReady) return wolfReady;
@@ -115,6 +136,8 @@ export function createCombatHud(scene, canPlay, cast, mobile, keyBindings) {
     state = undefined;
     lastPhase = undefined;
     trial.hidden = vitals.hidden = true;
+    beastAttributes.hidden = true;
+    beastAttributes.open = false;
     trialActive = false;
     nextInput = 0;
     notice.hidden = true;
@@ -142,6 +165,7 @@ export function createCombatHud(scene, canPlay, cast, mobile, keyBindings) {
         receivedAt = now;
         hp.max = state.beastMaxHP;
         hp.value = state.beastHP;
+        updateAttributes(state.wolf?.attributes ?? state.soulBeastAttributes, state.beastMaxHP);
         for (const [index, [value, max]] of [[state.hp, state.maxHP], [state.sp, state.maxSP]].entries()) {
           bars[index].max = max;
           bars[index].value = value;
@@ -160,6 +184,8 @@ export function createCombatHud(scene, canPlay, cast, mobile, keyBindings) {
     const interactive = visible && enabled && !inputBlocked;
     if (trial.hidden === interactive) trial.hidden = !interactive;
     if (vitals.hidden === interactive) vitals.hidden = !interactive;
+    const soulBeastAttributes = state?.wolf?.attributes ?? state?.soulBeastAttributes;
+    if (beastAttributes.hidden !== !soulBeastAttributes) beastAttributes.hidden = !soulBeastAttributes;
     if (!visible) return;
     if (state.wolf) {
       if (wolfFactory) presentation ??= wolfFactory(scene, { mobile });

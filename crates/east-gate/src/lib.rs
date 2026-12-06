@@ -527,6 +527,7 @@ fn create_realm(map: Arc<WorldMap>, db: Arc<store::Store>, lease: Option<cluster
                     })
                 }),
                 &map.navigation,
+                &realm.terrain,
             );
             for (player_id, player) in fighters.iter_mut() {
                 let grounded = player.combat_grounded();
@@ -840,8 +841,8 @@ async fn write_client(
             },
             result = surface.changed() => {
                 if result.is_err() { break; }
-                let current = *surface.borrow_and_update();
-                let Some(packet) = current.and_then(terrain::Crater::packet) else { continue; };
+                let current = surface.borrow_and_update();
+                let Some(packet) = terrain::TerrainEvents::packet(&current) else { continue; };
                 (packet, false)
             }
             result = async { combat.as_mut().unwrap().changed().await }, if combat.is_some() => {

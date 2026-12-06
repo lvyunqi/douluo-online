@@ -27,22 +27,57 @@ export function decodeNameplates(view) {
   return names;
 }
 
-function decodeWolf(view) {
-  if (view.byteLength !== 51 && view.byteLength !== 72) return;
-  const frame = {
-    x: view.getInt32(35, true), z: view.getInt32(39, true),
-    yaw: view.getInt16(43, true) / 1000, moving: view.getUint8(45) === 1,
-    marked: view.getInt32(46, true), shield: view.getUint8(50) / 100,
+function decodeAttributes(view, at) {
+  const id = Array.from(new Uint8Array(view.buffer, view.byteOffset + at, 16),
+    (value) => value.toString(16).padStart(2, "0")).join("");
+  return {
+    id: `soul-beast-${id}`,
+    ageYears: view.getUint32(at + 16, true),
+    combatPower: view.getUint32(at + 20, true),
+    attack: view.getUint16(at + 24, true),
+    defense: view.getUint16(at + 26, true),
+    speedCms: view.getUint16(at + 28, true),
+    criticalRateBps: view.getUint16(at + 30, true),
+    criticalDamageBps: view.getUint16(at + 32, true),
+    windDamageBps: view.getUint16(at + 34, true),
+    rank: view.getUint8(at + 36),
   };
-  if (view.byteLength === 72) {
-    const skill = view.getUint8(51);
+}
+
+function decodeWolf(view, version) {
+  const hasAttributes = version === 8;
+  const frameAt = hasAttributes ? 35 + 37 : 35;
+  const noActionLength = frameAt + 16;
+  const actionLength = frameAt + (hasAttributes ? 42 : 37);
+  if (view.byteLength !== noActionLength && view.byteLength !== actionLength) return;
+  let attributes;
+  if (hasAttributes) {
+    attributes = decodeAttributes(view, 35);
+    attributes.id = `wolf-${attributes.id.slice("soul-beast-".length)}`;
+  }
+  const frame = {
+    x: view.getInt32(frameAt, true), z: view.getInt32(frameAt + 4, true),
+    yaw: view.getInt16(frameAt + 8, true) / 1000, moving: view.getUint8(frameAt + 10) === 1,
+    marked: view.getInt32(frameAt + 11, true), shield: view.getUint8(frameAt + 15) / 100,
+    ...(attributes ? { id: attributes.id, attributes } : {}),
+  };
+  if (view.byteLength === actionLength) {
+    const actionAt = frameAt + 16;
+    const skill = view.getUint8(actionAt);
     if (skill < 1 || skill > 10) return;
-    const x = view.getInt32(58, true), z = view.getInt32(62, true);
+    const x = view.getInt32(actionAt + (hasAttributes ? 8 : 7), true);
+    const z = view.getInt32(actionAt + (hasAttributes ? 12 : 11), true);
     frame.action = {
-      skill, elapsed: view.getUint16(52, true), impact: view.getUint16(54, true),
-      duration: view.getUint16(56, true), x, z,
-      toX: x + view.getInt16(66, true), toZ: z + view.getInt16(68, true),
-      width: view.getUint16(70, true) / 100,
+      skill,
+      motion: hasAttributes ? view.getUint8(actionAt + 1) : 0,
+      elapsed: view.getUint16(actionAt + (hasAttributes ? 2 : 1), true),
+      impact: view.getUint16(actionAt + (hasAttributes ? 4 : 3), true),
+      duration: view.getUint16(actionAt + (hasAttributes ? 6 : 5), true),
+      x, z,
+      toX: x + view.getInt16(actionAt + (hasAttributes ? 16 : 15), true),
+      toZ: z + view.getInt16(actionAt + (hasAttributes ? 18 : 17), true),
+      width: view.getUint16(actionAt + (hasAttributes ? 20 : 19), true) / 100,
+      started: hasAttributes ? view.getUint32(actionAt + 22, true) : 0,
     };
   }
   return frame;
@@ -58,8 +93,19 @@ export function combatPacket(view) {
   };
   if (type === 3 && view.byteLength === 5)
     return { type: "reply", request: view.getUint16(2, true), status: view.getUint8(4) };
-  const wolf = type === 7 ? decodeWolf(view) : undefined;
-  if (type === 7 ? !wolf : type !== 1 || view.byteLength !== 35) return;
+  if (type === 9) {
+    if (view.byteLength !== 35 + 37) return;
+    return {
+      type: "state", hp: view.getUint32(2, true), sp: view.getUint32(6, true),
+      beastHP: view.getUint32(10, true), maxHP: view.getUint32(14, true), maxSP: view.getUint32(18, true),
+      beastMaxHP: view.getUint32(22, true), warning: view.getUint8(26) * 100, respawn: view.getUint8(27) * 100,
+      cooldowns: [view.getUint8(28) * 100, view.getUint8(29) * 100],
+      down: view.getUint8(30) * 100, cast: view.getUint8(31) * 100, slot: view.getUint8(32),
+      hit: view.getUint16(33, true), soulBeastAttributes: decodeAttributes(view, 35),
+    };
+  }
+  const wolf = type === 7 || type === 8 ? decodeWolf(view, type) : undefined;
+  if (type === 7 || type === 8 ? !wolf : type !== 1 || view.byteLength !== 35) return;
   return {
     type: "state", hp: view.getUint32(2, true), sp: view.getUint32(6, true),
     beastHP: view.getUint32(10, true), maxHP: view.getUint32(14, true), maxSP: view.getUint32(18, true),
@@ -294,12 +340,33 @@ export class Guests {
           : error === 4 ? "正在重新获取入场凭据"
           : "角色存档暂不可用，正在重连";
       }
-      if (type === 6 && view.byteLength === 15) this.onTerrain({
-        id: view.getUint32(1, true),
-        x: view.getInt32(5, true) / 100,
-        z: view.getInt32(9, true) / 100,
-        ttl: view.getUint16(13, true) / 1000,
-      });
+      if (type === 6) {
+        if (view.byteLength === 15) {
+          const x = view.getInt32(5, true);
+          const z = view.getInt32(9, true);
+          this.onTerrain({
+            id: view.getUint32(1, true), x: x / 100, z: z / 100,
+            fromX: x / 100, fromZ: z / 100, yaw: 0, kind: 0,
+            ttl: view.getUint16(13, true) / 1000,
+          });
+        } else if (view.byteLength >= 3 && view.getUint8(1) === 1) {
+          const count = view.getUint8(2);
+          if (count > 12 || view.byteLength !== 3 + count * 25) return;
+          for (let index = 0; index < count; index++) {
+            const at = 3 + index * 25;
+            this.onTerrain({
+              id: view.getUint32(at, true),
+              x: view.getInt32(at + 4, true) / 100,
+              z: view.getInt32(at + 8, true) / 100,
+              ttl: view.getUint16(at + 12, true) / 1000,
+              kind: view.getUint8(at + 14),
+              yaw: view.getInt16(at + 15, true) / 1000,
+              fromX: view.getInt32(at + 17, true) / 100,
+              fromZ: view.getInt32(at + 21, true) / 100,
+            });
+          }
+        }
+      }
     };
     const disconnected = () => {
       clearTimeout(deadline);

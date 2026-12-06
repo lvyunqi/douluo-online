@@ -4,7 +4,10 @@ use crate::{
 };
 use axum::body::Bytes;
 
+mod soul_beast;
 mod wolf;
+
+use soul_beast::{Attributes, WIND_RABBIT_BASE};
 
 pub(crate) use wolf::Target;
 
@@ -13,7 +16,6 @@ const TRAINING_BEAST_EXPERIENCE: i32 = 120;
 const TRIAL_RADIUS: i32 = 1_800;
 const BEAST_OFFSET: i32 = 400;
 const BEAST_REACH: i32 = 365;
-const BEAST_MAX_HP: u32 = 43_200;
 const BEAST_WINDUP: u64 = 27;
 const BEAST_RECOVERY: u64 = 60;
 const BEAST_RESPAWN: u64 = 240;
@@ -161,7 +163,8 @@ pub(crate) struct View {
     max_sp: u32,
     beast_hp: u32,
     beast_max_hp: u32,
-    wolf: Option<wolf::Frame>,
+    soul_beast_attributes: Option<Attributes>,
+    wolf: Option<wolf::Snapshot>,
     telegraph: u64,
     respawn: u64,
     cooldowns: [u64; 2],
@@ -172,8 +175,15 @@ pub(crate) struct View {
 
 impl View {
     pub(crate) fn packet(self, now: u64) -> Bytes {
-        let mut bytes = [0; 76];
-        bytes[..2].copy_from_slice(&[OPCODE, if self.wolf.is_some() { 7 } else { 1 }]);
+        let mut bytes = [0; 128];
+        let version = if self.wolf.is_some() {
+            8
+        } else if self.soul_beast_attributes.is_some() {
+            9
+        } else {
+            1
+        };
+        bytes[..2].copy_from_slice(&[OPCODE, version]);
         for (slot, value) in bytes[2..26].chunks_exact_mut(4).zip([
             self.hp,
             self.sp,
@@ -197,9 +207,13 @@ impl View {
         }
         bytes[32] = self.cast.map_or(0, |cast| cast.slot + 1);
         bytes[33..35].copy_from_slice(&self.hit.to_le_bytes());
-        let size = match self.wolf {
-            Some(wolf) => 35 + wolf.pack(&mut bytes[35..], now),
-            None => 35,
+        let size = match (self.wolf, self.soul_beast_attributes) {
+            (Some(wolf), _) => 35 + wolf.pack(&mut bytes[35..], now),
+            (None, Some(attributes)) => {
+                attributes.pack(&mut bytes[35..]);
+                35 + Attributes::PACKED_SIZE
+            }
+            (None, None) => 35,
         };
         Bytes::copy_from_slice(&bytes[..size])
     }
@@ -210,6 +224,7 @@ pub(crate) struct Trial {
     beast: Point,
     pub(crate) tick: u64,
     hp: u32,
+    attributes: Attributes,
     telegraph: u64,
     next_attack: u64,
     respawn: u64,
@@ -226,11 +241,13 @@ pub(crate) struct Update {
 impl Default for Trial {
     fn default() -> Self {
         let center = navigation::arrival(6).expect("missing hunting meadow arrival");
+        let attributes = soul_beast::fresh(WIND_RABBIT_BASE);
         Self {
             center,
             beast: (center.0 + BEAST_OFFSET, center.1),
             tick: 0,
-            hp: BEAST_MAX_HP,
+            hp: attributes.max_hp,
+            attributes,
             telegraph: 0,
             next_attack: 0,
             respawn: 0,
@@ -252,22 +269,25 @@ impl Trial {
     }
 
     pub(crate) fn view(&self, fighter: &Fighter) -> Option<View> {
-        let (beast_hp, beast_max_hp, telegraph, respawn, hit, wolf) = match fighter.area? {
+        let (beast_hp, beast_max_hp, telegraph, respawn, hit, soul_beast_attributes, wolf) =
+            match fighter.area? {
             Area::Meadow => (
                 self.hp,
-                BEAST_MAX_HP,
+                self.attributes.max_hp,
                 self.telegraph,
                 self.respawn,
                 self.hit,
+                Some(self.attributes),
                 None,
             ),
             Area::Wolf => (
                 self.wolf.hp,
-                wolf::MAX_HP,
+                self.wolf.attributes.max_hp,
                 self.wolf.warning(),
                 self.wolf.respawn,
                 self.wolf.hit,
-                Some(self.wolf.frame),
+                None,
+                Some(self.wolf.snapshot()),
             ),
         };
         Some(View {
@@ -277,6 +297,7 @@ impl Trial {
             max_sp: fighter.stats.max_sp_centi as u32,
             beast_hp,
             beast_max_hp,
+            soul_beast_attributes,
             telegraph,
             respawn,
             cooldowns: fighter.cooldowns,
@@ -297,15 +318,23 @@ impl Trial {
         }
     }
 
-    pub(crate) fn advance_wolf(&mut self, targets: impl Iterator<Item = Target>, nav: &Navigation) {
+    pub(crate) fn advance_wolf(
+        &mut self,
+        targets: impl Iterator<Item = Target>,
+        nav: &Navigation,
+        terrain: &crate::terrain::TerrainEvents,
+    ) {
         self.wolf.advance(self.tick, targets, nav);
+        if let Some((from, to, yaw)) = self.wolf.terrain_impact(self.tick) {
+            terrain.wind_slash(from, to, yaw);
+        }
         self.wolf_strike = self.wolf.strike(self.tick);
     }
 
     pub(crate) fn begin_tick(&mut self) -> bool {
         self.tick += 1;
         if self.respawn != 0 && self.tick >= self.respawn {
-            self.hp = BEAST_MAX_HP;
+            self.hp = self.attributes.max_hp;
             self.respawn = 0;
         }
         if self.telegraph != 0 && self.tick >= self.telegraph {
@@ -554,6 +583,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_training_soul_beast_sends_its_attribute_block() {
+        let trial = Trial::default();
+        let mut fighter = Fighter::default();
+        fighter.area = Some(Area::Meadow);
+        let id = trial.attributes.id;
+        let packet = trial.view(&fighter).unwrap().packet(trial.tick);
+
+        assert_eq!(packet[1], 9);
+        assert_eq!(packet.len(), 35 + Attributes::PACKED_SIZE);
+        assert_eq!(&packet[35..51], &id.to_be_bytes());
+        assert_eq!(
+            u32::from_le_bytes(packet[22..26].try_into().unwrap()),
+            trial.attributes.max_hp
+        );
+    }
+
+    #[test]
     fn trial_spawn_and_basic_attack_are_reachable() {
         let nav = Navigation::load();
         let mut trial = Trial::default();
@@ -575,7 +621,7 @@ mod tests {
             trial.begin_tick();
             trial.update(&mut fighter, point, true, false, &nav);
         }
-        assert!(trial.hp < BEAST_MAX_HP);
+        assert!(trial.hp < trial.attributes.max_hp);
         let hp = fighter.hp;
         for _ in 0..BEAST_WINDUP {
             let strike = trial.begin_tick();
@@ -622,7 +668,7 @@ mod tests {
             trial.begin_tick();
             trial.update(&mut fighter, center, true, false, &nav);
         }
-        assert_eq!(trial.hp, BEAST_MAX_HP);
+        assert_eq!(trial.hp, trial.attributes.max_hp);
         assert_eq!(
             trial.cast(&mut fighter, [2, 0], 1, center, true, &nav)[4],
             COOLDOWN
