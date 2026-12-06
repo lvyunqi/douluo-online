@@ -46,24 +46,11 @@ impl TerrainEvents {
         self.push(x, z, x, z, 0, 0)
     }
 
-    pub(crate) fn wind_slash(
-        &self,
-        from: (i32, i32),
-        to: (i32, i32),
-        yaw_millirad: i16,
-    ) -> bool {
+    pub(crate) fn wind_slash(&self, from: (i32, i32), to: (i32, i32), yaw_millirad: i16) -> bool {
         self.push(to.0, to.1, from.0, from.1, yaw_millirad, WIND_SLASH)
     }
 
-    fn push(
-        &self,
-        x: i32,
-        z: i32,
-        from_x: i32,
-        from_z: i32,
-        yaw_millirad: i16,
-        kind: u8,
-    ) -> bool {
+    fn push(&self, x: i32, z: i32, from_x: i32, from_z: i32, yaw_millirad: i16, kind: u8) -> bool {
         if [x, z, from_x, from_z]
             .into_iter()
             .any(|coordinate| coordinate.unsigned_abs() > WORLD_HALF_CM as u32)
@@ -148,10 +135,7 @@ mod tests {
         assert_eq!(&packet[7..11], &(-24_900_i32).to_le_bytes());
         assert_eq!(&packet[11..15], &31_400_i32.to_le_bytes());
         assert_eq!(packet[3 + 25 + 14], 1);
-        assert_eq!(
-            &packet[3 + 25 + 17..3 + 25 + 21],
-            &77_000_i32.to_le_bytes()
-        );
+        assert_eq!(&packet[3 + 25 + 17..3 + 25 + 21], &77_000_i32.to_le_bytes());
     }
 
     #[test]

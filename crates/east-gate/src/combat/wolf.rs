@@ -1,5 +1,7 @@
 use super::{
-    distance_sq, profile, soul_beast::{self, Attributes, GALE_WOLF_BASE}, within, Fighter, Point,
+    distance_sq, profile,
+    soul_beast::{self, Attributes, GALE_WOLF_BASE},
+    within, Fighter, Point,
 };
 use crate::navigation::Navigation;
 
@@ -236,8 +238,8 @@ impl Strike {
             fighter.wolf_hit = Some((action.start, bits | bit));
             let element =
                 (!matches!(action.skill, Rend | Pounce)).then_some(profile::Element::Wind);
-            let mut power = spec.power * i64::from(attributes.attack)
-                / i64::from(GALE_WOLF_BASE.attack);
+            let mut power =
+                spec.power * i64::from(attributes.attack) / i64::from(GALE_WOLF_BASE.attack);
             if element.is_some() {
                 power = power * (10_000 + i64::from(attributes.wind_damage_bps)) / 10_000;
             }
@@ -532,7 +534,11 @@ impl Wolf {
         }
 
         let Some(target) = target else {
-            self.walk(CENTER, i32::from(self.attributes.speed_cms).div_ceil(30), nav);
+            self.walk(
+                CENTER,
+                i32::from(self.attributes.speed_cms).div_ceil(30),
+                nav,
+            );
             return;
         };
         self.frame.yaw = heading(position, target.point, self.frame.yaw);
@@ -707,8 +713,8 @@ impl Wolf {
     }
 
     pub(super) fn take_damage(&mut self, source: Point, mut amount: u32, slot: u8, now: u64) {
-        amount = (u64::from(amount) * 10_000
-            / (10_000 + u64::from(self.attributes.defense) / 5)) as u32;
+        amount =
+            (u64::from(amount) * 10_000 / (10_000 + u64::from(self.attributes.defense) / 5)) as u32;
         if let Some(guard) = self.frame.action.filter(|action| action.skill == Guard) {
             if self.frame.shield > 0 && facing(source, guard.origin, guard.end, 0.5) {
                 let absorb = (amount * 75 / 100).min(self.frame.shield);

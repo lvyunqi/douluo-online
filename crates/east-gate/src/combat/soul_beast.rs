@@ -120,10 +120,18 @@ pub(super) fn generate(id: u128, base: BaseStats) -> Attributes {
     let age_steps = u32::BITS - (age_years + 1).leading_zeros();
     let growth_bps = 10_000 + age_steps * 180;
     let hp = scaled(base.max_hp, growth_bps, rng.range(9_500, 10_501) as u32);
-    let attack = scaled(u32::from(base.attack), growth_bps, rng.range(9_000, 11_001) as u32)
-        .min(u32::from(u16::MAX)) as u16;
-    let defense = scaled(u32::from(base.defense), growth_bps, rng.range(9_000, 11_001) as u32)
-        .min(u32::from(u16::MAX)) as u16;
+    let attack = scaled(
+        u32::from(base.attack),
+        growth_bps,
+        rng.range(9_000, 11_001) as u32,
+    )
+    .min(u32::from(u16::MAX)) as u16;
+    let defense = scaled(
+        u32::from(base.defense),
+        growth_bps,
+        rng.range(9_000, 11_001) as u32,
+    )
+    .min(u32::from(u16::MAX)) as u16;
     let speed_cms = (i32::from(base.speed_cms) + rng.range(0, 61) as i32 - 30)
         .clamp(100, i32::from(u16::MAX)) as u16;
     let critical_rate_bps = (u32::from(base.critical_rate_bps) + rng.range(0, 701) as u32)

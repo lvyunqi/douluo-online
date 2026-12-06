@@ -271,25 +271,25 @@ impl Trial {
     pub(crate) fn view(&self, fighter: &Fighter) -> Option<View> {
         let (beast_hp, beast_max_hp, telegraph, respawn, hit, soul_beast_attributes, wolf) =
             match fighter.area? {
-            Area::Meadow => (
-                self.hp,
-                self.attributes.max_hp,
-                self.telegraph,
-                self.respawn,
-                self.hit,
-                Some(self.attributes),
-                None,
-            ),
-            Area::Wolf => (
-                self.wolf.hp,
-                self.wolf.attributes.max_hp,
-                self.wolf.warning(),
-                self.wolf.respawn,
-                self.wolf.hit,
-                None,
-                Some(self.wolf.snapshot()),
-            ),
-        };
+                Area::Meadow => (
+                    self.hp,
+                    self.attributes.max_hp,
+                    self.telegraph,
+                    self.respawn,
+                    self.hit,
+                    Some(self.attributes),
+                    None,
+                ),
+                Area::Wolf => (
+                    self.wolf.hp,
+                    self.wolf.attributes.max_hp,
+                    self.wolf.warning(),
+                    self.wolf.respawn,
+                    self.wolf.hit,
+                    None,
+                    Some(self.wolf.snapshot()),
+                ),
+            };
         Some(View {
             hp: fighter.hp,
             sp: fighter.sp,
