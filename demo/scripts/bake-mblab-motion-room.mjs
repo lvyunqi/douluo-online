@@ -7,7 +7,7 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 const revision = "01e8dcab18271e1749446b2542213a4f26d87537";
 const upstream = `https://raw.githubusercontent.com/0everey/motion-animation-sources/${revision}/clips/Locomotion/`;
 const sources = [
-  ["idle", "Standard_Idle", "c9cccb71", "da07fa38fb1c6f7a8dbf56a81333599597baa05b2dd8b94fe11152a3f2efce5b"],
+  ["idle", "Standing_Idle", "c9c831cf", "1b95593c943b0ed72e56101615975d4e11ecf1741180baa6edf52c545cf5b690"],
   ["walkStart", "Female_Start_Walking", "c9c68c4c", "03ac024624d257f1e298e298936a885f8e6142b949f30c94a3a998cb226cae67"],
   ["walk", "Walk", "c9ccf814", "2a1c0013490739139386cb0ce3e6afca3b89b23af6d6f047d9c749103b3d9f2c"],
   ["walkStop", "Female_Stop_Walking", "c9c68d24", "9a6833c90d876e1151adf670b38637ef63bd12565af7224e229af9ff5b57fb5b"],
@@ -42,12 +42,14 @@ const exported = await Promise.all(sources.map(async ([key, name, id, hash]) => 
 }));
 
 const up = new Vector3(0, 1, 0);
+const forward = new Vector3(0, 0, 1);
 const legAlignment = 0.66;
+const idleArmClearance = 0.15;
 const worldRotation = node => node.getWorldQuaternion(new Quaternion());
 const worldPoint = node => node.getWorldPosition(new Vector3());
 const yawOf = rotation => {
-  const forward = new Vector3(0, 0, 1).applyQuaternion(rotation);
-  return Math.atan2(forward.x, forward.z);
+  const direction = forward.clone().applyQuaternion(rotation);
+  return Math.atan2(direction.x, direction.z);
 };
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const asFloats = values => Float32Array.from(values);
@@ -109,7 +111,13 @@ for (const { key, rig } of exported) {
 
   const sourceToTarget = [...names].map(([source, name]) => {
     const bone = sourceBone(source), joint = targetBone(name);
-    return { bone, name, parentRest: worldRotation(bone.parent), parentInverse: worldRotation(joint.parent).invert(),
+    const parentInverse = worldRotation(joint.parent).invert();
+    // Open the relaxed upper arms just enough for the hands to clear the O7218 skirt.
+    const clearance = key === "idle" && name.startsWith("upperarm_")
+      ? new Quaternion().setFromAxisAngle(forward.clone().applyQuaternion(parentInverse),
+          Math.sign(worldPoint(joint).x) * idleArmClearance)
+      : null;
+    return { bone, name, parentRest: worldRotation(bone.parent), parentInverse, clearance,
       rest: worldRotation(bone).invert().multiply(worldRotation(joint)), samples: [] };
   });
   const sourceHip = sourceBone("Hips"), hip = targetBone("pelvis");
@@ -154,7 +162,9 @@ for (const { key, rig } of exported) {
     for (const item of sourceToTarget) {
       const q = item.bone.quaternion.clone().premultiply(item.parentRest);
       if (item.name === "pelvis") q.premultiply(undo);
-      q.multiply(item.rest).premultiply(item.parentInverse).normalize();
+      q.multiply(item.rest).premultiply(item.parentInverse);
+      if (item.clearance) q.premultiply(item.clearance);
+      q.normalize();
       item.samples.push(q.x, q.y, q.z, q.w);
     }
   }
