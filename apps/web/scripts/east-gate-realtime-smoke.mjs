@@ -114,14 +114,14 @@ try {
   for (const state of [...sparring, distant]) state.socket.send(Uint8Array.of(17, 2));
   await until(() => sparring.every((state) => state.combat?.wolf) && distant.combatConfig, "training encounter opened");
   for (const state of sparring) {
-    assert.equal(state.combat.beastHP, 235_000);
+    assert.equal(state.combat.beastHP, state.combat.beastMaxHP);
     assert.deepEqual([state.combat.wolf.x, state.combat.wolf.z], [77_600, 38_400]);
   }
   await step(sparring, 0, 127, 51);
   sparring[0].socket.send(Uint8Array.of(17, 3, 1, 0, 1));
   await until(() => sparring[0].castReply?.id === 1, "soul skill acknowledged in the arena");
   assert.equal(sparring[0].castReply.status, 0);
-  await until(() => sparring.every((state) => state.combat?.beastHP < 235_000), "both clients see damage to the wolf");
+  await until(() => sparring.every((state) => state.combat?.beastHP < state.combat.beastMaxHP), "both clients see damage to the wolf");
   assert.equal(sparring[0].combat.beastHP, sparring[1].combat.beastHP);
   await until(() => sparring.every((state) => state.wolfSkills?.size >= 2), "wolf chained multiple skills");
   assert.deepEqual([...sparring[0].wolfSkills], [...sparring[1].wolfSkills]);
