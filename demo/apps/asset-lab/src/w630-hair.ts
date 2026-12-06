@@ -32,8 +32,16 @@ export async function loadW630Hair(style: string, scope: ResourceScope) {
   const suffix = style.slice("w630-".length);
   const { geometry, tone } = selectW630Hair(style);
   const base = `${import.meta.env.BASE_URL}w630-hair/`;
-  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-  const { scene } = await new GLTFLoader().loadAsync(`${base}${geometry}.glb`);
+  const [{ GLTFLoader }, { DRACOLoader }] = await Promise.all([
+    import("three/addons/loaders/GLTFLoader.js"), import("three/addons/loaders/DRACOLoader.js"),
+  ]);
+  const draco = new DRACOLoader().setDecoderPath(`${base}draco/`);
+  let scene;
+  try {
+    ({ scene } = await new GLTFLoader().setDRACOLoader(draco).loadAsync(`${base}${geometry}.glb`));
+  } finally {
+    draco.dispose();
+  }
   const pieces: { mesh: Mesh; isTie: boolean }[] = [];
   let triangles = 0;
   scene.traverse(node => {
@@ -44,7 +52,7 @@ export async function loadW630Hair(style: string, scope: ResourceScope) {
     for (const material of materials) scope.own(material);
     triangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count) / 3;
   });
-  const map = scope.own(await new TextureLoader().loadAsync(`${base}tone-${tone}.png`));
+  const map = scope.own(await new TextureLoader().loadAsync(`${base}tone-${tone}.webp`));
   map.colorSpace = SRGBColorSpace;
   map.flipY = geometry === "25";
   const material = scope.own(new MeshStandardMaterial({

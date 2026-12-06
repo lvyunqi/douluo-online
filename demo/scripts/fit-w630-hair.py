@@ -8,6 +8,7 @@ from math import pi
 from pathlib import Path
 
 import bpy
+from PIL import Image
 from mathutils import Matrix
 
 # The numbered source takes contain reused geometry with distinct display colors.
@@ -52,12 +53,22 @@ def export_hair(objects, style, transform, output, ties=()):
         bpy.ops.object.join()
     objects[0].name = "W630 " + style
     bpy.ops.export_scene.gltf(filepath=str(output / f"{style}.glb"),
-                              use_selection=True, export_animations=False)
+                              use_selection=True, export_animations=False,
+                              export_draco_mesh_compression_enable=True,
+                              export_draco_mesh_compression_level=6,
+                              export_draco_position_quantization=14,
+                              export_draco_normal_quantization=10,
+                              export_draco_texcoord_quantization=12)
     print(style, len(objects[0].data.polygons), flush=True)
 
 
 def original_models(root, output):
     pack = root / "二次元头发发型整理"
+    decoder = Path("node_modules/three/examples/jsm/libs/draco/gltf")
+    decoder_output = output / "draco"
+    decoder_output.mkdir(parents=True, exist_ok=True)
+    for name in ("draco_wasm_wrapper.js", "draco_decoder.wasm"):
+        shutil.copyfile(decoder / name, decoder_output / name)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(next(path for path in pack.iterdir() if path.suffix.lower() == ".fbx")))
     groups = defaultdict(list)
@@ -83,7 +94,8 @@ def original_models(root, output):
         transform @= Matrix.Diagonal((sx, sy, sz, 1))
         export_hair(objects, style, transform @ rest, output, ties)
     for name in ("02", "03", "04", "05", "06", "07", "10", "12", "15_2", "30", "68"):
-        shutil.copyfile(pack / f"Hair_D_{name}.png", output / f"tone-{name}.png")
+        with Image.open(pack / f"Hair_D_{name}.png") as texture:
+            texture.save(output / f"tone-{name}.webp", "WEBP", quality=94, method=6)
 
 
 def bobby_model(root, output):
@@ -95,7 +107,8 @@ def bobby_model(root, output):
     transform = Matrix.Translation((0, -.024, 1.739 - 1.109065 * .93))
     transform @= Matrix.Diagonal((1.16, 1.22, .93, 1))
     export_hair([hair], "bobbyx", transform, output)
-    shutil.copyfile(pack / "Hair_D_01.png", output / "tone-bobbyx.png")
+    with Image.open(pack / "Hair_D_01.png") as texture:
+        texture.save(output / "tone-bobbyx.webp", "WEBP", quality=94, method=6)
 
 
 def main():
