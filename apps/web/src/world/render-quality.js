@@ -8,7 +8,7 @@ const MANUAL = { low: [3, 0.5], balanced: [1, 0.75], high: [0, 1] };
 const PROFILES = [
   { antialiasing: "smaa", sharpening: "high", shadows: "high", terrain: "high", vegetation: "high", distance: "high",
     reflection: "high", refraction: true, clouds: true, shafts: true, bloom: true, ao: true },
-  { antialiasing: "msaa", sharpening: "low", shadows: "medium", terrain: "medium", vegetation: "medium", distance: "medium",
+  { antialiasing: "fxaa", sharpening: "low", shadows: "medium", terrain: "medium", vegetation: "medium", distance: "medium",
     reflection: "low", refraction: true, clouds: true, shafts: false, bloom: true, ao: false },
   { antialiasing: "fxaa", sharpening: "off", shadows: "low", terrain: "low", vegetation: "medium", distance: "medium",
     reflection: "off", refraction: false, clouds: false, shafts: false, bloom: false, ao: false },

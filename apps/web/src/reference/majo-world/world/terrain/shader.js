@@ -80,6 +80,7 @@ uniform vec3 trDetail; // high-resolution normal sampling, near range, detail ra
 varying vec3 vTrW;
 varying vec3 vTrN;
 varying float vTrDef;
+varying float vTrCurvature;
 ${meadowPattern}
 float trHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 trHash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -229,9 +230,7 @@ trCol = mix(trCol, ${C.hill}, hillW * 0.5 * smoothstep(0.35, 0.6, n2 + 0.2));
 trCol *= 0.9 + 0.12 * n3 + 0.08 * n4;
 vec2 md = (trP.xz - trMount.xy) / trMount.zw;
 float mm = exp(-dot(md, md));
-const float TR_O = 8.0 / ${(DATA_HALF * 2).toFixed(1)};
-float trCurv = (texture2D(trData, trUV + vec2(TR_O, 0.0)).r + texture2D(trData, trUV - vec2(TR_O, 0.0)).r
-  + texture2D(trData, trUV + vec2(0.0, TR_O)).r + texture2D(trData, trUV - vec2(0.0, TR_O)).r) * 0.25 - trD.r;
+float trCurv = vTrCurvature;
 trCol = trGroundTint(trCol, trH, trCurv, n0, n1, n2, n3, vec3(wSun, wDusk, wNight), mm);
 float trSnowLine = worldSnowLine(trP.xz);
 float trAlpine = worldAlpine(trH, trSnowLine);
@@ -434,13 +433,19 @@ if (rock > 0.01) {
   // look round: joints and blocks come from a voronoi in plain xz (its cell walls are vertical planes, so on a steep face
   // they read as vertical joints). The old along-contour coordinate dot(xz, tangent) swung by metres with every small
   // change of the normal and painted the faces with dense wavy stripes.
-  vec2 jv = trVoronoi(trP.xz / jw + bh * 7.0);
-  float jid = floor(jv.y * 251.0);
-  float steepJ = smoothstep(0.32, 0.6, trSlope);              // blocks / joints only on real cliffs, not on rounded tops
-  float blk = mix(0.5, trHash(vec2(bid * 1.7, jid)), steepJ);
-  float aaS = fwidth(sy) + 1e-4, aaJ = length(fwidth(trP.xz)) / jw + 1e-4;
+  float aaS = fwidth(sy) + 1e-4, aaJ = length(abs(trDX) + abs(trDY)) / jw + 1e-4;
   float lf = 1.0 - smoothstep(0.06, 0.25, aaS);              // bed detail fades when a bed is ~4 px tall
   float jf = 1.0 - smoothstep(0.08, 0.3, aaJ);
+  // Fade the block normals and colour with the cracks. Skip the 9-cell search on
+  // rounded shoulders and distant cliffs where the joints are subpixel.
+  float steepJ = smoothstep(0.32, 0.6, trSlope) * jf;
+  float blk = 0.5, joint = 0.0;
+  if (steepJ > 0.001) {
+    vec2 jv = trVoronoi(trP.xz / jw + bh * 7.0);
+    float jid = floor(jv.y * 251.0);
+    blk = mix(0.5, trHash(vec2(bid * 1.7, jid)), steepJ);
+    joint = (1.0 - smoothstep(0.0, 0.06 + aaJ * 1.5, jv.x)) * step(0.45, trHash(vec2(bid, jid + 0.5))) * steepJ * (1.0 - smoothstep(0.85, 0.95, fs));
+  }
   // the ledge runs along the bed but breaks off in places (segments of 10–30 m along the contour)
   float seg = texture2D(trNoise, trP.xz / (14.0 + 20.0 * bh) + bh * 3.7).r * 0.8 + 0.1;
   float ledgeOn = smoothstep(0.25, 0.45, seg) * (fract(bid * 0.5) < 0.25 ? 1.0 : 0.2);
@@ -449,7 +454,6 @@ if (rock > 0.01) {
   bhS = bh;
   float my = sw / 1.37 + 0.4 * n3;
   float minor = smoothstep(0.85, 1.0, abs(fract(my) - 0.5) * 2.0) * (1.0 - smoothstep(0.15, 0.5, fwidth(my))) * smoothstep(0.3, 0.5, trSlope);
-  float joint = (1.0 - smoothstep(0.0, 0.06 + aaJ * 1.5, jv.x)) * step(0.45, trHash(vec2(bid, jid + 0.5))) * jf * steepJ * (1.0 - smoothstep(0.85, 0.95, fs));
   // block-wise relief: each block leans a little; the lip faces up, the undercut faces down
   vec3 bj = vec3(trHash(vec2(blk, 1.3)), trHash(vec2(blk, 7.1)), trHash(vec2(blk, 3.7))) - 0.5;
   vec3 rn = normalize(trN + bj * vec3(0.35, 0.15, 0.35) * lf * steepJ);
@@ -750,18 +754,23 @@ trNW = normalize(trNW + vec3(dn.x, 0.0, dn.y));
 diffuseColor.rgb *= trCol;
 
 // ---- emission: night glow veins, embers of fresh burns, moonlit sheen, snow sparkle
-float va = texture2D(trNoise, trP.xz / 150.0 + 0.13).a;
-float va2 = texture2D(trNoise, trP.xz / 37.0 + 0.61).a;
-float vline = smoothstep(0.955, 0.992, va) * smoothstep(0.35, 0.8, va2);
-vline *= 1.0 - smoothstep(90.0, 320.0, trDist);
-float pulse = 0.6 + 0.4 * sin(trTime * 0.7 + trP.x * 0.021 + trP.z * 0.017);
-vec3 veinC = mix(${C.glowTeal}, ${C.glowViolet}, smoothstep(0.3, 0.7, n1));
 float noVein = (1.0 - rock) * (1.0 - path) * (1.0 - max(sand, duneSand)) * (1.0 - uw) * (1.0 - plaza) * (1.0 - burnK);
-totalEmissiveRadiance += veinC * vline * wNight * noVein * pulse * 0.26;
+if (wNight > 0.0 && trDist < 320.0) {
+  float va = textureGrad(trNoise, trP.xz / 150.0 + 0.13, trDX / 150.0, trDY / 150.0).a;
+  float va2 = textureGrad(trNoise, trP.xz / 37.0 + 0.61, trDX / 37.0, trDY / 37.0).a;
+  float vline = smoothstep(0.955, 0.992, va) * smoothstep(0.35, 0.8, va2);
+  vline *= 1.0 - smoothstep(90.0, 320.0, trDist);
+  float pulse = 0.6 + 0.4 * sin(trTime * 0.7 + trP.x * 0.021 + trP.z * 0.017);
+  vec3 veinC = mix(${C.glowTeal}, ${C.glowViolet}, smoothstep(0.3, 0.7, n1));
+  totalEmissiveRadiance += veinC * vline * wNight * noVein * pulse * 0.26;
+}
 // embers: small flickering specks inside the freshest char, not glowing blotches (those read as cream paint on the burn)
-float trEmb = smoothstep(0.82, 1.0, trS.r) * smoothstep(0.55, 0.9, n3) * smoothstep(0.7, 0.93, texture2D(trNoise, trP.xz / 2.3 + 0.21).g);
-trEmb *= 0.55 + 0.45 * sin(trTime * 3.1 + trP.x * 1.7 + trP.z * 2.3);
-totalEmissiveRadiance += vec3(1.0, 0.36, 0.08) * trEmb * 1.1;
+if (trS.r > 0.82) {
+  float flicker = textureGrad(trNoise, trP.xz / 2.3 + 0.21, trDX / 2.3, trDY / 2.3).g;
+  float trEmb = smoothstep(0.82, 1.0, trS.r) * smoothstep(0.55, 0.9, n3) * smoothstep(0.7, 0.93, flicker);
+  trEmb *= 0.55 + 0.45 * sin(trTime * 3.1 + trP.x * 1.7 + trP.z * 2.3);
+  totalEmissiveRadiance += vec3(1.0, 0.36, 0.08) * trEmb * 1.1;
+}
 vec3 trVd = normalize(cameraPosition - trP);
 float trFres = pow(clamp(1.0 - max(dot(trNW, trVd), 0.0), 0.0, 1.0), 4.0);
 totalEmissiveRadiance += ${lin(0xa9c4ff)} * trFres * wNight * 0.05 * (0.6 + 0.4 * dH) * (1.0 - uw);   // moonlit sheen
@@ -794,7 +803,8 @@ export function createTerrainMaterial({ data, noise, scorch, detail, exterior })
     trSettle: { value: settle },
     trFarm: { value: new THREE.Vector4(POI.hometown.x, POI.hometown.z, POI.hometown.r + 6, 170) },
     trHill: { value: new THREE.Vector4(POI.eastmoor.x, POI.eastmoor.z, 115, 0) },
-    trLodCam: { value: new THREE.Vector3() }, trGust: { value: new THREE.Vector4(1, 0, 0.4, 0) },
+    trLodCam: { value: new THREE.Vector3() }, trLodRange: { value: 1 },
+    trGust: { value: new THREE.Vector4(1, 0, 0.4, 0) },
     trDetA: { value: detail?.albedo || null }, trDetN: { value: detail?.normal || null },
     trDetail: { value: new THREE.Vector3() },
   };
@@ -804,18 +814,23 @@ export function createTerrainMaterial({ data, noise, scorch, detail, exterior })
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec4 aMorph;
+attribute float aCurvature;
 uniform vec3 trLodCam;
+uniform float trLodRange;
 varying vec3 vTrW;
 varying vec3 vTrN;
+varying float vTrCurvature;
 varying float vTrDef;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   float trDist = distance(trLodCam, transformed);
-  float trK = smoothstep(aMorph.y * 0.7, aMorph.y, trDist);
+  float morphEnd = aMorph.y * trLodRange;
+  float trK = smoothstep(morphEnd * 0.7, morphEnd, trDist);
   transformed.y = mix(transformed.y, aMorph.x, trK);
   vTrW = transformed;
   vTrN = objectNormal;
   vTrDef = aMorph.w;
+  vTrCurvature = aCurvature;
   transformed.y -= aMorph.z;
 }`);
     sh.fragmentShader = sh.fragmentShader
@@ -823,6 +838,6 @@ varying float vTrDef;`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_COLOR)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( ( viewMatrix * vec4( trNW, 0.0 ) ).xyz );');
   };
-  m.customProgramCacheKey = () => 'mvTerrain8';
+  m.customProgramCacheKey = () => 'mvTerrain9';
   return hookMaterial(m);
 }

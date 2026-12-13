@@ -4,8 +4,7 @@
 //   Bloom      : three's UnrealBloomPass (thresholds follow the Veil: glow() materials >1 bloom, daylight does not).
 //   GradePass  : ACES tone mapping -> sRGB -> per-state grading (lift / gain / saturation / contrast), vignette,
 //                screen flash, dither.
-//   SMAA       : round 2, on top of MSAA (high): cleans the alpha-tested foliage / thin-geometry edges MSAA leaves.
-//   FXAA       : only when the scene target has no MSAA (low quality).
+//   SMAA/FXAA  : alternative edge filters for scenes rendered without MSAA.
 import * as THREE from 'three';
 import { CLEAR_CLOUD_BASE, CLOUD_THICKNESS, CLOUD_SLICES_GLSL, CLOUD_RESOLVE_GLSL } from './cloud-layer.js';
 import { createCloudShafts, BEAM_UPSAMPLE_GLSL } from './cloud-shafts.js';
@@ -57,21 +56,21 @@ void main() {
     c = acc / wsum;
   }
 #endif
-  float ao = texture2D(tAO, vUv).r;
-  float zl = viewDist(texture2D(tDepth, vUv).x);
-  // look round: AO is deepened (pow) and sinks toward a cool shade instead of grey, so crevices, eaves and the
-  // feet of walls read as shade of the land, not as a dirty halo
-  // light r3: foliage (blossom pink, leaf / grass green: saturated, the brightest channel red-over-blue or green)
-  // keeps a third of the AO and none of the cool tint: the gaps between crown cards turned violet. Built things (stone,
-  // plaster, wood, roofs: low saturation, or red-orange like the torii) keep all of it.
-  float cmx = max(c.r, max(c.g, c.b)), cmn = min(c.r, min(c.g, c.b));
-  float csat = (cmx - cmn) / max(cmx, 1e-4);
-  float leaf = step(c.r, c.g) * step(c.b, c.g) * smoothstep(0.2, 0.45, csat);
-  float bloss = step(c.g, c.r) * smoothstep(0.0, 0.08, (c.b - c.g) / max(cmx, 1e-4)) * smoothstep(0.08, 0.25, csat);
-  float folK = max(leaf, bloss);
-  ao = mix(1.0, pow(clamp(ao, 0.0, 1.0), 1.5), uAO * (1.0 - smoothstep(60.0, 160.0, zl)) * (1.0 - 0.65 * folK));
-  c *= vec3(ao) * mix(vec3(1.0), vec3(0.9, 0.96, 1.1), (1.0 - ao) * (1.0 - folK));
   float sceneDepth=texture2D(tDepth,vUv).r;
+  if (uAO > 0.0 && sceneDepth < 1.0) {
+    float zl = viewDist(sceneDepth);
+    if (zl < 160.0) {
+      float ao = textureLod(tAO, vUv, 0.0).r;
+      // Keep cool contact shading on masonry, but only a third of it on foliage.
+      float cmx = max(c.r, max(c.g, c.b)), cmn = min(c.r, min(c.g, c.b));
+      float csat = (cmx - cmn) / max(cmx, 1e-4);
+      float leaf = step(c.r, c.g) * step(c.b, c.g) * smoothstep(0.2, 0.45, csat);
+      float bloss = step(c.g, c.r) * smoothstep(0.0, 0.08, (c.b - c.g) / max(cmx, 1e-4)) * smoothstep(0.08, 0.25, csat);
+      float folK = max(leaf, bloss);
+      ao = mix(1.0, pow(clamp(ao, 0.0, 1.0), 1.5), uAO * (1.0 - smoothstep(60.0, 160.0, zl)) * (1.0 - 0.65 * folK));
+      c *= vec3(ao) * mix(vec3(1.0), vec3(0.9, 0.96, 1.1), (1.0 - ao) * (1.0 - folK));
+    }
+  }
   if(uShaftK>.001) {
     vec4 beamHit=uCloudInvProj*vec4(vUv*2.-1.,sceneDepth*2.-1.,1.);
     float metres=min(length(beamHit.xyz/beamHit.w),820.);
@@ -378,7 +377,8 @@ class ScenePass extends Pass {
 
     const cu = this.compMat.uniforms;
     // ambient occlusion
-    if (this.ao && this.gtao) {
+    cu.uAO.value = this.ao && this.gtao ? 1 : 0;
+    if (cu.uAO.value) {
       const g = this.gtao, gu = g.gtaoMaterial.uniforms;
       gu.cameraNear.value = cam.near; gu.cameraFar.value = cam.far;
       gu.cameraProjectionMatrix.value.copy(cam.projectionMatrix);
@@ -412,9 +412,8 @@ class ScenePass extends Pass {
  * Returns { composer, scenePass, bloom, grade, smaa, fxaa, setSize(w,h), render() }.
  */
 export function createPipeline(renderer, scene, camera, opt) {
-  // phones: the composer's ping-pong targets carry no depth buffer (every pass after the scene pass is a full-screen
-  // quad; the scene pass has its own depth): one full-resolution depth renderbuffer less (~10 MB at 1080 lines)
-  const composer = opt.mobile ? new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })) : new EffectComposer(renderer);
+  // ScenePass owns the depth texture. The two fullscreen buffers only carry colour.
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
   const scenePass = new ScenePass(renderer, scene, camera, opt);
   composer.addPass(scenePass);
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());

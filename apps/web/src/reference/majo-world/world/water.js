@@ -138,24 +138,33 @@ export function createWater(G, { data, noise, exterior }) {
   const probeEye = new THREE.Vector3(), probeView = new THREE.Quaternion(), probeRider = new THREE.Vector3();
   let probeFov, probeAspect;
   G.events.on('terrain:deformed', () => { probeAt = -Infinity; });
-  // weight of water samples on a 9x7 screen grid: near water counts fully, far water (where a reflection is a few
-  // pixels tall and the sky layer does the job) counts little. The pass runs when the weight passes ~2 samples.
+  // An intersection with the sea plane can lie behind a hill. Probe the intervening
+  // ground only for wet hits. The visible water mesh always retains its sky fallback.
   function waterOnScreen(cam) {
-    if (cam.position.y < SEA_LEVEL) return 0;
+    if (cam.position.y <= SEA_LEVEL) return true;
     const rider = G.player;
     if (heightAt(cam.position.x, cam.position.z) < SEA_LEVEL ||
-        (rider && rider.pos.distanceToSquared(cam.position) < 180 * 180 && heightAt(rider.pos.x, rider.pos.z) < SEA_LEVEL)) return 3;
+        (rider && rider.pos.distanceToSquared(cam.position) < 180 * 180 && heightAt(rider.pos.x, rider.pos.z) < SEA_LEVEL)) return true;
     _o.copy(cam.position);
-    let w = 0;
     for (let j = 0; j < 7; j++) for (let i = 0; i < 9; i++) {
       _ray.set(-1 + (i + 0.5) / 9 * 2, -1 + (j + 0.5) / 7 * 2, 0.5).unproject(cam).sub(_o).normalize();
       if (_ray.y > -1e-4) continue;
       const t = (_o.y - SEA_LEVEL) / -_ray.y;
       if (t > 1600) continue;
       const x = _o.x + _ray.x * t, z = _o.z + _ray.z * t;
-      if (heightAt(x, z) < SEA_LEVEL + 0.02) w += t < 350 ? 1 : 0.45;
+      if (heightAt(x, z) >= SEA_LEVEL + 0.02) continue;
+      if (t < 24) return true;
+      let blocked = false;
+      for (let distance = 8; distance < t - 2; distance *= 2) {
+        const terrain = heightAt(_o.x + _ray.x * distance, _o.z + _ray.z * distance);
+        if (terrain > _o.y + _ray.y * distance + .5) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) return true;
     }
-    return w;
+    return false;
   }
   let busy = false, reflSkip = 0;
   mesh.onBeforeRender = (renderer, scene, camera) => {
@@ -165,14 +174,13 @@ export function createWater(G, { data, noise, exterior }) {
     uniforms.wInvViewProj.value.copy(uniforms.wViewProj.value).invert();
     // refraction source: colour + depth of everything drawn before the water (opaque world + farther transparents)
     let cap = null;
-    if (water.refract) { try { cap = G.post?.captureOpaque?.(renderer); } catch (e) { cap = null; G.reportError?.('water:refract', e); } }
+    if (!preDone) reflectNow(renderer, scene, camera);
+    preDone = false;
+    if (water.refract && seen) { try { cap = G.post?.captureOpaque?.(renderer); } catch (e) { cap = null; G.reportError?.('water:refract', e); } }
     if (cap) {
       uniforms.wRefrTex.value = cap.color; uniforms.wRefrDepth.value = cap.depth; uniforms.wRefrK.value = 1;
       uniforms.wScreenInv.value.set(1 / cap.width, 1 / cap.height); uniforms.wNearFar.value.set(camera.near, camera.far);
     } else uniforms.wRefrK.value = 0;
-    // the reflection normally ran already in beforeScene (before the scene pass); this is the fallback path
-    if (!preDone) reflectNow(renderer, scene, camera);
-    preDone = false;
   };
   // amortised: refresh every `reflectEvery` frames while the camera moves, every `reflectStill` frames while it is
   // still (the texture keeps the matrix it was drawn with, so a skipped frame shows a reflection one frame old, never a
@@ -180,7 +188,9 @@ export function createWater(G, { data, noise, exterior }) {
   let preDone = false;
   const _lastP = new THREE.Vector3(1e9, 0, 0), _lastQ = new THREE.Quaternion();
   function reflectNow(renderer, scene, camera) {
-    if (!water.reflect || G.params?.mapOverview) {
+    if ((!water.reflect && !water.refract) || G.params?.mapOverview) {
+      seen = false;
+      probeAt = -Infinity;
       uniforms.wReflK.value = 0;
       return;
     }
@@ -194,7 +204,7 @@ export function createWater(G, { data, noise, exterior }) {
     if (probeAt === -Infinity || now < probeAt || (changed && now - probeAt >= .12) || travel > 36 ||
         turn < .998 || probeAspect !== camera.aspect ||
         probeFov === undefined || Math.abs(camera.fov - probeFov) > 2) {
-      seen = waterOnScreen(camera) > 0;
+      seen = waterOnScreen(camera);
       probeAt = now;
       probeEye.copy(camera.position);
       probeView.copy(camera.quaternion);
@@ -203,6 +213,7 @@ export function createWater(G, { data, noise, exterior }) {
       probeAspect = camera.aspect;
       visibilityChecks++;
     }
+    if (!water.reflect) return;
     const on = seen && camera.position.y > SEA_LEVEL + 0.004;
     const was = uniforms.wReflK.value > 0;
     if (!on) {

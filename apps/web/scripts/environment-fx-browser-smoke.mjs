@@ -46,6 +46,28 @@ try {
   assert.equal((await getLeaves(1)).falling, 0);
   assert.equal((await getLeaves(3)).falling, 0);
   assert.deepEqual(await getLeaves(0), high, "changing quality at a paused frame restores the same fall phase");
+  const water = await desktop.page.evaluate(() => {
+    const sample = (options = {}) => {
+      assetLab.setVideoSettings({ preset: "balanced", ...options });
+      const { water, videoEffects, errors } = assetLab.step(1);
+      return [water.reflection, water.refractionActive, videoEffects.antialiasing, errors];
+    };
+    assetLab.select("gate");
+    assetLab.setVideoSettings({ preset: "low" });
+    assetLab.step(1);
+    const dry = sample();
+    assetLab.select("sea-god-lake");
+    const lake = sample();
+    const refractionOnly = sample({ reflection: "off" });
+    const disabled = sample({ reflection: "off", refraction: "off" });
+    const restored = sample();
+    return { dry, lake, refractionOnly, disabled, restored };
+  });
+  assert.deepEqual(water.dry, [false, false, "fxaa", []]);
+  assert.deepEqual(water.lake, [true, true, "fxaa", []]);
+  assert.deepEqual(water.refractionOnly, [false, true, "fxaa", []]);
+  assert.deepEqual(water.disabled, [false, false, "fxaa", []]);
+  assert.deepEqual(water.restored, water.lake);
   assert.deepEqual(desktop.errors, []);
   await desktop.page.close();
 

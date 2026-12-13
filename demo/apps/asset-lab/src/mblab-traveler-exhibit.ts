@@ -24,6 +24,7 @@ const controls = [
 const route = [
   { until: .35, strength: 0, heading: 0 },
   { until: 1.62, strength: .49, heading: 0 },
+  { until: 2.08, strength: .49, heading: 54 },
   { until: 2.55, strength: .49, heading: 27 },
   { until: 2.85, strength: 0, heading: 27 },
   { until: 3.95, strength: .49, heading: 27 },

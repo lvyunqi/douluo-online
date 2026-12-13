@@ -16,8 +16,8 @@ export const KEY_DIR = SUN_DIR;
 
 // half-extent (m), map size, depth bias, normal bias (m), filter radius (texels), refresh every n frames
 const TIERS = {
-  // draw-call pass: high's outer cascades 2nd / 4th -> 3rd / 6th frame (they hold only far casters now; see below)
-  high: [[15, 2048, -0.00012, 0.025, 1.6, 1], [52, 1536, -0.00022, 0.07, 1.3, 3], [180, 1024, -0.0006, 0.25, 1.0, 6]],
+  // Keep the inner map at ~1.7 cm per texel and the same filter width in world space.
+  high: [[15, 1792, -0.00012, 0.025, 1.4, 1], [52, 1280, -0.00022, 0.07, 1.1, 3], [180, 1024, -0.0006, 0.25, 1.0, 6]],
   med:  [[18, 1536, -0.00015, 0.035, 1.4, 1], [60, 1024, -0.0003, 0.1, 1.2, 3], [170, 1024, -0.0006, 0.25, 1.0, 6]],
   low:  [[24, 1024, -0.0002, 0.05, 1.2, 1], [110, 1024, -0.0005, 0.2, 1.0, 4]],
   // phones (core/boot.js QUALITY.mobile): one cascade around her (80 m box); beyond it a 6-inch screen shows no cast shadow

@@ -2,7 +2,8 @@
 // flower spikes share the same wind-bent stem and the same near/far draw.
 import * as THREE from 'three';
 
-export function flowerPatch(distant) {
+export function flowerPatch(ring) {
+  const distant = ring > 0;
   const pos=[], blade=[], shape=[], head=[], indices=[];
   const stems = distant ? [[.24,.4],[.53,.57],[.75,.32]] : [[.16,.40],[.40,.31],[.63,.58],[.77,.71]];
   for (let j=0;j<stems.length;j++) {
@@ -23,7 +24,9 @@ export function flowerPatch(distant) {
     };
     ribbon([0,0,0],[.035,.99,.015],distant?.014:.009,0);
     if (!distant) {leaf(.20,1);leaf(.43,-1);}
-    const n=distant?2:3;
+    // The last ring keeps one broad bloom on each stem. Its smaller side
+    // blossoms would cover the same pixels at this distance.
+    const n=ring===2?1:distant?2:3;
     for (let k=0;k<n;k++){
       const a=yaw+(k+1)*2.35;
       const ctr=k===0?[.035,.99,.015]:[Math.cos(a)*(.11+.02*k),.70+.09*k,Math.sin(a)*.105];
@@ -39,7 +42,7 @@ export function flowerPatch(distant) {
         rim.push(at(0,rad*.31,.012,3));
         const a0=at(0,rad*.20,0,2);
         const a1=at(-.32,rad*(distant?.94:.72),.018,2);
-        const a2=at(-.04,rad,.034,2);
+        const a2=distant ? -1 : at(-.04,rad,.034,2);
         const a3=at(.34,rad*(distant?.94:.74),.023,2);
         if(distant) indices.push(a0,a1,a3);
         else indices.push(a0,a1,a2,a0,a2,a3);
@@ -67,17 +70,22 @@ vec3 gPos=vec3(0.0,-1.e4,0.0),gNrm=vec3(0.,1.,0.);
   float S=gRing.x;
   int slot=int(mod(float(gl_InstanceID)+gOffset,gRing.y));
   vec2 grid=texelFetch(gCells,ivec2(slot%256,slot/256),0).rg;
-  vec2 cell=(floor(gCenter/S)+grid)*S;
+  vec2 cell=(floor(gCenter/S+.5)+grid)*S;
   vec2 jitter=vec2(gHash(cell*.58+.14),gHash(cell*.79+9.));
   float tile=gHash(cell*.42+11.5);
   vec2 local=aBlade.xy-.5;
   if(tile>.5)local.x=-local.x;
   if(jitter.x>.5)local=local.yx;
   vec2 root=cell+S*(vec2(.5)+local*.65+(jitter-.5)*.53);
+  float dist=distance(root,gCam.xz);
+  if(dist>=gRing.w || (gRing.z>.5 && dist<=gRing.z)){
+    gl_Position=vec4(2.,2.,2.,1.);
+    return;
+  }
   vec2 uv=(root-gField.xy)/gField.z;
   vec4 field=textureLod(gF0,uv,0.), land=textureLod(gF1,uv,0.);
-  vec4 ground=gTex(gData,root);
-  float dist=distance(root,gCam.xz),road=ground.g,river=ground.b;
+  vec4 ground=gReadHeight(root);
+  float road=ground.g,river=ground.b;
   float onset=gRing.z<.5?1.:smoothstep(gRing.z,gRing.z+gRing2.y,dist);
   float fade=onset*(1.-smoothstep(gRing.w-gRing2.z,gRing.w,dist));
   float broad=gN(root/128.+.31).g, detail=gN(root/20.+.42).b;
@@ -133,6 +141,9 @@ vec3 gPos=vec3(0.0,-1.e4,0.0),gNrm=vec3(0.,1.,0.);
     vGTrans=role>1.5?vGCol*.32:green*.20;
     vGGlow=role>1.5?moon*(role>2.5?.34:.11)*night:vec3(0.);
     gNrm=normalize(vec3(wind.x*.08,.9,wind.y*.08)+vec3(rot[0].x*.15,0.,rot[0].y*.15));
-  } else {vGCol=vec3(0.);vGTrans=vec3(0.);vGGlow=vec3(0.);}
+  } else {
+    gl_Position=vec4(2.,2.,2.,1.);
+    return;
+  }
 }
 `;
