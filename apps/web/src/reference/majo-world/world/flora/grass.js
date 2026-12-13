@@ -320,8 +320,7 @@ vec2 gBend(vec2 root, float hA, out float gustK, out float flatK, vec3 wake) {
 `;
 const COMMON = GROUND_U + BLADE_U + GROUND_F + BEND;
 
-// the grass FIELD: everything the ground decides (colour, where / how tall grass grows, crops, land, normal, frost),
-// rendered once per frame into a camera-centred clipmap so a blade vertex reads it with three fetches
+// The ground clipmap is cached until the camera leaves its guard band or the ground changes.
 const FIELD_VERT = /* glsl */`
 in vec3 position;
 void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }
@@ -347,12 +346,12 @@ void main() {
 `;
 
 const GRASS_VERTEX = /* glsl */`
-vec3 gPos; vec3 gNrm; float gKill = 0.0;
+vec3 gPos; vec3 gNrm;
 {
   float S = gRing.x;
   float fi = mod(float(gl_InstanceID) + gOffset, gRing.y);
   vec2 gi = texelFetch(gCells, ivec2(int(mod(fi, 256.0)), int(fi / 256.0)), 0).rg;
-  vec2 cell = floor(gCenter / S) * S + gi * S;
+  vec2 cell = (floor(gCenter / S + .5) + gi) * S;
   vec2 hc = vec2(gHash(cell * 0.731 + 3.1), gHash(cell * 1.37 - 8.2));
   float hC = gHash(cell * 0.53 + 41.7);
 
@@ -373,17 +372,23 @@ vec3 gPos; vec3 gNrm; float gKill = 0.0;
   float far = smoothstep(5.0, 42.0, dist);
 
   GG g;
-  g.amt = 0.0; g.col = vec3(0.0); g.hgt = 0.0; g.crop = 0.0; g.cropK = 0.0; g.land = vec3(1.0, 0.0, 0.0); g.tn = vec3(0.0, 1.0, 0.0);
-  g.sc = vec4(0.0); g.n = vec4(0.5); g.hill = 0.0; g.litter = 0.0; g.h = 0.0;
   vec2 fuv = (root - gField.xy) / gField.z;
-  if (keep > 0.01 && all(greaterThan(fuv, vec2(0.002))) && all(lessThan(fuv, vec2(0.998)))) {
-    vec4 F0 = textureLod(gF0, fuv, 0.0), F1 = textureLod(gF1, fuv, 0.0), F2 = textureLod(gF2, fuv, 0.0);
-    g.col = F0.rgb; g.amt = F0.a; g.hgt = F1.r; g.crop = F1.g; g.cropK = step(0.5, F1.g);
-    g.land = vec3(max(0.0, 1.0 - F1.b - F1.a), F1.b, F1.a);
-    g.tn = vec3(F2.x, sqrt(max(0.0, 1.0 - F2.x * F2.x - F2.y * F2.y)), F2.y);
-    g.sc.b = F2.z; g.n.x = F2.w;
-    g.h = gReadHeight(root).r;
+  // All vertices of a blade share the same root and take the same exit.
+  if (keep <= .01 || any(greaterThanEqual(abs(fuv - .5), vec2(.498)))) {
+    gl_Position = vec4(2., 2., 2., 1.);
+    return;
   }
+  vec4 F0 = textureLod(gF0, fuv, 0.0);
+  if (F0.a <= 0.) {
+    gl_Position = vec4(2., 2., 2., 1.);
+    return;
+  }
+  vec4 F1 = textureLod(gF1, fuv, 0.0), F2 = textureLod(gF2, fuv, 0.0);
+  g.col = F0.rgb; g.amt = F0.a; g.hgt = F1.r; g.crop = F1.g; g.cropK = step(0.5, F1.g);
+  g.land = vec3(max(0.0, 1.0 - F1.b - F1.a), F1.b, F1.a);
+  g.tn = vec3(F2.x, sqrt(max(0.0, 1.0 - F2.x * F2.x - F2.y * F2.y)), F2.y);
+  g.sc.b = F2.z; g.n.x = F2.w;
+  g.h = gReadHeight(root).r;
   vec3 col = g.col;
   float wSun = g.land.x, wDusk = g.land.y, wNight = g.land.z;
   float shrink = gRing2.w > 0.5 ? mix(0.35, 1.0, fout) : 1.0;
@@ -409,7 +414,10 @@ vec3 gPos; vec3 gNrm; float gKill = 0.0;
   // tussocks farther along the sightline keep their world-space height.
   float eyeLevel = smoothstep(-.05, .76, gCam.y-g.h-len);
   len *= mix(mix(.10,1.0,smoothstep(.55,2.8,dist)),1.0,eyeLevel);
-  if (len < 0.025) gKill = 1.0;
+  if (len < 0.025) {
+    gl_Position = vec4(2., 2., 2., 1.);
+    return;
+  }
   float gustK, flatK;
   vec4 memory=plantWakeAt(root);
   vec2 bend = gBend(root, hA, gustK, flatK, memory.xyz);
@@ -442,7 +450,7 @@ vec3 gPos; vec3 gNrm; float gKill = 0.0;
   pp.xz += dsp;
   pp.y += t * len * (1.0 - min(0.6, dl * dl * 0.45)) * (1.0 - flatK);
 
-  gPos = gKill > 0.5 ? vec3(0.0, -1.0e4, 0.0) : pp;
+  gPos = pp;
   // shading normal: the ground's, rounded over each clump (a soft dome rising toward the tips), tilted with the bend;
   // no per-blade facing term (that was the sparkle of facets)
 
@@ -562,9 +570,10 @@ export function createGrass(G) {
   shared.gField = fieldU.gField;
   let fieldX = Infinity, fieldZ = Infinity, fieldAge = 0, fieldBakes = 0;
   let groundVersion = -1, scorchVersion = -1, discsChanged = false;
-  // The 448 m field covers even the outermost flower ring. Retain more of that
-  // guard band on phones, whose outer ring ends just 104 m from the camera.
-  const fieldTravel = q.mobile ? 16 : 4;
+  // Leave two texels for snapping the field origin and sampling at the outer rim.
+  const mob = !!q.mobile;
+  const outer = mob ? 104 : qn === 'low' ? 136 : qn === 'med' ? 169 : 207;
+  const fieldTravel = FS / 2 - outer - 2 * FS / FN;
   const invalidateField = () => { fieldX = Infinity; };
   G.renderer.domElement.addEventListener('webglcontextrestored', invalidateField);
   const renderField = (cx, cz, dt) => {
@@ -614,8 +623,6 @@ export function createGrass(G) {
       { S: 4.0, rIn: 28, rOut: 80, B: 22, segs: 1, wk: 4.2, fi: 8, fo: 34, last: 1 },
     ],
   }[qn] || [];
-  const mob = !!q.mobile; // phones (core/boot.js QUALITY.mobile): the painted ground carries the far field sooner
-  const outer = mob ? 104 : qn === 'low' ? 136 : qn === 'med' ? 169 : 207;
   const end = RINGS[RINGS.length-1];
   if(end) {
     end.last=0;
@@ -626,8 +633,11 @@ export function createGrass(G) {
     // every lattice cell of the annulus (relative to the snapped centre), sorted by angle: a view cone is one wrapped range
     const M = Math.ceil(ring.rOut / ring.S) + 2, cells = [];
     for (let iz = -M; iz <= M; iz++) for (let ix = -M; ix <= M; ix++) {
-      const d = Math.hypot(ix + 0.5, iz + 0.5) * ring.S;
-      if (d < ring.rIn - 1.5 * ring.S || d > ring.rOut + 1.5 * ring.S + 3) continue;
+      // Camera snap and in-cell root jitter each span half a cell. Keep a
+      // patch only if its possible root positions intersect the annulus.
+      const x = Math.abs(ix + .5), z = Math.abs(iz + .5);
+      if (Math.hypot(Math.max(0, x - 1), Math.max(0, z - 1)) * ring.S > ring.rOut ||
+          Math.hypot(x + 1, z + 1) * ring.S < ring.rIn) continue;
       cells.push([ix, iz, Math.atan2(iz + 0.5, ix + 0.5)]);
     }
     cells.sort((a, b) => a[2] - b[2]);
@@ -667,7 +677,7 @@ export function createGrass(G) {
     [[2.2,29,0,10],[3.8,112,19,32],[6.8,207,80,58]];
   for (let i=0;i<flowerRings.length;i++) {
     const [spacing,radius,inner,fade]=flowerRings[i];
-    mk(flowerPatch(i>0),true,{S:spacing,rIn:inner,rOut:radius,fi:i?flowerRings[i-1][3]:0,fo:fade,wk:i===2?1.72:1});
+    mk(flowerPatch(i),true,{S:spacing,rIn:inner,rOut:radius,fi:i?flowerRings[i-1][3]:0,fo:fade,wk:i===2?2.05:1});
   }
 
   // blasts bend the field outward ('element:applied')
@@ -810,7 +820,7 @@ export function createGrass(G) {
         for (let j = 0; j < scars.length && ci < MAXC; j++, ci++) { const c = scars[j]; setDisc(cv[ci], c.x, c.z, c.r, c.k ?? 1); }
       }
       for (; ci < MAXC; ci++) if (cv[ci].w || cv[ci].z) setDisc(cv[ci], 0, 0, 0, 0);
-      if (!barren) {
+      if (show) {
         try { renderField(cam.position.x, cam.position.z, dt); } catch (e) { G.reportError?.('grass:field', e); }
       }
       const bv = shared.gBlast.value;

@@ -1,4 +1,5 @@
-import { CircleGeometry, Group, Mesh, MeshBasicMaterial } from "three";
+import { BufferAttribute, BufferGeometry, CircleGeometry, Group, Mesh, MeshBasicMaterial } from "three";
+import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.js";
 import { ResourceScope } from "@worldforge/web";
 import {
   valleyAvatar,
@@ -23,9 +24,33 @@ export function prepareAvatar(onRetry) {
   ]);
 }
 
-async function prepareLocalAvatar(readBytes) {
-  const { createCharacter, prepareCharacter } = await import("./character/avatar.js");
-  return { createCharacter, asset: await prepareCharacter(readBytes) };
+// Only the game camera needs this lighter pair. Leave the shared editor asset
+// intact and retain the original soles and open edges where the boot meets the leg.
+async function gameBoots(source) {
+  if (!MeshoptSimplifier.supported) return source;
+  await MeshoptSimplifier.ready;
+  const boots = source.clone();
+  boots.traverse(part => {
+    if (!part.isMesh || part.material.name !== "O6106 Upper") return;
+    const { index, attributes } = part.geometry;
+    const target = 3200 * 3;
+    if (!index || index.count <= target) return;
+    const [indices] = MeshoptSimplifier.simplify(index.array, attributes.position.array, 3, target, .003, ["LockBorder"]);
+    const geometry = assetScope.own(new BufferGeometry());
+    geometry.setIndex(new BufferAttribute(indices, 1));
+    for (const [name, attribute] of Object.entries(attributes)) geometry.setAttribute(name, attribute);
+    part.geometry = geometry;
+  });
+  return boots;
+}
+
+let localAvatar;
+function prepareLocalAvatar(readBytes) {
+  return localAvatar ??= import("./character/avatar.js").then(async ({ createCharacter, prepareCharacter }) => {
+    const asset = await prepareCharacter(readBytes);
+    const boots = await gameBoots(asset.boots).catch(() => asset.boots);
+    return { createCharacter, asset: { ...asset, boots } };
+  }).catch(error => { localAvatar = undefined; throw error; });
 }
 
 // The gallery owns the mesh factory and the decoded wardrobe atlases. Sharing

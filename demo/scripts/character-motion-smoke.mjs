@@ -26,7 +26,7 @@ try {
     }
     return seen;
   }, id);
-  for (const clip of ["idle", "walkStart", "walk", "walkArcLeft", "walkStop", "walkRestart", "turnRight", "turnLeft", "run", "runStop"]) {
+  for (const clip of ["idle", "walkStart", "walk", "walkArcLeft", "walkArcRight", "walkStop", "walkRestart", "turnRight", "turnLeft", "run", "runStop"]) {
     const sample = result[clip];
     assert.ok(sample, `Missing ${clip} in ${JSON.stringify(result)}`);
     assert.ok(Number.isFinite(sample.clipTime));
@@ -34,6 +34,8 @@ try {
     assert.equal(sample.skirtBones, 96);
     assert.equal(sample.shoes, "none");
   }
+  assert.ok(result.walkArcLeft.gaitHeading > 0 && result.walkArcLeft.gaitHeading < 54);
+  assert.ok(result.walkArcRight.gaitHeading > 27 && result.walkArcRight.gaitHeading < 54);
   assert.ok(result.turnRight.gaitHeading < 27 && result.turnRight.gaitHeading > -63);
   assert.ok(result.turnLeft.gaitHeading > -63 && result.turnLeft.gaitHeading < 27);
   assert.deepEqual(errors, []);

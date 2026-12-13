@@ -1,6 +1,6 @@
 // Terrain level of detail: a CDLOD-style quadtree of 40×40-quad chunks, all drawn by ONE BatchedMesh (one draw call,
 // per-chunk frustum culling, partial buffer uploads).
-//  * root = 2048 m square centred on the island; 6 levels; leaf chunks are 64 m (1.6 m vertex spacing).
+//  * each 5120 m root has 7 levels; leaf chunks are 80 m (2 m vertex spacing).
 //  * a node splits when the camera is closer than K·size to its 3D box (small hysteresis).
 //  * every vertex stores the height the PARENT grid has at that point; the vertex shader blends toward it as the
 //    vertex approaches the range where the coarser level takes over (geomorphing: no popping, edges line up).
@@ -17,7 +17,7 @@ export const VPC = GV + 4 * (Q + 1);               // + skirt vertices
 export const IPC = Q * Q * 6 + 4 * Q * 6;          // indices per chunk
 const W = Q + 3;                                    // sample grid with a 1-vertex border (normals)
 
-export const ROOT = ATLAS_HALF * 2, LEVELS = 7;              // sizes 2048 1024 512 256 128 64
+export const ROOT = ATLAS_HALF * 2, LEVELS = 7;
 const LEAF = LEVELS - 1;
 
 class Node {
@@ -48,11 +48,13 @@ export class TerrainLOD {
     this.pos = new Float32Array(VPC * 3);
     this.nor = new Float32Array(VPC * 3);
     this.mor = new Float32Array(VPC * 4);
+    this.curvature = new Int8Array(VPC);
     this.H = new Float32Array(W * W);
     this.geo = new THREE.BufferGeometry();
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     this.geo.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3));
     this.geo.setAttribute('aMorph', new THREE.BufferAttribute(this.mor, 4));
+    this.geo.setAttribute('aCurvature', new THREE.BufferAttribute(this.curvature, 1, true));
     this.geo.setIndex(new THREE.BufferAttribute(makeIndex(), 1));
     this.geo.boundingBox = new THREE.Box3();
     this.geo.boundingSphere = new THREE.Sphere();
@@ -78,9 +80,6 @@ export class TerrainLOD {
     this.stats = { drawn: 0, built: 0, builds: 0, buildMs: 0, triangles: 0, pending: 0 };
     this._build(this.root);
   }
-
-  /** Morph end distance for a node: where the next coarser level takes over. */
-  morphEnd(node) { return node.level === 0 ? 1e9 : 2 * this.K * node.size; }
 
   _alloc(protectFrame) {
     if (this.free.length) return this.free.pop();
@@ -115,14 +114,21 @@ export class TerrainLOD {
       const z = z0 + (jj - 1) * d;
       for (let ii = 0; ii < W; ii++) H[jj * W + ii] = heightAt(x0 + (ii - 1) * d, z);
     }
-    const mEnd = this.morphEnd(node);
+    // The shader scales this distance by the live split range, including for cached chunks.
+    const parentSize = node.parent?.size ?? 1e9;
+    // The material expects the mean height 8 m around a vertex minus its own height.
+    // Normalize the four normal samples by spacing and soften very fine relief.
+    const curveScale = 127 * 16 / (d * d + 1);
     const h = (i, j) => H[(j + 1) * W + i + 1];
     for (let j = 0; j <= Q; j++) {
       for (let i = 0; i <= Q; i++) {
         const v = j * (Q + 1) + i, x = x0 + i * d, z = z0 + j * d, y = h(i, j);
         if (y < minY) minY = y; if (y > maxY) maxY = y;
         pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z;
-        let nx = h(i - 1, j) - h(i + 1, j), ny = 2 * d, nz = h(i, j - 1) - h(i, j + 1);
+        const west = h(i - 1, j), east = h(i + 1, j), north = h(i, j - 1), south = h(i, j + 1);
+        const curvature = (west + east + north + south - 4 * y) * curveScale;
+        this.curvature[v] = Math.round(Math.max(-127, Math.min(127, curvature)));
+        const nx = west - east, ny = 2 * d, nz = north - south;
         const il = 1 / Math.hypot(nx, ny, nz);
         nor[v * 3] = nx * il; nor[v * 3 + 1] = ny * il; nor[v * 3 + 2] = nz * il;
         const oi = i & 1, oj = j & 1;
@@ -130,7 +136,7 @@ export class TerrainLOD {
         if (oi && !oj) py = 0.5 * (h(i - 1, j) + h(i + 1, j));
         else if (!oi && oj) py = 0.5 * (h(i, j - 1) + h(i, j + 1));
         else if (oi && oj) py = 0.5 * (h(i - 1, j - 1) + h(i + 1, j + 1));
-        mor[v * 4] = py; mor[v * 4 + 1] = mEnd; mor[v * 4 + 2] = 0; mor[v * 4 + 3] = deformOffsetAt(x, z);
+        mor[v * 4] = py; mor[v * 4 + 1] = parentSize; mor[v * 4 + 2] = 0; mor[v * 4 + 3] = deformOffsetAt(x, z);
       }
     }
     // skirts: copies of the four edges, dropped in the vertex shader by mor.z
@@ -140,6 +146,7 @@ export class TerrainLOD {
       pos[k * 3] = pos[src * 3]; pos[k * 3 + 1] = pos[src * 3 + 1]; pos[k * 3 + 2] = pos[src * 3 + 2];
       nor[k * 3] = nor[src * 3]; nor[k * 3 + 1] = nor[src * 3 + 1]; nor[k * 3 + 2] = nor[src * 3 + 2];
       mor[k * 4] = mor[src * 4]; mor[k * 4 + 1] = mor[src * 4 + 1]; mor[k * 4 + 2] = drop; mor[k * 4 + 3] = mor[src * 4 + 3];
+      this.curvature[k] = this.curvature[src];
       k++;
     };
     for (let i = 0; i <= Q; i++) copy(i);                       // north edge (j = 0)
@@ -150,7 +157,7 @@ export class TerrainLOD {
     const bb = this.geo.boundingBox;
     bb.min.set(x0, minY - drop - 1, z0); bb.max.set(x0 + node.size, maxY + 1, z0 + node.size);
     bb.getBoundingSphere(this.geo.boundingSphere);
-    for (const a of ['position', 'normal', 'aMorph']) this.geo.attributes[a].needsUpdate = true;
+    for (const a of ['position', 'normal', 'aMorph', 'aCurvature']) this.geo.attributes[a].needsUpdate = true;
     this.mesh.setGeometryAt(this.slotGeo[node.slot], this.geo);
     node.dirty = false;
     this.stats.builds++;
@@ -177,27 +184,24 @@ export class TerrainLOD {
     return n.children;
   }
 
-  _containsFeet(n) {
+  _containsFeet(n, margin = 0) {
     const p = this.feet;
-    return p && p.x >= n.x0 && p.x < n.x0 + n.size && p.z >= n.z0 && p.z < n.z0 + n.size;
+    return p && p.x >= n.x0 - margin && p.x < n.x0 + n.size + margin &&
+      p.z >= n.z0 - margin && p.z < n.z0 + n.size + margin;
   }
 
-  _refineFooting() {
-    let n = this.nearRoots.find((root) => this._containsFeet(root));
-    if (!n) return;
+  _refineFooting(n, margin) {
+    if (!this._containsFeet(n, margin)) return;
     if (!n.built && !this._build(n)) return;
     n.used = this.frame;
-    while (n.level < LEAF) {
-      const children = this._children(n);
-      let next;
-      // Keep all siblings so the parent can be replaced without opening a gap.
-      for (const child of children) {
-        if (!child.built && !this._build(child)) return;
-        child.used = this.frame;
-        if (this._containsFeet(child)) next = child;
-      }
-      n = next;
+    if (n.level === LEAF) return;
+    const children = this._children(n);
+    // Keep all siblings so the parent can be replaced without opening a gap.
+    for (const child of children) {
+      if (!child.built && !this._build(child)) return;
+      child.used = this.frame;
     }
+    for (const child of children) this._refineFooting(child, margin);
   }
 
   _select(n) {
@@ -215,7 +219,11 @@ export class TerrainLOD {
     if (wantSplit) {
       const ch = this._children(n);
       let ready = true;
-      for (const c of ch) if (!c.built) { ready = false; this.want.push(c); c._d = this._boxDist(c); }
+      for (const c of ch) {
+        // Do not let allocation evict a ready sibling while completing this quartet.
+        if (c.built) c.used = this.frame;
+        else { ready = false; this.want.push(c); c._d = this._boxDist(c); }
+      }
       if (ready) { for (const c of ch) this._select(c); return; }
     }
     if (n.dirty) this._build(n);   // the ground changed: rebuild before showing it again (same frame)
@@ -254,7 +262,9 @@ export class TerrainLOD {
       }
     }
     const t0 = performance.now();
-    this._refineFooting();
+    // On a cut, ground beside a tile boundary must be ready with the landing tile.
+    const margin = budgetMs >= 40 ? 16 : 0;
+    for (const root of this.nearRoots) this._refineFooting(root, margin);
     this.footingSize = null;
     for (let pass = 0; pass < 14; pass++) {
       this.tag++;

@@ -1,7 +1,7 @@
 import { AnimationClip, AnimationMixer, LoopOnce, MathUtils } from "three";
 import { wrap } from "../world/flight-motion.js";
 
-const loops = ["idle", "walk", "run", "walkArcLeft"];
+const loops = ["idle", "walk", "run", "walkArcLeft", "walkArcRight"];
 // Skip long setup and recovery holds in the FBX clips. Movement itself stays input-driven.
 const transitions = {
   walkStart: { offset: .42, duration: .88 },
@@ -14,14 +14,33 @@ const minPivotAngle = Math.PI / 3;
 const stepWeight = (age, duration) => MathUtils.smoothstep(age, 0, .09) *
   (1 - MathUtils.smoothstep(age, duration - .16, duration));
 
+// The MB-Lab rig is symmetric about X. Reflect the local rotations and exchange
+// the paired joints once so the mixer can blend both arcs like ordinary clips.
+function mirrorArc(track) {
+  const mirrored = track.clone();
+  mirrored.name = track.name.replace(/_([LR])\./, (_, side) => side === "L" ? "_R." : "_L.");
+  const values = mirrored.values;
+  if (track.name.endsWith(".quaternion")) {
+    for (let i = 0; i < values.length; i += 4) {
+      values[i + 1] *= -1;
+      values[i + 2] *= -1;
+    }
+  } else if (track.name.endsWith(".position")) {
+    for (let i = 0; i < values.length; i += 3) values[i] *= -1;
+  }
+  return mirrored;
+}
+
 export function createCharacterGroundMotion(model, clips, scope) {
   const mixer = new AnimationMixer(model);
   const actions = new Map([...loops, ...Object.keys(transitions), ...turns].map(name => {
-    const source = clips.find(clip => clip.name === name);
+    const mirror = name === "walkArcRight";
+    const source = clips.find(clip => clip.name === (mirror ? "walkArcLeft" : name));
     if (!source) throw new Error(`缺少角色动作 ${name}`);
     const heading = source.tracks.find(track => track.name === "heading.position");
     if (turns.includes(name) && !heading) throw new Error(`缺少转向轨道 ${name}`);
-    const clip = new AnimationClip(name, source.duration, source.tracks.filter(track => track !== heading));
+    const tracks = source.tracks.filter(track => track !== heading);
+    const clip = new AnimationClip(name, source.duration, mirror ? tracks.map(mirrorArc) : tracks);
     const action = mixer.clipAction(clip).setLoop(LoopOnce, 1).play();
     action.paused = true;
     action.setEffectiveWeight(0);
@@ -77,12 +96,16 @@ export function createCharacterGroundMotion(model, clips, scope) {
     }
     previousMode = mode;
 
-    const arcTarget = !reset && !airborne && !pivot && mode === "walk" ? MathUtils.smoothstep(leftSpeed, .30, 1.5) : 0;
-    arc = MathUtils.damp(arc, arcTarget, arcTarget > arc ? 24 : 6, dt);
+    const arcTarget = !reset && !airborne && !pivot && mode === "walk"
+      ? Math.sign(leftSpeed) * MathUtils.smoothstep(Math.abs(leftSpeed), .30, 1.5) : 0;
+    arc = MathUtils.damp(arc, arcTarget, Math.abs(arcTarget) > Math.abs(arc) ? 24 : 6, dt);
     const movement = pose?.blend ?? 0;
     const run = pose?.runBlend ?? 0;
     const walk = movement * (1 - run);
-    const base = [1 - movement, walk * (1 - arc), movement * run, walk * arc];
+    const base = [
+      1 - movement, walk * (1 - Math.abs(arc)), movement * run,
+      walk * Math.max(0, arc), walk * Math.max(0, -arc),
+    ];
     const active = pivot ?? shot;
     const timing = shot && transitions[shot.name];
     const duration = pivot?.duration ?? timing?.duration;
@@ -93,7 +116,10 @@ export function createCharacterGroundMotion(model, clips, scope) {
       const loop = loops.indexOf(name);
       let target = 0;
       if (loop >= 0) {
-        entry.action.time = loop ? (pose?.phase ?? 0) * entry.duration : seconds % entry.duration;
+        // A mirrored stride starts on the other foot. Keep the planted foot in phase.
+        let phase = pose?.phase ?? 0;
+        if (name === "walkArcRight") phase = (phase + .5) % 1;
+        entry.action.time = loop ? phase * entry.duration : seconds % entry.duration;
         target = base[loop] * (1 - weight);
       } else if (name === active?.name) {
         const fraction = active.age / duration;

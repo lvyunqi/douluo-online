@@ -171,11 +171,14 @@ for (const mobile of [false, true]) {
     assert.equal(fixed.preset, preset);
     assert.equal(fixed.scale, scale);
     assert.equal(fixed.auto, false);
+    if (preset === "balanced") assert.equal(fixed.profile.antialiasing, "fxaa");
     for (let n = 0; n < 100; n++) quality.update(.033);
     for (let n = 0; n < 3; n++) quality.update(.1);
     assert.deepEqual(quality.snapshot(), fixed);
   }
 
+  quality.configure({ preset: "balanced", antialiasing: "msaa" });
+  assert.equal(quality.snapshot().profile.antialiasing, "msaa");
   quality.configure({ preset: "auto", resolution: "75", bloom: "off" });
   assert.equal(quality.snapshot().auto, true);
   assert.equal(quality.snapshot().level, 0);

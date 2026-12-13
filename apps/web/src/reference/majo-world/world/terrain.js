@@ -16,6 +16,8 @@ import { createLocalGroundField } from '../../../world/local-ground-field.js';
 
 const _cam = new THREE.Vector3();
 const surfaceDetail = { low: [0, 26, 90], medium: [1, 26, 140], high: [1, 40, 190] };
+const desktopRange = { low: .60, medium: .78, high: .95 };
+const mobileRange = { low: .56, medium: .64, high: .72 };
 
 export const terrainSystem = {
   name: 'terrain',
@@ -37,21 +39,29 @@ export const terrainSystem = {
     const material = createTerrainMaterial({ data, noise, scorch: scorch.tex, detail, exterior });
     const U = material.userData.uniforms;
     let renderDetail = q === 'med' ? 'medium' : q;
+    const ranges = G.quality?.mobile ? mobileRange : desktopRange;
+    const lod = new TerrainLOD(material, { slots: q === 'low' ? 160 : 220, K: ranges[renderDetail] });
+    U.trLodRange.value = lod.K;
     U.trDetail.value.set(...surfaceDetail[renderDetail]);
     G.events.on('video:quality', ({ terrain }) => {
       if (terrain === renderDetail) return;
       renderDetail = terrain;
       U.trDetail.value.set(...surfaceDetail[renderDetail]);
     });
-    const K = q === 'low' ? 0.9 : q === 'med' ? 1.1 : 1.25;
-    const lod = new TerrainLOD(material, { slots: q === 'low' ? 160 : 220, K });
     G.scene.add(lod.mesh);
 
     const water = createWater(G, { data, noise, exterior });
     G.water = water;
 
     let lastCam = null;
-    const refineAround = (budget) => { lod.update(_cam.copy(G.camera.position), budget, G.player.pos); U.trLodCam.value.copy(_cam); };
+    const refineAround = (budget, dt) => {
+      const target = ranges[renderDetail];
+      // Ease a quality switch through the existing geometric morph instead of popping entire rings.
+      lod.K = dt > 0 ? THREE.MathUtils.damp(lod.K, target, 6, dt) : target;
+      U.trLodRange.value = lod.K;
+      lod.update(_cam.copy(G.camera.position), budget, G.player.pos);
+      U.trLodCam.value.copy(_cam);
+    };
 
     const api = {
       mesh: lod.mesh, material, uniforms: U, lod, exterior, scorchLayer: scorch, dataTexture: data, noiseTexture: noise, detail,
@@ -149,8 +159,8 @@ export const terrainSystem = {
     });
 
     this._G = G; this._lod = lod; this._U = U; this._scorch = scorch; this._water = water;
-    this._refine = (b) => {
-      refineAround(b);
+    this._refine = (b, dt) => {
+      refineAround(b, dt);
       lastCam = lastCam || new THREE.Vector3();
       lastCam.copy(G.camera.position);
     };
@@ -201,6 +211,6 @@ export const terrainSystem = {
     G.terrain.paddies.update(dt||0,camera);
     // camera cut / teleport: refine fully this frame instead of showing coarse land for a while
     const jump = last ? last.distanceTo(G.camera.position) : Infinity;
-    try { this._refine(jump > 60 ? 40 : 3); } catch (e) { G.reportError('terrain:lod', e); }
+    try { this._refine(jump > 60 ? 40 : 3, dt); } catch (e) { G.reportError('terrain:lod', e); }
   },
 };

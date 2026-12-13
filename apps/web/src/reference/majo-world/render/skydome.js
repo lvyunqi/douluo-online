@@ -1,5 +1,5 @@
 // The sky dome: an inside-out sphere that follows the camera. It is drawn in TWO passes for speed:
-//   LOW  (half resolution, own render target, every frame): gradient sky whose colour depends on the land each view
+//   LOW  (reduced resolution, cached for a stationary view): gradient sky whose colour depends on the land each view
 //        direction is looking over, violet anti-sun shading, milky band (天河), the veil curtains around the ring,
 //        corona, glare, and a world-space cloud volume with sunward extinction.
 //        Alpha = cloud coverage.
@@ -18,7 +18,7 @@ void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vDir = wp.xyz - cameraPosition;
   gl_Position = projectionMatrix * viewMatrix * wp;
-  gl_Position.z = gl_Position.w * 0.99999; // never clipped by the far plane
+  gl_Position.z = gl_Position.w;
 }`;
 
 const COMMON = /* glsl */`
@@ -335,6 +335,10 @@ export function createSkyDome(quality = 'high') {
     return m;
   };
   const mesh = mk(highMat, 'mvSkyDome');
+  // Fill untouched depth after opaque land and buildings, before water and particles.
+  highMat.depthTest = true;
+  highMat.depthFunc = THREE.LessEqualDepth;
+  mesh.renderOrder = 1e6;
   const lowMesh = mk(lowMat, 'mvSkyDomeLow');
   const lowScene = new THREE.Scene();
   lowScene.add(lowMesh);
@@ -383,7 +387,7 @@ export function createSkyDome(quality = 'high') {
       }
       // This is screen-space cloud data. A changed view or lens must be
       // sampled before this frame's scene and water read it.
-      if (quality !== 'mobile' || now < lowTime || now - lowTime >= 1 / 30 ||
+      if (now < lowTime || now - lowTime >= (lite ? 1 / 15 : 1 / 30) ||
           !camera.quaternion.equals(lowRotation) || !camera.position.equals(lowCamera) ||
           !camera.projectionMatrix.equals(lowProjection)) {
         renderer.setRenderTarget(lowRT);

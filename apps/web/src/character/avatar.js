@@ -60,8 +60,10 @@ function createShoes(source, model, torso, joints, scope) {
   const pair = [mesh.getObjectByName("O6106_Left"), mesh.getObjectByName("O6106_Right")];
   if (pair.some(boot => !boot)) throw new Error("O6106 缺少左靴或右靴");
   const materials = new Map();
+  let triangles = 0;
   mesh.traverse(node => {
     if (!node.isMesh) return;
+    triangles += (node.geometry.index?.count ?? node.geometry.getAttribute("position").count) / 3;
     const original = node.material;
     if (!materials.has(original.name)) materials.set(original.name, scope.own(original.clone()));
     node.material = materials.get(original.name);
@@ -75,6 +77,7 @@ function createShoes(source, model, torso, joints, scope) {
     if (positions.getY(i) < .12) samples[positions.getX(i) > 0 ? 0 : 1].push(i);
   }
   return {
+    get triangles() { return mesh.visible ? triangles : 0; },
     apply(style, floor, fit) {
       mesh.visible = style !== "none";
       if (!mesh.visible) return;
@@ -190,7 +193,8 @@ export function createCharacter(asset, scope, selection) {
     inspect() {
       return { status: "就绪", appearance: "mblab-female-o7218", outfit: uniformId, outfitTriangles: uniform.triangles,
         skirtBones: uniform.skirtBones, garmentFit: fit, hair: activeHair, eyes: eyes.inspect(), skin: appearance.skin,
-        shoes: appearance.shoes, shape: { ...appearance.shape }, changedVertices, bones: jointSet.size, ...motion.inspect() };
+        shoes: appearance.shoes, shoeTriangles: shoes.triangles,
+        shape: { ...appearance.shape }, changedVertices, bones: jointSet.size, ...motion.inspect() };
     },
   };
   avatar.sample({ seconds: 0, dt: 0, reset: true });
